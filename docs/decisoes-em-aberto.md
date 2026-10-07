@@ -53,7 +53,7 @@ Nenhuma foi resolvida no código. Onde a resposta muda comportamento, o código 
 | P-38 | O cadastro guarda data (e motivo) do desligamento? (F41 compara "data") | Sem campo; comparação de data de desligamento não realizada |
 | P-39 | "Desligar" usa a ação Editar da matriz ou uma ação própria? | Editar = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] |
 | P-40 | Matriz inicial: quem administra perfis (ADMIN?), quem vê a auditoria, quem vê o cadastro (P-21)? | Seed só com o que tem texto; ADMIN em perfis = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] |
-| P-41 | D25: "nível de sigilo" é uma escala de níveis por perfil ou permissões por dado sensível? | Implementado como permissão por módulo (ex.: remuneração do S-1200) |
+| P-41 | D25: "nível de sigilo" é uma escala de níveis por perfil ou permissões por dado sensível? | Nada implementado como D25. A regra específica do S-1200 (F41/D39, "só ao perfil DP") é separada: identidade técnica do perfil oficial DP |
 | P-42 | Quais parâmetros (F36) pertencem à 1.0? | Catálogo vazio; motor testado com definições sintéticas |
 | P-43 | Conferência do F40: tamanho/critério da amostra; contagem comparada com qual total do Alterdata? | Exige contagem declarada = total de linhas e confirmação da amostra |
 | P-44 | F41: "admitido sem S-2200" vale para todo o cadastro ou só admissões a partir de uma data (ex.: entrada em uso)? | Conjunto comparado = política injetada obrigatória (`comparisonScope`) |
@@ -61,3 +61,5 @@ Nenhuma foi resolvida no código. Onde a resposta muda comportamento, o código 
 | P-45 | F41: correspondência entre o XML e o cadastro (matrícula? CPF? empresa?) | Política injetada obrigatória (depende de P-24) |
 | P-29 | F41: versão do leiaute; validar a assinatura do XML? | Assinatura não verificada; resultado informa `signatureVerified: false` |
 | P-46 | F41: evento sem colaborador correspondente no cadastro (ex.: S-2200/S-2299 de quem não está no PeopleFlow) e S-2299 para quem está ativo/afastado no cadastro são divergências? | Não viram divergência; aparecem em listas próprias (`unmatchedEvents`, `pendingClassification`) para não serem descartados |
+| P-47 | F35: quando um usuário tem vários perfis, as permissões são: (A) união; (B) maior privilégio; (C) perfil principal; (D) outra regra? | União = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA], estratégia injetada e substituível (`unionOfActiveProfiles`) |
+| P-48 | F37: quem pode ver os valores sensíveis (antes/depois) na leitura da trilha de auditoria? (relacionado à D25) | Registro canônico guarda os valores; leitura mascara sem a permissão "valores sensíveis da auditoria", que nenhum perfil inicial tem |

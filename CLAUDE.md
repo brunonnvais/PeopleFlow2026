@@ -25,7 +25,7 @@ Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-
 - **Não inventar** regra, campo, status, fluxo, perfil, aprovação, integração ou comportamento. Lacuna → pergunta em `docs/decisoes-em-aberto.md`.
 - Preservar as marcações funcionais `[AAV]`, `[IVONILDA]`, `[DEF]`, `[PROPOSTA]` (nunca tratar como [DEF], mesmo que o backlog trate), `[EM ABERTO]` (nunca resolver sozinho). Engenharia: `[DECISÃO TÉCNICA]`, `[DECISÃO TÉCNICA DE SEGURANÇA]`, `[PROPOSTA TÉCNICA]`, `[ASSUNÇÃO TÉCNICA TEMPORÁRIA]`, `[ASSUNÇÃO FUNCIONAL TEMPORÁRIA]` (+ pergunta registrada), `[PENDÊNCIA TÉCNICA]`.
 - **D10/F37**: "qualquer alteração exige dupla checagem e aprovação". Não reduzir a "só dado sensível" (DV-R01).
-- **Perfis são dados**: ADMIN, RH, DP, GESTOR, COLABORADOR são seeds, nunca enum; nunca `if (perfil === 'DP')`; mecanismo perfil × módulo × ação dinâmico.
+- **Perfis são dados**: ADMIN, RH, DP, GESTOR, COLABORADOR são seeds, nunca enum; nunca `if (perfil === 'DP')`; mecanismo perfil × módulo × ação dinâmico. Única forma de uma regra reconhecer um perfil oficial (quando a baseline o nomeia, ex.: S-1200 "só ao perfil DP"): a identidade técnica imutável do seed (`systemKey`), nunca o texto visível.
 - **Autorização sempre no servidor**; o front-end nunca é barreira. Escopo pela identidade autenticada, nunca por IDs do navegador.
 - Regras de negócio sempre no servidor. Nada de Alterdata por integração (D2). P2P: nunca dado biométrico.
 - Ordem de entrega: nunca antecipar funcionalidade de outra entrega. **Na M0-B0 só o núcleo headless de F35, F36, F37, F39, F40 e F41 existe; F38 e qualquer tela/API não foram iniciados.** Decisão em aberto vira política injetada obrigatória ou bloqueio pendente, nunca valor padrão no código.
