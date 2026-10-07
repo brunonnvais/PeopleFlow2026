@@ -1,0 +1,48 @@
+// F40 × F39 — Leiaute e destino da importação do cadastro mínimo de colaboradores.
+// Colunas = campos do F39 (+ CPF só para VALIDAÇÃO, nunca gravado nem usado como chave — P-17, P-24). Demais colunas são ignoradas e listadas.
+import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS } from '../collaborators/collaborator.js';
+import { ValidationError } from '../shared/errors.js';
+import { comparableText } from '../shared/values.js';
+
+export const COLLABORATOR_LAYOUT = Object.freeze({
+  name: 'colaboradores-cadastro-minimo',
+  columns: Object.freeze([
+    { key: 'registration', header: 'matrícula', required: true, type: 'text' },
+    { key: 'admissionDate', header: 'admissão', aliases: ['data de admissão'], required: true, type: 'date' },
+    { key: 'jobFunction', header: 'função', required: true, type: 'text' },
+    { key: 'employmentType', header: 'vínculo', required: true, type: 'text' },
+    // Unidade: a coluna pode faltar no relatório disponível (P-33); a obrigatoriedade do valor é a política do F39 (P-34).
+    { key: 'unit', header: 'unidade', required: false, type: 'text' },
+    { key: 'status', header: 'situação', required: false, type: 'text' },
+    { key: 'cpf', header: 'cpf', required: false, type: 'cpf', validateOnly: true },
+  ]),
+});
+
+const STATUS_BY_LABEL = new Map(Object.entries(COLLABORATOR_STATUS).map(([key, label]) => [comparableText(label), key]));
+
+/** @param {ReturnType<typeof import('../collaborators/collaborator-service.js').createCollaboratorService>} collaborators */
+export function createCollaboratorImportTarget(collaborators) {
+  return Object.freeze({
+    module: 'collaborators',
+
+    validate(input) {
+      const { status, ...rest } = input;
+      if (status === undefined) {
+        return collaborators.validate(rest);
+      }
+
+      const mapped = STATUS_BY_LABEL.get(comparableText(status));
+      if (!mapped) {
+        throw new ValidationError('invalid-status', 'Situação inválida (use ativo, afastado ou desligado).', { field: 'situação' });
+      }
+
+      return collaborators.validate({ ...rest, status: mapped });
+    },
+
+    findExisting: (identity, key) => collaborators.findByKey(identity, key),
+
+    isSame: (existing, data) => Object.keys(COLLABORATOR_FIELDS).every((field) => (existing[field] ?? null) === (data[field] ?? null)),
+
+    create: (identity, data, correlationId, { batchId }) => collaborators.register(identity, data, correlationId, { batchId }),
+  });
+}

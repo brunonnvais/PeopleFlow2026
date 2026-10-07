@@ -1,0 +1,53 @@
+// F40 — Contrato do estágio de entrada. O importador recebe um ARQUIVO ESTRUTURADO JÁ CONVERTIDO.
+// A conversão PDF → IA → CSV (D38) NÃO faz parte do PeopleFlow nesta etapa: ferramenta, contrato, retenção e LGPD pendentes (P-25, P-26).
+import { PendingDecisionError, ValidationError } from '../shared/errors.js';
+
+/** [DECISÃO TÉCNICA DE SEGURANÇA] limite técnico de tamanho do conteúdo (caracteres). */
+export const MAX_SOURCE_LENGTH = 5_000_000;
+
+/**
+ * Origem declarada do arquivo. Enquanto não houver o registro LGPD (doc 07), só dados sintéticos entram.
+ * Nenhuma origem com dado real é aceita: relatório do Alterdata convertido por IA ou planilha do DP.
+ */
+export const SOURCE_ORIGINS = Object.freeze({
+  synthetic: { label: 'Dados sintéticos de teste', realData: false },
+  'alterdata-ai-conversion': { label: 'Relatório do Alterdata convertido por IA', realData: true },
+  'dp-spreadsheet': { label: 'Planilha do DP', realData: true },
+});
+
+/**
+ * @typedef {{ fileName: string, format: 'csv'|'xlsx', origin: keyof typeof SOURCE_ORIGINS, content: string }} ImportSource
+ * @param {ImportSource} source
+ */
+export function acceptImportSource(source) {
+  const { fileName, format, origin, content } = source ?? {};
+  if (typeof fileName !== 'string' || fileName.trim() === '' || fileName.length > 255) {
+    throw new ValidationError('invalid-file-name', 'Informe o nome do arquivo.', { field: 'arquivo' });
+  }
+
+  if (format === 'xlsx') {
+    throw new PendingDecisionError('excel-pending', 'Leitura de Excel ainda não disponível; envie CSV (T-06).', 'T-06');
+  }
+
+  if (format !== 'csv') {
+    throw new ValidationError('unsupported-format', 'Formato não suportado (use CSV).', { field: 'formato' });
+  }
+
+  if (!Object.hasOwn(SOURCE_ORIGINS, origin ?? '')) {
+    throw new ValidationError('unknown-origin', 'Informe a origem do arquivo.', { field: 'origem' });
+  }
+
+  if (SOURCE_ORIGINS[origin].realData) {
+    throw new PendingDecisionError('real-data-lgpd-pending', 'Dados reais só depois do registro LGPD da carga (P-25, P-26).', 'P-26');
+  }
+
+  if (typeof content !== 'string' || content.length === 0) {
+    throw new ValidationError('empty-file', 'O arquivo está vazio.', { field: 'arquivo' });
+  }
+
+  if (content.length > MAX_SOURCE_LENGTH) {
+    throw new ValidationError('file-too-large', 'O arquivo excede o tamanho máximo.', { field: 'arquivo' });
+  }
+
+  return Object.freeze({ fileName: fileName.trim(), format, origin, content });
+}

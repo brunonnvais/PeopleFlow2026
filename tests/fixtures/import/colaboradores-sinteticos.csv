@@ -1,0 +1,6 @@
+matrícula;nome;admissão;função;vínculo;unidade;situação
+S-0001;Pessoa Sintética 01;10/01/2026;Operador de Empilhadeira;CLT (teste);Unidade Sintética A;ativo
+S-0002;Pessoa Sintética 02;15/02/2025;Conferente;CLT (teste);Unidade Sintética A;ativo
+S-0003;Pessoa Sintética 03;2024-07-01;Auxiliar de Limpeza;CLT (teste);Unidade Sintética B;afastado
+S-0004;"Sintética, Pessoa 04";03/03/2023;"Líder de Turno ""B""";CLT (teste);Unidade Sintética B;ativo
+S-0005;Pessoa Sintética 05;20/09/2022;Porteiro;CLT (teste);Unidade Sintética A;ATIVO

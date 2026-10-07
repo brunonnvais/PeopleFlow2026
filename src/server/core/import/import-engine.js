@@ -1,0 +1,327 @@
+// F40 — Motor genérico de importação (headless). F40 [DEF]: "prévia, validação linha a linha (CPF, datas, duplicidade), relatório de erros
+// e gravação só depois da conferência do DP; pode ser reexecutado sem duplicar". Seção 11: conferência por contagem e amostra obrigatória.
+// Fluxo: fonte estruturada → leitura → normalização → prévia/validação → relatório → conferência → gravação pelo caso de uso de destino.
+import { createHash, randomUUID } from 'node:crypto';
+import { acceptImportSource } from './input-contract.js';
+import { parseCsv } from './csv-reader.js';
+import { applyChange } from '../shared/apply-change.js';
+import { ChangeNotApprovedError, DomainError, NotFoundError, ValidationError, requirePolicy } from '../shared/errors.js';
+import { comparableText, isValidCpf, parseDate } from '../shared/values.js';
+
+const MODULE = 'imports';
+export const COMMIT_POLICIES = Object.freeze(['all-or-nothing', 'valid-rows-only']);
+
+/** Mensagens do relatório: nunca contêm o valor da célula (P4). */
+const ROW_MESSAGES = Object.freeze({
+  'column-count': 'Quantidade de colunas diferente do cabeçalho.',
+  required: 'Campo obrigatório vazio.',
+  'invalid-date': 'Data inválida (use dd/mm/aaaa).',
+  'invalid-cpf': 'CPF inválido.',
+  'repeated-line': 'Linha repetida: idêntica a outra linha do arquivo.',
+  'duplicate-in-file': 'Chave repetida em outra linha do arquivo com dados diferentes.',
+  'exists-with-different-data': 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.',
+});
+
+const rowError = (line, column, code, message = ROW_MESSAGES[code]) => ({ line, column, code, message });
+const noopLogger = { info() {}, warn() {} };
+
+/**
+ * @param {{
+ *   layout: { name: string, columns: { key: string, header: string, aliases?: string[], required: boolean, type: 'text'|'date'|'cpf', validateOnly?: boolean }[] },
+ *   target: { module: string, validate(input: object): { data: object, key: string }, findExisting(identity: object, key: string): Promise<object|null>,
+ *             isSame(existing: object, data: object): boolean, create(identity: object, data: object, correlationId: string, options: { batchId: string }): Promise<object> },
+ *   commitPolicy: 'all-or-nothing'|'valid-rows-only', executions: object, authorizer: object, gate: object, audit: object,
+ *   transaction?: Function, clock?: () => Date, newId?: () => string, logger?: object, previewSize?: number }} deps
+ */
+export function createImportEngine({
+  layout,
+  target,
+  commitPolicy,
+  executions,
+  authorizer,
+  gate,
+  audit,
+  transaction,
+  clock = () => new Date(),
+  newId = randomUUID,
+  logger = noopLogger,
+  previewSize = 20,
+}) {
+  requirePolicy(commitPolicy, 'política de gravação do lote', 'P-36');
+  if (!COMMIT_POLICIES.includes(commitPolicy)) {
+    throw new TypeError(`Política de gravação desconhecida: ${commitPolicy}`);
+  }
+
+  /** Associa cada coluna do arquivo a uma coluna do leiaute (sem diferenciar maiúsculas/acentos). */
+  function mapHeader(header) {
+    const columns = [];
+    const found = new Set();
+    const ignoredColumns = [];
+    for (const name of header) {
+      const column = layout.columns.find((candidate) =>
+        [candidate.header, ...(candidate.aliases ?? [])].some((alias) => comparableText(alias) === comparableText(name)),
+      );
+      if (column && found.has(column.key)) {
+        throw new ValidationError('duplicate-column', `A coluna "${column.header}" aparece mais de uma vez.`, { field: column.header });
+      }
+
+      if (column) {
+        found.add(column.key);
+      } else {
+        ignoredColumns.push(name);
+      }
+
+      columns.push(column ?? null);
+    }
+
+    const missing = layout.columns.filter((column) => column.required && !found.has(column.key)).map((column) => column.header);
+    if (missing.length > 0) {
+      throw new ValidationError('missing-columns', `Colunas obrigatórias ausentes: ${missing.join(', ')}.`, { columns: missing });
+    }
+
+    return { columns, ignoredColumns };
+  }
+
+  /** Normaliza e valida uma linha. Colunas "validateOnly" (ex.: CPF) são verificadas e descartadas: nunca vão para o destino. */
+  function readRow(record, columns) {
+    const { line, values } = record;
+    if (values.length !== columns.length) {
+      return { line, status: 'invalid', errors: [rowError(line, null, 'column-count')] };
+    }
+
+    const errors = [];
+    const input = {};
+    columns.forEach((column, index) => {
+      const raw = values[index];
+      if (!column) {
+        return;
+      }
+
+      if (raw === '') {
+        if (column.required) {
+          errors.push(rowError(line, column.header, 'required'));
+        }
+
+        return;
+      }
+
+      if (column.type === 'date') {
+        const date = parseDate(raw);
+        if (date) {
+          input[column.key] = date;
+        } else {
+          errors.push(rowError(line, column.header, 'invalid-date'));
+        }
+      } else if (column.type === 'cpf') {
+        if (!isValidCpf(raw)) {
+          errors.push(rowError(line, column.header, 'invalid-cpf'));
+        }
+      } else {
+        input[column.key] = raw;
+      }
+
+      if (column.validateOnly) {
+        delete input[column.key];
+      }
+    });
+
+    if (errors.length > 0) {
+      return { line, status: 'invalid', errors };
+    }
+
+    try {
+      const { data, key } = target.validate(input);
+      return { line, status: 'valid', data, key, signature: values.join('\u0001'), errors: [] };
+    } catch (error) {
+      if (error instanceof DomainError) {
+        return { line, status: 'invalid', errors: [rowError(line, error.details.field ?? null, error.code, error.message)] };
+      }
+
+      throw error;
+    }
+  }
+
+  /** Linhas idênticas repetidas e chaves repetidas no arquivo. */
+  function flagDuplicates(rows) {
+    const firstLineBySignature = new Map();
+    for (const row of rows.filter((candidate) => candidate.status === 'valid')) {
+      if (firstLineBySignature.has(row.signature)) {
+        row.status = 'invalid';
+        row.errors = [
+          rowError(row.line, null, 'repeated-line', `${ROW_MESSAGES['repeated-line']} (linha ${firstLineBySignature.get(row.signature)})`),
+        ];
+      } else {
+        firstLineBySignature.set(row.signature, row.line);
+      }
+    }
+
+    const byKey = new Map();
+    for (const row of rows.filter((candidate) => candidate.status === 'valid')) {
+      byKey.set(row.key, [...(byKey.get(row.key) ?? []), row]);
+    }
+
+    for (const group of byKey.values()) {
+      if (group.length > 1) {
+        const lines = group.map((row) => row.line).join(', ');
+        for (const row of group) {
+          row.status = 'invalid';
+          row.errors = [rowError(row.line, null, 'duplicate-in-file', `${ROW_MESSAGES['duplicate-in-file']} (linhas ${lines})`)];
+        }
+      }
+    }
+  }
+
+  /** Compara com o que já está gravado: idêntico → ignorado (reexecução não duplica); diferente → erro. */
+  async function classifyAgainstExisting(identity, rows) {
+    for (const row of rows.filter((candidate) => candidate.status === 'valid' || candidate.status === 'new')) {
+      const existing = await target.findExisting(identity, row.key);
+      if (!existing) {
+        row.status = 'new';
+      } else if (target.isSame(existing, row.data)) {
+        row.status = 'unchanged';
+      } else {
+        row.status = 'invalid';
+        row.errors = [rowError(row.line, null, 'exists-with-different-data')];
+      }
+    }
+  }
+
+  function totalsOf(rows, blankLines) {
+    const count = (status) => rows.filter((row) => row.status === status).length;
+    return {
+      lines: rows.length,
+      toCreate: count('new'),
+      unchanged: count('unchanged'),
+      invalid: count('invalid'),
+      blankLines: blankLines.length,
+    };
+  }
+
+  return Object.freeze({
+    /** Prévia: lê, normaliza e valida linha a linha. NADA é gravado no destino. */
+    async preview(identity, source) {
+      await authorizer.ensure(identity, MODULE, 'create');
+      const accepted = acceptImportSource(source);
+      const { header, records, blankLines } = parseCsv(accepted.content);
+      const { columns, ignoredColumns } = mapHeader(header);
+      const rows = records.map((record) => readRow(record, columns));
+      flagDuplicates(rows);
+      await classifyAgainstExisting(identity, rows);
+
+      const fingerprint = createHash('sha256').update(accepted.content).digest('hex');
+      const previous = await executions.findCommittedByFingerprint(fingerprint, layout.name);
+      const execution = {
+        id: newId(),
+        layout: layout.name,
+        fileName: accepted.fileName,
+        origin: accepted.origin,
+        fingerprint,
+        createdBy: identity.userId,
+        createdAt: clock().toISOString(),
+        status: 'previewed',
+        rows: rows.map(({ signature: _signature, ...row }) => row),
+        totals: totalsOf(rows, blankLines),
+      };
+      await executions.insert(execution);
+      logger.info('Importação: prévia gerada.', { executionId: execution.id, layout: layout.name, ...execution.totals });
+
+      return {
+        executionId: execution.id,
+        fileName: execution.fileName,
+        totals: execution.totals,
+        ignoredColumns,
+        errors: execution.rows.flatMap((row) => row.errors),
+        previewRows: execution.rows
+          .filter((row) => row.status === 'new' || row.status === 'unchanged')
+          .slice(0, previewSize)
+          .map(({ line, status, data }) => ({ line, status, data })),
+        alreadyCommittedExecutionId: previous?.id ?? null,
+      };
+    },
+
+    /**
+     * Conferência do DP e gravação. Exige a contagem declarada (igual ao total de linhas do arquivo) e a amostra revisada.
+     * A gravação passa pelo portão D10 do lote e, por registro, pelo caso de uso do destino (F35 + D10 + F37).
+     */
+    async confirm(identity, executionId, { declaredCount, sampleReviewed } = {}, correlationId) {
+      await authorizer.ensure(identity, MODULE, 'create');
+      const execution = await executions.get(executionId);
+      if (!execution || execution.layout !== layout.name) {
+        throw new NotFoundError();
+      }
+
+      if (execution.status !== 'previewed') {
+        throw new ValidationError('already-committed', 'Esta importação já foi gravada.', { field: 'importação' });
+      }
+
+      if (declaredCount !== execution.totals.lines) {
+        throw new ValidationError('count-mismatch', 'A contagem informada não confere com o total de linhas do arquivo.', {
+          field: 'contagem',
+        });
+      }
+
+      if (sampleReviewed !== true) {
+        throw new ValidationError('sample-not-reviewed', 'Confirme que a amostra foi conferida.', { field: 'amostra' });
+      }
+
+      // Revalida contra o estado atual (algo pode ter sido gravado desde a prévia).
+      const rows = execution.rows.map((row) => ({ ...row }));
+      await classifyAgainstExisting(identity, rows);
+      const totals = totalsOf(rows, []);
+      if (commitPolicy === 'all-or-nothing' && totals.invalid > 0) {
+        throw new ValidationError('batch-has-errors', 'O arquivo tem linhas com erro; nada foi gravado.', { field: 'importação' });
+      }
+
+      const batch = {
+        actorUserId: identity.userId,
+        module: MODULE,
+        operation: 'import',
+        entityType: 'import-execution',
+        entityId: executionId,
+      };
+      return applyChange({ gate, audit, transaction }, { ...batch, correlationId, batchId: executionId }, async () => {
+        let created = 0;
+        const failed = [];
+        for (const row of rows.filter((candidate) => candidate.status === 'new')) {
+          try {
+            await target.create(identity, row.data, correlationId, { batchId: executionId });
+            created += 1;
+          } catch (error) {
+            // Erro de regra numa linha só é tolerado em "valid-rows-only"; recusa do portão ou de acesso interrompe tudo.
+            const tolerated =
+              commitPolicy === 'valid-rows-only' && error instanceof ValidationError && !(error instanceof ChangeNotApprovedError);
+            if (!tolerated) {
+              throw error;
+            }
+
+            failed.push(rowError(row.line, error.details.field ?? null, error.code, error.message));
+          }
+        }
+
+        const result = { executionId, created, unchanged: totals.unchanged, invalid: totals.invalid, failed };
+        await executions.update({
+          ...execution,
+          status: 'committed',
+          committedAt: clock().toISOString(),
+          committedBy: identity.userId,
+          result,
+        });
+        logger.info('Importação: gravada.', {
+          executionId,
+          created,
+          unchanged: totals.unchanged,
+          invalid: totals.invalid,
+          failed: failed.length,
+        });
+        const summary = {
+          lines: execution.totals.lines,
+          created,
+          unchanged: totals.unchanged,
+          invalid: totals.invalid,
+          failed: failed.length,
+        };
+        return { before: { status: 'previewed' }, after: { status: 'committed', layout: layout.name, ...summary }, result };
+      });
+    },
+  });
+}
