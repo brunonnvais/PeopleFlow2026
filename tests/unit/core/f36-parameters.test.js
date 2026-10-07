@@ -1,0 +1,114 @@
+// F36 — parametrização. As definições abaixo são SINTÉTICAS (o catálogo da 1.0 está vazio: P-42).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PARAMETER_CATALOG, defineCatalog } from '../../../src/server/core/parameters/parameter-definitions.js';
+import { createParameterService } from '../../../src/server/core/parameters/parameter-service.js';
+import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
+import { AccessDeniedError, ChangeNotApprovedError, ConcurrencyError, NotFoundError } from '../../../src/server/core/shared/errors.js';
+import { createMemoryParameterStore } from '../../../src/server/adapters/memory/memory-parameter-store.js';
+import { createAccessWorld } from '../../helpers/access-world.js';
+
+const SYNTHETIC_CATALOG = [
+  { key: 'teste.dias-limite', label: 'Dias limite (teste)', type: 'integer', min: 1, max: 90, initialValue: 30, origin: 'sintético' },
+  { key: 'teste.percentual', label: 'Percentual (teste)', type: 'decimal', min: 0, max: 100, initialValue: 6.64, origin: 'sintético' },
+  { key: 'teste.ligado', label: 'Ligado (teste)', type: 'boolean', initialValue: false, origin: 'sintético' },
+  { key: 'teste.modo', label: 'Modo (teste)', type: 'text', options: ['rapido', 'completo'], initialValue: 'rapido', origin: 'sintético' },
+  { key: 'teste.codigo', label: 'Código (teste)', type: 'integer', initialValue: 1234, origin: 'sintético', sensitive: true },
+];
+
+async function setup(overrides = {}) {
+  const world = await createAccessWorld();
+  const service = createParameterService({
+    catalog: SYNTHETIC_CATALOG,
+    store: createMemoryParameterStore(),
+    authorizer: world.authorizer,
+    gate: world.gate,
+    audit: world.audit,
+    ...overrides,
+  });
+  return { world, service, rh: world.identity('rh') };
+}
+
+test('F36-TC-001 catálogo da entrega 1.0 vazio (nenhum parâmetro inventado)', () => {
+  assert.deepEqual(PARAMETER_CATALOG, []);
+});
+
+test('F36-TC-002 tipo: inteiro, decimal, booleano e texto validados no servidor', async () => {
+  const { service, rh } = await setup();
+  await assert.rejects(service.update(rh, 'teste.dias-limite', { value: 'trinta' }, 0, 'c'), { code: 'invalid-parameter-value' });
+  await assert.rejects(service.update(rh, 'teste.dias-limite', { value: 12.5 }, 0, 'c'), { code: 'invalid-parameter-value' });
+  await assert.rejects(service.update(rh, 'teste.percentual', { value: 'abc' }, 0, 'c'), { code: 'invalid-parameter-value' });
+  await assert.rejects(service.update(rh, 'teste.ligado', { value: 'sim' }, 0, 'c'), { code: 'invalid-parameter-value' });
+  await assert.rejects(service.update(rh, 'teste.modo', { value: 'outro' }, 0, 'c'), { code: 'invalid-parameter-value' });
+
+  assert.equal((await service.update(rh, 'teste.dias-limite', { value: ' 45 ' }, 0, 'c')).value, 45);
+  assert.equal((await service.update(rh, 'teste.percentual', { value: '7,5' }, 0, 'c')).value, 7.5);
+  assert.equal((await service.update(rh, 'teste.ligado', { value: true }, 0, 'c')).value, true);
+});
+
+test('F36-TC-003 limites: fora da faixa é recusado com mensagem sem eco do valor', async () => {
+  const { service, rh } = await setup();
+  for (const value of [0, 91, -5]) {
+    try {
+      await service.update(rh, 'teste.dias-limite', { value }, 0, 'c');
+      assert.fail('deveria recusar');
+    } catch (error) {
+      assert.equal(error.code, 'invalid-parameter-value');
+      assert.equal(error.details.field, 'teste.dias-limite');
+      assert.match(error.message, /entre 1 e 90/);
+    }
+  }
+
+  assert.equal((await service.update(rh, 'teste.dias-limite', { value: 90 }, 0, 'c')).value, 90);
+});
+
+test('F36-TC-004 concorrência: duas alterações a partir da mesma versão; a segunda é recusada', async () => {
+  const { service, rh } = await setup();
+  const read = await service.get(rh, 'teste.dias-limite');
+  await service.update(rh, 'teste.dias-limite', { value: 40 }, read.version, 'c1');
+  await assert.rejects(service.update(rh, 'teste.dias-limite', { value: 50 }, read.version, 'c2'), ConcurrencyError);
+  assert.equal((await service.get(rh, 'teste.dias-limite')).value, 40);
+});
+
+test('F36-TC-005 ativo/inativo: parâmetro inativo não está em vigor; reativado volta a valer', async () => {
+  const { service, rh } = await setup();
+  assert.equal(await service.requireActiveValue('teste.dias-limite'), 30);
+  await service.update(rh, 'teste.dias-limite', { active: false }, 0, 'c1');
+  await assert.rejects(service.requireActiveValue('teste.dias-limite'), { code: 'parameter-inactive' });
+  await service.update(rh, 'teste.dias-limite', { active: true }, 1, 'c2');
+  assert.equal(await service.requireActiveValue('teste.dias-limite'), 30);
+});
+
+test('F36-TC-006 histórico pela auditoria (antes/depois) e valor sensível mascarado', async () => {
+  const { world, service, rh } = await setup();
+  await service.update(rh, 'teste.dias-limite', { value: 60 }, 0, 'corr-a');
+  await service.update(rh, 'teste.codigo', { value: 9876 }, 0, 'corr-b');
+  const [first, second] = await world.audit.list({ entityType: 'parameter' });
+  assert.equal(first.before.value, 30);
+  assert.equal(first.after.value, 60);
+  assert.equal(first.correlationId, 'corr-a');
+  assert.equal(second.after.value, '***');
+  assert.ok(!JSON.stringify(second).includes('9876'));
+});
+
+test('F36-TC-007 só quem tem permissão consulta e altera; chave inexistente não existe', async () => {
+  const { world, service, rh } = await setup();
+  await assert.rejects(service.list(world.identity('colaborador')), AccessDeniedError);
+  await assert.rejects(service.update(world.identity('dp'), 'teste.dias-limite', { value: 10 }, 0, 'c'), AccessDeniedError);
+  await assert.rejects(service.get(rh, 'nao.existe'), NotFoundError);
+  assert.equal((await service.list(rh)).length, SYNTHETIC_CATALOG.length);
+});
+
+test('F36-TC-008 portão D10 recusando: valor não muda', async () => {
+  const { service, rh } = await setup({ gate: createApprovalRequiredGate() });
+  await assert.rejects(service.update(rh, 'teste.dias-limite', { value: 10 }, 0, 'c'), ChangeNotApprovedError);
+  assert.equal(await service.requireActiveValue('teste.dias-limite'), 30);
+});
+
+test('F36-TC-009 catálogo inválido é recusado na montagem (chave repetida, valor inicial fora do limite, sem origem)', () => {
+  const base = SYNTHETIC_CATALOG[0];
+  assert.throws(() => defineCatalog([base, base]), /repetida/);
+  assert.throws(() => defineCatalog([{ ...base, initialValue: 500 }]), { code: 'invalid-parameter-value' });
+  assert.throws(() => defineCatalog([{ ...base, origin: undefined }]), /incompleta/);
+  assert.throws(() => defineCatalog([{ ...base, key: 'SemPonto' }]), /inválida/);
+});
