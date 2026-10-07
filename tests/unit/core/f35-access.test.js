@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS, MODULES } from '../../../src/server/core/access/catalog.js';
-import { INITIAL_PROFILES, SYSTEM_PROFILE_KEYS } from '../../../src/server/core/access/seed.js';
+import { INITIAL_PROFILES, SYSTEM_PROFILE_KEYS, applyInitialAccessSeed } from '../../../src/server/core/access/seed.js';
 import { createAuthorizer, unionOfActiveProfiles } from '../../../src/server/core/access/authorizer.js';
 import { createAccessAdminService } from '../../../src/server/core/access/access-admin-service.js';
 import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
@@ -258,4 +258,15 @@ test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entr
   for (const module of Object.values(MODULES)) {
     assert.ok(['F35', 'F36', 'F37', 'F39', 'F40', 'F41'].includes(module.feature), module.label);
   }
+});
+
+test('F35-TC-019 seed só em repositório vazio; identidade técnica (systemKey) é única no repositório', async () => {
+  const world = await createAccessWorld();
+  await assert.rejects(applyInitialAccessSeed(world.store, sequentialIds('again')), /repositório sem perfis/);
+  await assert.rejects(
+    world.store.insertProfile({ id: 'p-x', systemKey: SYSTEM_PROFILE_KEYS.dp, code: 'X', name: 'X', active: true, version: 1 }),
+    /systemKey/,
+  );
+  const official = (await world.store.listProfiles()).filter((profile) => profile.systemKey === SYSTEM_PROFILE_KEYS.dp);
+  assert.equal(official.length, 1);
 });

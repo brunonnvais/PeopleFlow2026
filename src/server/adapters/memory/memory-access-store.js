@@ -23,6 +23,12 @@ export function createMemoryAccessStore() {
     },
 
     async insertProfile(profile) {
+      // systemKey única (no banco real: índice único). Perfis sem systemKey (null) não colidem.
+      const systemKey = profile.systemKey ?? null;
+      if (systemKey !== null && [...profiles.values()].some((existing) => existing.systemKey === systemKey)) {
+        throw new TypeError('Já existe um perfil com esta identidade técnica (systemKey).');
+      }
+
       profiles.set(profile.id, copy(profile));
     },
     async getProfile(id) {

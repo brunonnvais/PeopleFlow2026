@@ -9,30 +9,34 @@ import { ValidationError, requirePolicy } from '../shared/errors.js';
 
 const MODULE = 'esocial';
 
-/** Remove CPF sempre; remove valores salariais de quem não pode vê-los. */
-function eventForViewer({ cpf: _cpf, ...event }, canSeeSalary) {
-  if (canSeeSalary) {
-    return event;
-  }
+/** Campos devolvidos a quem NÃO pode ver salário, por tipo (lista de permitidos: campo novo nunca vaza por omissão). CPF nunca. */
+const PUBLIC_FIELDS = Object.freeze({
+  'S-2200': ['type', 'eventId', 'employer', 'signatureVerified', 'registration', 'admissionDate', 'jobTitle', 'cbo'],
+  'S-2299': ['type', 'eventId', 'employer', 'signatureVerified', 'registration', 'terminationDate', 'reasonCode'],
+  'S-1200': ['type', 'eventId', 'employer', 'signatureVerified', 'period'],
+});
 
-  if (event.type === 'S-2200') {
+const pick = (event, fields) =>
+  Object.fromEntries(fields.filter((field) => Object.hasOwn(event, field)).map((field) => [field, event[field]]));
+
+function eventForViewer(event, canSeeSalary) {
+  if (canSeeSalary) {
     const rest = { ...event };
-    delete rest.fixedSalary;
+    delete rest.cpf;
     return rest;
   }
 
-  if (event.type === 'S-1200') {
-    const { items, ...rest } = event;
-    return { ...rest, itemCount: items.length, amountsHidden: true };
-  }
-
-  return event;
+  const visible = pick(event, PUBLIC_FIELDS[event.type] ?? ['type', 'eventId']);
+  return event.type === 'S-1200' ? { ...visible, itemCount: event.items.length, amountsHidden: true } : visible;
 }
+
+/** Ambientes em que um leitor NÃO aprovado para dados reais (ex.: o protótipo sintético) pode ser usado. */
+const UNAPPROVED_READER_ENVIRONMENTS = Object.freeze(['development', 'test']);
 
 /**
  * @param {{ eventStore: object, collaborators: object, authorizer: object, gate: object, audit: object, transaction?: Function,
  *           eventReader: { read(content: string): object }, matchKey: object, salaryPolicy?: object,
- *           comparisonScope: (registry: object[]) => object[] }} deps
+ *           comparisonScope: (registry: object[]) => object[], environment: string }} deps
  */
 export function createEsocialCheckService({
   eventStore,
@@ -45,9 +49,15 @@ export function createEsocialCheckService({
   matchKey,
   salaryPolicy,
   comparisonScope,
+  environment,
 }) {
   if (typeof eventReader?.read !== 'function') {
     throw new TypeError('Leitor de eventos do eSocial não informado.');
+  }
+
+  // Leitor não aprovado para XML real (protótipo sintético) só em development/test. Ambiente vem da configuração validada.
+  if (eventReader.approvedForRealData !== true && !UNAPPROVED_READER_ENVIRONMENTS.includes(environment)) {
+    throw new Error('Leitor de eventos do eSocial não aprovado para dados reais: só pode ser usado em development ou test.');
   }
 
   requirePolicy(matchKey, 'correspondência entre XML e cadastro', 'P-45');

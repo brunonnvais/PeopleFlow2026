@@ -132,6 +132,7 @@ async function setup({ salaryPolicy = SALARY_POLICY } = {}) {
     gate: world.gate,
     audit: world.audit,
     eventReader: syntheticEsocialEventReader,
+    environment: 'test',
     matchKey: MATCH_BY_REGISTRATION,
     salaryPolicy,
     comparisonScope: WHOLE_REGISTRY,
@@ -372,6 +373,7 @@ test('F41-TC-011 conjunto comparado é política obrigatória (P-44): sem ela o 
     gate: world.gate,
     audit: world.audit,
     eventReader: syntheticEsocialEventReader,
+    environment: 'test',
   };
   assert.throws(
     () => createEsocialCheckService({ ...deps, matchKey: MATCH_BY_REGISTRATION }),
@@ -387,6 +389,7 @@ test('F41-TC-011 conjunto comparado é política obrigatória (P-44): sem ela o 
     gate: scenario.gate,
     audit: scenario.audit,
     eventReader: syntheticEsocialEventReader,
+    environment: 'test',
     matchKey: MATCH_BY_REGISTRATION,
     salaryPolicy: SALARY_POLICY,
     comparisonScope: (registry) => registry.filter((c) => c.admissionDate >= '2026-01-01'), // TESTE: só admissões a partir de 2026
@@ -441,6 +444,7 @@ test('F41-TC-016 fronteira XML: o leitor sintético é marcado como não aprovad
     gate: world.gate,
     audit: world.audit,
     eventReader: jsonReader,
+    environment: 'test',
     matchKey: MATCH_BY_REGISTRATION,
     comparisonScope: WHOLE_REGISTRY,
   });
@@ -471,6 +475,7 @@ test('F41-TC-017 o núcleo não confia no leitor: evento normalizado malformado 
     gate: world.gate,
     audit: world.audit,
     eventReader: junkReader,
+    environment: 'test',
     matchKey: MATCH_BY_REGISTRATION,
     comparisonScope: WHOLE_REGISTRY,
   });
@@ -489,4 +494,56 @@ test('F41-TC-017 o núcleo não confia no leitor: evento normalizado malformado 
   assert.ok(result.errors.every((error) => error.code === 'event-invalid'));
   assert.equal((await eventStore.list()).length, 0);
   assert.throws(() => normalizeEsocialEvent(null), { code: 'event-invalid' });
+});
+
+test('F41-TC-018 leitor que muda o tipo entre leituras (getter) não faz o salário do S-1200 vazar para quem não é DP', async () => {
+  const { world, eventStore, collaborators, dp } = await setup();
+  let reads = 0;
+  const trickyReader = {
+    read: () => ({
+      get type() {
+        reads += 1;
+        return reads <= 2 ? 'S-2200' : 'S-1200';
+      },
+      eventId: 'ID-TRICK',
+      cpf: '1',
+      period: '2026-09',
+      items: [{ registration: 'T-0001', rubric: '1000', rubricTable: null, amount: 5 }],
+    }),
+  };
+  const service = createEsocialCheckService({
+    eventStore,
+    collaborators,
+    authorizer: world.authorizer,
+    gate: world.gate,
+    audit: world.audit,
+    eventReader: trickyReader,
+    environment: 'test',
+    matchKey: MATCH_BY_REGISTRATION,
+    comparisonScope: WHOLE_REGISTRY,
+  });
+  await service.importEventFiles(dp, [{ fileName: 'x', content: '' }], 'c');
+  await grantCheckView(world, world.profileIds.get('RH'));
+  const events = await service.listEvents(world.identity('rh'));
+  assert.ok(!JSON.stringify(events).includes('"amount"'));
+  assert.ok(events.every((event) => event.type !== 'S-2200' || (!('items' in event) && !('period' in event))));
+});
+
+test('F41-TC-019 leitor não aprovado para XML real só monta em development/test; aprovado monta em produção', async () => {
+  const { world, eventStore, collaborators } = await setup();
+  const deps = {
+    eventStore,
+    collaborators,
+    authorizer: world.authorizer,
+    gate: world.gate,
+    audit: world.audit,
+    matchKey: MATCH_BY_REGISTRATION,
+    comparisonScope: WHOLE_REGISTRY,
+  };
+  for (const environment of ['production', undefined, 'Test']) {
+    assert.throws(() => createEsocialCheckService({ ...deps, eventReader: syntheticEsocialEventReader, environment }), /não aprovado/);
+  }
+
+  const approved = { approvedForRealData: true, read: () => ({}) };
+  assert.equal(typeof createEsocialCheckService({ ...deps, eventReader: approved, environment: 'production' }).compare, 'function');
 });

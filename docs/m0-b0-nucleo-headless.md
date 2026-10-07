@@ -150,3 +150,16 @@ Achados confirmados e corrigidos, cada um com teste de regressão:
 | 11 | Trilha de auditoria legível sem autorização | `audit-query-service` exige "auditoria × ver" (F37-TC-009) |
 
 **Transação:** a administração de perfis e o importador "tudo ou nada" exigem transação (o mecanismo real é T-04). Nos testes, `src/server/adapters/memory/memory-transaction.js` serializa e desfaz (inclusive a auditoria da transação desfeita, como num banco).
+
+## Revisão independente direcionada (fechamento arquitetural)
+Escopo: união de permissões, regra "S-1200 só DP", proteção da auditoria, portão D10 de Development, fronteiras XML e CSV. Achados corrigidos, cada um com teste:
+
+| # | Achado | Correção |
+|---|---|---|
+| 1 | `PF_ENV` ausente virava `development`, e a composição aceitaria o portão que aplica direto | `PF_ENV` obrigatório, sem padrão ([DECISÃO TÉCNICA DE SEGURANÇA]); o ambiente do portão vem da configuração validada |
+| 2 | Leitor com `type` que muda entre leituras (getter) passava itens do S-1200 como S-2200 e o valor vazava para quem não é DP | Evento copiado (`structuredClone`) antes de validar, tipo lido uma vez; visão de quem não é DP por **lista de campos permitidos** por tipo |
+| 3 | Seed aplicado duas vezes criava dois perfis com a identidade técnica do DP | Seed só em repositório sem perfis; `systemKey` única no repositório |
+| 4 | Tabela do leitor com buracos, linhas negativas/repetidas ou linhas em branco inválidas passava | Cópia densa posição a posição; linhas físicas positivas e crescentes |
+| — | Leitor XML sintético podia ser usado com dado real | Leitor não aprovado (`approvedForRealData !== true`) só monta em `development`/`test` |
+
+Sem defeito: estratégia de vários perfis (injetada, rotulada, substituível), demais caminhos do salário do S-1200, projeção da auditoria, independência do núcleo em relação aos adaptadores.

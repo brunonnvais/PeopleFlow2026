@@ -9,9 +9,11 @@ const ENVIRONMENTS = new Set(['development', 'test', 'production']);
  * @param {Record<string, string | undefined>} env
  */
 export function loadConfig(env = process.env) {
-  const environment = env.PF_ENV ?? 'development';
+  // [DECISÃO TÉCNICA DE SEGURANÇA] PF_ENV é obrigatório, sem padrão: um servidor implantado sem a variável não pode cair em
+  // "development" (que, por exemplo, aceitaria o portão D10 que aplica direto). Falha fechada.
+  const environment = env.PF_ENV;
   if (!ENVIRONMENTS.has(environment)) {
-    throw new Error(`PF_ENV inválido: use development, test ou production.`);
+    throw new Error(`PF_ENV ausente ou inválido: use development, test ou production.`);
   }
 
   const port = parsePort(env.PF_HTTP_PORT ?? '5080', 'PF_HTTP_PORT');

@@ -451,3 +451,41 @@ test('F40-TC-023 fronteira: o núcleo recebe tabela pelo leitor injetado e não 
   const viaCsv = await csvEngine.preview(dp, source(FIXTURE));
   assert.equal(viaCsv.totals.lines, 5);
 });
+
+test('F40-TC-024 tabela do leitor: buracos, linhas inválidas/repetidas e linhas em branco inválidas são recusados', async () => {
+  const world = await createAccessWorld();
+  const engineWith = (table) =>
+    createImportEngine({
+      layout: COLLABORATOR_LAYOUT,
+      target: {},
+      executions: world.track(createMemoryImportExecutionStore()),
+      authorizer: world.authorizer,
+      gate: world.gate,
+      audit: world.audit,
+      commitPolicy: 'valid-rows-only',
+      tableReader: { format: 'csv', read: () => table },
+    });
+  const header = ['matrícula', 'admissão', 'função', 'vínculo', 'unidade'];
+  const row = ['S-1', '10/01/2026', 'Conferente', 'CLT', 'U1'];
+  const sparseHeader = [...header];
+  delete sparseHeader[4];
+  const sparseValues = [...row];
+  delete sparseValues[4];
+  const bad = [
+    { header: sparseHeader, records: [{ line: 2, values: row }], blankLines: [] },
+    { header, records: [{ line: 2, values: sparseValues }], blankLines: [] },
+    { header, records: [{ line: -5, values: row }], blankLines: [] },
+    {
+      header,
+      records: [
+        { line: 3, values: row },
+        { line: 3, values: row },
+      ],
+      blankLines: [],
+    },
+    { header, records: [{ line: 2, values: row }], blankLines: ['x', {}] },
+  ];
+  for (const table of bad) {
+    await assert.rejects(engineWith(table).preview(world.identity('dp'), source('qualquer')), /formato inválido/);
+  }
+});

@@ -35,20 +35,29 @@ const amount = (value, field) => {
 };
 
 /** Valida e copia um evento normalizado vindo de qualquer leitor. Campos desconhecidos são descartados. */
-export function normalizeEsocialEvent(event) {
-  if (!event || !EVENT_TYPES.includes(event.type)) {
+export function normalizeEsocialEvent(input) {
+  // Cópia simples primeiro: cada propriedade é lida uma única vez (getters/proxies não mudam valores entre leituras).
+  let event;
+  try {
+    event = structuredClone(input);
+  } catch {
+    throw invalid('evento');
+  }
+
+  const type = event?.type;
+  if (!EVENT_TYPES.includes(type)) {
     throw invalid('type');
   }
 
   const base = {
-    type: event.type,
+    type,
     eventId: text(event.eventId, 'eventId'),
     employer: optionalText(event.employer, 'employer'),
     signatureVerified: event.signatureVerified === true,
     cpf: text(event.cpf, 'cpf'),
   };
 
-  if (event.type === 'S-2200') {
+  if (type === 'S-2200') {
     return {
       ...base,
       registration: text(event.registration, 'registration'),
@@ -59,7 +68,7 @@ export function normalizeEsocialEvent(event) {
     };
   }
 
-  if (event.type === 'S-2299') {
+  if (type === 'S-2299') {
     return {
       ...base,
       registration: text(event.registration, 'registration'),

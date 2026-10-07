@@ -70,17 +70,30 @@ export function createImportEngine({
     }
 
     const table = tableReader.read(source.content);
-    const isRow = (values) => Array.isArray(values) && values.every((value) => typeof value === 'string');
-    const valid =
-      isRow(table?.header) &&
-      Array.isArray(table.records) &&
-      table.records.every((record) => Number.isInteger(record?.line) && isRow(record.values)) &&
-      Array.isArray(table.blankLines);
-    if (!valid) {
-      throw new TypeError('Leitor de tabela devolveu formato inválido.');
-    }
+    const invalidTable = () => new TypeError('Leitor de tabela devolveu formato inválido.');
+    // Copia para listas novas e densas (sem buracos nem getters), checando cada posição — every() pularia buracos.
+    const dense = (list, check) => {
+      if (!Array.isArray(list)) throw invalidTable();
+      const copy = [];
+      for (let index = 0; index < list.length; index += 1) {
+        if (!Object.hasOwn(list, index) || !check(list[index])) throw invalidTable();
+        copy.push(list[index]);
+      }
 
-    return table;
+      return copy;
+    };
+    const isText = (value) => typeof value === 'string';
+    const isLine = (value) => Number.isSafeInteger(value) && value > 0;
+
+    const header = dense(table?.header, isText);
+    let previousLine = 0;
+    const records = dense(table.records, (record) => record && typeof record === 'object').map((record) => {
+      const line = record.line;
+      if (!isLine(line) || line <= previousLine) throw invalidTable(); // linhas físicas positivas e crescentes
+      previousLine = line;
+      return { line, values: dense(record.values, isText) };
+    });
+    return { header, records, blankLines: dense(table.blankLines, isLine) };
   }
 
   /** Associa cada coluna do arquivo a uma coluna do leiaute (sem diferenciar maiúsculas/acentos). */

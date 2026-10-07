@@ -41,10 +41,15 @@ export const INITIAL_GRANTS = Object.freeze([
 
 /**
  * Grava o seed num repositório de acesso vazio.
- * @param {{ insertProfile(profile: object): Promise<void>, addGrant(grant: object): Promise<void> }} store
+ * @param {{ listProfiles(): Promise<object[]>, insertProfile(profile: object): Promise<void>, addGrant(grant: object): Promise<void> }} store
  * @param {() => string} newId
  */
 export async function applyInitialAccessSeed(store, newId) {
+  // Só em repositório vazio: reaplicar criaria um segundo perfil "oficial" com a mesma identidade técnica.
+  if ((await store.listProfiles()).length > 0) {
+    throw new Error('Seed de acesso só pode ser aplicado em repositório sem perfis.');
+  }
+
   const idsByCode = new Map();
   for (const profile of INITIAL_PROFILES) {
     const id = newId();
