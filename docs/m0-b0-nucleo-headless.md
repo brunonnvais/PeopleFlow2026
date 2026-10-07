@@ -1,0 +1,130 @@
+# M0-B0 — Núcleo funcional headless da entrega 1.0
+
+Branch `feature/m0-b0-headless`, a partir de `d084a31` (fundação M0-A1 aprovada; tag `checkpoint/m0-a1-approved` preservada).
+
+**Escopo:** regras, modelos, validações, casos de uso e testes de F35, F36, F37, F39, F40 e F41, **sem** tela, API HTTP, autenticação, banco definitivo nem componentes. Tudo o que depende do padrão da casa fica **[PENDENTE — PADRÃO DA CASA]** e substituível. F38 (grids) não faz parte desta etapa.
+
+Fonte: Especificação Funcional v2.1 (Seção 6, F35–F41; D10, D24, D25, D38, D39; Seção 11) e backlog v0.4 (tarefas 0.2 a 0.9). Perguntas: `decisoes-em-aberto.md`, seção E.
+
+## Organização técnica (provisória)
+| Pasta | Conteúdo |
+|---|---|
+| `src/server/core/` | Domínio e casos de uso, **sem I/O** (sem HTTP, sem banco, sem sistema de arquivos) — verificado por teste de arquitetura |
+| `src/server/adapters/memory/` | Repositórios em memória (portas). **Temporários e removíveis**; o mecanismo definitivo de acesso a dados aguarda o padrão da casa |
+| `tests/unit/core/` | Testes por funcionalidade |
+| `tests/fixtures/` | CSV e XML **sintéticos** (nenhum dado real) |
+
+Sem MySQL nesta etapa: nenhuma regra exige persistência real para ser provada, e migrations/acesso a dados aguardam o padrão da casa.
+
+## Princípios aplicados em todos os casos de uso
+1. Autorização **no servidor**, pela identidade resolvida no servidor (`userId` → usuário e perfis lidos do repositório); nada vindo do navegador é confiado.
+2. Toda escrita passa pelo **portão de alteração (D10)** e gera **auditoria** (F37), na mesma operação.
+3. Erros e logs **sem dado pessoal ou salarial** (mensagens com código e campo, nunca com o valor).
+4. O que a baseline não define fica como **política injetada obrigatória**, sem valor padrão: o código não escolhe sozinho (ex.: chave funcional do colaborador, unidade obrigatória, política de gravação do lote).
+
+---
+
+## F35 — Perfis de acesso e sigilo (núcleo)
+Origem: F35 [DEF] "Matriz perfil × módulo × ação (ver, criar, editar, aprovar, excluir, exportar); perfis ADMIN, RH, DP, GESTOR e COLABORADOR; o nível do perfil define o que cada um vê, inclusive salários (D25)". P4: autorização por perfil em toda ação.
+
+| ID | Regra | Origem |
+|---|---|---|
+| F35-RN-001 | Perfil é **dado** (id, código, nome, ativo). Os cinco perfis iniciais são seed; novos perfis são criados sem alterar código. Nenhum `if` pelo nome do perfil | F35 [DEF]; DV-R09 |
+| F35-RN-002 | Ações oficiais: ver, criar, editar, aprovar, excluir, exportar | F35 [DEF] |
+| F35-RN-003 | Permissão = perfil × módulo × ação. Módulos são declarados em catálogo de código (um por funcionalidade protegida) | F35 [DEF]; [DECISÃO TÉCNICA] |
+| F35-RN-004 | Usuário com vários perfis: **união** das permissões dos perfis **ativos** | [DECISÃO TÉCNICA] |
+| F35-RN-005 | Usuário inativo, usuário inexistente, identidade ausente, perfil inativo, módulo ou ação desconhecidos → **negado** (falha segura). Falha ao ler o repositório → erro, **nunca** permissão | P4; [DECISÃO TÉCNICA DE SEGURANÇA] |
+| F35-RN-006 | Sem cache: mudança de perfil ou permissão vale na próxima verificação | [DECISÃO TÉCNICA DE SEGURANÇA] |
+| F35-RN-007 | O sistema nunca fica sem usuário ativo capaz de administrar perfis | [DECISÃO TÉCNICA DE SEGURANÇA] (lição do protótipo) |
+| F35-RN-008 | Sigilo salarial por **permissão** (módulo "Remuneração do eSocial (S-1200)" × ver), concedida ao DP por seed; nunca pelo nome do perfil | F41/D39 [DEF]; D25; DV-R09 |
+
+Identidade: `Identity = { userId }`, produzida por um provedor de identidade **[PENDENTE — PADRÃO DA CASA]** (login, sessão, identidade corporativa). Nos testes, identidade fake controlada.
+
+Seed de permissões: só o que tem texto na baseline (DP cadastra/edita/desliga — F39; DP importa e confere — F40; DP carrega o XML e vê o salário do S-1200 — F41; RH parametriza — F36). ADMIN administrando perfis é **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA]** (P-40). Quem vê a auditoria, o cadastro (RH, GESTOR, COLABORADOR) etc.: **sem seed** até a resposta (P-21, P-40).
+
+Critérios de aceite: autorizado passa; sem permissão é negado; perfil inativo não concede; usuário inativo é negado mesmo com perfil válido; união de dois perfis; módulo/ação desconhecidos negados; erro do repositório não vira permissão; perfil novo criado como dado concede acesso sem código novo; não é possível inativar o último perfil/usuário administrador; toda alteração de perfil passa pelo portão D10 e é auditada.
+
+## F36 — Parametrização (núcleo)
+Origem: F36 "Prazos, regras, tipos de ausência, elegibilidade, documentos por cargo e lembretes em cadastros com status ativo/inativo, sem depender de desenvolvimento. Versão básica na 1.0".
+
+| ID | Regra | Origem |
+|---|---|---|
+| F36-RN-001 | Definição do parâmetro em catálogo de código (chave, rótulo, tipo, limites, valor inicial, origem na especificação); valor e situação (ativo/inativo) são dados | F36; [DECISÃO TÉCNICA] (como no protótipo) |
+| F36-RN-002 | Tipos: inteiro, decimal, booleano, texto; validação de tipo e limites no servidor, mensagem em pt-BR sem eco do valor | F36; [DECISÃO TÉCNICA] |
+| F36-RN-003 | Concorrência otimista por versão: alteração com versão desatualizada é recusada | [DECISÃO TÉCNICA] |
+| F36-RN-004 | Parâmetro inativo não está em vigor: `requireActive` recusa | F36 ("status ativo/inativo") |
+| F36-RN-005 | Alteração passa pelo portão D10 e é auditada (antes/depois = histórico) | F37/D10 |
+
+**Catálogo vazio nesta etapa.** Os parâmetros citados na baseline pertencem a outras entregas (validade da procuração — 1.1; limite de dias acumulados de férias — 1.2; modelo de IA — 2.1; lembretes de audiência — 2.4). Nenhum parâmetro da 1.0 foi identificado; os testes usam definições sintéticas. Pergunta P-42.
+
+## F37 — Auditoria e dupla checagem (núcleo)
+Origem: F37 [DEF] "Toda alteração de dado passa por dupla checagem e aprovação e fica registrada com usuário, data e valores antes e depois (D10)".
+
+| ID | Regra | Origem |
+|---|---|---|
+| F37-RN-001 | Registro: ator, instante UTC, operação, entidade, identificador, antes, depois, correlation ID | F37 [DEF]; [DECISÃO TÉCNICA] (instante UTC, correlação) |
+| F37-RN-002 | Trilha **append-only** pela aplicação: a porta só tem "acrescentar" e "consultar"; registros retornados são imutáveis | F37; [DECISÃO TÉCNICA DE SEGURANÇA] |
+| F37-RN-003 | Campos sensíveis mascarados no antes/depois | P4; [DECISÃO TÉCNICA DE SEGURANÇA] |
+| F37-RN-004 | Auditoria funcional ≠ log técnico: a trilha não usa o logger e o log não recebe antes/depois | P4; [DECISÃO TÉCNICA] |
+| F37-RN-005 | **Portão de alteração (D10)** obrigatório antes de qualquer escrita; se o portão recusar, nada é gravado nem auditado como aplicado | D10 [DEF] |
+
+**D10 NÃO está implementado.** Existe o contrato do portão e duas implementações: `provisional-direct` (aplica direto, **declara `d10Compliant: false`**, só para desenvolvimento e testes) e `approval-required` (recusa toda alteração direta). O fluxo operacional (quem faz a segunda checagem, como aprova) depende de P-23 e P-35. Proteção append-only **no banco** (triggers, usuário de menor privilégio) aguarda o mecanismo de dados.
+
+## F39 — Cadastro de colaboradores (núcleo)
+Origem: F39 [DEF] "o DP cadastra, edita e desliga o colaborador (ativo, afastado, desligado), com matrícula, admissão, função, vínculo e unidade".
+
+| ID | Regra | Origem |
+|---|---|---|
+| F39-RN-001 | Campos: matrícula, admissão, função, vínculo, unidade, situação. **Nenhum outro campo** (nome, CPF, empresa: P-17) | F39 [DEF] |
+| F39-RN-002 | Identidade técnica opaca (gerada), independente da chave funcional | [DECISÃO TÉCNICA] |
+| F39-RN-003 | Chave funcional de unicidade = **política injetada obrigatória** (matrícula? CPF? matrícula + empresa?) — sem padrão no código | P-24, P-32 |
+| F39-RN-004 | Unidade obrigatória ou pendente = **política injetada obrigatória** | P-33, P-34 |
+| F39-RN-005 | Situações: ativo, afastado, desligado | F39 [DEF] |
+| F39-RN-006 | Desligar: ativo/afastado → desligado | F39 [DEF] ("desliga") |
+| F39-RN-007 | Ativo ↔ afastado pela edição | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA]** (P-37) |
+| F39-RN-008 | Desligado → outra situação (readmissão) e cadastro já desligado: **bloqueados como pendentes** | P-37 |
+| F39-RN-009 | Admissão = data válida; função, vínculo e matrícula como texto (dado como está — D24) | F39; D24 |
+| F39-RN-010 | Concorrência otimista; toda escrita com F35 + portão D10 + auditoria | F35, F37 |
+
+Desligar usa a ação **editar** da matriz: **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA]** (P-39). Data de desligamento: não existe no cadastro mínimo (P-38).
+
+## F40 — Motor de importação (headless)
+Origem: F40 [DEF] "Importador Excel/CSV com prévia, validação linha a linha (CPF, datas, duplicidade), relatório de erros e gravação só depois da conferência do DP; pode ser reexecutado sem duplicar"; Seção 11 "conferência por contagem e amostra feita pelo DP é obrigatória antes de gravar"; D24 (dado como está).
+
+Fluxo: fonte estruturada → leitura → normalização → prévia → validação linha a linha → relatório de erros → conferência → gravação pelo caso de uso do módulo de destino.
+
+| ID | Regra | Origem |
+|---|---|---|
+| F40-RN-001 | Entrada = **arquivo estruturado já convertido** (contrato do estágio de entrada). Conversão PDF → IA → CSV **não** faz parte do PeopleFlow nesta etapa; fonte declarada como conversão por IA é **recusada** até o registro LGPD (P-25, P-26) | D38; Seção 11 |
+| F40-RN-002 | CSV (vírgula ou ponto e vírgula, aspas, BOM). Excel: **pendente** (leitor/biblioteca, T-06) | F40 |
+| F40-RN-003 | Colunas obrigatórias faltando → arquivo recusado inteiro, com a lista das colunas | F40 |
+| F40-RN-004 | Validação linha a linha: obrigatórios, datas (dd/mm/aaaa ou aaaa-mm-dd, data de calendário válida), CPF (dígitos verificadores) **só como validação**, sem virar chave nem ser gravado | F40; P-17 |
+| F40-RN-005 | Duplicidade no arquivo (mesma chave) e linhas idênticas repetidas: apontadas com o número das linhas | F40 |
+| F40-RN-006 | Registro já existente idêntico → ignorado (reexecução não duplica); existente com dados diferentes → erro (nada é alterado em silêncio) | F40; D10 |
+| F40-RN-007 | Relatório de erros com linha, coluna e código; **nunca o valor** | P4 |
+| F40-RN-008 | Nada é gravado sem a conferência: contagem declarada pelo DP igual ao total de linhas e amostra revisada | F40; Seção 11 |
+| F40-RN-009 | Com linhas inválidas: grava só as válidas **ou** nada — **política injetada obrigatória** | P-36 |
+| F40-RN-010 | Reexecução do mesmo arquivo já gravado não duplica (impressão digital + chave por linha) | F40 |
+| F40-RN-011 | A gravação usa o caso de uso do módulo de destino (com F35, portão D10 e auditoria por registro); o portão recebe o identificador do lote para permitir aprovação por lote no futuro | D10; P-35 |
+
+## F41 — Ponto de checagem eSocial (núcleo)
+Origem: F41 [DEF] / D39: XML S-2200, S-2299 e S-1200 importados pelo DP; divergências "admitido sem S-2200, desligado sem S-2299, função, data ou salário diferentes"; "detecta depois do evento; não impede"; "dados salariais do S-1200 visíveis só ao perfil DP"; Seção 13: sem API do eSocial.
+
+| ID | Regra | Origem |
+|---|---|---|
+| F41-RN-001 | Leitura de XML **sem DTD/entidades externas** (recusa DOCTYPE) e com limite de tamanho | [DECISÃO TÉCNICA DE SEGURANÇA] |
+| F41-RN-002 | Eventos suportados: S-2200 (evtAdmissao), S-2299 (evtDeslig), S-1200 (evtRemun); outro evento → recusado | D39 |
+| F41-RN-003 | Reimportar o mesmo evento (mesmo Id) não duplica | [DECISÃO TÉCNICA] |
+| F41-RN-004 | Divergências: admitido sem S-2200; desligado sem S-2299; função diferente; data de admissão diferente; salário diferente | F41 [DEF] |
+| F41-RN-005 | Correspondência XML × cadastro = **política injetada obrigatória** (P-45, depende de P-24) | — |
+| F41-RN-006 | Salário: referência e rubricas que compõem o salário = **políticas injetadas**; sem elas, a comparação salarial fica **pendente** (não gera divergência) | P-28 |
+| F41-RN-007 | Valores do S-1200 e divergências salariais **só** para quem tem a permissão de remuneração (seed: DP); nunca em erro ou log | F41; D39; P4 |
+| F41-RN-008 | A checagem não altera o cadastro | F41 [DEF] |
+| F41-RN-009 | Assinatura digital do XML **não verificada** (resultado informa `signatureVerified: false`) | P-29 |
+
+Data de desligamento divergente: **não comparável** enquanto o cadastro não tiver a data (P-38).
+
+## Segurança (transversal)
+- Regra de negócio não confia no front-end: os casos de uso recebem só `{ userId }` e leem perfis no servidor.
+- Dado salarial não retorna sem a permissão; erros com código/campo, sem valor; log técnico só com contagens.
+- Nenhum dado real: fixtures sintéticos (CPFs com dígitos repetidos ou gerados no teste, nomes "Pessoa Sintética").

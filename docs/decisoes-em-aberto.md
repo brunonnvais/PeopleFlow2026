@@ -27,9 +27,36 @@ Fonte: Especificação v2.1 (Seção 10) e R0 (`rebaseline-v2.1/05` e `09`). Nen
 | T-03 | Autenticação | Nada decidido (padrão da casa) |
 | T-04 | Acesso a dados e migrations | Nada decidido para a aplicação (ADR 0004) |
 | T-05 | CI/CD de plataforma e deploy | `npm run ci` local até o padrão da casa |
+| T-06 | Leitura de Excel (.xlsx) no importador (F40) | Biblioteca ou padrão da casa; até lá só CSV |
+| T-07 | Persistência do núcleo M0-B0 | Repositórios em memória (`src/server/adapters/memory/`), removíveis; trilha append-only no banco aguarda T-04 |
 
 ## C. Divergências documentais (v2.1 prevalece)
 Lista completa em `rebaseline-v2.1/05-divergencias-documentais.md` (DV-R01 a DV-R11). As que tocam a M0: **DV-R01 (D10)** — não reduzir a dupla checagem a "dado sensível"; **DV-R06** definição de pronto continua [PROPOSTA]; **DV-R09** salário do S-1200 por permissão concedida ao DP, nunca regra pelo nome do perfil.
 
 ## D. Perguntas antes de cada parte da M0
 Lista completa em `rebaseline-v2.1/09-perguntas-antes-da-reescrita.md` (P-01 a P-31).
+
+## E. Perguntas funcionais do núcleo headless (M0-B0)
+Nenhuma foi resolvida no código. Onde a resposta muda comportamento, o código exige a **política explícita** (sem padrão) ou bloqueia a operação como pendente. Detalhe em `m0-b0-nucleo-headless.md`.
+
+| ID | Pergunta | Efeito no código enquanto aberta |
+|---|---|---|
+| P-17 | CPF pertence ao cadastro persistido do F39? E nome e código de empresa (os 493 vêm em dois códigos de empresa)? | Cadastro só com matrícula, admissão, função, vínculo, unidade e situação. CPF só é **validado** na importação, não é gravado |
+| P-24 | Chave funcional do colaborador: matrícula, CPF ou combinação? | Chave = política injetada obrigatória; identidade técnica opaca |
+| P-32 | Matrícula é única globalmente ou por empresa? | Idem P-24 |
+| P-33 | Como preencher "unidade" na carga inicial, se o relatório disponível não a traz? | Política injetada |
+| P-34 | Unidade pode ficar pendente durante a carga? | Política injetada obrigatória (`unitRequired`) |
+| P-23 | Quem executa a segunda checagem D10 no cadastro de colaborador? | Portão D10 existe; fluxo não implementado; nada declarado como D10 cumprido |
+| P-35 | Na carga dos 493, D10 aprova linha a linha, por lote ou a importação completa? | O portão recebe o identificador do lote; decisão pendente |
+| P-36 | Com linhas inválidas, a importação grava as válidas ou nada? | Política injetada obrigatória (`commitPolicy`) |
+| P-37 | Transições de situação: ativo ↔ afastado pela edição? Readmissão de desligado? Cadastro já como desligado? | Ativo ↔ afastado = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]; o resto bloqueado como pendente |
+| P-38 | O cadastro guarda data (e motivo) do desligamento? (F41 compara "data") | Sem campo; comparação de data de desligamento não realizada |
+| P-39 | "Desligar" usa a ação Editar da matriz ou uma ação própria? | Editar = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] |
+| P-40 | Matriz inicial: quem administra perfis (ADMIN?), quem vê a auditoria, quem vê o cadastro (P-21)? | Seed só com o que tem texto; ADMIN em perfis = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] |
+| P-41 | D25: "nível de sigilo" é uma escala de níveis por perfil ou permissões por dado sensível? | Implementado como permissão por módulo (ex.: remuneração do S-1200) |
+| P-42 | Quais parâmetros (F36) pertencem à 1.0? | Catálogo vazio; motor testado com definições sintéticas |
+| P-43 | Conferência do F40: tamanho/critério da amostra; contagem comparada com qual total do Alterdata? | Exige contagem declarada = total de linhas e confirmação da amostra |
+| P-44 | F41: "admitido sem S-2200" vale para todo o cadastro ou só admissões a partir de uma data (ex.: entrada em uso)? | O chamador escolhe o conjunto comparado |
+| P-28 | F41: comparar "salário diferente" com o quê (F39 não tem salário)? Quais rubricas do S-1200 formam o salário? | Referência e rubricas = políticas injetadas; sem elas, comparação salarial pendente |
+| P-45 | F41: correspondência entre o XML e o cadastro (matrícula? CPF? empresa?) | Política injetada obrigatória (depende de P-24) |
+| P-29 | F41: versão do leiaute; validar a assinatura do XML? | Assinatura não verificada; resultado informa `signatureVerified: false` |
