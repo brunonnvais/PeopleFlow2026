@@ -1,7 +1,9 @@
 // Entrega dos arquivos do front-end (JavaScript puro + CSS), sem framework.
 // Protegido contra path traversal; rotas de página sem extensão recebem o index.html (navegação por URL).
+// A mesma tabela de rotas do front-end decide o status: página desconhecida recebe o index.html com 404.
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { resolveRoute } from '../../web/js/routes.js';
 
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -36,7 +38,7 @@ export function resolvePublicPath(root, urlPath) {
   return candidate === base || candidate.startsWith(base + sep) ? candidate : null;
 }
 
-/** Página (sem extensão) → index.html; arquivo com extensão → o próprio arquivo, se existir. */
+/** Página (sem extensão) → index.html (404 se a rota não existe); arquivo com extensão → o próprio arquivo, se existir. */
 export async function serveStatic(root, urlPath) {
   const isPageRoute = extname(urlPath) === '';
   const target = isPageRoute ? join(resolve(root), 'index.html') : resolvePublicPath(root, urlPath);
@@ -50,7 +52,8 @@ export async function serveStatic(root, urlPath) {
       return { status: 404 };
     }
 
-    return { status: 200, body: await readFile(target), contentType: CONTENT_TYPES[extname(target)] ?? 'application/octet-stream' };
+    const status = isPageRoute && resolveRoute(urlPath).page === 'notFound' ? 404 : 200;
+    return { status, body: await readFile(target), contentType: CONTENT_TYPES[extname(target)] ?? 'application/octet-stream' };
   } catch {
     return { status: 404 };
   }

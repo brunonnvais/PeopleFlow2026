@@ -8,12 +8,12 @@ const pages = {
   home: () => [
     el('h1', {}, ['PeopleFlow']),
     el('p', {}, ['Sistema de Gestão de Pessoas do Grupo Serbom.']),
-    el('p', { class: 'pf-muted' }, ['Fundação técnica da entrega 1.0 (M0-A1). Nenhum módulo funcional está disponível ainda.']),
+    el('p', { class: 'pf-muted' }, ['Fundação técnica do PeopleFlow v2.1. Nenhum módulo funcional está disponível ainda.']),
   ],
   about: () => [
     el('h1', {}, ['Situação do projeto']),
     el('p', {}, ['Baseline vigente: Especificação Funcional v2.1. Planejamento: Backlog da Fase 1 v0.4 (documento derivado).']),
-    el('p', {}, ['Padrão técnico do ImobGest: pendente do modelo a ser fornecido. Componentes visuais desta tela são provisórios.']),
+    el('p', {}, ['Padrão técnico da casa: pendente do modelo a ser fornecido. Componentes visuais desta tela são provisórios.']),
   ],
   notFound: () => [
     el('h1', {}, ['Página não encontrada']),

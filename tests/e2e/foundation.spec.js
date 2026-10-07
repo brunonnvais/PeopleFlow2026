@@ -2,13 +2,25 @@
 // Cenários portados do protótipo como CRITÉRIOS (não código): título por tela, URL como estado,
 // voltar/avançar/refresh, "não encontrado" útil, celular sem rolagem horizontal, alvos de toque, sem erro de console.
 import { test, expect } from '@playwright/test';
+import { resolveRoute } from '../../src/web/js/routes.js';
 
 const consoleErrors = new WeakMap();
+
+// O 404 do próprio documento numa rota de página inexistente é esperado (o navegador o registra no console).
+// Qualquer outro recurso com erro (CSS, JS, imagem, rota existente) continua sendo falha.
+function isExpectedNotFoundDocument(page, message) {
+  const resourceUrl = message.location().url;
+  if (!message.text().includes('status of 404') || !resourceUrl || resourceUrl !== page.url()) {
+    return false;
+  }
+
+  return resolveRoute(new URL(resourceUrl).pathname).page === 'notFound';
+}
 
 test.beforeEach(async ({ page }) => {
   const errors = [];
   consoleErrors.set(page, errors);
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('console', (message) => message.type() === 'error' && !isExpectedNotFoundDocument(page, message) && errors.push(message.text()));
   page.on('pageerror', (error) => errors.push(error.message));
 });
 
@@ -41,8 +53,10 @@ test('navegação por um clique, URL como estado, voltar/avançar e refresh', as
 });
 
 test('rota inexistente: "não encontrado" com caminho de volta, sem repetir o endereço no título', async ({ page }) => {
-  await page.goto('/colaboradores/999');
+  const response = await page.goto('/colaboradores/999');
+  expect(response.status()).toBe(404);
   await expect(page).toHaveTitle('Página não encontrada · PeopleFlow');
+  await expect(page.getByText('O endereço acessado não existe.')).toBeVisible();
   await page.getByRole('link', { name: 'Voltar ao início' }).click();
   await expect(page).toHaveURL(/\/$/);
 });

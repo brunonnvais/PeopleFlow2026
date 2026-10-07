@@ -34,10 +34,25 @@ test('health, cabeçalhos de segurança e página por URL', async () => {
       assert.equal(health.headers.get(name), value, name);
     }
 
-    const page = await fetch(`${base}/qualquer/rota`);
-    assert.equal(page.status, 200);
-    assert.match(await page.text(), /<html lang="pt-BR">/);
+    for (const path of ['/', '/sobre', '/sobre/']) {
+      const page = await fetch(`${base}${path}`);
+      assert.equal(page.status, 200, path);
+      assert.match(await page.text(), /<html lang="pt-BR">/);
+    }
+
     assert.equal((await fetch(`${base}/js/inexistente.js`)).status, 404);
+  });
+});
+
+test('rota de página inexistente responde 404 com a página amigável, sem detalhe interno', async () => {
+  await withServer(async (base) => {
+    const page = await fetch(`${base}/colaboradores/999`);
+    assert.equal(page.status, 404);
+    assert.equal(page.headers.get('content-type'), 'text/html; charset=utf-8');
+    const html = await page.text();
+    assert.match(html, /<html lang="pt-BR">/);
+    assert.ok(!/at .+\.js:\d+|Error:|stack/i.test(html));
+    assert.equal((await fetch(`${base}/colaboradores/999`, { method: 'HEAD' })).status, 404);
   });
 });
 

@@ -46,8 +46,8 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT }) {
         send(404, JSON.stringify({ error: 'Recurso não encontrado.' }), 'application/json; charset=utf-8');
       } else {
         const file = await serveStatic(publicRoot, path);
-        if (file.status === 200) {
-          send(200, request.method === 'HEAD' ? undefined : file.body, file.contentType);
+        if (file.body) {
+          send(file.status, request.method === 'HEAD' ? undefined : file.body, file.contentType);
         } else {
           send(file.status, file.status === 400 ? 'Requisição inválida.' : 'Não encontrado.', 'text/plain; charset=utf-8');
         }
