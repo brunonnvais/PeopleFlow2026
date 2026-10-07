@@ -35,8 +35,14 @@ export function createMemoryAccessStore() {
       return [...profiles.values()].map(copy);
     },
     async updateProfile(profile, expectedVersion) {
-      if (profiles.get(profile.id)?.version !== expectedVersion) {
+      const current = profiles.get(profile.id);
+      if (current?.version !== expectedVersion) {
         throw new ConcurrencyError();
+      }
+
+      // systemKey é imutável (no banco real: coluna sem UPDATE pela aplicação).
+      if ((current.systemKey ?? null) !== (profile.systemKey ?? null)) {
+        throw new TypeError('A identidade técnica (systemKey) de um perfil não pode ser alterada.');
       }
 
       profiles.set(profile.id, copy(profile));

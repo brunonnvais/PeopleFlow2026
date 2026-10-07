@@ -1,13 +1,26 @@
 // F35 — Dados iniciais (seed). Perfis e permissões são DADOS: podem ser alterados sem mudar código.
 // Cada permissão cita a origem. O que não tem texto na baseline não recebe seed (P-21, P-40).
 
+/**
+ * Identidade técnica ESTÁVEL dos perfis oficiais da baseline (F35 [DEF]). Não é o texto visível do perfil:
+ * é gravada só pelo seed, é imutável e nenhum perfil criado pela aplicação a recebe. Não é enum de perfis:
+ * perfis continuam dinâmicos; a systemKey só identifica os oficiais quando a baseline nomeia um deles numa regra.
+ */
+export const SYSTEM_PROFILE_KEYS = Object.freeze({
+  admin: 'system:admin',
+  rh: 'system:rh',
+  dp: 'system:dp',
+  gestor: 'system:gestor',
+  colaborador: 'system:colaborador',
+});
+
 /** Perfis iniciais citados em F35 [DEF]. */
 export const INITIAL_PROFILES = Object.freeze([
-  { code: 'ADMIN', name: 'Administrador' },
-  { code: 'RH', name: 'Recursos Humanos' },
-  { code: 'DP', name: 'Departamento Pessoal' },
-  { code: 'GESTOR', name: 'Gestor' },
-  { code: 'COLABORADOR', name: 'Colaborador' },
+  { systemKey: SYSTEM_PROFILE_KEYS.admin, code: 'ADMIN', name: 'Administrador' },
+  { systemKey: SYSTEM_PROFILE_KEYS.rh, code: 'RH', name: 'Recursos Humanos' },
+  { systemKey: SYSTEM_PROFILE_KEYS.dp, code: 'DP', name: 'Departamento Pessoal' },
+  { systemKey: SYSTEM_PROFILE_KEYS.gestor, code: 'GESTOR', name: 'Gestor' },
+  { systemKey: SYSTEM_PROFILE_KEYS.colaborador, code: 'COLABORADOR', name: 'Colaborador' },
 ]);
 
 const grants = (profile, module, actions, origin) => actions.map((action) => ({ profile, module, action, origin }));
@@ -22,10 +35,8 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DP', 'collaborators', ['view', 'create', 'edit'], 'F39; P-39'),
   // F40 [DEF]: "gravação só depois da conferência do DP"; backlog 0.7/0.8 (piloto Meire).
   ...grants('DP', 'imports', ['view', 'create'], 'F40'),
-  // F41 [DEF]: o DP carrega os XML e vê as divergências.
+  // F41 [DEF]: o DP carrega os XML e vê as divergências. (Salário do S-1200: regra própria, não permissão — ver catalog.js.)
   ...grants('DP', 'esocial', ['view', 'create'], 'F41'),
-  // F41 [DEF] / D39: "Dados salariais do S-1200 visíveis só ao perfil DP".
-  ...grants('DP', 'esocial-remuneration', ['view'], 'F41; D39'),
 ]);
 
 /**
@@ -38,7 +49,7 @@ export async function applyInitialAccessSeed(store, newId) {
   for (const profile of INITIAL_PROFILES) {
     const id = newId();
     idsByCode.set(profile.code, id);
-    await store.insertProfile({ id, code: profile.code, name: profile.name, active: true, version: 1 });
+    await store.insertProfile({ id, systemKey: profile.systemKey, code: profile.code, name: profile.name, active: true, version: 1 });
   }
 
   for (const grant of INITIAL_GRANTS) {

@@ -1,8 +1,13 @@
-// F41 / D39 — Leitura dos eventos do eSocial baixados do portal pelo DP: S-2200 (admissão), S-2299 (desligamento), S-1200 (remuneração).
-// Só os campos usados na checagem. Erros dizem qual elemento falta, nunca o valor. Assinatura não verificada (P-29).
-import { childAt, childrenNamed, findFirst, findFirstWhere, parseXml, textAt } from './xml-reader.js';
-import { ValidationError } from '../shared/errors.js';
-import { parseDate } from '../shared/values.js';
+// ADAPTADOR F41 — XML do eSocial → evento normalizado (core/esocial/esocial-event-model.js).
+// ⚠ TESTE / PROTÓTIPO SINTÉTICO — NÃO APROVADO PARA XML REAL DO ESOCIAL.
+// O leitor real fica [PENDENTE — PADRÃO DA CASA]: parser XML consolidado e configurado (namespaces, limites, entidades externas
+// desabilitadas, DOCTYPE proibido, tamanho máximo, erro seguro, XML malformado). Assinatura não verificada (P-29).
+import { childAt, childrenNamed, findFirst, findFirstWhere, parseXml, textAt } from './synthetic-xml-reader.js';
+import { ValidationError } from '../../core/shared/errors.js';
+import { parseDate } from '../../core/shared/values.js';
+
+/** Este leitor NÃO pode ser usado com XML real (verificado por quem compõe o serviço). */
+export const APPROVED_FOR_REAL_ESOCIAL_XML = false;
 
 /** Elemento do evento → código do evento. */
 export const SUPPORTED_EVENTS = Object.freeze({ evtAdmissao: 'S-2200', evtDeslig: 'S-2299', evtRemun: 'S-1200' });
@@ -116,12 +121,8 @@ export function parseEsocialEvent(xml) {
   };
 }
 
-/** Referências de vínculo do evento (para a correspondência com o cadastro). S-1200 pode ter mais de uma matrícula. */
-export function eventReferences(event) {
-  if (event.type === 'S-1200') {
-    const registrations = [...new Set(event.items.map((item) => item.registration))];
-    return registrations.map((registration) => ({ cpf: event.cpf, registration, employer: event.employer }));
-  }
-
-  return [{ cpf: event.cpf, registration: event.registration, employer: event.employer }];
-}
+/** Porta "leitor de eventos" para o serviço do núcleo. Somente testes/protótipo (APPROVED_FOR_REAL_ESOCIAL_XML = false). */
+export const syntheticEsocialEventReader = Object.freeze({
+  approvedForRealData: APPROVED_FOR_REAL_ESOCIAL_XML,
+  read: parseEsocialEvent,
+});

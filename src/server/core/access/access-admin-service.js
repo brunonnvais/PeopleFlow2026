@@ -81,7 +81,8 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         });
       }
 
-      const profile = { id: newId(), code: normalizedCode, name: requireText(name, 'nome'), active: true, version: 1 };
+      // Perfil criado pela aplicação nunca recebe systemKey (identidade técnica só dos perfis oficiais do seed).
+      const profile = { id: newId(), systemKey: null, code: normalizedCode, name: requireText(name, 'nome'), active: true, version: 1 };
       if ((await store.listProfiles()).some((existing) => existing.code === profile.code)) {
         throw new ValidationError('duplicate-code', 'Já existe um perfil com este código.', { field: 'código' });
       }

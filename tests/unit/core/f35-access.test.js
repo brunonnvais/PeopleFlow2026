@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS, MODULES } from '../../../src/server/core/access/catalog.js';
-import { INITIAL_PROFILES } from '../../../src/server/core/access/seed.js';
-import { createAuthorizer } from '../../../src/server/core/access/authorizer.js';
+import { INITIAL_PROFILES, SYSTEM_PROFILE_KEYS } from '../../../src/server/core/access/seed.js';
+import { createAuthorizer, unionOfActiveProfiles } from '../../../src/server/core/access/authorizer.js';
 import { createAccessAdminService } from '../../../src/server/core/access/access-admin-service.js';
 import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
 import { AccessDeniedError, ChangeNotApprovedError, ConcurrencyError } from '../../../src/server/core/shared/errors.js';
@@ -30,18 +30,55 @@ test('F35-TC-002 autorizado passa; sem permissão é negado', async () => {
   await assert.rejects(authorizer.ensure(identity('colaborador'), 'collaborators', 'view'), AccessDeniedError);
 });
 
-test('F35-TC-003 salário do S-1200 por permissão concedida ao DP, não pelo nome do perfil', async () => {
+test('F35-TC-003 perfis oficiais têm identidade técnica estável (systemKey), imutável e exclusiva do seed', async () => {
   const world = await createAccessWorld();
-  const { authorizer, identity, store } = world;
-  assert.equal(await authorizer.can(identity('dp'), 'esocial-remuneration', 'view'), true);
-  assert.equal(await authorizer.can(identity('rh'), 'esocial-remuneration', 'view'), false);
-  assert.equal(await authorizer.can(identity('admin'), 'esocial-remuneration', 'view'), false);
+  const official = await world.store.listProfiles();
+  assert.deepEqual(
+    official.map((profile) => profile.systemKey),
+    Object.values(SYSTEM_PROFILE_KEYS),
+  );
 
-  // Um perfil novo, com outro nome, recebe a mesma permissão como dado e passa a ver; nenhum código mudou.
-  await store.insertProfile({ id: 'p-folha', code: 'FOLHA', name: 'Folha', active: true, version: 1 });
-  await store.addGrant({ profileId: 'p-folha', module: 'esocial-remuneration', action: 'view' });
-  await store.saveUser({ id: 'u-folha', active: true, profileIds: ['p-folha'] });
-  assert.equal(await authorizer.can({ userId: 'u-folha' }, 'esocial-remuneration', 'view'), true);
+  // Perfil criado pela aplicação nunca recebe systemKey, mesmo que a entrada tente enviar uma.
+  const service = adminService(world);
+  const custom = await service.createProfile(
+    world.identity('admin'),
+    { code: 'FOLHA', name: 'Folha', systemKey: SYSTEM_PROFILE_KEYS.dp },
+    'c',
+  );
+  assert.equal(custom.systemKey, null);
+
+  // A systemKey não pode ser trocada no repositório (nem para tirar nem para dar a identidade oficial).
+  const dp = await world.store.getProfile(world.profileIds.get('DP'));
+  await assert.rejects(world.store.updateProfile({ ...dp, systemKey: null, version: 2 }, 1), /systemKey/);
+  await assert.rejects(world.store.updateProfile({ ...custom, systemKey: SYSTEM_PROFILE_KEYS.dp, version: 2 }, 1), /systemKey/);
+
+  // O texto visível do perfil não importa: renomear o DP oficial mantém a identidade técnica.
+  await world.store.updateProfile({ ...dp, name: 'Folha de Pagamento', code: 'FOLHA_PGTO', version: 2 }, 1);
+  assert.equal(await world.authorizer.hasActiveSystemProfile(world.identity('dp'), SYSTEM_PROFILE_KEYS.dp), true);
+});
+
+test('F35-TC-018 múltiplos perfis: UNIÃO é [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (P-47), injetada e substituível', async () => {
+  const world = await createAccessWorld();
+  // Sem estratégia o autorizador não monta: a regra não está na baseline.
+  assert.throws(
+    () => createAuthorizer({ store: world.store }),
+    (error) => error.details.question === 'P-47',
+  );
+
+  await world.store.saveUser({ id: 'u-duplo', active: true, profileIds: [world.profileIds.get('RH'), world.profileIds.get('DP')] });
+  const duplo = { userId: 'u-duplo' };
+  const union = createAuthorizer({ store: world.store, combineProfiles: unionOfActiveProfiles });
+  assert.equal(await union.can(duplo, 'parameters', 'edit'), true); // vem do RH
+  assert.equal(await union.can(duplo, 'collaborators', 'create'), true); // vem do DP
+
+  // Outra estratégia (ex.: "perfil principal" = primeiro da lista) entra sem mudar o autorizador.
+  const primaryOnly = ({ user, activeProfiles, grants, module, action }) => {
+    const primary = activeProfiles.find((profile) => profile.id === user.profileIds[0]);
+    return Boolean(primary) && grants.some((g) => g.profileId === primary.id && g.module === module && g.action === action);
+  };
+  const byPrimary = createAuthorizer({ store: world.store, combineProfiles: primaryOnly });
+  assert.equal(await byPrimary.can(duplo, 'parameters', 'edit'), true);
+  assert.equal(await byPrimary.can(duplo, 'collaborators', 'create'), false);
 });
 
 test('F35-TC-004 perfil inativo não concede; usuário inativo é negado mesmo com perfil válido', async () => {
@@ -55,7 +92,7 @@ test('F35-TC-004 perfil inativo não concede; usuário inativo é negado mesmo c
   assert.equal(await world.authorizer.can(world.identity('dp'), 'collaborators', 'view'), false);
 });
 
-test('F35-TC-005 união: usuário com dois perfis ativos tem a soma; perfil inativo sai da soma', async () => {
+test('F35-TC-005 união ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-47): dois perfis ativos somam; perfil inativo sai da soma', async () => {
   const { authorizer, store, profileIds } = await createAccessWorld();
   await store.saveUser({ id: 'u-duplo', active: true, profileIds: [profileIds.get('RH'), profileIds.get('DP')] });
   const duplo = { userId: 'u-duplo' };
@@ -85,6 +122,7 @@ test('F35-TC-006 falha segura: identidade ausente, usuário inexistente, módulo
 
 test('F35-TC-007 falha no repositório vira erro, nunca permissão', async () => {
   const failing = createAuthorizer({
+    combineProfiles: unionOfActiveProfiles,
     store: {
       getUser: async () => ({ id: 'u', active: true, profileIds: ['p'] }),
       getProfiles: async () => {

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PARAMETER_CATALOG, defineCatalog } from '../../../src/server/core/parameters/parameter-definitions.js';
 import { createParameterService } from '../../../src/server/core/parameters/parameter-service.js';
+import { createAuditQueryService } from '../../../src/server/core/audit/audit-query-service.js';
 import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
 import { AccessDeniedError, ChangeNotApprovedError, ConcurrencyError, NotFoundError } from '../../../src/server/core/shared/errors.js';
 import { createMemoryParameterStore } from '../../../src/server/adapters/memory/memory-parameter-store.js';
@@ -79,7 +80,7 @@ test('F36-TC-005 ativo/inativo: parâmetro inativo não está em vigor; reativad
   assert.equal(await service.requireActiveValue('teste.dias-limite'), 30);
 });
 
-test('F36-TC-006 histórico pela auditoria (antes/depois) e valor sensível mascarado', async () => {
+test('F36-TC-006 histórico pela auditoria: canônico com antes/depois reais; valor sensível classificado e mascarado na leitura', async () => {
   const { world, service, rh } = await setup();
   await service.update(rh, 'teste.dias-limite', { value: 60 }, 0, 'corr-a');
   await service.update(rh, 'teste.codigo', { value: 9876 }, 0, 'corr-b');
@@ -87,8 +88,15 @@ test('F36-TC-006 histórico pela auditoria (antes/depois) e valor sensível masc
   assert.equal(first.before.value, 30);
   assert.equal(first.after.value, 60);
   assert.equal(first.correlationId, 'corr-a');
-  assert.equal(second.after.value, '***');
-  assert.ok(!JSON.stringify(second).includes('9876'));
+  assert.equal(second.after.value, 9876);
+  assert.deepEqual(second.sensitiveFields, ['value']);
+
+  await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'audit', action: 'view' });
+  const projected = await createAuditQueryService({ audit: world.audit, authorizer: world.authorizer }).list(rh, {
+    entityType: 'parameter',
+  });
+  assert.equal(projected[1].after.value, '***');
+  assert.ok(!JSON.stringify(projected[1]).includes('9876'));
 });
 
 test('F36-TC-007 só quem tem permissão consulta e altera; chave inexistente não existe', async () => {

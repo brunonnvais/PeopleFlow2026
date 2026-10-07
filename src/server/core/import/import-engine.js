@@ -1,9 +1,8 @@
 // F40 — Motor genérico de importação (headless). F40 [DEF]: "prévia, validação linha a linha (CPF, datas, duplicidade), relatório de erros
 // e gravação só depois da conferência do DP; pode ser reexecutado sem duplicar". Seção 11: conferência por contagem e amostra obrigatória.
-// Fluxo: fonte estruturada → leitura → normalização → prévia/validação → relatório → conferência → gravação pelo caso de uso de destino.
+// Fluxo: fonte estruturada → leitor (adaptador) → tabela → normalização → prévia/validação → relatório → conferência → gravação.
 import { createHash, randomUUID } from 'node:crypto';
 import { acceptImportSource } from './input-contract.js';
-import { parseCsv } from './csv-reader.js';
 import { applyChange } from '../shared/apply-change.js';
 import { DomainError, NotFoundError, PendingDecisionError, ValidationError, requirePolicy } from '../shared/errors.js';
 import { comparableText, isValidCpf, parseDate } from '../shared/values.js';
@@ -31,7 +30,8 @@ const noopLogger = { info() {}, warn() {} };
  *   target: { module: string, validate(input: object): { data: object, key: string }, findExisting(identity: object, key: string): Promise<object|null>,
  *             isSame(existing: object, data: object): boolean, create(identity: object, data: object, correlationId: string, options: { batchId: string }): Promise<object> },
  *   commitPolicy: 'all-or-nothing'|'valid-rows-only', executions: object, authorizer: object, gate: object, audit: object,
- *   transaction?: Function, clock?: () => Date, newId?: () => string, logger?: object, previewSize?: number }} deps
+ *   transaction?: Function, clock?: () => Date, newId?: () => string, logger?: object, previewSize?: number,
+ *   tableReader: { format: string, read(content: string): { header: string[], records: { line: number, values: string[] }[], blankLines: number[] } } }} deps
  */
 export function createImportEngine({
   layout,
@@ -46,7 +46,13 @@ export function createImportEngine({
   newId = randomUUID,
   logger = noopLogger,
   previewSize = 20,
+  tableReader,
 }) {
+  // Fronteira: o núcleo recebe TABELA (cabeçalho + registros com a linha física); a sintaxe do arquivo fica no adaptador.
+  if (typeof tableReader?.read !== 'function') {
+    throw new TypeError('Leitor de tabela não informado.');
+  }
+
   requirePolicy(commitPolicy, 'política de gravação do lote', 'P-36');
   if (!COMMIT_POLICIES.includes(commitPolicy)) {
     throw new TypeError(`Política de gravação desconhecida: ${commitPolicy}`);
@@ -55,6 +61,26 @@ export function createImportEngine({
   // "Tudo ou nada" só é verdade com transação: sem ela, uma falha no meio do lote deixaria linhas gravadas (T-04).
   if (commitPolicy === 'all-or-nothing' && typeof transaction !== 'function') {
     throw new PendingDecisionError('transaction-required', 'A política "tudo ou nada" exige transação (mecanismo de dados, T-04).', 'T-04');
+  }
+
+  /** Lê a fonte aceita pelo leitor injetado e confere a forma da tabela (o núcleo não confia no adaptador). */
+  function readTable(source) {
+    if (tableReader.format !== source.format) {
+      throw new ValidationError('unsupported-format', 'Formato não suportado.', { field: 'formato' });
+    }
+
+    const table = tableReader.read(source.content);
+    const isRow = (values) => Array.isArray(values) && values.every((value) => typeof value === 'string');
+    const valid =
+      isRow(table?.header) &&
+      Array.isArray(table.records) &&
+      table.records.every((record) => Number.isInteger(record?.line) && isRow(record.values)) &&
+      Array.isArray(table.blankLines);
+    if (!valid) {
+      throw new TypeError('Leitor de tabela devolveu formato inválido.');
+    }
+
+    return table;
   }
 
   /** Associa cada coluna do arquivo a uma coluna do leiaute (sem diferenciar maiúsculas/acentos). */
@@ -207,7 +233,7 @@ export function createImportEngine({
     async preview(identity, source) {
       await authorizer.ensure(identity, MODULE, 'create');
       const accepted = acceptImportSource(source);
-      const { header, records, blankLines } = parseCsv(accepted.content);
+      const { header, records, blankLines } = readTable(accepted);
       const { columns, ignoredColumns } = mapHeader(header);
       const rows = records.map((record) => readRow(record, columns));
       flagDuplicates(rows);

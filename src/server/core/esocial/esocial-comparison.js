@@ -1,7 +1,7 @@
 // F41 — Comparação do cadastro (F39) com os eventos do eSocial. F41 [DEF]: "admitido sem S-2200, desligado sem S-2299, função, data ou
 // salário diferentes". Detecta depois do evento; não impede e não altera o cadastro.
 // Correspondência XML × cadastro (P-45) e referência salarial (P-28) são políticas injetadas: o código não escolhe.
-import { eventReferences } from './esocial-events.js';
+import { eventReferences } from './esocial-event-model.js';
 import { requirePolicy } from '../shared/errors.js';
 import { comparableText } from '../shared/values.js';
 

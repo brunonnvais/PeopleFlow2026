@@ -11,11 +11,19 @@ import { ChangeNotApprovedError } from '../shared/errors.js';
  *     Lança ChangeNotApprovedError se a alteração não pode ser aplicada agora.
  */
 
+/** Ambientes em que o portão que aplica direto pode ser montado. Qualquer outro (inclusive ausente) falha fechado. */
+export const DIRECT_GATE_ENVIRONMENTS = Object.freeze(['development', 'test']);
+
 /**
  * Aplica direto. SOMENTE desenvolvimento e testes: NÃO é dupla checagem e NÃO cumpre D10.
- * [ASSUNÇÃO TÉCNICA TEMPORÁRIA] até a definição de P-23/P-35.
+ * [ASSUNÇÃO TÉCNICA TEMPORÁRIA] até a definição de P-23/P-35. Exige o ambiente explícito: não pode ser escolhido em silêncio
+ * fora de Development/Test.
  */
-export function createProvisionalDirectGate({ onRequest = () => {} } = {}) {
+export function createProvisionalDirectGate({ environment, onRequest = () => {} } = {}) {
+  if (!DIRECT_GATE_ENVIRONMENTS.includes(environment)) {
+    throw new Error('Portão que aplica direto (não aderente à D10) só pode ser usado em development ou test.');
+  }
+
   return Object.freeze({
     kind: 'provisional-direct',
     d10Compliant: false,
@@ -36,4 +44,14 @@ export function createApprovalRequiredGate({ onRequest = () => {} } = {}) {
       throw new ChangeNotApprovedError();
     },
   });
+}
+
+/**
+ * Composição do portão por ambiente. Enquanto D10 não estiver implementado, todo ambiente que não seja development/test
+ * (produção, homologação, ambiente desconhecido ou ausente) recebe o portão que RECUSA toda alteração: falha fechada.
+ */
+export function selectChangeGate({ environment, onRequest } = {}) {
+  return DIRECT_GATE_ENVIRONMENTS.includes(environment)
+    ? createProvisionalDirectGate({ environment, onRequest })
+    : createApprovalRequiredGate({ onRequest });
 }

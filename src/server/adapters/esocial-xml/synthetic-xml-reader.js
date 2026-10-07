@@ -1,7 +1,7 @@
-// F41 — Leitor de XML mínimo e SEGURO, sem dependência: elementos, atributos, texto, CDATA, comentários e entidades padrão.
-// [DECISÃO TÉCNICA DE SEGURANÇA] DOCTYPE/ENTITY são recusados (sem DTD, sem entidade externa: evita XXE e "billion laughs"); limite de tamanho.
-// Prefixos de namespace são descartados (eSocial usa namespace por evento). Não valida esquema (XSD) nem assinatura (P-29).
-import { ValidationError } from '../shared/errors.js';
+// ⚠ TESTE / PROTÓTIPO SINTÉTICO — NÃO APROVADO PARA XML REAL DO ESOCIAL. Leitor de XML mínimo, sem dependência, usado só com os XML
+// sintéticos dos testes. Recusa DOCTYPE/ENTITY, limita tamanho e profundidade, valida caracteres XML 1.0; descarta prefixos de namespace.
+// O parser real fica [PENDENTE — PADRÃO DA CASA] (biblioteca consolidada e configurada). Não valida XSD nem assinatura (P-29).
+import { ValidationError } from '../../core/shared/errors.js';
 
 export const MAX_XML_LENGTH = 2_000_000;
 /** [DECISÃO TÉCNICA DE SEGURANÇA] profundidade máxima de aninhamento (eventos do eSocial têm poucos níveis). */

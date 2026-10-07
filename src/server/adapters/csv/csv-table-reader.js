@@ -1,6 +1,7 @@
-// F40 — Leitor CSV (RFC 4180) sem dependência: aspas, "" escapado, quebra de linha dentro de aspas, CRLF/LF, BOM,
-// separador vírgula ou ponto e vírgula (CSV do Excel em pt-BR). Cada registro guarda a linha física em que começa.
-import { ValidationError } from '../shared/errors.js';
+// ADAPTADOR F40 — CSV (RFC 4180) → tabela (cabeçalho + registros com a linha física). O núcleo não conhece a sintaxe do arquivo.
+// Sem dependência: aspas, "" escapado, quebra dentro de aspas, CRLF/LF/CR, BOM, separador vírgula ou ponto e vírgula (Excel pt-BR).
+// [ASSUNÇÃO TÉCNICA TEMPORÁRIA] substituível pelo leitor do padrão da casa; Excel continua pendente (T-06).
+import { ValidationError } from '../../core/shared/errors.js';
 
 /** Escolhe o separador pela linha de cabeçalho: ';' se houver mais ';' que ','. */
 export function detectDelimiter(text) {
@@ -95,3 +96,6 @@ export function parseCsv(text, { delimiter } = {}) {
 
   return { header: headerRecord.values, records: dataRecords, blankLines };
 }
+
+/** Porta "leitor de tabela" para o motor de importação do núcleo. */
+export const csvTableReader = Object.freeze({ format: 'csv', read: (content) => parseCsv(content) });

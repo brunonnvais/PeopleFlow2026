@@ -19,8 +19,10 @@ export const MODULES = Object.freeze({
   collaborators: Object.freeze({ label: 'Cadastro de colaboradores', feature: 'F39' }),
   imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40' }),
   esocial: Object.freeze({ label: 'Checagem eSocial', feature: 'F41' }),
-  // F41/D39: "Dados salariais do S-1200 visíveis só ao perfil DP" — por PERMISSÃO concedida ao DP (DV-R09), nunca pelo nome.
-  'esocial-remuneration': Object.freeze({ label: 'Remuneração do eSocial (S-1200)', feature: 'F41', sensitive: true }),
+  // Ver valores sensíveis na leitura da trilha (antes/depois). [ASSUNÇÃO TÉCNICA TEMPORÁRIA]: quem recebe está em aberto (P-48, D25).
+  'audit-sensitive': Object.freeze({ label: 'Valores sensíveis da auditoria', feature: 'F37', sensitive: true }),
+  // O salário do S-1200 NÃO é permissão concedível: a baseline diz "só ao perfil DP" (F41/D39). Regra própria em
+  // core/esocial/s1200-salary-policy.js, pela identidade técnica do perfil oficial (systemKey), nunca pelo texto visível.
 });
 
 export function isKnownAction(action) {

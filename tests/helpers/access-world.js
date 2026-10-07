@@ -1,6 +1,6 @@
 // Ambiente de teste com o seed de F35, usuários FICTÍCIOS (um por perfil inicial), portão D10 provisório e auditoria em memória.
 // A identidade fake é só { userId }: perfis e permissões vêm sempre do repositório (como fará a autenticação da casa).
-import { createAuthorizer } from '../../src/server/core/access/authorizer.js';
+import { createAuthorizer, unionOfActiveProfiles } from '../../src/server/core/access/authorizer.js';
 import { applyInitialAccessSeed } from '../../src/server/core/access/seed.js';
 import { createAuditTrail } from '../../src/server/core/audit/audit-trail.js';
 import { createProvisionalDirectGate } from '../../src/server/core/audit/change-gate.js';
@@ -27,14 +27,14 @@ export async function createAccessWorld() {
   const auditStore = createMemoryAuditStore();
   const audit = createAuditTrail({ store: auditStore, clock: fixedClock, newId: sequentialIds('audit') });
   const gateRequests = [];
-  const gate = createProvisionalDirectGate({ onRequest: (request) => gateRequests.push(request) });
+  const gate = createProvisionalDirectGate({ environment: 'test', onRequest: (request) => gateRequests.push(request) });
   // Transação em memória compartilhada: inclui o acesso, a auditoria e cada repositório registrado com track().
   const trackedStores = [store, auditStore];
 
   return {
     store,
     profileIds,
-    authorizer: createAuthorizer({ store }),
+    authorizer: createAuthorizer({ store, combineProfiles: unionOfActiveProfiles }),
     audit,
     gate,
     gateRequests,

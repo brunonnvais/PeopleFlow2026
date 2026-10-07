@@ -1,5 +1,10 @@
 // F37 — Trilha de auditoria funcional. Separada do log técnico (não usa o logger e o logger não recebe antes/depois).
-// Registro: ator, instante UTC, operação, entidade, identificador, antes, depois, correlation ID. Append-only pela aplicação.
+//
+// REGISTRO CANÔNICO: ator, instante UTC, operação, entidade, identificador, ANTES e DEPOIS com os valores reais (F37 [DEF]: "valores
+// antes e depois"), correlation ID e a CLASSIFICAÇÃO dos campos sensíveis. Append-only pela aplicação. Nunca vai para o log técnico.
+// A proteção em repouso (criptografia, coluna, adaptador, banco) é [PENDENTE — PADRÃO DA CASA] (mecanismo de dados, T-04).
+//
+// PROJEÇÃO DE LEITURA: aplicada por quem expõe a trilha (audit-query-service.js); mascara os campos sensíveis para quem não pode vê-los.
 import { randomUUID } from 'node:crypto';
 import { clone, deepFreeze } from '../shared/values.js';
 
@@ -8,7 +13,7 @@ export const MASK = '***';
 /** Operações registradas. */
 export const AUDIT_OPERATIONS = Object.freeze(['create', 'update', 'terminate', 'grant', 'revoke', 'import']);
 
-/** Copia o retrato mascarando os campos sensíveis (P4). Não altera o original. */
+/** Copia o retrato mascarando os campos sensíveis. Não altera o original. */
 export function maskSnapshot(snapshot, sensitiveFields = []) {
   if (snapshot === null || snapshot === undefined) {
     return null;
@@ -16,12 +21,25 @@ export function maskSnapshot(snapshot, sensitiveFields = []) {
 
   const copy = clone(snapshot);
   for (const field of sensitiveFields) {
-    if (field in copy && copy[field] !== null && copy[field] !== undefined) {
+    if (Object.hasOwn(copy, field) && copy[field] !== null && copy[field] !== undefined) {
       copy[field] = MASK;
     }
   }
 
   return copy;
+}
+
+/** Projeção de leitura de um registro canônico: com ou sem os valores sensíveis. */
+export function projectAuditEntry(entry, { canSeeSensitive }) {
+  if (canSeeSensitive) {
+    return clone(entry);
+  }
+
+  return {
+    ...clone(entry),
+    before: maskSnapshot(entry.before, entry.sensitiveFields),
+    after: maskSnapshot(entry.after, entry.sensitiveFields),
+  };
 }
 
 /**
@@ -65,8 +83,9 @@ export function createAuditTrail({ store, clock = () => new Date(), newId = rand
         operation,
         entityType,
         entityId: String(entityId),
-        before: maskSnapshot(before, sensitiveFields),
-        after: maskSnapshot(after, sensitiveFields),
+        before: clone(before),
+        after: clone(after),
+        sensitiveFields: [...sensitiveFields],
         correlationId,
         context: clone(context),
       });
@@ -74,7 +93,7 @@ export function createAuditTrail({ store, clock = () => new Date(), newId = rand
       return entry;
     },
 
-    /** Leitura INTERNA, sem autorização. Para expor a alguém, use audit-query-service.js (exige "auditoria × ver"). */
+    /** Leitura INTERNA do registro canônico, sem autorização. Para expor a alguém, use audit-query-service.js. */
     async list(filter = {}) {
       return store.list(filter);
     },

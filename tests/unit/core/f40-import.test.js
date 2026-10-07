@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { acceptImportSource } from '../../../src/server/core/import/input-contract.js';
-import { parseCsv } from '../../../src/server/core/import/csv-reader.js';
+import { csvTableReader, parseCsv } from '../../../src/server/adapters/csv/csv-table-reader.js';
 import { createImportEngine } from '../../../src/server/core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT, createCollaboratorImportTarget } from '../../../src/server/core/import/collaborator-import.js';
 import { createCollaboratorService } from '../../../src/server/core/collaborators/collaborator-service.js';
@@ -40,6 +40,7 @@ async function setup({ commitPolicy = 'all-or-nothing', gate } = {}) {
     target: createCollaboratorImportTarget(collaborators),
     commitPolicy,
     executions,
+    tableReader: csvTableReader,
     authorizer: world.authorizer,
     gate: gate ?? world.gate,
     audit: world.audit,
@@ -88,6 +89,7 @@ test('F40-TC-019 "tudo ou nada" sem transação não monta (T-04)', async () => 
     authorizer: world.authorizer,
     gate: world.gate,
     audit: world.audit,
+    tableReader: csvTableReader,
   };
   assert.throws(() => createImportEngine({ ...deps, commitPolicy: 'all-or-nothing' }), { code: 'transaction-required' });
 });
@@ -385,6 +387,7 @@ test('F40-TC-017 política do lote é obrigatória (P-36); situação desconheci
         authorizer: world.authorizer,
         gate: world.gate,
         audit: world.audit,
+        tableReader: csvTableReader,
       }),
     { code: 'policy-required' },
   );
@@ -422,4 +425,29 @@ test('F40-TC-022 CSV: texto depois da aspa de fechamento é erro; espaço depois
     crOnly.records.map((record) => record.line),
     [2, 4],
   );
+});
+
+test('F40-TC-023 fronteira: o núcleo recebe tabela pelo leitor injetado e não confia no formato que ele devolve', async () => {
+  const world = await createAccessWorld();
+  const base = {
+    layout: COLLABORATOR_LAYOUT,
+    target: {},
+    executions: world.track(createMemoryImportExecutionStore()),
+    authorizer: world.authorizer,
+    gate: world.gate,
+    audit: world.audit,
+    commitPolicy: 'valid-rows-only',
+  };
+  assert.throws(() => createImportEngine(base), /Leitor de tabela/);
+
+  const broken = createImportEngine({
+    ...base,
+    tableReader: { format: 'csv', read: () => ({ header: ['matrícula', 1], records: [], blankLines: [] }) },
+  });
+  await assert.rejects(broken.preview(world.identity('dp'), source('qualquer')), /formato inválido/);
+
+  // Um leitor de outro formato (ex.: tabela vinda de outra fonte) funciona sem mudar o núcleo, se entregar a mesma tabela.
+  const { engine: csvEngine, dp } = await setup();
+  const viaCsv = await csvEngine.preview(dp, source(FIXTURE));
+  assert.equal(viaCsv.totals.lines, 5);
 });
