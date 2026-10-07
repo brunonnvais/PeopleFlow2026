@@ -1,0 +1,202 @@
+// F39 — cadastro de colaboradores (núcleo). Dados SINTÉTICOS. Critérios: docs/m0-b0-nucleo-headless.md.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createCollaboratorService } from '../../../src/server/core/collaborators/collaborator-service.js';
+import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
+import {
+  AccessDeniedError,
+  ChangeNotApprovedError,
+  ConcurrencyError,
+  PendingDecisionError,
+} from '../../../src/server/core/shared/errors.js';
+import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
+import { createAccessWorld } from '../../helpers/access-world.js';
+import { sequentialIds } from '../../helpers/synthetic.js';
+
+// Políticas de TESTE. Não são decisão: a chave funcional e a unidade obrigatória estão em aberto (P-24, P-32, P-34).
+const KEY_BY_REGISTRATION = (data) => data.registration;
+const KEY_BY_REGISTRATION_AND_UNIT = (data) => `${data.registration}|${data.unit ?? ''}`;
+
+const SYNTHETIC = Object.freeze({
+  registration: 'T-0001',
+  admissionDate: '10/01/2026',
+  jobFunction: '  Operador   de Empilhadeira ',
+  employmentType: 'CLT (teste)',
+  unit: 'Unidade Sintética A',
+});
+
+async function setup({ keyOf = KEY_BY_REGISTRATION, unitRequired = true, gate } = {}) {
+  const world = await createAccessWorld();
+  const store = createMemoryCollaboratorStore();
+  const service = createCollaboratorService({
+    store,
+    authorizer: world.authorizer,
+    gate: gate ?? world.gate,
+    audit: world.audit,
+    newId: sequentialIds('colab'),
+    keyOf,
+    unitRequired,
+  });
+  return { world, store, service, dp: world.identity('dp') };
+}
+
+test('F39-TC-001 políticas em aberto são obrigatórias: sem chave funcional ou sem regra de unidade, o caso de uso não monta', async () => {
+  const world = await createAccessWorld();
+  const deps = { store: createMemoryCollaboratorStore(), authorizer: world.authorizer, gate: world.gate, audit: world.audit };
+  assert.throws(
+    () => createCollaboratorService({ ...deps, unitRequired: true }),
+    (error) => {
+      assert.ok(error instanceof PendingDecisionError);
+      assert.equal(error.details.question, 'P-24');
+      return true;
+    },
+  );
+  assert.throws(() => createCollaboratorService({ ...deps, keyOf: KEY_BY_REGISTRATION }), { code: 'policy-required' });
+});
+
+test('F39-TC-002 DP cadastra: identidade técnica própria, campos normalizados, situação ativa, auditoria e portão', async () => {
+  const { world, service, dp } = await setup();
+  const created = await service.register(dp, SYNTHETIC, 'corr-1');
+
+  assert.equal(created.id, 'colab-1');
+  assert.notEqual(created.id, SYNTHETIC.registration);
+  assert.deepEqual(
+    { ...created },
+    {
+      id: 'colab-1',
+      registration: 'T-0001',
+      admissionDate: '2026-01-10',
+      jobFunction: 'Operador de Empilhadeira',
+      employmentType: 'CLT (teste)',
+      unit: 'Unidade Sintética A',
+      status: 'active',
+      version: 1,
+    },
+  );
+  assert.equal(world.gateRequests.length, 1);
+  assert.equal(world.gateRequests[0].module, 'collaborators');
+  const [entry] = await world.audit.list({ entityType: 'collaborator' });
+  assert.equal(entry.operation, 'create');
+  assert.equal(entry.before, null);
+  assert.equal(entry.after.registration, 'T-0001');
+  assert.equal(entry.actorUserId, 'u-dp');
+});
+
+test('F39-TC-003 nenhum campo fora do cadastro mínimo (nome, CPF) é aceito', async () => {
+  const { service, dp, store } = await setup();
+  for (const extra of [{ name: 'Pessoa Sintética' }, { cpf: '00000000000' }, { salary: 1 }]) {
+    await assert.rejects(service.register(dp, { ...SYNTHETIC, ...extra }, 'c'), { code: 'unknown-field' });
+  }
+
+  assert.equal((await store.list()).length, 0);
+});
+
+test('F39-TC-004 matrícula, admissão, função e vínculo obrigatórios; admissão é data válida; situação conhecida', async () => {
+  const { service, dp } = await setup();
+  for (const field of ['registration', 'admissionDate', 'jobFunction', 'employmentType']) {
+    await assert.rejects(service.register(dp, { ...SYNTHETIC, [field]: '  ' }, 'c'), (error) =>
+      ['required', 'invalid-date'].includes(error.code),
+    );
+  }
+
+  await assert.rejects(service.register(dp, { ...SYNTHETIC, admissionDate: '31/02/2026' }, 'c'), (error) => {
+    assert.equal(error.code, 'invalid-date');
+    assert.ok(!error.message.includes('31/02'));
+    return true;
+  });
+  await assert.rejects(service.register(dp, { ...SYNTHETIC, status: 'aposentado' }, 'c'), { code: 'invalid-status' });
+});
+
+test('F39-TC-005 unidade segue a política injetada: obrigatória ou pendente (P-34)', async () => {
+  const required = await setup({ unitRequired: true });
+  await assert.rejects(required.service.register(required.dp, { ...SYNTHETIC, unit: '' }, 'c'), { code: 'required' });
+
+  const optional = await setup({ unitRequired: false });
+  const created = await optional.service.register(optional.dp, { ...SYNTHETIC, unit: undefined }, 'c');
+  assert.equal(created.unit, null);
+});
+
+test('F39-TC-006 unicidade pela chave da política, sem chave fixa no código', async () => {
+  const byRegistration = await setup({ keyOf: KEY_BY_REGISTRATION });
+  await byRegistration.service.register(byRegistration.dp, SYNTHETIC, 'c1');
+  await assert.rejects(byRegistration.service.register(byRegistration.dp, { ...SYNTHETIC, unit: 'Unidade Sintética B' }, 'c2'), {
+    code: 'duplicate-key',
+  });
+
+  const composite = await setup({ keyOf: KEY_BY_REGISTRATION_AND_UNIT });
+  await composite.service.register(composite.dp, SYNTHETIC, 'c1');
+  const second = await composite.service.register(composite.dp, { ...SYNTHETIC, unit: 'Unidade Sintética B' }, 'c2');
+  assert.equal(second.registration, 'T-0001');
+});
+
+test('F39-TC-007 situação: ativo ↔ afastado pela edição; desligar só pela ação própria', async () => {
+  const { service, dp } = await setup();
+  const created = await service.register(dp, SYNTHETIC, 'c1');
+  const onLeave = await service.update(dp, created.id, { status: 'on-leave' }, 1, 'c2');
+  assert.equal(onLeave.status, 'on-leave');
+  const back = await service.update(dp, created.id, { status: 'active' }, 2, 'c3');
+  assert.equal(back.status, 'active');
+
+  await assert.rejects(service.update(dp, created.id, { status: 'terminated' }, 3, 'c4'), { code: 'use-terminate' });
+  const terminated = await service.terminate(dp, created.id, 3, 'c5');
+  assert.equal(terminated.status, 'terminated');
+  await assert.rejects(service.terminate(dp, created.id, 4, 'c6'), { code: 'already-terminated' });
+});
+
+test('F39-TC-008 readmissão e cadastro já desligado ficam pendentes de decisão (P-37), sem regra inventada', async () => {
+  const { service, dp } = await setup();
+  const created = await service.register(dp, SYNTHETIC, 'c1');
+  await service.terminate(dp, created.id, 1, 'c2');
+  await assert.rejects(service.update(dp, created.id, { status: 'active' }, 2, 'c3'), (error) => {
+    assert.ok(error instanceof PendingDecisionError);
+    assert.equal(error.details.question, 'P-37');
+    return true;
+  });
+  await assert.rejects(service.register(dp, { ...SYNTHETIC, registration: 'T-0002', status: 'terminated' }, 'c4'), {
+    code: 'initial-terminated-pending',
+  });
+});
+
+test('F39-TC-009 autorização no servidor: sem permissão não vê nem altera', async () => {
+  const { world, service, dp } = await setup();
+  const created = await service.register(dp, SYNTHETIC, 'c1');
+  for (const key of ['gestor', 'colaborador', 'rh', 'admin']) {
+    await assert.rejects(service.register(world.identity(key), { ...SYNTHETIC, registration: `X-${key}` }, 'c'), AccessDeniedError);
+    await assert.rejects(service.get(world.identity(key), created.id), AccessDeniedError);
+    await assert.rejects(service.terminate(world.identity(key), created.id, 1, 'c'), AccessDeniedError);
+  }
+
+  // Identidade forjada com perfis no corpo da requisição não muda nada.
+  await assert.rejects(service.list({ userId: 'u-gestor', profiles: ['DP'] }), AccessDeniedError);
+});
+
+test('F39-TC-010 concorrência: edição com versão desatualizada é recusada', async () => {
+  const { service, dp } = await setup();
+  const created = await service.register(dp, SYNTHETIC, 'c1');
+  await service.update(dp, created.id, { jobFunction: 'Conferente' }, 1, 'c2');
+  await assert.rejects(service.update(dp, created.id, { jobFunction: 'Ajudante' }, 1, 'c3'), ConcurrencyError);
+  assert.equal((await service.get(dp, created.id)).jobFunction, 'Conferente');
+});
+
+test('F39-TC-011 auditoria de edição e desligamento com antes/depois', async () => {
+  const { world, service, dp } = await setup();
+  const created = await service.register(dp, SYNTHETIC, 'c1');
+  await service.update(dp, created.id, { unit: 'Unidade Sintética B' }, 1, 'c2');
+  await service.terminate(dp, created.id, 2, 'c3');
+  const trail = await world.audit.list({ entityId: created.id });
+  assert.deepEqual(
+    trail.map((entry) => entry.operation),
+    ['create', 'update', 'terminate'],
+  );
+  assert.equal(trail[1].before.unit, 'Unidade Sintética A');
+  assert.equal(trail[1].after.unit, 'Unidade Sintética B');
+  assert.equal(trail[2].before.status, 'active');
+  assert.equal(trail[2].after.status, 'terminated');
+});
+
+test('F39-TC-012 portão D10 recusando: nada é gravado nem auditado', async () => {
+  const { world, service, store, dp } = await setup({ gate: createApprovalRequiredGate() });
+  await assert.rejects(service.register(dp, SYNTHETIC, 'c'), ChangeNotApprovedError);
+  assert.equal((await store.list()).length, 0);
+  assert.equal((await world.audit.list()).length, 0);
+});
