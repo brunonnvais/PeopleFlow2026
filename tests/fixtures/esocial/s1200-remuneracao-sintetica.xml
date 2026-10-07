@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<eSocial xmlns="http://www.esocial.gov.br/schema/evt/evtRemun/v_S_01_03_00">
+  <evtRemun Id="ID1000000000000002026100100000000000003">
+    <ideEvento><indRetif>1</indRetif><indApuracao>1</indApuracao><perApur>2026-09</perApur><tpAmb>2</tpAmb></ideEvento>
+    <ideEmpregador><tpInsc>1</tpInsc><nrInsc>00000000</nrInsc></ideEmpregador>
+    <ideTrabalhador><cpfTrab>11111111111</cpfTrab></ideTrabalhador>
+    <dmDev>
+      <ideDmDev>D1</ideDmDev><codCateg>101</codCateg>
+      <infoPerApur><ideEstabLot><tpInsc>1</tpInsc><nrInsc>00000000000000</nrInsc><codLotacao>L1</codLotacao><remunPerApur><matricula>T-0001</matricula><itensRemun><codRubr>1000</codRubr><ideTabRubr>T1</ideTabRubr><vrRubr>2500.00</vrRubr></itensRemun></remunPerApur><remunPerApur><matricula>T-0001</matricula><itensRemun><codRubr>1100</codRubr><ideTabRubr>T1</ideTabRubr><vrRubr>312.40</vrRubr></itensRemun></remunPerApur></ideEstabLot></infoPerApur>
+    </dmDev>
+  </evtRemun>
+  <Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>U0lOVEVUSUNP</SignatureValue></Signature>
+</eSocial>

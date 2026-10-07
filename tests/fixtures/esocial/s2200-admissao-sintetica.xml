@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<eSocial xmlns="http://www.esocial.gov.br/schema/evt/evtAdmissao/v_S_01_03_00">
+  <evtAdmissao Id="ID1000000000000002026010100000000000001">
+    <ideEvento><indRetif>1</indRetif><tpAmb>2</tpAmb></ideEvento>
+    <ideEmpregador><tpInsc>1</tpInsc><nrInsc>00000000</nrInsc></ideEmpregador>
+    <trabalhador><cpfTrab>11111111111</cpfTrab><nmTrab>Pessoa Sintética</nmTrab></trabalhador>
+    <vinculo>
+      <matricula>T-0001</matricula>
+      <tpRegTrab>1</tpRegTrab>
+      <infoRegimeTrab><infoCeletista><dtAdm>2026-01-10</dtAdm></infoCeletista></infoRegimeTrab>
+      <infoContrato>
+        <nmCargo>Operador de Empilhadeira</nmCargo>
+        <CBOCargo>000000</CBOCargo>
+        <remuneracao><vrSalFx>2500.00</vrSalFx><undSalFixo>5</undSalFixo></remuneracao>
+      </infoContrato>
+    </vinculo>
+  </evtAdmissao>
+  <Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>U0lOVEVUSUNP</SignatureValue></Signature>
+</eSocial>

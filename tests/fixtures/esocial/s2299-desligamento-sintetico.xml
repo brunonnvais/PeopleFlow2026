@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<eSocial xmlns="http://www.esocial.gov.br/schema/evt/evtDeslig/v_S_01_03_00">
+  <evtDeslig Id="ID1000000000000002026050100000000000002">
+    <ideEvento><indRetif>1</indRetif><tpAmb>2</tpAmb></ideEvento>
+    <ideEmpregador><tpInsc>1</tpInsc><nrInsc>00000000</nrInsc></ideEmpregador>
+    <ideVinculo><cpfTrab>33333333333</cpfTrab><matricula>T-0003</matricula></ideVinculo>
+    <infoDeslig><mtvDeslig>02</mtvDeslig><dtDeslig>2026-05-31</dtDeslig></infoDeslig>
+  </evtDeslig>
+  <Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>U0lOVEVUSUNP</SignatureValue></Signature>
+</eSocial>

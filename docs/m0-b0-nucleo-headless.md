@@ -122,7 +122,7 @@ Origem: F41 [DEF] / D39: XML S-2200, S-2299 e S-1200 importados pelo DP; diverg�
 | F41-RN-008 | A checagem não altera o cadastro | F41 [DEF] |
 | F41-RN-009 | Assinatura digital do XML **não verificada** (resultado informa `signatureVerified: false`) | P-29 |
 
-Data de desligamento divergente: **não comparável** enquanto o cadastro não tiver a data (P-38).
+Data de desligamento divergente: **não comparável** enquanto o cadastro não tiver a data (P-38). Evento sem colaborador no cadastro e S-2299 de quem está ativo/afastado: **não classificados** pela baseline (P-46); devolvidos em listas próprias, nunca descartados.
 
 ## Segurança (transversal)
 - Regra de negócio não confia no front-end: os casos de uso recebem só `{ userId }` e leem perfis no servidor.

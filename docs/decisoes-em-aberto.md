@@ -60,3 +60,4 @@ Nenhuma foi resolvida no código. Onde a resposta muda comportamento, o código 
 | P-28 | F41: comparar "salário diferente" com o quê (F39 não tem salário)? Quais rubricas do S-1200 formam o salário? | Referência e rubricas = políticas injetadas; sem elas, comparação salarial pendente |
 | P-45 | F41: correspondência entre o XML e o cadastro (matrícula? CPF? empresa?) | Política injetada obrigatória (depende de P-24) |
 | P-29 | F41: versão do leiaute; validar a assinatura do XML? | Assinatura não verificada; resultado informa `signatureVerified: false` |
+| P-46 | F41: evento sem colaborador correspondente no cadastro (ex.: S-2200/S-2299 de quem não está no PeopleFlow) e S-2299 para quem está ativo/afastado no cadastro são divergências? | Não viram divergência; aparecem em listas próprias (`unmatchedEvents`, `pendingClassification`) para não serem descartados |
