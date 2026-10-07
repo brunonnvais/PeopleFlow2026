@@ -36,7 +36,7 @@ Não promover a [DEF] antes da análise do padrão fornecido pela Priscila (M0-A
 - Não instalar frameworks por conveniência.
 - Não fazer mudanças estruturais.
 
-## M0-B0 — núcleo funcional headless (branch `feature/m0-b0-headless`)
+## M0-B0 — núcleo funcional headless: APROVADA (tag `checkpoint/m0-b0-approved` → `6234a61`, mesclada na main por fast-forward)
 Autorizado: regras, modelos, validações, casos de uso e testes de F35, F36, F37, F39, F40 e F41, **sem** UI, API HTTP, autenticação ou banco definitivo. Detalhe: `m0-b0-nucleo-headless.md`.
 - Núcleo em `src/server/core/` (sem I/O, verificado por teste de arquitetura); repositórios em memória em `src/server/adapters/memory/` (**temporários e removíveis**).
 - Decisões funcionais em aberto entram como **política injetada obrigatória** ou bloqueio pendente (`decisoes-em-aberto.md`, seção E).

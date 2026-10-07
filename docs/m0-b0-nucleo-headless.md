@@ -1,6 +1,18 @@
 # M0-B0 — Núcleo funcional headless da entrega 1.0
 
-Branch `feature/m0-b0-headless`, a partir de `d084a31` (fundação M0-A1 aprovada; tag `checkpoint/m0-a1-approved` preservada).
+Branch `feature/m0-b0-headless`, a partir de `d084a31`, mesclada na `main` por fast-forward em `6234a61` (fundação M0-A1 aprovada; tag `checkpoint/m0-a1-approved` preservada).
+
+## Situação na aprovação (tag `checkpoint/m0-b0-approved` → `6234a61`)
+**M0-B0 = APROVADA.** Situação por funcionalidade (pendências não viram concluídas):
+
+| Funcionalidade | Situação |
+|---|---|
+| F35 | Núcleo implementado (autorização no servidor, perfis como dados, identidade técnica dos perfis oficiais). Login/sessão: [PENDENTE — PADRÃO DA CASA] |
+| F36 | Núcleo implementado. Catálogo da 1.0 vazio (P-42) |
+| F37 | **PARCIAL**: trilha canônica e projeção de leitura implementadas; **D10 não implementada** |
+| F39 | **PARCIAL**: decisões funcionais pendentes (chave, CPF, unidade, transições, data de desligamento) |
+| F40 | Motor headless implementado; **dados reais, Excel e IA pendentes** |
+| F41 | **PARCIAL**: leitor de XML real e decisões de correspondência/salário pendentes |
 
 **Escopo:** regras, modelos, validações, casos de uso e testes de F35, F36, F37, F39, F40 e F41, **sem** tela, API HTTP, autenticação, banco definitivo nem componentes. Tudo o que depende do padrão da casa fica **[PENDENTE — PADRÃO DA CASA]** e substituível. F38 (grids) não faz parte desta etapa.
 
