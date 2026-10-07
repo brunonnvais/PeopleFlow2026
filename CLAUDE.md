@@ -3,7 +3,7 @@
 ## 1. O que é
 Sistema de Gestão de Pessoas do Grupo Serbom, construído pela equipe interna com apoio de IA (D36). 41 funcionalidades (F01–F41) em 10 entregas: **1.0 (M0)** → 1.1 (M1) → 1.2 (M2) → 1.3 (M3) → 2.1 → 2.2 → 2.3 → 2.4 → 3.1 → 3.2. Pilotos: Ivonilda (RH) e Meire (DP). Marco só fecha quando o piloto **usa** a entrega (D37).
 
-**Fase atual: M0-A1 aprovada (tag `checkpoint/m0-a1-approved`). Aguardando o material da Priscila para a M0-A2 (aderência ao padrão da casa). Definido × provisório: `docs/estado-da-arquitetura.md`. Até nova autorização: não iniciar F35–F41, não antecipar o padrão do ImobGest, não instalar frameworks, não fazer mudanças estruturais.**
+**Fase atual: M0-A1 aprovada (tag `checkpoint/m0-a1-approved`). M0-B0 — núcleo funcional headless de F35, F36, F37, F39, F40 e F41 (sem UI, API, autenticação nem banco definitivo; `docs/m0-b0-nucleo-headless.md`). Aguardando o material da Priscila para a M0-A2 e as decisões funcionais (`docs/decisoes-em-aberto.md`, seção E). Definido × provisório × [PENDENTE — PADRÃO DA CASA]: `docs/estado-da-arquitetura.md`. Não antecipar o padrão do ImobGest, não instalar frameworks, não iniciar UI definitiva, carga real nem M1.**
 
 ## 2. Fontes (hierarquia)
 1. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.1.pdf` — **BASELINE VIGENTE e única fonte de requisitos.** Busca de texto: `...v2.1.extracao-texto.txt` (em dúvida, prevalece o PDF).
@@ -28,7 +28,7 @@ Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-
 - **Perfis são dados**: ADMIN, RH, DP, GESTOR, COLABORADOR são seeds, nunca enum; nunca `if (perfil === 'DP')`; mecanismo perfil × módulo × ação dinâmico.
 - **Autorização sempre no servidor**; o front-end nunca é barreira. Escopo pela identidade autenticada, nunca por IDs do navegador.
 - Regras de negócio sempre no servidor. Nada de Alterdata por integração (D2). P2P: nunca dado biométrico.
-- Ordem de entrega: nunca antecipar funcionalidade de outra entrega. **Na M0-A1 nenhum módulo (F35–F41) foi implementado.**
+- Ordem de entrega: nunca antecipar funcionalidade de outra entrega. **Na M0-B0 só o núcleo headless de F35, F36, F37, F39, F40 e F41 existe; F38 e qualquer tela/API não foram iniciados.** Decisão em aberto vira política injetada obrigatória ou bloqueio pendente, nunca valor padrão no código.
 - Celular desde a 1.0 (P2): telas mobile-first, 390×844 no QA, alvos de 44px.
 
 ## 5. Segurança
@@ -65,4 +65,5 @@ npm run ci                        # gate completo (local)
 | Estado da arquitetura (definido × provisório) | `docs/estado-da-arquitetura.md` |
 | Testes e cenários a portar | `docs/estrategia-de-testes.md` |
 | Fluxo de desenvolvimento | `docs/fluxo-de-desenvolvimento.md` |
+| Núcleo M0-B0 (regras e casos de uso) | `docs/m0-b0-nucleo-headless.md` · código em `src/server/core/` |
 | Servidor | `src/server/` · Front-end: `src/web/` · Banco: `db/` · Testes: `tests/` |
