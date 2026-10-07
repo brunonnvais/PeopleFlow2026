@@ -6,6 +6,8 @@ O PeopleFlow v2.1 tem repositório próprio (decisão de 07/10/2026). O ImobGest
 
 Quando o modelo chegar: preencher a coluna "Padrão do ImobGest", comparar com a fundação atual (coluna "Fundação M0-A1") e registrar o que muda na **M0-A2**. Tudo o que está marcado como provisório na fundação é substituível.
 
+Na M0-A2, cada item recebe uma classificação: **ADOTAR**, **ADAPTAR**, **NÃO SE APLICA**, **NÃO RECOMENDADO** ou **PRECISA DE DECISÃO** (estado atual em `estado-da-arquitetura.md`).
+
 | # | Item | Pergunta objetiva | Fundação M0-A1 (provisório) | Padrão do ImobGest |
 |---|---|---|---|---|
 | 1 | Runtime back-end | Node.js? Outro? | Node.js LTS — [ASSUNÇÃO TÉCNICA TEMPORÁRIA] (ADR 0002) | |

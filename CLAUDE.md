@@ -3,7 +3,7 @@
 ## 1. O que é
 Sistema de Gestão de Pessoas do Grupo Serbom, construído pela equipe interna com apoio de IA (D36). 41 funcionalidades (F01–F41) em 10 entregas: **1.0 (M0)** → 1.1 (M1) → 1.2 (M2) → 1.3 (M3) → 2.1 → 2.2 → 2.3 → 2.4 → 3.1 → 3.2. Pilotos: Ivonilda (RH) e Meire (DP). Marco só fecha quando o piloto **usa** a entrega (D37).
 
-**Fase atual: M0-A1 concluída (fundação técnica independente do padrão ImobGest). Próximo passo: M0-A2 (aderência ao padrão da casa), só com autorização.**
+**Fase atual: M0-A1 aprovada (tag `checkpoint/m0-a1-approved`). Aguardando o material da Priscila para a M0-A2 (aderência ao padrão da casa). Definido × provisório: `docs/estado-da-arquitetura.md`. Até nova autorização: não iniciar F35–F41, não antecipar o padrão do ImobGest, não instalar frameworks, não fazer mudanças estruturais.**
 
 ## 2. Fontes (hierarquia)
 1. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.1.pdf` — **BASELINE VIGENTE e única fonte de requisitos.** Busca de texto: `...v2.1.extracao-texto.txt` (em dúvida, prevalece o PDF).
@@ -62,6 +62,7 @@ npm run ci                        # gate completo (local)
 | Decisões técnicas | `docs/decisoes-tecnicas/` |
 | Decisões em aberto e pendências | `docs/decisoes-em-aberto.md` |
 | Padrão ImobGest (pendente) | `docs/padrao-imobgest-pendente.md` |
+| Estado da arquitetura (definido × provisório) | `docs/estado-da-arquitetura.md` |
 | Testes e cenários a portar | `docs/estrategia-de-testes.md` |
 | Fluxo de desenvolvimento | `docs/fluxo-de-desenvolvimento.md` |
 | Servidor | `src/server/` · Front-end: `src/web/` · Banco: `db/` · Testes: `tests/` |
