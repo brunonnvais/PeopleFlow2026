@@ -1,0 +1,27 @@
+# MySQL 8.4 local (Development + Teste). Valores vêm do arquivo .env (não versionado); ver .env.example.
+# Porta 3310 para não conflitar com outros MySQL desta máquina (protótipo .NET em 3306, outro container em 3307).
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: peopleflow-v21-mysql
+    ports:
+      - '127.0.0.1:3310:3306'
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina MYSQL_ROOT_PASSWORD no .env}
+      PF_DB_NAME: ${PF_DB_NAME:-peopleflow_dev}
+      PF_DB_USER: ${PF_DB_USER:-peopleflow_dev}
+      PF_DB_PASSWORD: ${PF_DB_PASSWORD:?defina PF_DB_PASSWORD no .env}
+      PF_TEST_DB_NAME: ${PF_TEST_DB_NAME:-peopleflow_test}
+      PF_TEST_DB_USER: ${PF_TEST_DB_USER:-peopleflow_test}
+      PF_TEST_DB_PASSWORD: ${PF_TEST_DB_PASSWORD:?defina PF_TEST_DB_PASSWORD no .env}
+    volumes:
+      - pf21-mysql-data:/var/lib/mysql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pf21-mysql-data:

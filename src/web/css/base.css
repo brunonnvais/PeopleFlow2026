@@ -1,0 +1,123 @@
+/* Base da fundação: responsiva (mobile-first, P2), acessível (foco visível, alvos de 44px), sem framework. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--pf-font);
+  color: var(--pf-color-text);
+  background: var(--pf-color-bg);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 3px solid var(--pf-color-focus);
+  outline-offset: 2px;
+}
+
+.pf-skip-link {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  padding: 0.5rem 1rem;
+  background: var(--pf-color-bg);
+  z-index: 10;
+}
+
+.pf-skip-link:focus {
+  left: var(--pf-space);
+}
+
+.pf-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.5rem var(--pf-space);
+  border-bottom: 1px solid var(--pf-color-border);
+  background: var(--pf-color-surface);
+}
+
+.pf-brand {
+  font-weight: 700;
+  color: var(--pf-color-text);
+  text-decoration: none;
+}
+
+.pf-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.pf-nav a,
+.pf-brand,
+.pf-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--pf-touch);
+}
+
+.pf-nav a[aria-current='page'] {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pf-main {
+  padding: var(--pf-space);
+  max-width: 72rem;
+  margin: 0 auto;
+}
+
+.pf-main:focus {
+  outline: none;
+}
+
+.pf-button {
+  padding: 0 1rem;
+  border: 1px solid var(--pf-color-primary);
+  border-radius: var(--pf-radius);
+  background: var(--pf-color-primary);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pf-button[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pf-state {
+  padding: var(--pf-space);
+  border: 1px solid var(--pf-color-border);
+  border-radius: var(--pf-radius);
+  background: var(--pf-color-surface);
+}
+
+.pf-state[data-kind='error'],
+.pf-state[data-kind='denied'] {
+  border-color: var(--pf-color-danger);
+}
+
+.pf-state[data-kind='notFound'] {
+  background: var(--pf-color-warning-bg);
+}
+
+.pf-muted {
+  color: var(--pf-color-muted);
+}
+
+@media (min-width: 48rem) {
+  .pf-main {
+    padding: calc(var(--pf-space) * 1.5);
+  }
+}

@@ -1,0 +1,687 @@
+
+===== PÁGINA 1 =====
+PeopleFlow — Especificação Funcional
+Sistema de Gestão de Pessoas do Grupo Serbom · Versão 2.1 · Outubro/2026
+1. Propósito deste documento
+Esta é a versão 2.1 da especificação funcional do PeopleFlow. Ela substitui a v2.0 (05/10/2026), que já havia substituído o Documento-Mestre v1.10 (02/10/2026), e incorpora as
+decisões de 06/10/2026: o PeopleFlow é um sistema separado, em JavaScript, construído pela equipe interna com apoio de IA; a Fase 1 ganha uma entrega de fundação (cadastro de
+colaboradores, importador e carga inicial); o cadastro passa a ter um ponto de checagem pelo XML do eSocial; a Central de Interações caminha para uma página única; e cada
+entrega só conta como pronta quando os pilotos (RH e DP) a usam.
+Atenção: a estimativa de horas, investimento e prazo da v2.0 deixa de valer. Ela supunha Blazor, 4 desenvolvedores dedicados, contrato externo e reuso de componentes do Vértice.
+Nenhuma dessas premissas se mantém. Os números ficam na Seção 12.2 apenas como referência histórica, e a nova estimativa depende da equipe e da dedicação (ainda não
+definidas).
+Regra de construção: só entra aqui o que está nas duas fontes oficiais (Seção 3) ou foi decidido por Antonio Tadeu [DEF]. O restante aparece identificado como proposta ou como
+decisão em aberto. O detalhe de campos, status e telas dos módulos do RH continua na Especificação Funcional da coordenação de RH; este documento consolida, prioriza e
+acrescenta o que veio do AAV e das decisões.
+A numeração de 01 a 38 é a mesma da apresentação de validação ao AAV e não mudou. As funcionalidades 39 a 41 são novas (Grupo I) e vieram das decisões de
+06/10/2026. Toda referência a funcionalidade, aqui e nos próximos documentos (protótipos, histórias, testes), usa esse número.
+2. Convenções
+Marcação Significado
+[AAV] Requisito do e-mail de Antonio Augusto Verucci (25/06/2026).
+[IVONILDA] Requisito da Especificação Funcional elaborada pela coordenação de RH (set/2026).
+[DEF] Decisão tomada por Antonio Tadeu entre 22/09 e 06/10/2026.
+[PROPOSTA] Sugestão da equipe de Inovação — precisa de validação antes de virar requisito.
+[EM ABERTO] Decisão pendente, listada na Seção 10.
+01 a 41 Número da funcionalidade. Os grupos A a I organizam as funcionalidades por assunto; as entregas 1.0 a 3.2 organizam a ordem de produção (Seção 12).
+Ref. RH Número do módulo correspondente na especificação da coordenação de RH (1 a 21, 2.1, 11.1), para rastreio.
+Marco (M0 a M3) Entrega da Fase 1 considerada pronta somente quando aceita e em uso pelos pilotos (Seção 9.2).
+Pilotos Ivonilda (RH) e Meire (DP), que homologam cada entrega e depois replicam para as suas equipes.
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 1 de 18
+
+===== PÁGINA 2 =====
+Marcação Significado
+Vértice Nome definido do ERP interno do Grupo Serbom (antes chamado de Ativa 2.0). “ERP atual” refere-se ao Ativa 1.0.
+SAP SuccessFactors Referência de boas práticas apenas. Não é fonte de requisito nem opção de compra.
+3. Fontes oficiais
+Fonte Data Conteúdo
+E-mail “Sistema RH” — Antonio Augusto
+Verucci para Antonio Tadeu
+25/06/2026 6 diretrizes (Seção 4) e anexos com dados de entrada
+(Seção 5).
+Especificação Funcional “Sistema de Apoio
+às Demandas de RH” — coordenação de
+RH (Ivonilda)
+Set/2026 21 módulos + 2.1 Uniforme + 11.1 Background Check, com
+perfis, campos, fluxos, status, regras, notificações e
+auditoria. É o detalhe funcional dos módulos do RH; este
+documento não o repete.
+Decisões de Antonio Tadeu 22/09 a 06/10/2026 Registradas como [DEF] e consolidadas na Seção 10.
+Documento derivado (não é fonte de requisito): Backlog da Fase 1 v0.4 (06/10/2026), que desdobra as entregas 1.0 a 1.3 em tarefas, prioridades, dependências e marcos, para
+abertura no ClickUp depois da validação do time.
+4. Diretrizes do AAV e onde cada uma entra
+# Diretriz do AAV Funcionalidade Entrega
+1 Cargos e salários completo: todos os cargos por departamento até gerente, mesmo sem ocupante, com salário praticado e média de
+mercado.
+02 (com 01) 1.1
+2 Organograma por centro de custo, departamento e cargo, numerado no estilo do plano de contas (1, 1.1, 1.1.1…). 01, 03 1.1
+3 Dias de férias a folgar, com aviso quando estiver vencendo o limite, inclusive férias “picadas”. 04 1.2
+4 Faltas identificadas no dia seguinte, com pedido de atestado; batidas de ponto inconsistentes. 05, 06 1.2 e 1.3
+5 Input para Vale Alimentação; refeição e VT cruzados com presença. 08, com 05 e 06 2.3
+6 Painel de quem não trabalha in loco (home office, trabalho externo). 30, com 07 1.3
+5. Dados de entrada já disponíveis (anexos do AAV)
+Arquivo O que contém O que falta para o sistema
+Política Salarial — Ceagesp 2026 (sem
+comissão)
+Cargos por área, já numerados no padrão 1 / 1.1; salário CLT 2025 e CLT 2026; piso;
+reajuste de 6,64% (fev/2026).
+Média de mercado; centro de custo.
+Política Salarial — Anhanguera 2026 (sem
+comissão)
+Mesma estrutura, numerada 2 / 2.1 (ex.: Condomínio Mobilidade). Média de mercado; centro de custo.
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 2 de 18
+
+===== PÁGINA 3 =====
+Arquivo O que contém O que falta para o sistema
+Funcionarios.xls 493 colaboradores em dois códigos de empresa (303 + 190): matrícula, nome, admissão,
+departamento, função.
+Centro de custo, gestor imediato, unidade/filial explícita e
+tipo de contrato.
+Escalas Serbom — Junho 2026 Por unidade: departamento, escala (ex.: 12×36), turno, horário e quantidade de pessoas.
+Resumo: 301 pessoas na Ceagesp e 188 na Anhanguera por horário de entrada; 7 não
+registram ponto.
+Vínculo escala ↔ colaborador (necessário para saber
+quem deveria estar presente em cada dia).
+Cadastro de Centros de Custo 2026 —
+exportação do ERP, recebida em
+22/09/2026 apenas para demonstrar a
+origem e a estrutura dos dados
+697 códigos no formato Empresa.Filial.Local.Atividade (ex.: 01.02.04.29 = Serbom
+Logística / filial 0002-20 / ANHANG G2 / CORP TI/PROJ); 473 ativos e 224 inativos; 19
+empresas, 34 locais e 32 atividades. Cada código de Local e de Atividade tem um único
+nome em todas as empresas.
+Nada para esta fase. Responsáveis e marcação de budget
+ficam fora do escopo neste momento.
+Estrutura Operacional 12.01.26_V2 Organograma em 2 slides, por empresa (VS Agropecuária, VS Empreendimentos, Centro
+Logístico VS Anhanguera, Serbom Logística, Corporativo/CSC, VS Empreendimentos
+Interior), com área e responsável.
+Centro de custo, cargos por área e numeração hierárquica.
+5.1 Diagnóstico do cruzamento das bases
+Verificação Resultado
+Campo “Departamento” da folha 50 valores que misturam área, cliente/operação e turno (ex.: “HIROTA 2º TURNO”, “CONGELADO 3º TURNO”) e até situação (“AFASTADOS”, “PROCESSO -
+PENSÃO VITALÍCIA”). Não serve como departamento do organograma sem uma tabela de-para.
+Função da folha × cargo das
+políticas
+Das 493 pessoas, 366 (74%) têm cargo correspondente depois de padronizar abreviações; 52 (11%) provavelmente têm o mesmo cargo com outra grafia (ex.:
+“OP. DE EMPILHADEIRA SENIOR” × “OPERADOR DE EMPILHADEIRA SÊNIOR”); 75 (15%), em 48 funções distintas, não tiveram correspondência automática —
+parte ainda é grafia, parte é cargo ausente da política (ex.: Bombeiro Civil, Técnico de Segurança do Trabalho, aprendizes, níveis “A/B/Master”). Exige revisão
+manual.
+Cobertura “até gerente” pedida
+pelo AAV
+As políticas têm 409 linhas de cargo, quase todas nos níveis Júnior/Pleno/Sênior, mas só 2 cargos de gerente (Gerente Operacional; Gerente de
+Expedição/Almoxarifado) e nenhum de diretor. As áreas corporativas não estão cobertas até o nível de gerente.
+Reajuste 2025 → 2026 Uniforme: 6,64% em todos os cargos com as duas colunas preenchidas.
+Filial × Local no centro de custo Filial é a entidade legal (CNPJ); Local é o lugar físico. Há centros de custo da filial 0001-40 em locais da Anhanguera e da filial 0002-20 na Ceagesp, ou seja, as
+duas dimensões são independentes.
+Departamento da folha × Atividade
+do ERP
+Rascunho de de-para: 202 pessoas (41%) em departamentos com Atividade equivalente; 226 (46%) em departamentos de operação por cliente/turno, inferidos
+como ARMAZENAGEM; 51 (10%) ambíguos (Limpeza, Portaria, Manutenção, Almoxarifado…); 14 (3%) em “departamentos” que são situação (Afastados,
+Pensão). A folha não informa o Local; o Local de cada pessoa será definido no próprio PeopleFlow.
+Nomenclatura entre as bases O mesmo setor aparece com nomes diferentes (ex.: “CONDO MOBILIDADE” na folha, “2.1 - CONDOMÍNIO MOBILIDADE / CCO” na política, “CONDOMÍNIO
+MOBILIDADE / DOUGLAS” no organograma).
+Leitura: a numeração que o AAV sugeriu já existe nas políticas salariais e pode ser a espinha dorsal do organograma e do módulo de cargos. Mas as três bases usam
+nomes diferentes para as mesmas coisas, a folha não tem centro de custo nem gestor, e 1 em cada 4 funções não casa com a política. O cadastro de centros de custo do
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 3 de 18
+
+===== PÁGINA 4 =====
+ERP é a base mais confiável das quatro e é a âncora da estrutura (Seção 5.2). O de-para da folha é definição de cadastro e foi adiado (D24). Esse diagnóstico pesa na carga
+inicial dos 493 colaboradores (funcionalidade 40): a importação grava o que vem do Alterdata e não resolve sozinha a divergência de departamento e função.
+5.2 Modelo de estrutura
+# Regra Situação
+E1 O PeopleFlow mantém uma cópia do cadastro de centros de custo do ERP (código Empresa.Filial.Local.Atividade, nomes e status) e estrutura o
+organograma a partir dela.
+Definido por Antonio Tadeu
+(22/09/2026)
+E2 O dono do cadastro de centros de custo é sempre o ERP. No PeopleFlow a cópia é somente leitura: nenhum centro de custo é criado, editado ou
+inativado ali; toda mudança nasce no ERP e chega ao PeopleFlow pela integração.
+Definido por Antonio Tadeu
+(22/09/2026)
+E2.1 A cópia é carregada e atualizada exclusivamente por integração via API entre o PeopleFlow e o ERP — não há importação por planilha, nem na carga
+inicial.
+Definido por Antonio Tadeu
+(22/09/2026)
+E2.2 Somente centros de custo com status ATIVO recebem posições. Definido por Antonio Tadeu
+(22/09/2026)
+E2.3 Quando o ERP inativa um centro de custo que tem posições vinculadas, o PeopleFlow bloqueia novas movimentações nele e sinaliza as posições ao RH
+para realocação.
+[PROPOSTA]
+E3 Superior imediato é um campo próprio da posição, independente do centro de custo. Centro de custo diz para onde vai o custo; superior diz a quem a
+pessoa responde.
+[PROPOSTA]
+E4 Filial = empregador (CNPJ); Local = onde a pessoa trabalha (base para escala e ponto); Atividade = área funcional. [PROPOSTA]
+E5 Turno e cliente atendido (ex.: “HIROTA 2º TURNO”) são atributos da posição ou da escala, não departamentos. [PROPOSTA]
+E6 Situações como “Afastados” ou “Pensão vitalícia” são status do colaborador, não áreas. [PROPOSTA]
+E7 As 32 Atividades do ERP podem ser agrupadas em macro-áreas (Corporativo, Condomínio, Operação Logística, Imobiliário, Engenharia, Agro) apenas
+para navegação do organograma.
+[PROPOSTA] — dicionário na
+planilha de de-para
+6. Escopo funcional — 41 funcionalidades
+Resumo de cada funcionalidade, com origem, referência ao módulo do RH e entrega em que vai para produção. Campos, status e telas dos itens de origem RH seguem a
+especificação da coordenação de RH.
+Grupo A — Estrutura organizacional
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+01 Organograma por centro de
+custo
+AAV + RH 7 1.1 [DEF] Estrutura definida exclusivamente pela alocação de cada posição no centro de custo (Seção 5.2). Tipo de
+contratação (CLT, PJ, Terceiro) apenas como cor. Posição vaga em destaque; ações do gestor (nova posição, posição
+ímpar, desligamento, sanção). Organograma geral visível a todos; detalhe conforme o nível do perfil (35).
+02 Cargos e salários AAV — 1.1 Departamento | Cargo | Salário praticado | Média de mercado, com todos os cargos até gerente, mesmo vagos. Média
+de mercado com fonte em aberto (D3); preenchida manualmente até a decisão. Sigilo pelo nível do perfil (35).
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 4 de 18
+
+===== PÁGINA 5 =====
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+03 Cópia dos centros de custo do
+ERP
+DEF — 1.1 [DEF] Cópia somente leitura do cadastro Empresa.Filial.Local.Atividade, carregada e atualizada só por API (Seção 7.1). O
+ERP é sempre o dono; só centros de custo ativos recebem posições.
+Grupo B — Jornada, presença e benefícios
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+04 Férias, folgas e afastamentos AAV + RH 3 1.2 Férias, afastamento médico, folga abonada, licenças, day off; anexo obrigatório; checagem de sobreposição. [DEF]
+Férias só com saldo; limite parametrizável de dias acumulados; alerta dos dias pendentes de gozo. Regras em cadastro
+com status ativa/inativa. Saldos iniciais vêm de planilha do DP, pelo importador (40).
+05 Frequência e ponto AAV + DEF — 1.2 [DEF] Ponto oficial (CLT) recebido por importação de arquivo ou API, conforme o sistema de ponto (D28). O alvo é o
+layout AEJ da Portaria MTP 671/2021. Hoje o sistema é o FLIT, que será trocado pelo ControlID (em implantação): o FLIT
+entra apenas como ponte (PDF → IA → CSV, com prévia e validação). Fechamento semanal. Faltas no D+1 com pedido
+de atestado; batidas inconsistentes. Base para VA, refeição e VT × presença.
+06 Presença física (P2P) DEF — 1.3 [DEF] Eventos de entrada e saída de todos os vínculos por barreira facial (pórtico, portaria interna/P2, recepção, sala
+ADM), na Anhanguera e na Ceagesp. CLT: presença, alerta antecipado de ponto e justificativa do gestor direto. PJ e
+terceiros: presença e controle de acesso, sem indicador de jornada. Não substitui o ponto oficial. Regra para registro
+incompleto.
+07 Pontos de acesso e presentes
+agora
+DEF — 1.3 [DEF] Cadastro das barreiras por tipo e unidade, para distinguir “está no site” de “está no posto”. Painel em tempo real
+de quem está presente, também usado em emergências e evacuações.
+08 Benefícios AAV + RH 2 2.3 Adesão e alteração de VT, planos médico e odonto, seguro de vida, Totalpass e auxílio-creche, com assinatura DocuSign.
+[AAV] Regras de VA, refeição e VT × presença (D5, D9).
+09 Requisição de uniforme RH 2.1 2.3 RH aprova; almoxarifado recebe aviso, entrega e anexa comprovante.
+Grupo C — Ciclo do colaborador
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+10 Vagas RH 12 2.1 Gestor solicita; RH ou Diretoria aprova o headcount; publicação na intranet. [DEF] Candidatos internos (intranet,
+cadastro manual, banco do site) e externos (Pandapé).
+11 Perfil da vaga com IA DEF 12 2.1 [DEF] Descrição, requisitos, competências e atividades sugeridos por IA generativa; RH revisa e aprova antes de publicar
+(Seção 7.2).
+12 Admissão digital RH 11 2.1 Inicia com candidato aprovado no Pandapé (API); formulário por link com aceite LGPD; DP valida; checklist de
+onboarding; acompanhamento em 45 e 90 dias. [DEF] Documentos parametrizáveis por cargo. Até a 2.1, a admissão é
+registrada pelo DP no cadastro de colaboradores (39).
+13 Background check RH 11.1 2.1 Pesquisa após aprovação, com consentimento; admissão liberada só com “Concluída – Apta” ou parecer do RH. Regras
+por cargo em aberto (D7), com passagem obrigatória pelo Jurídico.
+14 Meu Perfil RH 1 2.1 Colaborador pede alteração cadastral com comprovante; RH aprova; DP lança manualmente no Alterdata. [DEF] Dupla
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 5 de 18
+
+===== PÁGINA 6 =====
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+checagem (37).
+15 Gestão de ativos RH 19 2.1 Entrega e devolução de notebook, celular, crachá, chaves e uniforme; alimenta admissão e demissão.
+16 Demissões RH + DEF 10 2.1 Gestor → RH → DP; checklist de ativos e acessos obrigatório; posição volta a vaga; alerta de prazo da rescisão; pesquisa
+de desligamento. [DEF] Bloqueio automático do acesso no P2P ao concluir o desligamento ou encerrar PJ e terceiro. Até
+a 2.1, o desligamento é registrado pelo DP no cadastro de colaboradores (39), sem o fluxo completo e sem o bloqueio
+automático no P2P.
+Grupo D — Terceiros, PJ e pagamentos
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+17 Empresas terceiras RH 4 2.2 Fornecedor se cadastra via link; RH → Jurídico → DP validam; alerta de vencimento de certidões.
+18 Funcionários terceiros RH 5 2.2 Cadastrados pela empresa terceira, sempre vinculados a uma empresa ativa (17).
+19 Funcionários PJ RH 6 2.2 Cadastro via link; RH e DP validam para liberar pagamento e acesso.
+20 Pagamentos e reembolsos DEF — 2.2 [DEF] Pagamento de PJ, reembolsos e rateio por centro de custo, com aprovação por alçada e liquidação no ERP. Regras
+detalhadas a especificar.
+Grupo E — Jurídico e compliance
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+21 Jurídico trabalhista RH 8 2.4 Processos por filial; troca de documentos com o escritório; agenda de audiências com lembretes parametrizáveis.
+22 Sanções RH 9 2.4 Relato do gestor ou do Canal de Ética → RH avalia → DP elabora → gestor aplica → feedback obrigatório em 15 dias.
+[DEF] Sanções concorrentes só sinalizadas.
+23 Canal de ética e denúncias RH 18 3.1 Denúncia anônima ou identificada; comitê apura com sigilo; arquiva ou encaminha para Sanções (22).
+24 LGPD — portal do titular RH 21 2.4 Registro de consentimentos; solicitações do titular com prazo legal; exclusão respeitando a guarda obrigatória.
+Grupo F — Desenvolvimento e comunicação
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+25 Avaliação de desempenho e
+PDI
+RH 15 3.2 Ciclo com autoavaliação, avaliação do gestor, calibração, metas e PDI; escala e competências definidas pelo RH.
+26 Treinamentos (LMS) RH 16 3.2 Trilhas e treinamentos obrigatórios (NRs); atribuição automática; certificado; controle de vencimento.
+27 Pesquisa de clima e eNPS RH 17 3.1 Pesquisas com anonimato e mínimo de respostas por recorte. Pode apoiar a NR-1 se o tema ficar com o PeopleFlow
+(D32).
+28 Feedback entre colegas RH 13 3.1 Reconhecimento registrado no perfil, com cópia ao RH e ao gestor. [DEF] Com moderação do RH.
+29 Central de comunicados RH 20 2.4 Comunicados por público-alvo, com confirmação de leitura quando exigida.
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 6 de 18
+
+===== PÁGINA 7 =====
+Grupo G — Gestão e indicadores
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+30 Painel do gestor AAV + RH 14 1.3 [DEF] Tempo real, com toda a hierarquia abaixo do gestor: vagas, pessoas por vínculo, ausências, desligamentos. [AAV]
+Quem trabalha fora do local, respeitando a privacidade.
+31 People analytics RH 14 3.2 Visão do RH: turnover, absenteísmo, tempo de casa, sanções, treinamentos e clima, por unidade e área.
+Grupo H — Plataforma (vale para todo o sistema)
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+32 Central de Interações e
+aprovações
+DEF — 1.1 [DEF] Fila única do usuário no padrão do ImobGest e do Vértice (mesma UX/UI, já em produção nos dois). Hoje o
+PeopleFlow publica os itens de aprovação na Central existente por API e recebe o resultado (modelo 1B); o destino é
+uma Central única para Vértice, ImobGest, PeopleFlow e outros (modelo 1C), com API a construir por time ainda não
+definido (D40). Enquanto isso, um adaptador de aprovações dentro do PeopleFlow (fila interna provisória com aviso por
+e-mail) mantém as entregas andando e é trocado pela Central quando ela existir. Matriz de aprovadores por processo,
+centro de custo e valor (Seção 9.1). Entra na primeira entrega: organograma e cargos sem aprovação não servem para
+gestão.
+33 Conceder procuração DEF — 1.1 [DEF] O aprovador concede poderes provisórios durante ausências, com validade máxima parametrizável (90 dias no
+Vértice), trilha de auditoria e bloqueio de dados sensíveis para o procurador.
+34 Motor de tarefas e prazos DEF — 2.1 Prazos automáticos: 45/90 dias, feedback de sanção, certidões, férias pendentes, treinamentos, LGPD, justificativas de
+ponto.
+35 Perfis de acesso e sigilo DEF — 1.0 [DEF] Matriz perfil × módulo × ação (ver, criar, editar, aprovar, excluir, exportar); perfis ADMIN, RH, DP, GESTOR e
+COLABORADOR; o nível do perfil define o que cada um vê, inclusive salários (D25). Passa para a entrega 1.0 porque o
+cadastro de colaboradores já precisa dele.
+36 Parametrização pelo RH DEF — 1.0 Prazos, regras, tipos de ausência, elegibilidade, documentos por cargo e lembretes em cadastros com status
+ativo/inativo, sem depender de desenvolvimento. Versão básica na 1.0; amplia-se a cada entrega.
+37 Dupla checagem e auditoria DEF — 1.0 [DEF] Toda alteração de dado passa por dupla checagem e aprovação e fica registrada com usuário, data e valores antes
+e depois (D10).
+38 Padrão de grids da casa DEF — 1.0 [DEF] Em toda listagem, cada coluna é classificável e, quando aplicável, tem filtro próprio. Reaproveita a biblioteca de
+componentes do ImobGest.
+Grupo I — Base de cadastro e conferência (novo na v2.1)
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+39 Cadastro de colaboradores DEF — 1.0 [DEF] Cadastro mínimo mantido no PeopleFlow: o DP cadastra, edita e desliga o colaborador (ativo, afastado,
+desligado), com matrícula, admissão, função, vínculo e unidade. Admissões e desligamentos passam a ser mantidos
+aqui. Os fluxos completos (admissão digital, demissão com checklist e bloqueio no P2P) continuam na entrega 2.1 (12,
+16). É o núcleo (P3) a que as demais funcionalidades se ligam.
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 7 de 18
+
+===== PÁGINA 8 =====
+Nº Funcionalidade Origem Ref. RH Entrega Descrição
+40 Importador de planilhas e
+carga inicial
+DEF — 1.0 [DEF] Importador Excel/CSV com prévia, validação linha a linha (CPF, datas, duplicidade), relatório de erros e gravação
+só depois da conferência do DP; pode ser reexecutado sem duplicar. Usado na carga inicial dos 493 colaboradores
+(relatórios do Alterdata em PDF, convertidos por IA em CSV), nos saldos de férias (04) e no arquivo de ponto (05).
+41 Ponto de checagem eSocial DEF — 1.0 [DEF] Como não há integração com o Alterdata, o DP baixa os XML do portal do eSocial depois que o Alterdata fecha e
+envia a folha (rotina que o DP já executa) e os carrega no PeopleFlow (S-2200 admissão, S-2299 desligamento, S-1200
+remuneração). O sistema lista as divergências com o cadastro: admitido sem S-2200, desligado sem S-2299, função, data
+ou salário diferentes. A checagem detecta a divergência depois do evento; não a impede. Dados salariais do S-1200
+visíveis só ao perfil DP.
+7. Integrações
+Sistema Papel Situação
+ERP — cadastro de centros de
+custo
+Fonte mestre; API alimenta a cópia somente leitura (03),
+base do organograma (01).
+Definida. Desenvolvida pela equipe do Ativa 1.0. [EM ABERTO] contrato, frequência e prazo (D26).
+ERP — financeiro Liquidação de pagamentos de PJ e reembolsos; rateio por
+centro de custo (20).
+Definida no escopo. [EM ABERTO] contrato e qual ERP recebe (Ativa 1.0 ou Vértice).
+Central de Interações (ImobGest e
+Vértice)
+Fila de aprovações e procuração (32, 33). Definida: o PeopleFlow publica os itens por API e recebe o resultado (modelo 1B); depois, Central
+única (1C). [EM ABERTO] time e prazo da API da Central única (D40). Adaptador provisório no
+PeopleFlow enquanto isso.
+P2P Online nos dois sentidos: eventos de entrada e saída por
+pessoa e barreira (05, 06, 07); bloqueio de acesso no
+desligamento (16).
+Definida: API a desenvolver pela equipe do P2P (equipe definida). [EM ABERTO] contrato (D27).
+Sistema de registro de ponto Ponto oficial para faltas, VA, refeição e VT (05). Hoje FLIT; ControlID em implantação. Importação de arquivo, de preferência o AEJ da Portaria
+671. [EM ABERTO] layout real do ControlID, ainda não avaliado (D28).
+eSocial (portal) Ponto de checagem do cadastro (41). Definida (D39): importação de XML baixado pelo DP; não há API. A rotina de download já existe no
+DP.
+Pandapé Candidatos externos aprovados; dispara admissão e
+background check (10, 12, 13).
+Definida: API. Documentação ainda não recebida.
+DocuSign Assinatura eletrônica em benefícios, ativos, sanções,
+demissões e admissão.
+Definida: API, já usada na casa.
+API Anthropic (Claude) IA generativa para o perfil da vaga (11). Definida. Modelo na Seção 7.2.
+Fornecedor de background check Recebe a solicitação e devolve o resultado (13). [EM ABERTO] (D7).
+Pesquisa salarial de mercado Coluna “média de mercado” (02). [EM ABERTO] Catho ou Salários.com (D3).
+Alterdata Folha e cadastro oficial do DP. Definida: não há integração (D2). Carga inicial por relatórios (40); admissões e desligamentos
+mantidos no PeopleFlow (39) e lançados manualmente pelo DP na folha; conferência depois do
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 8 de 18
+
+===== PÁGINA 9 =====
+Sistema Papel Situação
+fato pelo XML do eSocial (41).
+7.1 Contrato mínimo da API de centros de custo [PROPOSTA]
+Contrato estável, independente de qual ERP estiver por trás. Assim, a troca do ERP atual pelo Vértice não obriga a refazer o PeopleFlow: basta o novo ERP expor o mesmo contrato.
+Item Proposta
+Operação principal Consulta de centros de custo com filtro por status e por “alterados desde” (data/hora), para sincronização incremental.
+Campos por centro de custo Código completo (Empresa.Filial.Local.Atividade); código e nome da Empresa; código, nome e CNPJ da Filial; código e nome do Local; código e nome da
+Atividade; status (ATIVO/INATIVO); data/hora da última alteração.
+Consultas auxiliares Listas de Empresas, Filiais, Locais e Atividades (dicionários), para montar filtros e a navegação do organograma.
+Sincronização PeopleFlow consulta alterações periodicamente (ex.: a cada hora) e faz uma conciliação completa diária para corrigir qualquer perda. Opcional: o ERP avisa o
+PeopleFlow a cada alteração.
+Regras Somente leitura; nunca exclui registros — centro de custo desativado vem como INATIVO; código nunca é reaproveitado para outro centro de custo.
+Segurança e rastreio Acesso autenticado por credencial de sistema; registro de cada sincronização (quantidade recebida, alterações, falhas) visível ao administrador.
+7.2 IA no perfil da vaga — modelo e regras [PROPOSTA]
+Item Proposta
+Modelo padrão Claude Sonnet 5 (API Anthropic): bom equilíbrio entre qualidade de texto, raciocínio sobre requisitos e custo por uso — adequado a uma tarefa de redação
+estruturada feita algumas vezes por semana.
+Alternativas Claude Opus 5.5 para cargos de liderança ou perfis complexos, quando o RH quiser uma análise mais profunda (custo maior por uso). Claude Haiku 4.5 apenas
+para tarefas curtas e repetitivas (ex.: padronizar títulos de vagas).
+Troca de modelo O nome do modelo fica em parâmetro de configuração (funcionalidade 36), para trocar de versão sem alterar código.
+O que a IA recebe Somente dados da vaga: cargo, centro de custo, atividades, requisitos informados pelo gestor, descrição do cargo e faixa da política salarial (funcionalidade 02).
+Nunca dados de candidatos ou colaboradores.
+O que a IA devolve Rascunho de descrição, requisitos obrigatórios e desejáveis, competências, atividades e perguntas de triagem.
+Controle humano Todo texto gerado é rascunho: RH revisa e aprova antes de publicar na intranet ou enviar ao Pandapé. Registrar o que foi gerado e o que foi alterado.
+Cuidados Instruções fixas para evitar requisitos discriminatórios (idade, gênero, estado civil, aparência etc.) e para respeitar a estrutura de cargos da casa. Confirmar nos
+termos comerciais da Anthropic as regras de uso e retenção dos dados enviados pela API.
+8. Dependências entre funcionalidades
+• O cadastro de colaboradores (39) e o importador (40) vêm primeiro: organograma (01), férias (04), ponto (05), presença (06) e painel (30) dependem de existir o colaborador no
+sistema. A checagem eSocial (41) depende do cadastro (39).
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 9 de 18
+
+===== PÁGINA 10 =====
+• Perfis (35), auditoria (37) e grids (38) são pré-requisito de todas as telas, inclusive do cadastro.
+• O organograma (01) é estruturado pela cópia dos centros de custo (03) e ocupado por admissão (12), PJ (19) e terceiros (18); demissões (16) devolvem a posição como vaga.
+• Vagas (10) só existem com headcount aprovado e ficam ligadas a uma posição do organograma (01).
+• A Central de Interações (32) depende do organograma (01) para achar o superior imediato e dos perfis (35); atende todos os fluxos de aprovação, pelo adaptador provisório até a
+Central única existir (D40).
+• Gestão de ativos (15) gera o checklist da admissão (12) e bloqueia a finalização das demissões (16).
+• Frequência e ponto (05) e presença física (06) dependem do organograma (01) para achar o gestor direto e dos eventos do P2P; alimentam benefícios (08), férias (04) e o painel do
+gestor (30). Demissões (16) acionam o bloqueio no P2P.
+• Canal de ética (23) pode originar sanções (22). Treinamentos (26) entram no onboarding da admissão (12).
+• Pagamentos e reembolsos (20) usam a cópia dos centros de custo (03) e os cadastros de PJ (19).
+• Painel do gestor (30) e people analytics (31) consomem os demais módulos sem digitação duplicada.
+• LGPD (24) é transversal: o aceite existe em todo formulário externo (12, 13, 17, 18, 19).
+9. Requisitos de plataforma
+ID Requisito Descrição
+P1 Tecnologia [DEF 06/10] Sistema separado do Vértice e do ImobGest.
+Front-end em JavaScript puro (sem framework) com CSS;
+back-end em JavaScript no servidor (Node.js — [EM
+ABERTO] confirmar na tarefa 0.1 do backlog); banco
+MySQL. Reaproveita a biblioteca de componentes do
+ImobGest. O Vértice continua em C# / Blazor. Regras de
+negócio sempre no servidor. Padrão único para o back-end
+e o banco; exceção só por decisão registrada.
+P2 Acesso pelo celular [DEF] Versão web adaptada ao celular, sem app a instalar,
+para as telas do colaborador e do gestor (férias, Meu Perfil,
+comunicados, aprovações, presentes agora). Motivo: a
+maior parte do quadro é operacional e não trabalha diante
+de um computador. Mantido como requisito desde a
+entrega 1.0; homologação com teste de campo na Ceagesp
+e na Anhanguera, em celulares comuns e rede móvel.
+P3 Perfil do colaborador como núcleo Cadastro central (39) ao qual todas as funcionalidades se
+ligam (histórico de sanções, treinamentos, ativos, feedback,
+avaliações).
+P4 Segurança e LGPD Autenticação única, autorização por perfil (35) em toda
+ação, trilha de auditoria (37), acesso restrito a dados
+sensíveis (atestados, background check, denúncias, salário
+do S-1200). Do P2P vem apenas o evento de acesso, nunca
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 10 de 18
+
+===== PÁGINA 11 =====
+ID Requisito Descrição
+o dado biométrico.
+P5 Integrações por contrato estável Toda integração usa API com contrato documentado e
+registro de cada sincronização, para que a troca do ERP
+atual pelo Vértice não obrigue a refazer o PeopleFlow.
+P6 Construção e definição de pronto [DEF 06/10] Equipe interna de desenvolvimento com apoio
+de IA, em entregas pequenas e utilizáveis pelos pilotos.
+Regras na Seção 9.2.
+9.1 Aprovações (funcionalidades 32 e 33)
+Todas as aprovações do PeopleFlow passam por um único motor, com a mesma experiência do Vértice e do ImobGest — o colaborador e o gestor aprendem uma vez e usam igual
+em todos os sistemas da casa. No curto prazo o PeopleFlow publica os itens na Central existente (modelo 1B). No destino, a Central será uma página única para Vértice, ImobGest,
+PeopleFlow e outros (modelo 1C), com API a construir por um time ainda não definido (D40). Para o PeopleFlow não ficar parado esperando essa API, as aprovações nascem atrás de
+um adaptador interno, que começa com uma fila simples e aviso por e-mail e é trocado pela Central quando ela estiver pronta.
+Item Regra
+Matriz de aprovadores Cadastro parametrizável por processo (tipo de solicitação) × centro de custo × faixa de valor, com a ordem de aprovação. Sem depender de desenvolvimento
+para mudar quem aprova.
+Aprovador padrão Quando a matriz não definir outro, o primeiro aprovador é o superior imediato, buscado no organograma.
+Alçadas por valor Processos com valor (reembolsos, pagamento de PJ, aumento de quadro) sobem de alçada conforme a faixa: aprovação rápida, em cadeia ou estendida até a
+Diretoria.
+Ações Aprovar; Questionar (pergunta a qualquer usuário, com anexo, sem tirar o item da fila); Revisar (volta ao solicitante e reinicia o ciclo); Reprovar (motivo
+obrigatório, escolhe para quem volta e quais aprovações são desfeitas, ou encerra).
+Automatismos Aprovação automática do solicitante que também é aprovador; avanço automático de etapa quando o último aprovador aprova; criação automática da próxima
+ação (ex.: enviar para assinatura no DocuSign).
+Prazos Prazo de resposta por etapa, com lembrete e escalonamento ao nível acima quando vencido — ponto que ainda falta na Central atual e que o PeopleFlow já
+deve nascer com.
+Visual da fila Padrão da casa: pendente, visto, aprovado e devolvido por cor da linha; clique leva direto ao documento.
+Auditoria Toda ação registrada com usuário, data e hora: aprovação, aprovação automática, procuração, questionamento, resposta, revisão e reprovação.
+Fluxos de aprovação do PeopleFlow (aprovadores padrão; ajustáveis na matriz):
+Processo Sequência Origem
+Alteração de dados (Meu Perfil) RH aprova → DP valida e lança (dupla checagem) IVONILDA + DEF
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 11 de 18
+
+===== PÁGINA 12 =====
+Processo Sequência Origem
+Benefícios e uniforme RH aprova → DP processa / Almoxarifado entrega IVONILDA
+Férias e afastamentos Gestor (folga abonada) ou RH → DP; férias só com saldo IVONILDA + DEF
+Justificativa de ponto (P2P × ponto) Gestor direto justifica → RH valida DEF
+Nova posição / posição ímpar Gestor solicita → RH → Diretoria IVONILDA
+Abertura de vaga (headcount) Gestor → RH → Diretoria, conforme alçada IVONILDA + AAV
+Perfil da vaga com IA RH revisa e aprova antes de publicar DEF
+Admissão e background check DP valida documentos; RH emite parecer quando há pendência IVONILDA
+Empresas terceiras RH → Jurídico → DP IVONILDA
+Funcionários terceiros e PJ RH → DP IVONILDA
+Pagamentos de PJ e reembolsos Gestor → Financeiro, com alçada por valor; liquidação no ERP DEF (D23)
+Sanções RH avalia → DP elabora → gestor aplica → RH finaliza e aprova o feedback de 15 dias IVONILDA
+Demissões Gestor → RH → DP; TI e Facilities confirmam o checklist IVONILDA
+Feedback entre colegas Moderação do RH DEF
+Avaliação de desempenho Calibração gestor + RH IVONILDA
+Canal de Ética Comitê de ética decide encaminhamento IVONILDA
+9.2 Forma de construção e definição de pronto (P6)
+Item Regra
+Quem constrói [DEF] Equipe interna de desenvolvimento, com apoio de IA, em vez de contratar desenvolvedores externos. A equipe do P2P faz a API de eventos; a equipe do
+Ativa 1.0 faz a API de centros de custo. [EM ABERTO] quais desenvolvedores e com que dedicação.
+Como entrega [DEF] Em partes pequenas, cada uma utilizável pelo time de RH e DP desde o começo. As tarefas dependentes e precedentes foram desenhadas com esse
+critério: o que vem antes libera uso real do que vem depois, em vez de esperar a fase inteira. Backlog sem datas.
+Pilotos [DEF] Ivonilda (RH) e Meire (DP) homologam cada entrega e depois replicam para as suas equipes. O AAV valida só a estrutura da entrega 1.1.
+Definição de pronto [PROPOSTA] Uma tarefa só termina quando: (1) o critério de aceite foi escrito antes; (2) a regra de negócio tem teste automatizado; (3) outro desenvolvedor,
+que não escreveu o código, revisou; (4) o piloto homologou em ambiente de teste com dados reais; (5) só então vai para produção.
+Marcos [PROPOSTA] Marco = entrega aceita e em uso pelo piloto, não código pronto. M0 = 1.0 (fundação e cadastro); M1 = 1.1 (estrutura e aprovações); M2 = 1.2
+(férias e ponto); M3 = 1.3 (presença e painel). Dependências externas tratadas como marcos próprios: API de centros de custo (D26), Central única (D40), API de
+eventos do P2P (D27) e layout do ControlID (D28).
+Horas dos pilotos [PROPOSTA] Reservar de 4 a 6 horas por semana de cada piloto enquanto houver marco ativo (Seção 12.1). Sem esse tempo, nenhum marco chega a “em uso”.
+Gestão Backlog no ClickUp (Space, pasta e lista PEOPLE FLOW), tarefas com prioridade; responsáveis apenas os desenvolvedores e o Antonio Tadeu. Aberto somente
+depois da validação do documento de backlog pelo time.
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 12 de 18
+
+===== PÁGINA 13 =====
+10. Decisões
+Situação em 06/10/2026. Em aberto: D3, D5, D7, D9, D26, D27, D28, D29, D32 e D40; D24 adiada. D26 bloqueia a cópia dos centros de custo (entrega 1.1), D28 o
+importador de ponto definitivo (1.2), D27 a presença física (1.3) e D40 a Central única (mitigado pelo adaptador provisório).
+ID Tema Decisão / situação Status
+D1 Fonte de ponto Exportação em TXT ou API, conforme o sistema de ponto adotado (não só Alterdata). P2P como alerta antecipado. Definido
+D2 Integração Alterdata Não há integração — é impossível. Lançamentos manuais pelo DP. Em 06/10 ficou esclarecido que também não existe integração
+nativa para admissão e desligamento: o ponto de checagem é o XML do eSocial (D39).
+Definido
+D3 Média de mercado Em estudo: Catho ou Salários.com. Campo preenchido manualmente até lá. Em aberto
+D4 Centro de custo e gestor Estrutura pela cópia do cadastro de centros de custo do ERP (Seção 5.2). Definido
+D5 Regra de VA e refeição A regra já existe; será descrita neste documento. Em aberto (descrição)
+D6 Regras de férias Parametrizáveis, em cadastro de regras com status ativa/inativa; solicitação só com saldo; limite de dias acumulados; alerta de
+dias pendentes.
+Definido
+D7 Background check Cargos, tipo de pesquisa, fornecedor e SLA. Em aberto
+D8 Assinatura eletrônica API DocuSign. Definido
+D9 Elegibilidade de benefícios Será incluída após o fechamento da política de benefícios. Em aberto
+D10 Alteração de dados Qualquer alteração exige dupla checagem e aprovação. Definido
+D11 Sanções concorrentes Apenas sinalizar. Definido
+D12 Lembretes de audiência Parametrizáveis. Definido
+D13 Documentos admissionais Lista parametrizável e personalizada por cargo. Definido
+D14 Vagas Candidatos internos (intranet, cadastro manual, banco do site) e externos (Pandapé). Definido
+D15 Feedback entre colegas Com moderação do RH. Definido
+D16 Painel Tempo real; gestor vê toda a hierarquia abaixo. Definido
+D17 Avaliação de desempenho De acordo; escala e competências definidas pelo RH. Definido
+D18 Clima / eNPS De acordo; periodicidade e mínimo de respostas definidos pelo RH. Definido
+D19 Canal de Ética De acordo; comitê e sigilo conforme descrito. Definido
+D20 Organograma geral Visível a todos; detalhe conforme nível do perfil (D25). Definido
+D21 Pandapé Contratação confirmada; integração via API (documentação a receber). Definido
+D22 Trabalho externo Painel respeita a privacidade. Definido
+D23 Pagamentos e reembolsos Entram no escopo (funcionalidade 20), com liquidação no ERP. Definido
+D24 De-para da folha Adiado: é definição de cadastro, não de estrutura; não impacta agora. A carga inicial (40) traz o dado como está no Alterdata. Adiado
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 13 de 18
+
+===== PÁGINA 14 =====
+ID Tema Decisão / situação Status
+D25 Sigilo de cargos e salários Nível de sigilo atribuído ao perfil de usuário; o perfil determina o que pode ser visto. Definido
+D26 API de centros de custo ERP é o dono; API sem planilha; equipe do Ativa 1.0. Falta: contrato (Seção 7.1), frequência, prazo e prioridade na fila da equipe, e
+o mesmo contrato no escopo do Vértice.
+Em aberto
+D27 API do P2P Equipe do P2P desenvolve (definido em 06/10). Falta: contrato; eventos expostos (pessoa, ponto de acesso, data/hora, entrada
+ou saída — nunca dado biométrico); latência do online; operação de bloqueio de acesso no desligamento; regra de registro
+incompleto.
+Em aberto (contrato)
+D28 Sistema de ponto Hoje FLIT; ControlID em implantação. O importador mira o layout AEJ da Portaria MTP 671/2021, com o FLIT só como ponte (PDF
+→ IA → CSV, com prévia e validação). O ControlID tem a exportação, mas o layout real não será avaliado agora.
+Em aberto (parcial)
+D29 Matriz de aprovadores Validar a Seção 9.1 (aprovadores e faixas de valor por processo e centro de custo). A forma de compartilhar a Central passou para
+a D40.
+Em aberto
+D30 Tecnologia [Revisada em 06/10] JavaScript puro no front-end, JavaScript no servidor e MySQL, reaproveitando os componentes do ImobGest;
+sistema separado do Vértice, que segue em Blazor. Supera a decisão de 05/10 (Blazor com MySQL), cujo argumento era evitar
+uma segunda tecnologia: a casa já mantém o ImobGest em JavaScript e o time e a Central pronta estão nessa base. Pendente:
+confirmar Node.js no back-end.
+Definido (back-end a
+confirmar)
+D31 Acesso pelo celular Versão web adaptada ao celular; app nativo não previsto. Mantido como requisito. Definido
+D32 NR-1 — riscos psicossociais Fiscalização em vigor desde 26/05/2026. Definir se o tema fica com o PeopleFlow (antecipando a pesquisa de clima, 27) ou com a
+Segurança do Trabalho.
+Em aberto
+D33 Ordem de entrega Projeto em 3 fases e 10 entregas em produção; a Fase 1 começa pela fundação e cadastro (1.0) e segue por estrutura e
+aprovações (1.1), férias e ponto (1.2) e presença e painel (1.3). Ordem da Fase 2 revisável ao fim da Fase 1.
+Definido (a validar com
+o AAV)
+D34 Aprovações na primeira
+entrega
+Central de Interações (32) e procuração (33) entram na entrega 1.1, pelo adaptador provisório se a Central única ainda não existir. Definido
+D35 Custo-hora de referência R$ 122,33 por hora, valor do contrato atual de desenvolvimento do Vértice. Referência histórica da v2.0: não se aplica à equipe
+interna, cujo custo ainda precisa ser apurado.
+Superado
+D36 Forma de construção Equipe interna com apoio de IA, em vez de desenvolvedores externos, entregando em partes utilizáveis pelos pilotos (Seção 9.2).
+Quais desenvolvedores e com que dedicação: em aberto.
+Definido (equipe a
+nomear)
+D37 Pilotos e marcos Pilotos: Ivonilda (RH) e Meire (DP). Marco = entrega aceita e em uso pelo piloto. Horas dos pilotos a validar com as duas. Definido (horas a
+validar)
+D38 Cadastro e carga inicial Os 493 colaboradores entram por relatórios do Alterdata (PDF → IA → CSV) e importador com prévia, validação e conferência do
+DP antes de gravar. Admissões e desligamentos passam a ser mantidos no PeopleFlow. Ferramenta de IA e regra de retenção dos
+dados: a registrar (Seção 11).
+Definido
+D39 Checagem eSocial XML S-2200, S-2299 e S-1200 baixados do portal do eSocial pelo DP, depois do envio feito pelo Alterdata, e importados no
+PeopleFlow para apontar divergências com o cadastro. Detecta depois do evento. Salário do S-1200 só para o perfil DP. A rotina
+de download já existe no DP.
+Definido
+D40 Central de Interações única Hoje o PeopleFlow publica na Central existente (1B); depois, uma página única para Vértice, ImobGest, PeopleFlow e outros (1C). Em aberto (time a
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 14 de 18
+
+===== PÁGINA 15 =====
+ID Tema Decisão / situação Status
+A API será construída por um time ainda não definido; o dono da decisão é o Antonio Tadeu. Até lá, adaptador provisório no
+PeopleFlow.
+definir)
+11. Pontos de atenção
+• Estimativa superada: horas, investimento e prazo da v2.0 não valem mais (Seção 12.2). A apresentação de validação ao AAV usou esses números e a comparação com o mercado;
+precisa ser atualizada antes de ser reapresentada.
+• Equipe interna não é custo zero: o desenvolvimento deixa de ser pago a terceiros, mas consome horas dos dois desenvolvedores, que hoje atendem outras demandas. Sem dedicação
+definida (D36), não há prazo possível, e o custo interno precisa ser apurado para a comparação com a Seção Anexo ser honesta.
+• Central de Interações única (D40): é o item de maior risco do projeto. Atende três sistemas com prazos diferentes e não tem time nem dono técnico. O adaptador provisório protege
+o PeopleFlow, mas a decisão de quem constrói precisa sair antes da entrega 1.1.
+• Ponto de checagem eSocial: o XML chega depois que o DP já lançou o evento na folha; a checagem detecta divergência, não impede. Dados do S-1200 são salariais e ficam restritos ao
+perfil DP. Como a admissão e o desligamento são digitados duas vezes (PeopleFlow e Alterdata), recomenda-se medir as horas mensais do DP nesse lançamento, para avaliar uma
+integração futura.
+• Carga inicial por IA: os relatórios do Alterdata em PDF têm dado pessoal e salarial. Antes da carga, registrar qual ferramenta de IA será usada, em que contrato e com que regra de
+retenção (LGPD). A IA pode errar um dígito sem avisar; por isso a conferência por contagem e amostra feita pelo DP é obrigatória antes de gravar.
+• Ponto por arquivo: preferir o AEJ (Arquivo Eletrônico de Jornada) da Portaria MTP 671/2021, layout padronizado por norma. A conversão PDF → IA → CSV do FLIT serve de ponte;
+como rotina recorrente (fechamento semanal) vira ponto único de falha, e o ControlID, quando implantado, deve exportar o arquivo padrão.
+• Horas dos pilotos: Ivonilda e Meire precisam de tempo reservado para homologar. Estimativa preliminar de ordem de grandeza (Seção 12.1), a validar com as duas. A Meire é o
+gargalo provável, na carga inicial (1.0) e nos saldos de férias e ponto (1.2).
+• Dados do P2P e LGPD: a face é dado biométrico sensível. A integração traz só o evento de acesso, e o aviso de privacidade deve citar o uso dos registros pelo PeopleFlow.
+• IA no perfil da vaga: texto gerado sempre revisado pelo RH; nenhum dado pessoal enviado ao modelo.
+• Background check: pela tese do TST (IRR Tema 1), exigir antecedentes criminais só é legítimo quando previsto em lei, pela natureza do cargo ou por fidúcia especial. A regra por cargo
+passa pelo Jurídico antes do desenvolvimento (D7).
+• NR-1: a gestão de riscos psicossociais está em fiscalização desde 26/05/2026; sem responsável definido (D32), o tema fica descoberto.
+• Acesso pelo celular: só cumpre o objetivo se homologado em campo, com usuários da operação.
+• Dependências de outras equipes: API de centros de custo (Ativa 1.0), API do P2P, integração financeira e API da Central única (time a definir). Sem prioridade formal nas filas dessas
+equipes, as entregas atrasam.
+12. Ordem de entrega
+Cada entrega vai para produção quando termina; a seguinte não espera a fase inteira. Uma entrega só é marco quando está aceita e em uso pelos pilotos (Seção 9.2). Não há datas: o
+prazo só pode ser estimado depois de definidas a equipe e a dedicação (D36).
+Entrega Marco Funcionalidades Piloto Depende de
+1.0 Fundação e cadastro de M0 35, 36, 37, 38, 39, 40, 41 · repositório, Meire e Ivonilda Definição da stack e da equipe; relatórios do Alterdata
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 15 de 18
+
+===== PÁGINA 16 =====
+Entrega Marco Funcionalidades Piloto Depende de
+colaboradores ambientes e instruções para a IA ·
+carga inicial dos 493
+1.1 Estrutura e aprovações M1 01, 02, 03, 32, 33 · matriz de
+aprovadores
+Ivonilda (AAV valida a
+estrutura)
+D26 (API de centros de custo); D40 (Central única, com adaptador provisório);
+D29
+1.2 Jornada: férias e ponto M2 04, 05 Meire Saldos de férias em planilha do DP; D28 (ponto)
+1.3 Presença e painel do gestor M3 06, 07, 30 Meire e Ivonilda D27 (API do P2P)
+2.1 Ciclo do colaborador — 10, 11, 12, 13, 14, 15, 16, 34 — API do Pandapé; D7
+2.2 Terceiros, PJ e pagamentos — 17, 18, 19, 20 — Integração financeira com o ERP
+2.3 Benefícios e uniforme — 08, 09 — Política de benefícios (D5, D9); DocuSign
+2.4 Jurídico, compliance e
+comunicação
+— 21, 22, 24, 29 — Nenhuma externa
+3.1 Ética, clima e reconhecimento — 23, 27, 28 — Fases anteriores estáveis; D32
+3.2 Desempenho, treinamentos e
+analytics
+— 25, 26, 31 — Conteúdo dos treinamentos
+12.1 Horas dos pilotos na Fase 1 [PROPOSTA]
+Ordem de grandeza por complexidade, a validar com Ivonilda e Meire. Não é compromisso delas.
+Piloto Horas na Fase 1 Ritmo Onde pesa
+Ivonilda (RH) 60 a 95 h 4 a 6 h por semana enquanto houver
+marco ativo
+Estrutura, cargos e salários, matriz de aprovadores (1.1)
+Meire (DP) 110 a 170 h 4 a 6 h por semana enquanto houver
+marco ativo
+Carga inicial e checagem eSocial (1.0); saldos de férias e ponto (1.2)
+12.2 Referência histórica: estimativa da v2.0 (superada)
+Estimativa de 05/10/2026, feita para 4 desenvolvedores dedicados (560 h/mês), Blazor, custo-hora externo de R$ 122,33 e reuso de componentes do Vértice. Não considera as
+funcionalidades 39 a 41, a equipe interna de 2 desenvolvedores nem o custo interno. Fica registrada só para consulta; não deve ser usada como prazo nem como orçamento.
+Fase Horas (v2.0) Investimento (v2.0) Prazo (v2.0)
+Fase 1 2.560 – 3.850 R$ 313 – 471 mil 4,5 a 7 meses
+Fase 2 2.620 – 3.840 R$ 321 – 470 mil 4,5 a 7 meses
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 16 de 18
+
+===== PÁGINA 17 =====
+Fase Horas (v2.0) Investimento (v2.0) Prazo (v2.0)
+Fase 3 1.140 – 1.650 R$ 139 – 202 mil 2 a 3 meses
+Projeto (38
+funcionalidades)
+6.320 – 9.340 R$ 773 mil – 1,14 mi 11,5 a 16,5 meses
+Para ter dimensão do efeito da mudança de equipe: as mesmas horas da Fase 1 da v2.0 (2.560 a 3.850) com 2 desenvolvedores a 140 horas produtivas por mês cada (280 h/mês)
+levariam de 9 a 14 meses. É uma conta de comparação, não uma estimativa: supõe dedicação integral, produtividade igual à da v2.0 e fica de fora a fundação (1.0).
+Premissas da v2.0 que continuam valendo: horas incluem 20% de testes integrados e 15% de validação; ficam fora licenças (Pandapé, DocuSign, IA, pesquisa salarial), infraestrutura,
+conteúdo de treinamentos, migração de dados e saneamento de cadastros; sustentação de cerca de 1 desenvolvedor por ano após a produção; precisão de ordem de grandeza
+(±30%). A nova estimativa vem da equipe técnica depois dos protótipos de tela e da definição de dedicação.
+13. Fora do escopo desta versão
+• Integração automática com o Alterdata (D2) e com o eSocial por API. A checagem do cadastro pelo XML do eSocial (41) é importação de arquivo baixado pelo DP. O eSocial não
+recebe batidas de ponto e não serve de fonte para faltas.
+• Construção da API da Central de Interações única (D40): é dependência externa do PeopleFlow, a cargo de time a definir.
+• Aplicativo nativo para celular (o acesso pelo celular é pela web adaptada, P2).
+• Gestão de riscos psicossociais da NR-1 (GRO/PGR), até a definição de D32.
+• Teste de perfil comportamental e conteúdo dos treinamentos do LMS.
+• Responsáveis e marcação de budget por centro de custo.
+• ViaDoc, Saldo & Folgas no formato anterior, Emenda de Feriados e Atividades Recorrentes, do kickoff de junho/2026.
+14. Próximos passos
+1. Validar o documento de backlog da Fase 1 (v0.4) com os desenvolvedores, a Ivonilda e a Meire pelo Teams; depois consolidar a crítica e abrir o ClickUp.
+2. Nomear o time e o responsável pela API da Central única (D40), antes da entrega 1.1.
+3. Definir quais desenvolvedores e com que dedicação (D36); confirmar Node.js no back-end (tarefa 0.1); só então reestimar prazo.
+4. Validar com a Ivonilda e a Meire as horas reservadas para homologação (Seção 12.1).
+5. Definir com a equipe do Ativa 1.0 o contrato, a prioridade e o prazo da API de centros de custo (D26).
+6. Definir a API do P2P com a equipe do P2P (D27) e levantar o layout do ControlID quando a implantação permitir (D28).
+7. Registrar a ferramenta de IA e a regra de retenção usadas na carga inicial (LGPD).
+8. Descrever a regra de VA existente (D5), obter a documentação da API do Pandapé e definir o responsável pela NR-1 (D32).
+9. Atualizar a apresentação de validação ao AAV com a nova forma de construção e sem os números superados.
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 17 de 18
+
+===== PÁGINA 18 =====
+Anexo — Referência de mercado
+Resumo da análise apresentada ao AAV na v2.0. Os valores não comparam o mesmo escopo: nenhuma opção de mercado cobre as integrações com P2P, Vértice e ERP. A linha do
+PeopleFlow usa os números da v2.0 (desenvolvimento externo) e precisa ser refeita com a equipe interna.
+Opção Custo anual 5 anos Escopo
+Sólides — proposta (Profiler Gestão Professional + LMS,
+700 colaboradores)
+R$ 144 mil R$ 0,69 mi Desempenho, LMS, clima, recrutamento, perfil comportamental — equivale a
+cerca de 18% das horas do PeopleFlow
+Convenia — Integrado + ponto (tabela pública) R$ 168 mil R$ 0,84 mi Cadastro, férias, benefícios, portal, ponto
+SAP SuccessFactors — Professional (lista EUA, US$ 18 por
+colaborador)
+R$ 0,83 mi R$ 4,2 mi + implantação Suíte de RH, sem integrações da Serbom
+TOTVS RH Sob consulta — Sem preço público
+PeopleFlow — desenvolvimento (números da v2.0, a
+refazer)
+R$ 0,21 mi
+(sustentação)
+R$ 1,6 a 2,0 mi As funcionalidades 01 a 38 da v2.0, com P2P, Vértice e ERP
+Aderência: o PeopleFlow é forte onde o mercado não vende pronto (controle de jornada e presença, terceiros e PJ, aprovações e auditoria) e mais fraco onde o mercado já é bom e
+barato (desenvolvimento, treinamentos, folha). Por isso a Fase 3 pode ser reavaliada entre construir e contratar quando chegar sua vez.
+Material Desenvolvido por Antonio Tadeu - Out/2026
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 18 de 18

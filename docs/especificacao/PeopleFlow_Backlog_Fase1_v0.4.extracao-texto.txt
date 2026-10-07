@@ -1,0 +1,159 @@
+
+===== PÁGINA 1 =====
+PeopleFlow: Backlog da Fase 1 (v0.4, para revisão)
+Sem datas. Cada tarefa descreve o que o DEV entrega e o que o piloto consegue fazer com isso. Depois do seu aval a este documento, vira o Space PEOPLE FLOW no ClickUp (Tarefa,
+com Prioridade; assignees: devs e Tadeu).
+Pilotos: RH = Ivonilda · DP = Meire · Diretoria = AAV (valida só a Entrega 1.1). Prioridade (ClickUp): Urgente = bloqueia tudo · Alta = entra na entrega · Normal = entra se couber ·
+Baixa = fim da fila. Regra de pronto (vale para toda tarefa): (1) critério de aceite escrito antes; (2) regra de negócio com teste automatizado; (3) revisão de código por um dev que
+não escreveu; (4) homologada pelo piloto em ambiente de teste com dados reais; (5) só então vai para produção.
+Decisões já tomadas (06/10/2026)
+Tema Decisão
+Sistema PeopleFlow é sistema separado, desenvolvido pelo time interno com apoio de IA
+Stack Front-end em JavaScript puro (sem framework), com CSS; back-end em JavaScript no servidor (Node.js, a confirmar na tarefa 0.1); banco MySQL. Vértice segue em
+C#/Blazor, sem relação com o PF
+Aprovações Modelo 1B agora (PF publica na Central por API); Central única entre Vértice, ImobGest e PF depois
+Folha Alterdata, sem integração. Cadastro de admissões e desligamentos mantido no PF
+Carga inicial Relatórios do Alterdata → PDF/CSV → importador do PF, com conferência do DP
+Ponto FLIT hoje, ControlID em implantação; importação por arquivo
+Checagem de folha XML do eSocial, baixado do portal do eSocial depois que o Alterdata fecha e envia a folha. O DP já tem essa rotina de download em uso, sem pendência
+Ordem Estrutura e aprovações → férias e ponto → presença e painel
+Pilotos Ivonilda (RH) e Meire (DP), que depois delegam à sua equipe
+O que mudou da v0.3
+• Stack fechada: front-end em JavaScript puro, banco MySQL.
+• Acesso ao portal do eSocial resolvido: o DP já tem a rotina de download dos XML.
+• Pontos em aberto reduzidos aos que ainda dependem de decisão ou de validação.
+• Documento formatado com logo e crédito do Grupo Serbom.
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 1 de 5
+
+===== PÁGINA 2 =====
+Épico 0. Fundação e cadastro de colaboradores (NOVO)
+# Tarefa Entregável / o que o piloto faz Prior. Piloto
+0.1 Repositório, ambientes e instruções para a
+IA
+Repositório, ambientes de teste e produção, arquivo de convenções (front-end em JavaScript
+puro, JavaScript no servidor, MySQL, componentes e padrões do ImobGest, nomenclatura),
+pipeline de testes
+Urgente Dev
+0.2 Autenticação e perfis de acesso (35) Login único; perfis ADMIN, RH, DP, GESTOR, COLABORADOR; matriz perfil × módulo × ação Urgente Meire/Ivonilda
+0.3 Padrão de grids e layout da casa (38) Biblioteca de componentes reaproveitada do ImobGest; toda listagem com colunas
+classificáveis e filtros; layout adaptado ao celular
+Alta Meire
+0.4 Trilha de auditoria e dupla checagem (37) Toda alteração registrada (quem, quando, antes/depois); dado sensível exige segunda
+aprovação
+Alta Meire
+0.5 Parametrização básica (36) Cadastros com status ativo/inativo, editáveis pelo RH sem dev Alta Ivonilda
+0.6 Cadastro de colaboradores (CRUD) DP cadastra, edita e desliga colaborador (ativo, afastado, desligado); matrícula, admissão,
+função, vínculo, unidade
+Urgente Meire
+0.7 Importador de planilha (Excel/CSV) Upload → prévia → validação linha a linha (CPF, datas, duplicidade) → relatório de erros → só
+então grava. Reexecutável sem duplicar
+Urgente Meire
+0.8 Carga inicial dos 493 colaboradores Importação a partir dos relatórios do Alterdata, com conferência de contagem e amostra feita
+pelo DP antes de gravar
+Urgente Meire
+0.9 Ponto de checagem eSocial (importador de
+XML)
+DP carrega os XML baixados do portal do eSocial (S-2200 admissão, S-2299 desligamento, S-
+1200 remuneração); o sistema lista divergências com o cadastro do PF (admitido sem S-2200,
+desligado sem S-2299, função/data/salário diferentes). Dados salariais do S-1200 só para o
+perfil DP
+Alta Meire
+Épico 1.1. Estrutura e aprovações
+# Tarefa Entregável / o que o piloto faz Prior. Piloto
+1.1.1 API de centros de custo no ERP atual (time
+Ativa 1.0)
+Endpoint conforme contrato da Seção 7.1 (incremental, ATIVO/INATIVO, nunca exclui) Urgente Dev Ativa 1.0
+1.1.2 Cópia somente leitura dos centros de custo
+(03)
+PF sincroniza (a cada hora + conciliação diária); log de sincronizações visível ao admin Urgente Ivonilda
+1.1.3 Posições e alocação no centro de custo Cada posição ligada a um CC ATIVO e a um superior imediato; posição vaga em destaque; CC
+inativado sinaliza posições para realocar
+Alta Ivonilda
+1.1.4 Organograma (01) Árvore numerada (1, 1.1, 1.1.1…) por CC; cor por tipo de vínculo; visível a todos, detalhe por
+perfil
+Alta Ivonilda / AAV
+1.1.5 Cadastro de cargos e salários (02) Departamento | Cargo | Salário praticado | Média de mercado; importação das políticas
+Ceagesp/Anhanguera; cargos até gerente, inclusive vagos; sigilo por perfil
+Alta Ivonilda / AAV
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 2 de 5
+
+===== PÁGINA 3 =====
+# Tarefa Entregável / o que o piloto faz Prior. Piloto
+1.1.6 Média de mercado Campo preenchido manualmente até decidir a fonte (D3) Baixa Ivonilda
+1.1.7 [DEPENDÊNCIA] Central de Interações
+única: contrato da API e construção
+Uma só Central para Vértice, ImobGest, PeopleFlow e outros; sistemas publicam itens e
+recebem o resultado por API. Time responsável: a definir. Dono da decisão: Tadeu. Bloqueia
+1.1.8, 1.2.4, 1.2.8 e 1.3.4
+Urgente Dev (a definir)
+1.1.7b Adaptador de aprovações no PF Interface única de aprovação dentro do PF, com implementação provisória (fila simples interna
++ aviso por e-mail), trocável pela Central quando a 1.1.7 existir
+Alta Dev
+1.1.8 Matriz de aprovadores Cadastro por processo × CC × faixa de valor; padrão = superior imediato do organograma Alta Ivonilda
+1.1.9 Procuração (33) Reaproveitar a regra da Central existente; bloqueio de dados sensíveis para o procurador Normal Ivonilda
+Épico 1.2. Jornada: férias e ponto
+# Tarefa Entregável / o que o piloto faz Prior. Piloto
+1.2.1 Cadastro de regras de férias Limite de dias acumulados, fracionamento, período concessivo, em cadastro ativo/inativo Alta Meire
+1.2.2 Importação dos saldos de férias Planilha do DP → período aquisitivo, dias gozados e vendidos por colaborador, com validação Urgente Meire
+1.2.3 Solicitação de férias e afastamentos (04) Colaborador/gestor solicita pelo celular; só com saldo; checa sobreposição; anexo obrigatório Alta Meire
+1.2.4 Aprovação (via adaptador 1.1.7b, depois
+Central)
+Fluxo gestor/RH → DP; DP baixa o saldo Alta Meire
+1.2.5 Alertas de férias Aviso de saldo próximo do limite e de dias pendentes de gozo; lista para o DP Alta Meire
+1.2.6 Calendário de ausências Visão por equipe e unidade Normal Gestores
+1.2.7 Importador de ponto (05) Mira o padrão AEJ (Portaria 671) com layout configurável; ControlID como alvo definitivo, FLIT
+só como ponte (PDF → IA → CSV, com prévia e validação como no 0.7). Parcialmente
+bloqueada: ControlID em implantação, layout real ainda não avaliado
+Alta Meire
+1.2.8 Faltas no D+1 e batidas inconsistentes Lista diária de faltas e inconsistências por gestor; pedido de atestado/justificativa pela
+aprovação
+Alta Meire
+1.2.9 Cruzamento VA/refeição/VT × presença Relatório mensal de quem não deve receber. Bloqueada: regra de VA ainda não descrita (D5) Normal Meire
+Épico 1.3. Presença física e painel
+# Tarefa Entregável / o que o piloto faz Prior. Piloto
+1.3.1 API de eventos do P2P (time P2P) Eventos (pessoa, ponto de acesso, data/hora, entrada/saída), sem dado biométrico Alta Dev P2P
+1.3.2 Cadastro de pontos de acesso (07) Tipo e unidade de cada barreira Normal Meire
+1.3.3 Presença física (06) Consolidação por pessoa/dia; regra para registro incompleto; PJ e terceiros só como presença Alta Meire
+1.3.4 Alerta de ponto × P2P Ausência de marcação com presença no P2P gera justificativa ao gestor, validada pelo RH Alta Ivonilda
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 3 de 5
+
+===== PÁGINA 4 =====
+# Tarefa Entregável / o que o piloto faz Prior. Piloto
+1.3.5 Presentes agora Painel em tempo real por unidade/área; usado em emergências Alta Segurança/RH
+1.3.6 Painel do gestor (30) Equipe abaixo na hierarquia, ausências, presença, quem trabalha fora (respeitando privacidade) Normal Gestores / AAV
+Marcos propostos (sem datas)
+Marco = entrega aceita e em uso pelo piloto. Cada marco só fecha com o critério de adoção cumprido.
+Marco Entrega Critério de adoção
+M0 Fundação e cadastro (Épico 0) Meire carregou os 493 colaboradores, a contagem bate com o Alterdata, e ela mantém admissões e desligamentos no
+PF
+M1 Estrutura e aprovações (1.1) Ivonilda e AAV navegam organograma e cargos e salários; a primeira aprovação circula pelo adaptador/Central
+M2 Férias e ponto (1.2) O DP controla saldos de férias e a lista diária de faltas no PF e abandona a planilha
+M3 Presença e painel (1.3) Gestores veem equipe e presença; “presentes agora” funciona em simulação de evacuação
+Marcos de dependência (dono nomeado, fora do time do PF): API de centros de custo (1.1.1, time Ativa 1.0) · Central de Interações única (1.1.7, time a definir) · API de eventos do
+P2P (1.3.1, time P2P) · definição do layout de ponto do ControlID (1.2.7).
+Estimativa de horas dos pilotos (ordem de grandeza, a validar com elas)
+Esta é uma estimativa minha por complexidade, não um compromisso delas. Cobre levantamento de regras, preparação e conferência de dados, homologação (UAT) e treinamento.
+Marco Ivonilda (RH) Meire (DP) Outros
+M0 5–10 h 45–75 h (conferência da carga inicial pesa mais) —
+M1 30–45 h (centros de custo, cargos, aprovadores) 10–15 h AAV 3–5 h
+M2 10–15 h 40–60 h (saldos de férias, regras, ponto) Gestores-piloto 5–10 h
+M3 15–25 h 15–20 h Segurança 5–10 h
+Total Fase 1 60–95 h 110–170 h
+Leitura prática: durante um marco ativo, cada uma precisa de cerca de 4 a 6 horas por semana reservadas. A carga da Meire é bem maior que a da Ivonilda, e ela é o gargalo provável
+das fases M0 e M2. Se o DP não puder liberar esse tempo, a opção é delegar a conferência de dados a alguém da equipe dela, com o aceite final continuando com ela.
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 4 de 5
+
+===== PÁGINA 5 =====
+Pontos ainda em aberto
+1. Central de Interações única sem time. Continua sendo o maior risco do backlog. Nomeie o time e o responsável antes do M1; até lá o adaptador 1.1.7b sustenta o PeopleFlow. Se a
+Central do ImobGest hoje não expõe API para sistemas externos, a 1.1.7 é uma obra, não uma tarefa.
+2. Front-end em JavaScript puro, sem framework. É viável, e o ImobGest prova isso na casa. O risco é a inconsistência entre telas à medida que o sistema cresce (são mais de 35
+funcionalidades). A mitigação já está no backlog: biblioteca de componentes única reaproveitada do ImobGest (0.3) e arquivo de convenções para a IA (0.1). Sem essa disciplina, cada
+tela nova nasce diferente.
+3. Back-end. Presumo Node.js, que é o que o ImobGest usa. Confirme na tarefa 0.1.
+4. Acesso pelo celular. Mantido como requisito, a menos que você diga o contrário.
+5. Regra de VA (D5). Sem ela, a tarefa 1.2.9 fica bloqueada.
+6. Horas dos pilotos. Validar a tabela de estimativa com Ivonilda e Meire antes de fechar os marcos.
+7. Registro de escopo. O documento-mestre (Seção 13) ainda diz que o eSocial está fora do escopo; precisa ser atualizado para refletir a tarefa 0.9.
+8. Aval a este documento. Com o seu aval, os marcos M0 a M3 e as tarefas viram o Space PEOPLE FLOW no ClickUp.
+Material Desenvolvido por Antonio Tadeu - Out/2026   |   Página 5 de 5

@@ -1,0 +1,67 @@
+# PeopleFlow v2.1 — guia para agentes
+
+## 1. O que é
+Sistema de Gestão de Pessoas do Grupo Serbom, construído pela equipe interna com apoio de IA (D36). 41 funcionalidades (F01–F41) em 10 entregas: **1.0 (M0)** → 1.1 (M1) → 1.2 (M2) → 1.3 (M3) → 2.1 → 2.2 → 2.3 → 2.4 → 3.1 → 3.2. Pilotos: Ivonilda (RH) e Meire (DP). Marco só fecha quando o piloto **usa** a entrega (D37).
+
+**Fase atual: M0-A1 concluída (fundação técnica independente do padrão ImobGest). Próximo passo: M0-A2 (aderência ao padrão da casa), só com autorização.**
+
+## 2. Fontes (hierarquia)
+1. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.1.pdf` — **BASELINE VIGENTE e única fonte de requisitos.** Busca de texto: `...v2.1.extracao-texto.txt` (em dúvida, prevalece o PDF).
+2. `docs/especificacao/PeopleFlow_Backlog_Fase1_v0.4.pdf` — **DERIVADO** (planejamento). Nunca sobrescreve a v2.1.
+3. `docs/rebaseline-v2.1/` — R0: mudanças, ordem, divergências, backlog M0, LGPD, reuso do protótipo, perguntas.
+4. A v2.0 e o protótipo .NET são **históricos** (outro repositório, tag `prototype/v2.0-dotnet-sprint3-approved`): servem para lições, nunca para requisito nem para copiar código.
+
+Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-v2.1/05-divergencias-documentais.md` e avisar. Nunca escolher em silêncio.
+
+## 3. Stack
+| Item | Situação |
+|---|---|
+| Front-end | **JavaScript puro, sem framework, + CSS** ([DEF], v2.1 P1/D30). Proibido React, Vue, Angular, Svelte. Componentes atuais são provisórios até os do ImobGest |
+| Back-end | **JavaScript no servidor** ([DEF]); **Node.js LTS = [ASSUNÇÃO TÉCNICA TEMPORÁRIA]** (ADR 0002), **não é [DEF]**. Sem framework de back-end até o padrão da casa |
+| Banco | **MySQL** ([DEF]); 8.4 em Docker na porta 3310; dev e teste isolados (ADR 0004). Acesso a dados e migrations **pendentes** |
+| Padrão ImobGest | **[PENDÊNCIA TÉCNICA — MODELO A SER FORNECIDO PELA PRISCILA]** — `docs/padrao-imobgest-pendente.md`. Não inventar componentes, autenticação, sessão, API, ORM, migrations nem CI/CD da casa |
+
+## 4. Regras fundamentais
+- **Não inventar** regra, campo, status, fluxo, perfil, aprovação, integração ou comportamento. Lacuna → pergunta em `docs/decisoes-em-aberto.md`.
+- Preservar as marcações funcionais `[AAV]`, `[IVONILDA]`, `[DEF]`, `[PROPOSTA]` (nunca tratar como [DEF], mesmo que o backlog trate), `[EM ABERTO]` (nunca resolver sozinho). Engenharia: `[DECISÃO TÉCNICA]`, `[DECISÃO TÉCNICA DE SEGURANÇA]`, `[PROPOSTA TÉCNICA]`, `[ASSUNÇÃO TÉCNICA TEMPORÁRIA]`, `[ASSUNÇÃO FUNCIONAL TEMPORÁRIA]` (+ pergunta registrada), `[PENDÊNCIA TÉCNICA]`.
+- **D10/F37**: "qualquer alteração exige dupla checagem e aprovação". Não reduzir a "só dado sensível" (DV-R01).
+- **Perfis são dados**: ADMIN, RH, DP, GESTOR, COLABORADOR são seeds, nunca enum; nunca `if (perfil === 'DP')`; mecanismo perfil × módulo × ação dinâmico.
+- **Autorização sempre no servidor**; o front-end nunca é barreira. Escopo pela identidade autenticada, nunca por IDs do navegador.
+- Regras de negócio sempre no servidor. Nada de Alterdata por integração (D2). P2P: nunca dado biométrico.
+- Ordem de entrega: nunca antecipar funcionalidade de outra entrega. **Na M0-A1 nenhum módulo (F35–F41) foi implementado.**
+- Celular desde a 1.0 (P2): telas mobile-first, 390×844 no QA, alvos de 44px.
+
+## 5. Segurança
+- Nenhum segredo no Git (`.env` local; `.env.example` sem valores; `npm run secrets:scan`).
+- Teste nunca usa banco de Development/Produção (trava `src/server/db-guard.js` + usuários separados).
+- Logs nunca com dado pessoal, salarial ou segredo (`src/server/logger.js`); nunca query string no log.
+- **Dados reais e IA**: nenhum dado real (Alterdata, eSocial, planilhas) enviado a IA nem carregado sem o registro LGPD (`docs/rebaseline-v2.1/07-riscos-lgpd-dados-ia.md`). Testes só com dados sintéticos.
+- Dependências fixadas e auditadas (`npm audit`).
+
+## 6. Fluxo e QA
+especificação → backlog → decisões → perguntas → implementação → testes → **revisão independente** (outro agente/modelo) → QA → **Bruno aprova** → piloto homologa → produção (`docs/fluxo-de-desenvolvimento.md`; adaptação da 9.2 é [PROPOSTA]). Use a skill `.claude/skills/peopleflow/SKILL.md` para qualquer tarefa funcional.
+
+## 7. Comandos (PowerShell, na raiz)
+```powershell
+Copy-Item .env.example .env       # preencher senhas (nunca versionar)
+npm install
+npm run db:up                     # MySQL 8.4 (porta 3310)
+npm start                         # http://127.0.0.1:5080
+npm run test:unit                 # rápidos (node:test)
+npm run test:integration          # MySQL real
+npm run test:e2e                  # Playwright + Edge
+npm run lint; npm run format:check; npm run secrets:scan; npm run audit
+npm run ci                        # gate completo (local)
+```
+
+## 8. Onde fica cada coisa
+| O quê | Onde |
+|---|---|
+| Baseline | `docs/especificacao/` |
+| Rebaseline (R0) | `docs/rebaseline-v2.1/` |
+| Decisões técnicas | `docs/decisoes-tecnicas/` |
+| Decisões em aberto e pendências | `docs/decisoes-em-aberto.md` |
+| Padrão ImobGest (pendente) | `docs/padrao-imobgest-pendente.md` |
+| Testes e cenários a portar | `docs/estrategia-de-testes.md` |
+| Fluxo de desenvolvimento | `docs/fluxo-de-desenvolvimento.md` |
+| Servidor | `src/server/` · Front-end: `src/web/` · Banco: `db/` · Testes: `tests/` |

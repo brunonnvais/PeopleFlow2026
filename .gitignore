@@ -1,0 +1,29 @@
+# Dependências e artefatos
+node_modules/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+*.log
+
+# Segredos e configuração local: NUNCA versionar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Dados reais (nunca no repositório; ver docs/seguranca.md)
+dados-reais/
+*.xlsx
+*.xls
+*.csv
+!tests/**/fixtures/**/*.csv
+
+# Sistema/editores
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
