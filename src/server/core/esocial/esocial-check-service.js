@@ -31,10 +31,22 @@ function eventForViewer({ cpf: _cpf, ...event }, canSeeSalary) {
 
 /**
  * @param {{ eventStore: object, collaborators: object, authorizer: object, gate: object, audit: object, transaction?: Function,
- *           matchKey: object, salaryPolicy?: object }} deps
+ *           matchKey: object, salaryPolicy?: object, comparisonScope: (registry: object[]) => object[] }} deps
  */
-export function createEsocialCheckService({ eventStore, collaborators, authorizer, gate, audit, transaction, matchKey, salaryPolicy }) {
+export function createEsocialCheckService({
+  eventStore,
+  collaborators,
+  authorizer,
+  gate,
+  audit,
+  transaction,
+  matchKey,
+  salaryPolicy,
+  comparisonScope,
+}) {
   requirePolicy(matchKey, 'correspondência entre XML e cadastro', 'P-45');
+  // P-44: "admitido sem S-2200" vale para todo o cadastro ou só para admissões a partir de uma data? Sem padrão no código.
+  requirePolicy(comparisonScope, 'conjunto do cadastro comparado', 'P-44');
 
   return Object.freeze({
     /** Importa os XML baixados do portal. Reimportar o mesmo evento (mesmo Id) não duplica. O cadastro não é alterado. */
@@ -79,7 +91,7 @@ export function createEsocialCheckService({ eventStore, collaborators, authorize
     /** Divergências entre o cadastro e os eventos importados. */
     async compare(identity) {
       await authorizer.ensure(identity, MODULE, 'view');
-      const registry = await collaborators.list(identity);
+      const registry = comparisonScope(await collaborators.list(identity));
       const result = compareRegistryWithEsocial({ collaborators: registry, events: await eventStore.list(), matchKey, salaryPolicy });
       if (await authorizer.can(identity, SALARY_MODULE, 'view')) {
         return result;

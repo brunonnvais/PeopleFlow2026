@@ -74,7 +74,7 @@ export function createAuditTrail({ store, clock = () => new Date(), newId = rand
       return entry;
     },
 
-    /** Consulta (a autorização de quem pode ver a trilha fica com o caso de uso que a expõe — P-40). */
+    /** Leitura INTERNA, sem autorização. Para expor a alguém, use audit-query-service.js (exige "auditoria × ver"). */
     async list(filter = {}) {
       return store.list(filter);
     },

@@ -22,13 +22,15 @@ const source = (content, overrides = {}) => ({ fileName: 'colaboradores.csv', fo
 
 async function setup({ commitPolicy = 'all-or-nothing', gate } = {}) {
   const world = await createAccessWorld();
-  const store = createMemoryCollaboratorStore();
+  const store = world.track(createMemoryCollaboratorStore());
+  const executions = world.track(createMemoryImportExecutionStore());
   const logLines = [];
   const collaborators = createCollaboratorService({
     store,
     authorizer: world.authorizer,
     gate: gate ?? world.gate,
     audit: world.audit,
+    transaction: world.transaction,
     newId: sequentialIds('colab'),
     keyOf: (data) => data.registration, // política de TESTE (P-24 em aberto)
     unitRequired: false, // política de TESTE (P-34 em aberto)
@@ -37,16 +39,91 @@ async function setup({ commitPolicy = 'all-or-nothing', gate } = {}) {
     layout: COLLABORATOR_LAYOUT,
     target: createCollaboratorImportTarget(collaborators),
     commitPolicy,
-    executions: createMemoryImportExecutionStore(),
+    executions,
     authorizer: world.authorizer,
     gate: gate ?? world.gate,
     audit: world.audit,
+    transaction: world.transaction,
     clock: fixedClock,
     newId: sequentialIds('exec'),
     logger: createLogger({ sink: (line) => logLines.push(line), now: fixedClock }),
   });
-  return { world, store, engine, logLines, dp: world.identity('dp') };
+  return { world, store, executions, collaborators, engine, logLines, dp: world.identity('dp') };
 }
+
+/** Portão de TESTE que recusa a N-ésima escrita de um módulo (simula falha no meio do lote). */
+function gateRefusingNth(module, n) {
+  let count = 0;
+  return {
+    kind: 'test-refusing-nth',
+    d10Compliant: false,
+    async ensureCanApplyNow(request) {
+      if (request.module === module && (count += 1) === n) {
+        throw new ChangeNotApprovedError();
+      }
+
+      return { approvalRef: null };
+    },
+  };
+}
+
+test('F40-TC-018 "tudo ou nada" é atômico: falha no meio do lote desfaz linhas, auditoria e situação da execução', async () => {
+  const { world, store, executions, engine, dp } = await setup({
+    commitPolicy: 'all-or-nothing',
+    gate: gateRefusingNth('collaborators', 3),
+  });
+  const { executionId } = await engine.preview(dp, source(FIXTURE));
+  await assert.rejects(engine.confirm(dp, executionId, { declaredCount: 5, sampleReviewed: true }, 'c'), ChangeNotApprovedError);
+  assert.equal((await store.list()).length, 0);
+  assert.equal((await world.audit.list()).length, 0);
+  assert.equal((await executions.get(executionId)).status, 'previewed');
+});
+
+test('F40-TC-019 "tudo ou nada" sem transação não monta (T-04)', async () => {
+  const world = await createAccessWorld();
+  const deps = {
+    layout: COLLABORATOR_LAYOUT,
+    target: {},
+    executions: {},
+    authorizer: world.authorizer,
+    gate: world.gate,
+    audit: world.audit,
+  };
+  assert.throws(() => createImportEngine({ ...deps, commitPolicy: 'all-or-nothing' }), { code: 'transaction-required' });
+});
+
+test('F40-TC-020 duas confirmações simultâneas da mesma prévia: só uma grava; relatório e auditoria não duplicam', async () => {
+  const { world, store, engine, dp } = await setup({ commitPolicy: 'valid-rows-only' });
+  const { executionId } = await engine.preview(dp, source(FIXTURE));
+  const confirmation = { declaredCount: 5, sampleReviewed: true };
+  const results = await Promise.allSettled([
+    engine.confirm(dp, executionId, confirmation, 'c1'),
+    engine.confirm(dp, executionId, confirmation, 'c2'),
+  ]);
+  const fulfilled = results.filter((result) => result.status === 'fulfilled');
+  const rejected = results.filter((result) => result.status === 'rejected');
+  assert.equal(fulfilled.length, 1);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].reason.code, 'already-committed');
+  assert.deepEqual(fulfilled[0].value.failed, []);
+  assert.equal((await store.list()).length, 5);
+  assert.equal((await world.audit.list({ entityType: 'import-execution' })).length, 1);
+});
+
+test('F40-TC-021 confirmação revalida também as linhas "sem mudança" da prévia', async () => {
+  const { store, engine, collaborators, dp } = await setup({ commitPolicy: 'all-or-nothing' });
+  const first = await engine.preview(dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
+  await engine.confirm(dp, first.executionId, { declaredCount: 1, sampleReviewed: true }, 'c1');
+  const again = await engine.preview(dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
+  assert.equal(again.totals.unchanged, 1);
+
+  const [stored] = await store.list();
+  await collaborators.update(dp, stored.id, { jobFunction: 'Supervisor' }, stored.version, 'c2');
+  await assert.rejects(engine.confirm(dp, again.executionId, { declaredCount: 1, sampleReviewed: true }, 'c3'), {
+    code: 'batch-has-errors',
+  });
+  assert.equal((await store.list())[0].jobFunction, 'Supervisor');
+});
 
 test('F40-TC-001 contrato de entrada: só CSV estruturado e sintético; Excel e dados reais pendentes', () => {
   assert.equal(acceptImportSource(source('a;b\n1;2')).origin, 'synthetic');
@@ -331,5 +408,18 @@ test('F40-TC-017 política do lote é obrigatória (P-36); situação desconheci
       [3, 'column-count'],
       [4, 'initial-terminated-pending'],
     ],
+  );
+});
+
+test('F40-TC-022 CSV: texto depois da aspa de fechamento é erro; espaço depois da aspa é ignorado; CR sozinho conta linha', () => {
+  assert.throws(
+    () => parseCsv('a,b\n"x"yz,2'),
+    (error) => error.code === 'csv-malformed' && error.details.line === 2,
+  );
+  assert.deepEqual(parseCsv('a,b\n"x" ,2').records[0].values, ['x', '2']);
+  const crOnly = parseCsv('a;b\r"um\rdois";1\r3;4');
+  assert.deepEqual(
+    crOnly.records.map((record) => record.line),
+    [2, 4],
   );
 });

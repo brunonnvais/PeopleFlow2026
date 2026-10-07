@@ -1,4 +1,5 @@
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] Repositório de acesso (F35) em memória (T-07). Removível.
+import { transactional } from './memory-transaction.js';
 import { ConcurrencyError } from '../../core/shared/errors.js';
 
 export function createMemoryAccessStore() {
@@ -9,6 +10,7 @@ export function createMemoryAccessStore() {
   const copy = (value) => structuredClone(value);
 
   return Object.freeze({
+    ...transactional([users, profiles, grants]),
     /** Usuários são provisionados pela autenticação [PENDENTE — PADRÃO DA CASA]; aqui só para testes e desenvolvimento. */
     async saveUser(user) {
       users.set(user.id, copy(user));

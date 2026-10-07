@@ -120,10 +120,37 @@ function adminService(world, overrides = {}) {
     authorizer: world.authorizer,
     gate: world.gate,
     audit: world.audit,
+    transaction: world.transaction,
     newId: sequentialIds('new-profile'),
     ...overrides,
   });
 }
+
+test('F35-TC-016 administração de perfis não monta sem transação (proteção do último administrador sob concorrência)', async () => {
+  const world = await createAccessWorld();
+  assert.throws(() => adminService(world, { transaction: undefined }), { code: 'transaction-required' });
+});
+
+test('F35-TC-017 duas revogações simultâneas não removem juntas os dois últimos administradores', async () => {
+  const world = await createAccessWorld();
+  const service = adminService(world);
+  const admin = world.identity('admin');
+  const backup = await service.createProfile(admin, { code: 'ADMIN_2', name: 'Administrador reserva' }, 'c1');
+  await service.grant(admin, backup.id, 'access-profiles', 'edit', 'c2');
+  await world.store.saveUser({ id: 'u-admin-2', active: true, profileIds: [backup.id] });
+
+  const results = await Promise.allSettled([
+    service.revoke(admin, world.profileIds.get('ADMIN'), 'access-profiles', 'edit', 'c3'),
+    service.revoke({ userId: 'u-admin-2' }, backup.id, 'access-profiles', 'edit', 'c4'),
+  ]);
+  assert.deepEqual(
+    results.map((result) => result.status),
+    ['fulfilled', 'rejected'],
+  );
+  assert.equal(results[1].reason.code, 'last-administrator');
+  const adminGrants = (await world.store.listGrants()).filter((g) => g.module === 'access-profiles' && g.action === 'edit');
+  assert.equal(adminGrants.length, 1);
+});
 
 test('F35-TC-010 perfil novo criado como dado, com permissão concedida, passa pelo portão e é auditado', async () => {
   const world = await createAccessWorld();

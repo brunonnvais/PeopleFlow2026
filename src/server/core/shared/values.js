@@ -80,6 +80,11 @@ export function cpfDigits(value) {
 
 /** Valida os dígitos verificadores do CPF. Sequências repetidas (000…, 111…) são inválidas. */
 export function isValidCpf(value) {
+  // Só 11 dígitos ou o formato 000.000.000-00: qualquer outro texto na célula é inválido.
+  if (!/^(\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})$/.test(normalizeText(String(value ?? '')))) {
+    return false;
+  }
+
   const digits = cpfDigits(value);
   if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) {
     return false;

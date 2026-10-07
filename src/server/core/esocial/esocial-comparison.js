@@ -26,8 +26,14 @@ export function compareRegistryWithEsocial({ collaborators, events, matchKey, sa
     return index.get(key);
   };
 
+  const withoutReference = [];
   for (const event of events) {
-    for (const reference of eventReferences(event)) {
+    const references = eventReferences(event);
+    if (references.length === 0) {
+      withoutReference.push(event); // ex.: S-1200 sem itens de remuneração: não tem vínculo para comparar, mas não é descartado
+    }
+
+    for (const reference of references) {
       const entry = entryOf(matchKey.ofReference(reference));
       if (event.type === 'S-2200') entry.admissions.push(event);
       if (event.type === 'S-2299') entry.terminations.push(event);
@@ -104,10 +110,17 @@ export function compareRegistryWithEsocial({ collaborators, events, matchKey, sa
     }
   }
 
-  const unmatchedEvents = [...index.entries()]
-    .filter(([key]) => !matchedKeys.has(key))
-    .flatMap(([, entry]) => [...entry.admissions, ...entry.terminations, ...entry.remunerations.map((r) => r.event)])
-    .map((event) => ({ type: event.type, eventId: event.eventId, question: 'P-46' }));
+  const unmatched = new Map();
+  for (const event of [
+    ...withoutReference,
+    ...[...index.entries()]
+      .filter(([key]) => !matchedKeys.has(key))
+      .flatMap(([, entry]) => [...entry.admissions, ...entry.terminations, ...entry.remunerations.map((r) => r.event)]),
+  ]) {
+    unmatched.set(event.eventId, { type: event.type, eventId: event.eventId, question: 'P-46' });
+  }
+
+  const unmatchedEvents = [...unmatched.values()];
 
   const pending = [
     { topic: 'Data de desligamento (o cadastro não guarda a data)', question: 'P-38' },

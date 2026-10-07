@@ -4,23 +4,43 @@
 import { ValidationError } from '../shared/errors.js';
 
 export const MAX_XML_LENGTH = 2_000_000;
+/** [DECISÃO TÉCNICA DE SEGURANÇA] profundidade máxima de aninhamento (eventos do eSocial têm poucos níveis). */
+export const MAX_XML_DEPTH = 64;
 
 const malformed = () => new ValidationError('xml-malformed', 'O arquivo não é um XML válido.', { field: 'arquivo' });
 const ENTITIES = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 const localName = (name) => name.slice(name.indexOf(':') + 1);
+// Caracteres proibidos pelo XML 1.0 (controles, exceto tabulação, LF e CR).
+const FORBIDDEN_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/; // eslint-disable-line no-control-regex
+
+/** Referência numérica → caractere, só se for caractere XML 1.0 válido. */
+function characterFromReference(codePoint) {
+  const valid =
+    codePoint === 0x9 ||
+    codePoint === 0xa ||
+    codePoint === 0xd ||
+    (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
+    (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
+    (codePoint >= 0x10000 && codePoint <= 0x10ffff);
+  if (!valid) {
+    throw malformed();
+  }
+
+  return String.fromCodePoint(codePoint);
+}
 
 function decode(text) {
-  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);|&/g, (match, entity) => {
+  return text.replace(/&(#x[0-9a-fA-F]{1,6}|#\d{1,7}|[a-zA-Z]+);|&/g, (match, entity) => {
     if (entity === undefined) {
       throw malformed();
     }
 
     if (entity.startsWith('#x')) {
-      return String.fromCodePoint(parseInt(entity.slice(2), 16));
+      return characterFromReference(parseInt(entity.slice(2), 16));
     }
 
     if (entity.startsWith('#')) {
-      return String.fromCodePoint(Number(entity.slice(1)));
+      return characterFromReference(Number(entity.slice(1)));
     }
 
     if (!Object.hasOwn(ENTITIES, entity)) {
@@ -32,7 +52,7 @@ function decode(text) {
 }
 
 function parseAttributes(source) {
-  const attributes = {};
+  const attributes = Object.create(null); // nomes vindos do arquivo nunca alcançam o protótipo
   const pattern = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
   for (const match of source.matchAll(pattern)) {
     attributes[localName(match[1])] = decode(match[2] ?? match[3]);
@@ -64,7 +84,12 @@ export function parseXml(input) {
   }
 
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
+  if (FORBIDDEN_CHARS.test(text)) {
+    throw malformed();
+  }
+
   const stack = [];
+  const qualifiedNames = []; // nome completo (com prefixo) de cada elemento aberto: o fechamento precisa ser idêntico
   let root = null;
   let index = 0;
 
@@ -103,9 +128,9 @@ export function parseXml(input) {
     } else if (text.startsWith('</', open)) {
       const end = text.indexOf('>', open);
       if (end === -1) throw malformed();
-      const name = localName(text.slice(open + 2, end).trim());
+      const qualifiedName = text.slice(open + 2, end).trim();
       const node = stack.pop();
-      if (!node || node.name !== name) throw malformed();
+      if (!node || qualifiedNames.pop() !== qualifiedName) throw malformed();
       node.text = node.text.trim();
       if (stack.length === 0) {
         if (root) throw malformed();
@@ -130,7 +155,12 @@ export function parseXml(input) {
       if (selfClosing) {
         if (stack.length === 0) root = node;
       } else {
+        if (stack.length >= MAX_XML_DEPTH) {
+          throw new ValidationError('xml-too-deep', 'O XML tem níveis demais.', { field: 'arquivo' });
+        }
+
         stack.push(node);
+        qualifiedNames.push(nameMatch[1]);
       }
 
       index = end + 1;

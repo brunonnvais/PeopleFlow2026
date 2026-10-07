@@ -6,6 +6,7 @@ import { createAuditTrail } from '../../src/server/core/audit/audit-trail.js';
 import { createProvisionalDirectGate } from '../../src/server/core/audit/change-gate.js';
 import { createMemoryAccessStore } from '../../src/server/adapters/memory/memory-access-store.js';
 import { createMemoryAuditStore } from '../../src/server/adapters/memory/memory-audit-store.js';
+import { createMemoryTransaction } from '../../src/server/adapters/memory/memory-transaction.js';
 import { fixedClock, sequentialIds } from './synthetic.js';
 
 export const USERS = Object.freeze({
@@ -27,6 +28,8 @@ export async function createAccessWorld() {
   const audit = createAuditTrail({ store: auditStore, clock: fixedClock, newId: sequentialIds('audit') });
   const gateRequests = [];
   const gate = createProvisionalDirectGate({ onRequest: (request) => gateRequests.push(request) });
+  // Transação em memória compartilhada: inclui o acesso, a auditoria e cada repositório registrado com track().
+  const trackedStores = [store, auditStore];
 
   return {
     store,
@@ -35,6 +38,12 @@ export async function createAccessWorld() {
     audit,
     gate,
     gateRequests,
+    transaction: createMemoryTransaction(trackedStores),
+    /** Registra um repositório na transação do teste e o devolve. */
+    track: (repository) => {
+      trackedStores.push(repository);
+      return repository;
+    },
     /** @param {keyof typeof USERS} key */
     identity: (key) => ({ userId: USERS[key].id }),
   };

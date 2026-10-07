@@ -51,11 +51,17 @@ export function parseCsv(text, { delimiter } = {}) {
       } else if (char === '"') {
         inQuotes = false;
       } else {
-        if (char === '\n') {
+        // Quebra dentro de aspas (LF, CRLF ou CR sozinho) avança a contagem de linhas físicas.
+        if (char === '\n' || (char === '\r' && content[index + 1] !== '\n')) {
           line += 1;
         }
 
         field += char;
+      }
+    } else if (fieldWasQuoted && char !== separator && char !== '\n' && char !== '\r') {
+      // Depois da aspa de fechamento só pode vir espaço, separador ou fim de linha.
+      if (char !== ' ' && char !== '\t') {
+        throw new ValidationError('csv-malformed', 'Arquivo CSV inválido: texto depois da aspa de fechamento.', { line: recordLine });
       }
     } else if (char === '"' && field.trim() === '') {
       inQuotes = true;

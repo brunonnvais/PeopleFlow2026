@@ -128,3 +128,22 @@ Data de desligamento divergente: **não comparável** enquanto o cadastro não t
 - Regra de negócio não confia no front-end: os casos de uso recebem só `{ userId }` e leem perfis no servidor.
 - Dado salarial não retorna sem a permissão; erros com código/campo, sem valor; log técnico só com contagens.
 - Nenhum dado real: fixtures sintéticos (CPFs com dígitos repetidos ou gerados no teste, nomes "Pessoa Sintética").
+
+## Revisão independente (outro agente, que não escreveu o código)
+Achados confirmados e corrigidos, cada um com teste de regressão:
+
+| # | Achado | Correção |
+|---|---|---|
+| 1 | "Tudo ou nada" não era atômico (falha no meio do lote deixava linhas gravadas) | Transação obrigatória para "tudo ou nada" (T-04); transação em memória com rollback nos testes (F40-TC-018/019) |
+| 2 | Duas confirmações simultâneas gravavam duas vezes | Posse da execução por compare-and-set dentro da transação (F40-TC-020) |
+| 3 | Linhas "sem mudança" na prévia não eram revalidadas | Revalida tudo o que não era inválido (F40-TC-021) |
+| 4 | Duas revogações simultâneas removiam os dois últimos administradores | Verificação dentro da transação serializada; serviço exige transação (F35-TC-016/017) |
+| 5 | P-44 decidido em silêncio (comparava o cadastro inteiro) | `comparisonScope` obrigatório (F41-TC-011) |
+| 6 | XML com referência a caractere inválido ou aninhamento profundo derrubava a importação | Caracteres XML 1.0 validados; profundidade máxima (F41-TC-012) |
+| 7 | CSV aceitava texto depois da aspa de fechamento; CR sozinho não contava linha | Erro com a linha; contagem corrigida (F40-TC-022) |
+| 8 | CPF aceitava texto em volta dos dígitos | Só 11 dígitos ou 000.000.000-00 |
+| 9 | XML aceitava fechamento com outro prefixo | Fechamento compara o nome completo |
+| 10 | Evento sem correspondência listado duas vezes; S-1200 sem itens descartado | Lista sem repetição; S-1200 sem itens listado (F41-TC-013) |
+| 11 | Trilha de auditoria legível sem autorização | `audit-query-service` exige "auditoria × ver" (F37-TC-009) |
+
+**Transação:** a administração de perfis e o importador "tudo ou nada" exigem transação (o mecanismo real é T-04). Nos testes, `src/server/adapters/memory/memory-transaction.js` serializa e desfaz (inclusive a auditoria da transação desfeita, como num banco).

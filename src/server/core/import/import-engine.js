@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { acceptImportSource } from './input-contract.js';
 import { parseCsv } from './csv-reader.js';
 import { applyChange } from '../shared/apply-change.js';
-import { ChangeNotApprovedError, DomainError, NotFoundError, ValidationError, requirePolicy } from '../shared/errors.js';
+import { DomainError, NotFoundError, PendingDecisionError, ValidationError, requirePolicy } from '../shared/errors.js';
 import { comparableText, isValidCpf, parseDate } from '../shared/values.js';
 
 const MODULE = 'imports';
@@ -50,6 +50,11 @@ export function createImportEngine({
   requirePolicy(commitPolicy, 'política de gravação do lote', 'P-36');
   if (!COMMIT_POLICIES.includes(commitPolicy)) {
     throw new TypeError(`Política de gravação desconhecida: ${commitPolicy}`);
+  }
+
+  // "Tudo ou nada" só é verdade com transação: sem ela, uma falha no meio do lote deixaria linhas gravadas (T-04).
+  if (commitPolicy === 'all-or-nothing' && typeof transaction !== 'function') {
+    throw new PendingDecisionError('transaction-required', 'A política "tudo ou nada" exige transação (mecanismo de dados, T-04).', 'T-04');
   }
 
   /** Associa cada coluna do arquivo a uma coluna do leiaute (sem diferenciar maiúsculas/acentos). */
@@ -245,15 +250,7 @@ export function createImportEngine({
      */
     async confirm(identity, executionId, { declaredCount, sampleReviewed } = {}, correlationId) {
       await authorizer.ensure(identity, MODULE, 'create');
-      const execution = await executions.get(executionId);
-      if (!execution || execution.layout !== layout.name) {
-        throw new NotFoundError();
-      }
-
-      if (execution.status !== 'previewed') {
-        throw new ValidationError('already-committed', 'Esta importação já foi gravada.', { field: 'importação' });
-      }
-
+      const execution = await requirePreviewed(executionId);
       if (declaredCount !== execution.totals.lines) {
         throw new ValidationError('count-mismatch', 'A contagem informada não confere com o total de linhas do arquivo.', {
           field: 'contagem',
@@ -264,13 +261,8 @@ export function createImportEngine({
         throw new ValidationError('sample-not-reviewed', 'Confirme que a amostra foi conferida.', { field: 'amostra' });
       }
 
-      // Revalida contra o estado atual (algo pode ter sido gravado desde a prévia).
-      const rows = execution.rows.map((row) => ({ ...row }));
-      await classifyAgainstExisting(identity, rows);
-      const totals = totalsOf(rows, []);
-      if (commitPolicy === 'all-or-nothing' && totals.invalid > 0) {
-        throw new ValidationError('batch-has-errors', 'O arquivo tem linhas com erro; nada foi gravado.', { field: 'importação' });
-      }
+      // Falha rápida antes do portão; a mesma verificação é refeita dentro da transação.
+      assertCommittable((await reclassify(identity, execution)).totals);
 
       const batch = {
         actorUserId: identity.userId,
@@ -280,48 +272,72 @@ export function createImportEngine({
         entityId: executionId,
       };
       return applyChange({ gate, audit, transaction }, { ...batch, correlationId, batchId: executionId }, async () => {
-        let created = 0;
-        const failed = [];
-        for (const row of rows.filter((candidate) => candidate.status === 'new')) {
-          try {
-            await target.create(identity, row.data, correlationId, { batchId: executionId });
-            created += 1;
-          } catch (error) {
-            // Erro de regra numa linha só é tolerado em "valid-rows-only"; recusa do portão ou de acesso interrompe tudo.
-            const tolerated =
-              commitPolicy === 'valid-rows-only' && error instanceof ValidationError && !(error instanceof ChangeNotApprovedError);
-            if (!tolerated) {
-              throw error;
-            }
-
-            failed.push(rowError(row.line, error.details.field ?? null, error.code, error.message));
-          }
+        // Dentro da transação: toma posse da execução (compare-and-set: duas confirmações simultâneas não gravam duas vezes)
+        // e revalida TODAS as linhas não inválidas contra o estado atual (inclusive as "sem mudança" da prévia).
+        const current = await requirePreviewed(executionId);
+        await executions.update({ ...current, status: 'committing' }, 'previewed');
+        try {
+          return await commitRows(identity, current, correlationId);
+        } catch (error) {
+          // Sem transação real (T-04), devolve a execução para nova tentativa; com transação, o rollback já faz isso.
+          await executions.update({ ...current, status: 'previewed' }, 'committing').catch(() => {});
+          throw error;
         }
-
-        const result = { executionId, created, unchanged: totals.unchanged, invalid: totals.invalid, failed };
-        await executions.update({
-          ...execution,
-          status: 'committed',
-          committedAt: clock().toISOString(),
-          committedBy: identity.userId,
-          result,
-        });
-        logger.info('Importação: gravada.', {
-          executionId,
-          created,
-          unchanged: totals.unchanged,
-          invalid: totals.invalid,
-          failed: failed.length,
-        });
-        const summary = {
-          lines: execution.totals.lines,
-          created,
-          unchanged: totals.unchanged,
-          invalid: totals.invalid,
-          failed: failed.length,
-        };
-        return { before: { status: 'previewed' }, after: { status: 'committed', layout: layout.name, ...summary }, result };
       });
     },
   });
+
+  async function requirePreviewed(executionId) {
+    const execution = await executions.get(executionId);
+    if (!execution || execution.layout !== layout.name) {
+      throw new NotFoundError();
+    }
+
+    if (execution.status !== 'previewed') {
+      throw new ValidationError('already-committed', 'Esta importação já foi gravada ou está sendo gravada.', { field: 'importação' });
+    }
+
+    return execution;
+  }
+
+  /** Reclassifica contra o estado atual tudo o que não era inválido na prévia. */
+  async function reclassify(identity, execution) {
+    const rows = execution.rows.map((row) => ({ ...row, status: row.status === 'invalid' ? 'invalid' : 'valid' }));
+    await classifyAgainstExisting(identity, rows);
+    return { rows, totals: totalsOf(rows, []) };
+  }
+
+  function assertCommittable(totals) {
+    if (commitPolicy === 'all-or-nothing' && totals.invalid > 0) {
+      throw new ValidationError('batch-has-errors', 'O arquivo tem linhas com erro; nada foi gravado.', { field: 'importação' });
+    }
+  }
+
+  async function commitRows(identity, execution, correlationId) {
+    const executionId = execution.id;
+    const { rows, totals } = await reclassify(identity, execution);
+    assertCommittable(totals);
+    let created = 0;
+    const failed = [];
+    for (const row of rows.filter((candidate) => candidate.status === 'new')) {
+      try {
+        await target.create(identity, row.data, correlationId, { batchId: executionId });
+        created += 1;
+      } catch (error) {
+        // Erro de regra numa linha só é tolerado em "valid-rows-only"; recusa do portão (D10) ou de acesso interrompe tudo.
+        if (!(commitPolicy === 'valid-rows-only' && error instanceof ValidationError)) {
+          throw error;
+        }
+
+        failed.push(rowError(row.line, error.details.field ?? null, error.code, error.message));
+      }
+    }
+
+    const result = { executionId, created, unchanged: totals.unchanged, invalid: totals.invalid, failed };
+    const committed = { ...execution, status: 'committed', committedAt: clock().toISOString(), committedBy: identity.userId, result };
+    await executions.update(committed, 'committing');
+    const summary = { lines: execution.totals.lines, created, unchanged: totals.unchanged, invalid: totals.invalid, failed: failed.length };
+    logger.info('Importação: gravada.', { executionId, ...summary });
+    return { before: { status: 'previewed' }, after: { status: 'committed', layout: layout.name, ...summary }, result };
+  }
 }

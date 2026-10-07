@@ -20,6 +20,8 @@ const fixture = (name) => readFileSync(new URL(`../../fixtures/esocial/${name}`,
 const MATCH_BY_REGISTRATION = { ofCollaborator: (c) => c.registration, ofReference: (ref) => ref.registration };
 const SALARY_REFERENCE = { 'T-0001': 2500, 'T-0002': 3000 };
 const SALARY_POLICY = { referenceOf: (c) => SALARY_REFERENCE[c.registration] ?? null, rubrics: ['1000'] };
+// Política de TESTE (P-44 em aberto): compara o cadastro inteiro.
+const WHOLE_REGISTRY = (registry) => registry;
 
 const SCENARIO_FILES = [
   [
@@ -125,8 +127,9 @@ async function setup({ salaryPolicy = SALARY_POLICY } = {}) {
     audit: world.audit,
     matchKey: MATCH_BY_REGISTRATION,
     salaryPolicy,
+    comparisonScope: WHOLE_REGISTRY,
   });
-  return { world, service, eventStore, collaboratorStore, dp };
+  return { world, service, eventStore, collaboratorStore, collaborators, dp };
 }
 
 test('F41-TC-001 lê os XML sintéticos S-2200, S-2299 e S-1200 (assinatura presente, não verificada)', () => {
@@ -319,4 +322,66 @@ test('F41-TC-010 a checagem não altera o cadastro', async () => {
   await service.importXml(dp, SCENARIO_FILES, 'c');
   await service.compare(dp);
   assert.equal(JSON.stringify(await collaboratorStore.list()), before);
+});
+
+test('F41-TC-011 conjunto comparado é política obrigatória (P-44): sem ela o caso de uso não monta; com ela, só o conjunto entra', async () => {
+  const world = await createAccessWorld();
+  const deps = {
+    eventStore: createMemoryEsocialEventStore(),
+    collaborators: {},
+    authorizer: world.authorizer,
+    gate: world.gate,
+    audit: world.audit,
+  };
+  assert.throws(
+    () => createEsocialCheckService({ ...deps, matchKey: MATCH_BY_REGISTRATION }),
+    (error) => error.details.question === 'P-44',
+  );
+
+  const { world: scenario, eventStore, collaborators, service, dp } = await setup();
+  await service.importXml(dp, SCENARIO_FILES, 'c');
+  const scoped = createEsocialCheckService({
+    eventStore,
+    collaborators,
+    authorizer: scenario.authorizer,
+    gate: scenario.gate,
+    audit: scenario.audit,
+    matchKey: MATCH_BY_REGISTRATION,
+    salaryPolicy: SALARY_POLICY,
+    comparisonScope: (registry) => registry.filter((c) => c.admissionDate >= '2026-01-01'), // TESTE: só admissões a partir de 2026
+  });
+  const result = await scoped.compare(dp);
+  assert.deepEqual(
+    result.divergences.map(({ registration, type }) => [registration, type]),
+    [['T-0004', 'admitted-without-s2200']],
+  );
+});
+
+test('F41-TC-012 XML: referência a caractere inválido, controle, aninhamento excessivo e prefixo de fechamento diferente são recusados', () => {
+  for (const bad of ['<a>&#x110000;</a>', '<a>&#0;</a>', '<a>&#x1;</a>', '<a>\u0001</a>', '<x:a></y:a>']) {
+    assert.throws(() => parseXml(bad), { code: 'xml-malformed' }, JSON.stringify(bad));
+  }
+
+  assert.throws(() => parseXml('<a>'.repeat(100) + '</a>'.repeat(100)), { code: 'xml-too-deep' });
+  assert.equal(parseXml('<x:a xmlns:x="u"></x:a>').name, 'a');
+  assert.equal(Object.getPrototypeOf(parseXml('<a __proto__="x"/>').attributes), null);
+});
+
+test('F41-TC-013 eventos sem correspondência aparecem uma vez; S-1200 sem itens não é descartado', () => {
+  const events = [
+    parseEsocialEvent(
+      s1200({
+        id: 'ID-M',
+        cpf: '77777777777',
+        period: '2026-09',
+        items: [
+          { registration: 'X-1', rubric: '1000', amount: '1.00' },
+          { registration: 'X-2', rubric: '1000', amount: '1.00' },
+        ],
+      }),
+    ),
+    parseEsocialEvent(s1200({ id: 'ID-V', cpf: '88888888888', period: '2026-09', items: [] })),
+  ];
+  const result = compareRegistryWithEsocial({ collaborators: [], events, matchKey: MATCH_BY_REGISTRATION });
+  assert.deepEqual(result.unmatchedEvents.map((event) => event.eventId).sort(), ['ID-M', 'ID-V']);
 });

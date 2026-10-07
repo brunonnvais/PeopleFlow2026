@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { isKnownAction, isKnownModule } from './catalog.js';
 import { applyChange } from '../shared/apply-change.js';
-import { ConcurrencyError, NotFoundError, ValidationError } from '../shared/errors.js';
+import { ConcurrencyError, NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
 import { requireText } from '../shared/values.js';
 
 const MODULE = 'access-profiles';
@@ -14,6 +14,11 @@ const PROFILE_CODE = /^[A-Z][A-Z0-9_]{1,29}$/;
  *           gate: object, audit: object, transaction?: Function, newId?: () => string }} deps
  */
 export function createAccessAdminService({ store, authorizer, gate, audit, transaction, newId = randomUUID }) {
+  // F35-RN-007 só se sustenta sob concorrência com transação serializável (T-04): sem ela, o caso de uso não monta.
+  if (typeof transaction !== 'function') {
+    throw new PendingDecisionError('transaction-required', 'A administração de perfis exige transação (mecanismo de dados, T-04).', 'T-04');
+  }
+
   const write = (identity, change, persist) =>
     applyChange({ gate, audit, transaction }, { actorUserId: identity.userId, module: MODULE, ...change }, persist);
 
@@ -100,6 +105,11 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
 
       const after = { ...before, active: active === true, version: before.version + 1 };
       return write(identity, { operation: 'update', entityType: 'profile', entityId: profileId, correlationId }, async () => {
+        // Refeita dentro da transação: duas inativações simultâneas não podem remover juntos os últimos administradores.
+        if (active !== true) {
+          await assertAdministratorRemains({ profileOverride: { id: profileId, active: false } });
+        }
+
         await store.updateProfile(after, expectedVersion);
         return { before, after, result: after };
       });
@@ -123,6 +133,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       const grant = { profileId, module, action };
       await assertAdministratorRemains({ removedGrant: grant });
       return write(identity, { operation: 'revoke', entityType: 'profile', entityId: profileId, correlationId }, async () => {
+        await assertAdministratorRemains({ removedGrant: grant }); // refeita dentro da transação (concorrência)
         await store.removeGrant(grant);
         return { before: grant, after: null, result: grant };
       });

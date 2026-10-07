@@ -4,8 +4,11 @@ import assert from 'node:assert/strict';
 import { createAuditTrail, MASK } from '../../../src/server/core/audit/audit-trail.js';
 import { createApprovalRequiredGate, createProvisionalDirectGate } from '../../../src/server/core/audit/change-gate.js';
 import { applyChange } from '../../../src/server/core/shared/apply-change.js';
-import { ChangeNotApprovedError } from '../../../src/server/core/shared/errors.js';
+import { AccessDeniedError, ChangeNotApprovedError } from '../../../src/server/core/shared/errors.js';
 import { createMemoryAuditStore } from '../../../src/server/adapters/memory/memory-audit-store.js';
+import { createMemoryParameterStore } from '../../../src/server/adapters/memory/memory-parameter-store.js';
+import { createAuditQueryService } from '../../../src/server/core/audit/audit-query-service.js';
+import { createAccessWorld } from '../../helpers/access-world.js';
 
 const fixedClock = () => new Date('2026-10-07T15:30:00-03:00');
 
@@ -124,4 +127,34 @@ test('F37-TC-007 portão recusa: nada é gravado nem auditado', async () => {
 test('F37-TC-008 nenhuma implementação do portão declara cumprir D10', () => {
   assert.equal(createProvisionalDirectGate().d10Compliant, false);
   assert.equal(createApprovalRequiredGate().d10Compliant, false);
+});
+
+test('F37-TC-009 consulta da trilha só com a permissão "auditoria × ver" (nenhum perfil inicial a tem: P-40)', async () => {
+  const world = await createAccessWorld();
+  const query = createAuditQueryService({ audit: world.audit, authorizer: world.authorizer });
+  for (const key of ['admin', 'rh', 'dp', 'gestor', 'colaborador']) {
+    await assert.rejects(query.list(world.identity(key)), AccessDeniedError);
+  }
+
+  await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'audit', action: 'view' });
+  assert.deepEqual(await query.list(world.identity('rh')), []);
+});
+
+test('F37-TC-010 transação: falha depois de gravar desfaz a gravação e o registro de auditoria', async () => {
+  const world = await createAccessWorld();
+  const items = world.track(createMemoryParameterStore());
+  await assert.rejects(
+    applyChange(
+      { gate: world.gate, audit: world.audit, transaction: world.transaction },
+      { ...baseEntry, module: 'parameters' },
+      async () => {
+        await items.save({ key: 'teste.x', value: 1, active: true, version: 1 }, 0);
+        await world.audit.record({ ...baseEntry, after: { value: 1 } });
+        throw new Error('falha simulada depois de gravar');
+      },
+    ),
+    /falha simulada/,
+  );
+  assert.equal(await items.get('teste.x'), null);
+  assert.equal((await world.audit.list()).length, 0);
 });

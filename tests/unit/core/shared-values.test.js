@@ -43,3 +43,17 @@ test('CPF: dígitos verificadores; sequências repetidas e tamanhos errados recu
 test('texto comparável ignora maiúsculas, acentos e espaços', () => {
   assert.equal(comparableText('  Operador de Empilhadeira  Sênior'), comparableText('OPERADOR DE EMPILHADEIRA SENIOR'));
 });
+
+test('CPF: texto além dos dígitos e da máscara é recusado mesmo com dígitos verificadores corretos', () => {
+  const valid = syntheticCpf(123456789);
+  for (const junk of [
+    `CPF: ${valid}`,
+    `${valid} xyz`,
+    `${valid.slice(0, 3)} ${valid.slice(3)}`,
+    `${valid.slice(0, 3)}.${valid.slice(3, 6)}${valid.slice(6, 9)}-${valid.slice(9)}`,
+  ]) {
+    assert.equal(isValidCpf(junk), false, junk);
+  }
+
+  assert.equal(isValidCpf(`  ${valid}  `), true);
+});

@@ -1,5 +1,6 @@
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] Cadastro de colaboradores (F39) em memória (T-07). Removível.
 // A unicidade da chave funcional é garantida aqui também (no banco real: índice único).
+import { transactional } from './memory-transaction.js';
 import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
 
 export function createMemoryCollaboratorStore() {
@@ -9,6 +10,7 @@ export function createMemoryCollaboratorStore() {
   const duplicate = () => new ValidationError('duplicate-key', 'Já existe colaborador com a mesma chave.', { field: 'chave' });
 
   return Object.freeze({
+    ...transactional([byId, idByKey]),
     async findById(id) {
       return byId.has(id) ? copy(byId.get(id).record) : null;
     },

@@ -56,7 +56,7 @@ Nenhuma foi resolvida no código. Onde a resposta muda comportamento, o código 
 | P-41 | D25: "nível de sigilo" é uma escala de níveis por perfil ou permissões por dado sensível? | Implementado como permissão por módulo (ex.: remuneração do S-1200) |
 | P-42 | Quais parâmetros (F36) pertencem à 1.0? | Catálogo vazio; motor testado com definições sintéticas |
 | P-43 | Conferência do F40: tamanho/critério da amostra; contagem comparada com qual total do Alterdata? | Exige contagem declarada = total de linhas e confirmação da amostra |
-| P-44 | F41: "admitido sem S-2200" vale para todo o cadastro ou só admissões a partir de uma data (ex.: entrada em uso)? | O chamador escolhe o conjunto comparado |
+| P-44 | F41: "admitido sem S-2200" vale para todo o cadastro ou só admissões a partir de uma data (ex.: entrada em uso)? | Conjunto comparado = política injetada obrigatória (`comparisonScope`) |
 | P-28 | F41: comparar "salário diferente" com o quê (F39 não tem salário)? Quais rubricas do S-1200 formam o salário? | Referência e rubricas = políticas injetadas; sem elas, comparação salarial pendente |
 | P-45 | F41: correspondência entre o XML e o cadastro (matrícula? CPF? empresa?) | Política injetada obrigatória (depende de P-24) |
 | P-29 | F41: versão do leiaute; validar a assinatura do XML? | Assinatura não verificada; resultado informa `signatureVerified: false` |
