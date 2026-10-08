@@ -9,8 +9,17 @@
 ## Proteções no próprio banco (triggers da migration)
 - `audit_entries`: **append-only** — UPDATE e DELETE recusados, inclusive por SQL direto (F37).
 - `profiles.system_key`: **imutável** depois de gravada (F35, identidade técnica dos perfis oficiais).
+- Texto comparado **exatamente** (`utf8mb4_0900_bin`): maiúsculas, acentos e espaço no fim contam nas chaves, como nos repositórios em memória.
 
-**Requisito de implantação:** com o binlog ligado, criar trigger exige `SUPER` ou `log_bin_trust_function_creators=1`. No ambiente local o `docker-compose.yml` liga a opção. Em homologação/produção, quem administra o banco precisa aplicar as migrations com um usuário que tenha esse direito, ou ligar a opção. A aplicação deve rodar com um usuário de menor privilégio (sem UPDATE/DELETE em `audit_entries`) — **[PENDENTE — PADRÃO DA CASA]** (usuários e direitos em produção).
+**Limite dos triggers:** eles barram UPDATE e DELETE, mas **não** `TRUNCATE`, `DROP TABLE`, `DROP TRIGGER` nem `ALTER`. Quem tem esses direitos consegue apagar a trilha. Por isso a proteção completa exige **usuários separados**:
+- **migrations:** usuário com direito de DDL (e de criar trigger), usado só pelo `db:migrate`;
+- **aplicação:** só `SELECT`/`INSERT`/`UPDATE`/`DELETE` nas tabelas de negócio, só `SELECT`/`INSERT` em `audit_entries`, sem `DROP`, `ALTER`, `TRIGGER` (TRUNCATE exige `DROP`).
+
+Hoje o ambiente local usa um único usuário com `ALL` por banco (desenvolvimento e teste). Usuários e direitos de homologação/produção: **[PENDENTE — PADRÃO DA CASA]**.
+
+**Requisito de implantação:** com o binlog ligado, criar trigger exige `SUPER` ou `log_bin_trust_function_creators=1`. No ambiente local o `docker-compose.yml` liga a opção. Em homologação/produção, quem administra o banco aplica as migrations com o usuário de migrations, ou liga a opção.
+
+**Colunas JSON:** o MySQL não preserva a ordem das chaves nem números além da precisão de ponto flutuante. Valores monetários de precisão alta devem ser gravados como texto decimal; a apresentação da auditoria não deve depender da ordem das chaves.
 
 ## Comandos (PowerShell)
 ```powershell

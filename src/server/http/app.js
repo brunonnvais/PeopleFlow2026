@@ -53,10 +53,19 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT }) {
     next();
   });
 
-  app.get('/health/live', (_request, response) => sendJson(response, 200, { status: 'ok' }));
-
-  // Nenhuma API de módulo exposta ainda (padrão da casa: prefixo /api/).
-  app.use('/api', (_request, response) => sendJson(response, 404, { error: 'Recurso não encontrado.' }));
+  // Roteamento pelo MESMO caminho normalizado que vai para o log, com comparação exata (maiúsculas e barra final contam),
+  // como no handler anterior. O roteador do Express ignoraria maiúsculas/barra final e veria o caminho sem normalizar.
+  app.use((_request, response, next) => {
+    const { path } = response.locals;
+    if (path === '/health/live') {
+      sendJson(response, 200, { status: 'ok' });
+    } else if (path.startsWith('/api/')) {
+      // Nenhuma API de módulo exposta ainda (padrão da casa: prefixo /api/).
+      sendJson(response, 404, { error: 'Recurso não encontrado.' });
+    } else {
+      next();
+    }
+  });
 
   // Front-end (JavaScript puro): arquivos estáticos e páginas; rota de página inexistente → index.html com 404.
   app.use(async (request, response) => {

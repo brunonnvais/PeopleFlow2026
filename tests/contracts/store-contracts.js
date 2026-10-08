@@ -171,3 +171,88 @@ export function defineStoreContracts(label, createStores) {
     assert.deepEqual(await esocial.list(), [event]);
   });
 }
+
+/** Regressões da revisão da M0-A2 (comparação exata, atomicidade, substituição integral). */
+export function defineStoreContractRegressions(label, createStores) {
+  const withStores = (name, run) =>
+    test(`[${label}] ${name}`, async () => {
+      const stores = await createStores();
+      try {
+        await run(stores);
+      } finally {
+        await stores.cleanup?.();
+      }
+    });
+
+  withStores(
+    'chaves comparadas EXATAMENTE: maiúsculas e espaço no fim contam (como na memória)',
+    async ({ access, collaborators, esocial }) => {
+      const record = {
+        id: 'c1',
+        registration: 'T-0001',
+        admissionDate: '2026-01-10',
+        jobFunction: 'X',
+        employmentType: 'CLT',
+        unit: null,
+        status: 'active',
+        version: 1,
+      };
+      await collaborators.insert(record, 'T-0001');
+      assert.equal(await collaborators.findByKey('t-0001'), null);
+      assert.equal(await collaborators.findByKey('T-0001 '), null);
+      await collaborators.insert({ ...record, id: 'c2', registration: 't-0001' }, 't-0001');
+      await collaborators.insert({ ...record, id: 'c3', registration: 'T-0001 ' }, 'T-0001 ');
+      assert.equal((await collaborators.list()).length, 3);
+
+      await access.insertProfile({ id: 'p1', systemKey: null, code: 'DP', name: 'DP', active: true, version: 1 });
+      await access.insertProfile({ id: 'p2', systemKey: null, code: 'Dp', name: 'Outro', active: true, version: 1 });
+      await assert.rejects(access.insertProfile({ id: 'p3', systemKey: null, code: 'DP', name: 'Repetido', active: true, version: 1 }), {
+        code: 'duplicate-code',
+      });
+
+      const event = {
+        type: 'S-2299',
+        eventId: 'ID-1',
+        employer: null,
+        signatureVerified: false,
+        cpf: '1',
+        registration: 'R',
+        terminationDate: '2026-01-01',
+        reasonCode: null,
+      };
+      await esocial.insert(event);
+      assert.equal(await esocial.has('id-1'), false);
+    },
+  );
+
+  withStores('saveUser com perfil inexistente é recusado sem tocar nos vínculos atuais', async ({ access }) => {
+    await access.insertProfile({ id: 'p1', systemKey: null, code: 'A', name: 'A', active: true, version: 1 });
+    await access.saveUser({ id: 'u1', active: true, profileIds: ['p1'] });
+    await assert.rejects(access.saveUser({ id: 'u1', active: true, profileIds: ['p1', 'nao-existe'] }), /Perfil inexistente/);
+    assert.deepEqual((await access.getUser('u1')).profileIds, ['p1']);
+  });
+
+  withStores(
+    'execução do importador: a situação nova substitui a anterior por inteiro (resultado antigo não fica)',
+    async ({ executions }) => {
+      const base = {
+        id: 'e1',
+        layout: 'colaboradores',
+        fileName: 'a.csv',
+        origin: 'synthetic',
+        fingerprint: 'a'.repeat(64),
+        createdBy: 'u1',
+        createdAt: '2026-10-08T12:00:00.000Z',
+        status: 'committing',
+        rows: [],
+        totals: { lines: 0, toCreate: 0, unchanged: 0, invalid: 0, blankLines: 0 },
+        result: { created: 1 },
+      };
+      await executions.insert(base);
+      const withoutResult = { ...base };
+      delete withoutResult.result;
+      await executions.update({ ...withoutResult, status: 'previewed' }, 'committing');
+      assert.equal((await executions.get('e1')).result, undefined);
+    },
+  );
+}

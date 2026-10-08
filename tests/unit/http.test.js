@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { resolvePublicPath } from '../../src/server/http/static-files.js';
 import { createApp, SECURITY_HEADERS } from '../../src/server/http/app.js';
 import { createLogger } from '../../src/server/logger.js';
@@ -95,4 +95,36 @@ test('erro inesperado: 500 genérico com correlation ID, sem detalhe interno; de
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('roteamento exato pelo caminho normalizado: maiúsculas e barra final contam; /api sem barra é página', async () => {
+  await withServer(async (base, lines) => {
+    assert.equal((await fetch(`${base}/health/live`)).status, 200);
+    for (const path of ['/Health/Live', '/health/live/']) {
+      const response = await fetch(`${base}${path}`);
+      assert.equal(response.headers.get('content-type'), 'text/html; charset=utf-8', path);
+      assert.equal(response.status, 404, path);
+    }
+
+    assert.equal((await fetch(`${base}/api`)).headers.get('content-type'), 'text/html; charset=utf-8');
+    assert.equal((await fetch(`${base}/API/x`)).headers.get('content-type'), 'text/html; charset=utf-8');
+    assert.equal((await fetch(`${base}/api/x`)).headers.get('content-type'), 'application/json; charset=utf-8');
+
+    // Caminho literal (fetch normalizaria): o caminho roteado é o mesmo registrado no log.
+    const status = await new Promise((resolve, reject) => {
+      const url = new URL(base);
+      request({ host: url.hostname, port: url.port, path: '/api/../sobre' }, (response) => {
+        response.resume();
+        response.on('end', () => resolve(response.statusCode));
+      })
+        .on('error', reject)
+        .end();
+    });
+    const logged = lines
+      .map((l) => JSON.parse(l))
+      .filter((e) => e.message === 'http')
+      .at(-1);
+    assert.equal(logged.path, '/sobre');
+    assert.equal(status, 200);
+  });
 });

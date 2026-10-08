@@ -1,5 +1,6 @@
 // Porta das execuções do importador (F40) sobre Prisma/MySQL. Troca de situação por compare-and-set.
 // Retenção do conteúdo: P-27 (não se guarda o arquivo, só linhas normalizadas e a impressão digital).
+import { Prisma } from '@prisma/client';
 import { ConcurrencyError } from '../../core/shared/errors.js';
 
 const toExecution = (row) => ({
@@ -30,7 +31,8 @@ const toData = (execution) => ({
   totals: execution.totals,
   committedAt: execution.committedAt ? new Date(execution.committedAt) : null,
   committedBy: execution.committedBy ?? null,
-  result: execution.result ?? undefined,
+  // Ausência de resultado grava NULL (Prisma.DbNull): a situação nova substitui a anterior por inteiro, como na memória.
+  result: execution.result ?? Prisma.DbNull,
 });
 
 /** @param {{ db: () => import('@prisma/client').PrismaClient }} context */

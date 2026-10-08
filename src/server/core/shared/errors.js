@@ -26,8 +26,12 @@ export class AccessDeniedError extends DomainError {
 
 /** Registro alterado por outra pessoa desde a leitura (concorrência otimista). */
 export class ConcurrencyError extends DomainError {
-  constructor() {
+  /** @param {{ cause?: unknown }} [options] causa técnica (ex.: conflito de serialização do banco), só para o log */
+  constructor(options = {}) {
     super('concurrency-conflict', 'O registro foi alterado por outra pessoa. Recarregue e tente novamente.');
+    if (options.cause !== undefined) {
+      this.cause = options.cause;
+    }
   }
 }
 

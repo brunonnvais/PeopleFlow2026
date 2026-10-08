@@ -32,16 +32,22 @@ export async function createTestDatabase() {
   assertDatabaseMatchesEnvironment('test', name);
   const credentials = testUser();
   const admin = await mysql.createConnection(credentials);
-  await admin.query(`CREATE DATABASE \`${name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
-  await admin.end();
+  await admin.query(`CREATE DATABASE \`${name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin`);
 
   const database = { ...credentials, name };
-  // DATABASE_URL só neste processo filho; o .env de Development nunca é usado (a variável explícita prevalece).
-  execFileSync(process.execPath, [prismaCli, 'migrate', 'deploy'], {
-    cwd: root,
-    env: { ...process.env, DATABASE_URL: databaseUrl(database) },
-    stdio: 'pipe',
-  });
+  try {
+    // DATABASE_URL só neste processo filho; o .env de Development nunca é usado (a variável explícita prevalece).
+    execFileSync(process.execPath, [prismaCli, 'migrate', 'deploy'], {
+      cwd: root,
+      env: { ...process.env, DATABASE_URL: databaseUrl(database) },
+      stdio: 'pipe',
+    });
+  } catch (error) {
+    await admin.query(`DROP DATABASE IF EXISTS \`${name}\``); // não deixa banco descartável órfão
+    throw error;
+  } finally {
+    await admin.end();
+  }
 
   const prisma = createPrismaClient({ environment: 'test', database });
   return {

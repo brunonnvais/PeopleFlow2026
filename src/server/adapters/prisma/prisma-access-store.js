@@ -1,21 +1,30 @@
 // Porta de acesso (F35) sobre Prisma/MySQL. Mesmo contrato do repositório em memória (adapters/memory/memory-access-store.js).
-import { ConcurrencyError } from '../../core/shared/errors.js';
+import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
 import { isUniqueViolation } from './prisma-context.js';
 
 const toProfile = ({ id, systemKey, code, name, active, version }) => ({ id, systemKey, code, name, active, version });
 const toUser = ({ id, active, profiles }) => ({ id, active, profileIds: profiles.map((link) => link.profileId).sort() });
 const toGrant = ({ profileId, module, action }) => ({ profileId, module, action });
 
-/** @param {{ db: () => import('@prisma/client').PrismaClient }} context */
-export function createPrismaAccessStore({ db }) {
+/** @param {{ db: () => import('@prisma/client').PrismaClient, transaction: (work: () => Promise<any>) => Promise<any> }} context */
+export function createPrismaAccessStore({ db, transaction }) {
   return Object.freeze({
-    /** Usuários são provisionados pela autenticação (etapa própria); aqui também para seed e testes. */
+    /**
+     * Usuários são provisionados pela autenticação (etapa própria); aqui também para seed e testes.
+     * Tudo ou nada: perfil inexistente recusa a operação sem tocar nos vínculos atuais.
+     */
     async saveUser({ id, active, profileIds }) {
-      await db().user.upsert({ where: { id }, create: { id, active }, update: { active } });
-      await db().userProfile.deleteMany({ where: { userId: id } });
-      if (profileIds.length > 0) {
-        await db().userProfile.createMany({ data: profileIds.map((profileId) => ({ userId: id, profileId })) });
-      }
+      await transaction(async () => {
+        if ((await db().profile.count({ where: { id: { in: profileIds } } })) !== new Set(profileIds).size) {
+          throw new TypeError('Perfil inexistente no vínculo do usuário.');
+        }
+
+        await db().user.upsert({ where: { id }, create: { id, active }, update: { active } });
+        await db().userProfile.deleteMany({ where: { userId: id } });
+        if (profileIds.length > 0) {
+          await db().userProfile.createMany({ data: [...new Set(profileIds)].map((profileId) => ({ userId: id, profileId })) });
+        }
+      });
     },
     async getUser(id) {
       const user = await db().user.findUnique({ where: { id }, include: { profiles: true } });
@@ -31,6 +40,13 @@ export function createPrismaAccessStore({ db }) {
       } catch (error) {
         if (isUniqueViolation(error, 'system_key')) {
           throw new TypeError('Já existe um perfil com esta identidade técnica (systemKey).', { cause: error });
+        }
+
+        if (isUniqueViolation(error, 'code')) {
+          // Corrida entre duas criações com o mesmo código: mesma resposta da verificação do caso de uso.
+          throw Object.assign(new ValidationError('duplicate-code', 'Já existe um perfil com este código.', { field: 'código' }), {
+            cause: error,
+          });
         }
 
         throw error;

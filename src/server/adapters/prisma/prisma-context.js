@@ -1,7 +1,7 @@
 // Adaptador Prisma (padrão da casa) — cliente, transação e mapeamento de erros. MySQL (v2.1 P1/D30).
 // - Transação de nível superior SERIALIZABLE: verificações críticas (último administrador, posse da execução do importador)
 //   não podem ser burladas por requisições simultâneas. Conflito de serialização vira ConcurrencyError (falha segura).
-// - Transação aninhada (caso de uso dentro de outro) reaproveita a externa (AsyncLocalStorage).
+// - Transação aninhada (caso de uso dentro de outro) reaproveita a externa (AsyncLocalStorage), sem savepoint.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { ConcurrencyError } from '../../core/shared/errors.js';
@@ -19,9 +19,22 @@ export function createPrismaClient({ environment, database }) {
 }
 
 const CONFLICT_CODES = new Set(['P2034']);
+const MYSQL_CONFLICT_CODES = new Set(['1213', '1205']); // deadlock, lock wait timeout (código estruturado do driver)
+
+// UM contexto por cliente: todos os repositórios sobre o mesmo PrismaClient enxergam a MESMA transação corrente.
+// (Dois contextos com escopos diferentes deixariam uma escrita fora da transação sem ninguém perceber.)
+const contexts = new WeakMap();
 
 /** @param {PrismaClient} prisma */
 export function createPrismaContext(prisma, { timeoutMs = 60_000 } = {}) {
+  if (!contexts.has(prisma)) {
+    contexts.set(prisma, buildContext(prisma, timeoutMs));
+  }
+
+  return contexts.get(prisma);
+}
+
+function buildContext(prisma, timeoutMs) {
   const scope = new AsyncLocalStorage();
 
   return Object.freeze({
@@ -41,20 +54,20 @@ export function createPrismaContext(prisma, { timeoutMs = 60_000 } = {}) {
           maxWait: timeoutMs,
         });
       } catch (error) {
-        throw isSerializationConflict(error) ? new ConcurrencyError() : error;
+        // A causa técnica é preservada (vai para o log); ao usuário, só a mensagem genérica de concorrência.
+        throw isSerializationConflict(error) ? new ConcurrencyError({ cause: error }) : error;
       }
     },
   });
 }
 
+/** Só códigos estruturados do Prisma/driver; nunca o texto da mensagem (pode conter dado do usuário). */
 function isSerializationConflict(error) {
-  if (error instanceof Prisma.PrismaClientKnownRequestError && CONFLICT_CODES.has(error.code)) {
-    return true;
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+    return false;
   }
 
-  // Deadlock/serialização reportados pelo MySQL dentro de consulta (1213 deadlock, 1205 lock wait timeout).
-  const text = String(error?.message ?? '');
-  return /\b(1213|1205)\b|deadlock|Lock wait timeout/i.test(text);
+  return CONFLICT_CODES.has(error.code) || MYSQL_CONFLICT_CODES.has(String(error.meta?.code ?? ''));
 }
 
 /** Violação de unicidade (P2002) no campo informado. */

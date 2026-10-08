@@ -1,6 +1,6 @@
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] Repositório de acesso (F35) em memória (T-07). Removível.
 import { transactional } from './memory-transaction.js';
-import { ConcurrencyError } from '../../core/shared/errors.js';
+import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
 
 export function createMemoryAccessStore() {
   const users = new Map();
@@ -11,9 +11,13 @@ export function createMemoryAccessStore() {
 
   return Object.freeze({
     ...transactional([users, profiles, grants]),
-    /** Usuários são provisionados pela autenticação [PENDENTE — PADRÃO DA CASA]; aqui só para testes e desenvolvimento. */
+    /** Usuários são provisionados pela autenticação (etapa própria); aqui só para testes e desenvolvimento. Perfil inexistente é recusado. */
     async saveUser(user) {
-      users.set(user.id, copy(user));
+      if (!user.profileIds.every((profileId) => profiles.has(profileId))) {
+        throw new TypeError('Perfil inexistente no vínculo do usuário.');
+      }
+
+      users.set(user.id, copy({ ...user, profileIds: [...new Set(user.profileIds)] }));
     },
     async getUser(id) {
       return users.has(id) ? copy(users.get(id)) : null;
@@ -27,6 +31,11 @@ export function createMemoryAccessStore() {
       const systemKey = profile.systemKey ?? null;
       if (systemKey !== null && [...profiles.values()].some((existing) => existing.systemKey === systemKey)) {
         throw new TypeError('Já existe um perfil com esta identidade técnica (systemKey).');
+      }
+
+      // Código único (no banco real: índice único, comparação exata).
+      if ([...profiles.values()].some((existing) => existing.code === profile.code)) {
+        throw new ValidationError('duplicate-code', 'Já existe um perfil com este código.', { field: 'código' });
       }
 
       profiles.set(profile.id, copy(profile));

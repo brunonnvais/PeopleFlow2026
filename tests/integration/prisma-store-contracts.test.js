@@ -1,7 +1,8 @@
 // Contratos das portas com os adaptadores Prisma em MySQL 8.4 real (banco descartável pf_test_*, migrations aplicadas).
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defineStoreContracts } from '../contracts/store-contracts.js';
+import { defineStoreContractRegressions, defineStoreContracts } from '../contracts/store-contracts.js';
+import { ConcurrencyError } from '../../src/server/core/shared/errors.js';
 import { createTestDatabase } from '../helpers/test-database.js';
 import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
 import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
@@ -37,7 +38,7 @@ async function clean() {
   }
 }
 
-defineStoreContracts('prisma/mysql', async () => {
+const prismaStores = async () => {
   await clean();
   const context = createPrismaContext(database.prisma);
   let audit = createPrismaAuditStore(context);
@@ -61,7 +62,10 @@ defineStoreContracts('prisma/mysql', async () => {
     esocial: createPrismaEsocialEventStore(context),
     cleanup: async () => auditDatabase?.drop(),
   };
-});
+};
+
+defineStoreContracts('prisma/mysql', prismaStores);
+defineStoreContractRegressions('prisma/mysql', prismaStores);
 
 test('[prisma/mysql] trilha append-only NO BANCO: UPDATE e DELETE por SQL direto são recusados', async () => {
   const store = createPrismaAuditStore(createPrismaContext(database.prisma));
@@ -99,6 +103,44 @@ test('[prisma/mysql] system_key imutável NO BANCO: UPDATE por SQL direto é rec
     await assert.rejects(sql.query("UPDATE profiles SET system_key = NULL WHERE id = 'p-dp'"), /imutavel/);
     await assert.rejects(sql.query("UPDATE profiles SET system_key = 'system:dp2' WHERE id = 'p-x'"), /imutavel/);
     await sql.query("UPDATE profiles SET name = 'DP renomeado' WHERE id = 'p-dp'");
+  } finally {
+    await sql.end();
+  }
+});
+
+test('[prisma/mysql] dois contextos sobre o mesmo cliente enxergam a MESMA transação (rollback desfaz as duas escritas)', async () => {
+  await clean();
+  const first = createPrismaContext(database.prisma);
+  const second = createPrismaContext(database.prisma);
+  assert.equal(first, second);
+  const parameters = createPrismaParameterStore(second);
+  await assert.rejects(
+    first.transaction(async () => {
+      await parameters.save({ key: 'teste.tx', value: 1, active: true, version: 1 }, 0);
+      throw new Error('falha depois de gravar');
+    }),
+    /falha depois de gravar/,
+  );
+  assert.equal(await parameters.get('teste.tx'), null);
+});
+
+test('[prisma/mysql] erro comum com "1205"/"deadlock" no texto NÃO vira conflito de concorrência', async () => {
+  const context = createPrismaContext(database.prisma);
+  await assert.rejects(
+    context.transaction(async () => {
+      throw new Error('Linha 1205: valor inválido (deadlock no texto do usuário)');
+    }),
+    (error) => !(error instanceof ConcurrencyError) && /Linha 1205/.test(error.message),
+  );
+});
+
+test('[prisma/mysql] triggers append-only instalados; TRUNCATE/DROP TRIGGER só são barrados por usuário de menor privilégio (limite documentado em db/README.md)', async () => {
+  const sql = await database.sql();
+  try {
+    const [[{ triggers }]] = await sql.query(
+      "SELECT COUNT(*) AS triggers FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND EVENT_OBJECT_TABLE = 'audit_entries'",
+    );
+    assert.equal(Number(triggers), 2);
   } finally {
     await sql.end();
   }
