@@ -64,4 +64,6 @@ Fontes em `padrao-casa/`; classificação item a item em `padrao-imobgest-penden
 | Deploy | Nginx + PM2 + Cloudflare Tunnel (quando houver ambiente) |
 | CI/CD | A casa não tem pipeline: `npm run ci` local continua sendo o gate |
 
+**Implementado na branch `feature/m0-a2-house-standard` (ADR 0007):** Express no lugar do `node:http`; Prisma 6.19.1 com MySQL (schema, migration inicial com triggers append-only e `system_key` imutável, adaptadores das seis portas, transação serializável, `npm run db:migrate`); padrão visual do guia na casca (tema escuro, Header 64 px, Sidebar 256 px, menu recolhível no celular). **Não implementado:** login/autenticação (F-01/F-03), telas de módulo e API funcional.
+
 Continuam **[PENDENTE — PADRÃO DA CASA]** (não informados): versão do Node e do Express, gerenciador de pacotes, logs/observabilidade, testes e E2E, lint/formatação, Docker, CORS/CSRF/limite de requisições, formato de erro, paginação e filtros da API. Mantêm o padrão provisório da fundação.

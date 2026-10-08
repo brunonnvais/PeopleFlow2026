@@ -25,10 +25,10 @@ Fonte: Especificação v2.1 (Seção 10) e R0 (`rebaseline-v2.1/05` e `09`). Nen
 | T-01 | Padrão do ImobGest | **Recebido em 08/10/2026** (`padrao-casa/`); classificação em `padrao-imobgest-pendente.md`. Itens sem resposta seguem pendentes |
 | T-02 | Runtime definitivo | Padrão da casa: Node.js. Formalizar D30 com o Tadeu; versão não informada (mantém 24 LTS) |
 | T-03 | Autenticação | Login próprio + JWT em cookie HttpOnly (F-01, F-03) |
-| T-04 | Acesso a dados e migrations | Padrão da casa: Prisma + migrations do Prisma, com MySQL |
+| T-04 | Acesso a dados e migrations | **Resolvida (M0-A2)**: Prisma 6.19.1 + migrations do Prisma, MySQL, transação serializável (ADR 0007) |
 | T-05 | CI/CD de plataforma e deploy | Casa: deploy manual (Nginx + PM2 + Cloudflare Tunnel), sem pipeline. `npm run ci` local continua sendo o gate |
 | T-06 | Leitura de Excel (.xlsx) no importador (F40) | Biblioteca ou padrão da casa; até lá só CSV |
-| T-07 | Persistência do núcleo M0-B0 | Repositórios em memória (`src/server/adapters/memory/`), removíveis; trilha append-only no banco aguarda T-04 |
+| T-07 | Persistência do núcleo M0-B0 | **Resolvida (M0-A2)**: adaptadores Prisma (`src/server/adapters/prisma/`) com a mesma suíte de contrato; trilha append-only por trigger. Repositórios em memória ficam para os testes rápidos |
 
 ## C. Divergências documentais (v2.1 prevalece)
 Lista completa em `rebaseline-v2.1/05-divergencias-documentais.md` (DV-R01 a DV-R11). As que tocam a M0: **DV-R01 (D10)** — não reduzir a dupla checagem a "dado sensível"; **DV-R06** definição de pronto continua [PROPOSTA]; **DV-R09** salário do S-1200 por permissão concedida ao DP, nunca regra pelo nome do perfil.

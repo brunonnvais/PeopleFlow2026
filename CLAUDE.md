@@ -3,7 +3,7 @@
 ## 1. O que é
 Sistema de Gestão de Pessoas do Grupo Serbom, construído pela equipe interna com apoio de IA (D36). 41 funcionalidades (F01–F41) em 10 entregas: **1.0 (M0)** → 1.1 (M1) → 1.2 (M2) → 1.3 (M3) → 2.1 → 2.2 → 2.3 → 2.4 → 3.1 → 3.2. Pilotos: Ivonilda (RH) e Meire (DP). Marco só fecha quando o piloto **usa** a entrega (D37).
 
-**Fase atual: M0-A1 aprovada (tag `checkpoint/m0-a1-approved`). M0-B0 APROVADA e mesclada na main (tag `checkpoint/m0-b0-approved` → `6234a61`): núcleo headless de F35, F36, F37, F39, F40 e F41, sem UI, API, autenticação nem banco definitivo (`docs/m0-b0-nucleo-headless.md`). Aguardando o próximo gate, o material da Priscila (M0-A2) e as decisões funcionais (`docs/decisoes-em-aberto.md`, seção E). Definido × provisório × [PENDENTE — PADRÃO DA CASA]: `docs/estado-da-arquitetura.md`. Não iniciar UI, API funcional, autenticação, M1, dados reais, XML real do eSocial nem a carga dos 493.**
+**Fase atual: M0-A1 aprovada (tag `checkpoint/m0-a1-approved`). M0-B0 APROVADA e mesclada na main (tag `checkpoint/m0-b0-approved` → `6234a61`): núcleo headless de F35, F36, F37, F39, F40 e F41, sem UI, API, autenticação nem banco definitivo (`docs/m0-b0-nucleo-headless.md`). **M0-A2 (aderência ao padrão da casa)** na branch `feature/m0-a2-house-standard`: Express, Prisma com MySQL (migrations e adaptadores das portas) e padrão visual do guia em JavaScript puro (ADR 0007), aguardando aprovação. Decisões funcionais em aberto: `docs/decisoes-em-aberto.md`, seção E. Definido × provisório × [PENDENTE — PADRÃO DA CASA]: `docs/estado-da-arquitetura.md`. Não iniciar login/autenticação, telas de módulo, API funcional, M1, dados reais, XML real do eSocial nem a carga dos 493 sem autorização.**
 
 ## 2. Fontes (hierarquia)
 1. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.1.pdf` — **BASELINE VIGENTE e única fonte de requisitos.** Busca de texto: `...v2.1.extracao-texto.txt` (em dúvida, prevalece o PDF).
@@ -47,6 +47,7 @@ especificação → backlog → decisões → perguntas → implementação → 
 Copy-Item .env.example .env       # preencher senhas (nunca versionar)
 npm install
 npm run db:up                     # MySQL 8.4 (porta 3310)
+npm run db:migrate                # prisma migrate deploy no banco do PF_ENV (trava de banco)
 npm start                         # http://127.0.0.1:5080
 npm run test:unit                 # rápidos (node:test)
 npm run test:integration          # MySQL real
