@@ -1,10 +1,10 @@
 # PeopleFlow v2.1
 
-Sistema de Gestão de Pessoas do Grupo Serbom. **Fase atual: M0-A1 — fundação técnica** (entrega 1.0). Nenhum módulo funcional implementado ainda.
+Sistema de Gestão de Pessoas do Grupo Serbom. Entrega 1.0 (M0): fundação (M0-A1) e núcleo headless de F35–F41 (M0-B0) aprovados; aderência ao padrão da casa (M0-A2) em andamento.
 
 - Baseline vigente: `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.1.pdf`
 - Guia para agentes e regras: `CLAUDE.md`
-- Padrão técnico da casa (pendente do modelo do ImobGest): `docs/padrao-imobgest-pendente.md`
+- Padrão técnico da casa (ImobGest): `docs/padrao-casa/` e `docs/padrao-imobgest-pendente.md`
 
 ## Requisitos locais
 - Node.js 24 (LTS) e npm — provisório (ADR 0002)

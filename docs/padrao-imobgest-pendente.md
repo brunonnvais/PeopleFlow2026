@@ -1,40 +1,41 @@
-# Padrão técnico do ImobGest — checklist para o modelo da Priscila
+# Padrão técnico do ImobGest — checklist e aderência (M0-A2)
 
-**[PENDÊNCIA TÉCNICA — MODELO A SER FORNECIDO PELA PRISCILA]**
+**Material recebido em 08/10/2026** (fontes em `padrao-casa/`): guia visual e de interface do ImobGest (PDF) e respostas da Priscila sobre back-end, autenticação, API, deploy, segredos, componentes e tema. Itens sem resposta continuam **[PENDENTE — PADRÃO DA CASA]** e mantêm o padrão provisório da fundação.
 
-O PeopleFlow v2.1 tem repositório próprio (decisão de 07/10/2026). O ImobGest é **referência** de arquitetura, convenções, componentes, autenticação, autorização, grids, layout, padrões de API e infraestrutura. Não é preciso o repositório inteiro se o material responder a estas perguntas.
+O PeopleFlow tem repositório próprio. O ImobGest é **referência**: adota-se o padrão, não necessariamente o código.
 
-Quando o modelo chegar: preencher a coluna "Padrão do ImobGest", comparar com a fundação atual (coluna "Fundação M0-A1") e registrar o que muda na **M0-A2**. Tudo o que está marcado como provisório na fundação é substituível.
+Classificação: **ADOTAR**, **ADAPTAR**, **NÃO SE APLICA**, **NÃO RECOMENDADO**, **PRECISA DE DECISÃO**. Decisões do responsável (Bruno, 08/10/2026) em `decisoes-em-aberto.md`, seção F.
 
-Na M0-A2, cada item recebe uma classificação: **ADOTAR**, **ADAPTAR**, **NÃO SE APLICA**, **NÃO RECOMENDADO** ou **PRECISA DE DECISÃO** (estado atual em `estado-da-arquitetura.md`).
-
-| # | Item | Pergunta objetiva | Fundação M0-A1 (provisório) | Padrão do ImobGest |
+| # | Item | Fundação M0-A1 (provisório) | Padrão do ImobGest | Classificação no PeopleFlow |
 |---|---|---|---|---|
-| 1 | Runtime back-end | Node.js? Outro? | Node.js LTS — [ASSUNÇÃO TÉCNICA TEMPORÁRIA] (ADR 0002) | |
-| 2 | Versão | Qual versão do runtime e política de atualização? | Node 24 (`.nvmrc`, `engines`) | |
-| 3 | Framework back-end | Express, Fastify, Koa, Nest, nenhum? | Nenhum: só `node:http` | |
-| 4 | Package manager | npm, pnpm, yarn? Lockfile versionado? | npm + `package-lock.json` | |
-| 5 | Estrutura de pastas | Organização de módulos, camadas, rotas, serviços | `src/server`, `src/web`, `tests/*`, `db/`, `scripts/` | |
-| 6 | Autenticação | Login único/SSO? Sessão (cookie) ou token? Onde fica o usuário? Expiração, logout, MFA? | **Nenhuma** (nada decidido) | |
-| 7 | Autorização | Perfis/permissões existentes? Formato? Verificação no servidor por rota/ação? Reaproveitável para perfil × módulo × ação (F35)? | Nenhuma ainda (F35 não iniciado) | |
-| 8 | MySQL | Versão, charset/collation, fuso horário, usuário de aplicação com menor privilégio? | MySQL 8.4, `utf8mb4_0900_ai_ci`, usuários dev/teste separados | |
-| 9 | Acesso a dados | Driver, query builder ou ORM? Pool, transações, prevenção de SQL injection? | **Nenhum na aplicação**; `mysql2` só em teste | |
-| 10 | Migrations | Ferramenta e convenção (nomes, rollback, seeds)? Quem aplica em produção? | Pendente (`db/README.md`) | |
-| 11 | API | REST? Convenção de URLs, verbos, paginação, filtros, ordenação, erros, versionamento, formato de datas | Só `/health/live`; `/api/*` → 404 | |
-| 12 | Componentes | Como a biblioteca é distribuída (pacote, cópia, CDN)? Lista de componentes? Exemplos de uso? | Componentes mínimos próprios (`src/web/js`) | |
-| 13 | Grid | Componente de grid: classificação por coluna, filtro por coluna, paginação no servidor, celular (F38)? | Nenhum (F38 não iniciado) | |
-| 14 | CSS | Metodologia, tokens/variáveis, tema, breakpoints, ícones, fontes | Tokens provisórios (`src/web/css/tokens.css`) | |
-| 15 | Formulários | Padrão de formulário, máscaras (CPF, datas), estados (enviando, erro) | Nenhum | |
-| 16 | Validações | Onde validam (cliente/servidor), biblioteca, mensagens em pt-BR | Regra: validação de negócio sempre no servidor | |
-| 17 | Notificações | Toasts, alertas, e-mail (o adaptador de aprovações usa e-mail) | Nenhuma | |
-| 18 | Logs | Formato, destino, correlação, retenção, mascaramento de dado pessoal | JSON por linha, mascaramento (`src/server/logger.js`) | |
-| 19 | Erros | Tratamento global, página de erro, código de correlação ao usuário | Mensagem genérica + `X-Correlation-Id` | |
-| 20 | Testes | Bibliotecas de unitário e integração; banco de teste | `node:test` + MySQL real (ADR 0005) | |
-| 21 | E2E | Ferramenta e convenções | Playwright + Edge (ADR 0005) | |
-| 22 | CI/CD | Plataforma (GitHub Actions, Azure DevOps, GitLab?), etapas, aprovação de deploy | `npm run ci` local; nenhum pipeline de plataforma | |
-| 23 | Docker | Imagens usadas em desenvolvimento e produção | MySQL 8.4 em Docker (dev/teste) | |
-| 24 | Deploy | Onde roda (servidor, nuvem, IIS, PM2, container)? HTTPS, proxy reverso | Não definido | |
-| 25 | Secrets | Onde ficam os segredos por ambiente (cofre, variáveis, arquivo)? | Variáveis de ambiente; `.env` local não versionado | |
-| 26 | Central de Interações | A Central existente expõe API a sistemas externos (modelo 1B)? Contrato? | Não aplicável na M0 (F32 é M1) | |
-| 27 | Convenções de código | Lint, formatação, nomenclatura, idioma do código | ESLint + Prettier provisórios; código em inglês, UI em pt-BR | |
-| 28 | Segurança | Cabeçalhos HTTP, CORS, CSRF, rate limit, auditoria de dependências | CSP restritiva, nosniff, no-referrer, frame DENY; `npm audit` | |
+| 1 | Runtime back-end | Node.js LTS (ADR 0002) | Node.js | **ADOTAR**. Formalizar D30 com o Tadeu (P1 diz "Node.js a confirmar") |
+| 2 | Versão | Node 24 | Não informada | Pendente; mantém Node 24 LTS |
+| 3 | Framework back-end | `node:http` | **Express** | **ADOTAR** (versão não informada: [ASSUNÇÃO TÉCNICA TEMPORÁRIA] Express 5) |
+| 4 | Package manager | npm + lockfile | Não informado | Pendente; mantém npm |
+| 5 | Estrutura de pastas | `src/server`, `src/web`, `tests`, `db`, `scripts` | `backend/` + `frontend/` (React), `backend/prisma` | **ADAPTAR**: Prisma em `prisma/` na raiz do servidor; front sem build React |
+| 6 | Autenticação | Nenhuma | Login próprio usuário/senha; JWT em `localStorage`, `Authorization: Bearer`; `POST /api/login`; `/api/usuarios/me`; sem SSO | **ADAPTAR**: login próprio do PeopleFlow (cada plataforma com seu login — F-01); JWT em **cookie HttpOnly, Secure, SameSite**, validade curta, proteção CSRF (F-03) |
+| 7 | Autorização | Núcleo F35 (M0-B0) | Perfil e empresa dentro do JWT | **ADAPTAR**: JWT só identifica o usuário; perfis e permissões lidos do banco a cada requisição (F35, P4) |
+| 8 | MySQL | MySQL 8.4 | **SQL Server** | **NÃO SE APLICA**: v2.1 fixa MySQL (P1/D30). Divergência DV-R13 (ciência) |
+| 9 | Acesso a dados | Repositórios em memória (M0-B0) | Prisma Client 6.19.1 (novo); `mssql`/`poolPromise` (legado) | **ADOTAR Prisma** com MySQL (adaptadores das portas; transação Prisma = T-04). `mssql`/`poolPromise`: **NÃO RECOMENDADO** (legado) |
+| 10 | Migrations | Pendente | Migrations do Prisma (`validate`, `generate`, `migrate deploy/status`) | **ADOTAR** (inclui proteção append-only da auditoria por SQL na migration) |
+| 11 | API | `/health/live`; `/api/*` → 404 | Prefixo `/api/`, recursos no plural com hífen | **ADOTAR**. Formato de erro, paginação e filtros: não informados (provisório do núcleo) |
+| 12 | Componentes | Componentes mínimos próprios | Sem biblioteca publicada; componentes React/MUI no repositório | **ADAPTAR — opção (A) (F-02)**: JavaScript puro reproduzindo o padrão visual; React/MUI não são adotados (DV-R12) |
+| 13 | Grid | Nenhum (F38) | Cabeçalho escuro, divisores horizontais, hover, ações consistentes, paginação 5/10/25, blocos com `data-label` no celular, filtros visíveis | **ADAPTAR**: visual do guia + regras F38 (classificar/filtrar por coluna, paginação no servidor) |
+| 14 | CSS | Tokens provisórios | Segoe UI/Roboto/Helvetica Neue; paleta e tokens da seção 19; raios 4-6/8-12 px; tema escuro consolidado | **ADOTAR** (tema escuro padrão; alternância futura) |
+| 15 | Formulários | Nenhum | Campo 56 px (filtros 40-52), borda #555/#444, foco #2EA8FF, erro #D32F2F/#FFEBEE | **ADOTAR** visual; máscaras CPF/datas não informadas |
+| 16 | Validações | Negócio no servidor | Não informado (React Hook Form disponível) | Mantém: regra no servidor; React Hook Form **NÃO SE APLICA** (A) |
+| 17 | Notificações | Nenhuma | Badges; sino da Central no Header com contador | **ADAPTAR** quando houver a Central (F32, M1) |
+| 18 | Logs | JSON + mascaramento | Não informado | Pendente; mantém |
+| 19 | Erros | Mensagem genérica + correlação | Só visual de erro de campo | **ADOTAR** visual; tratamento mantém |
+| 20 | Testes | `node:test` + MySQL real | Não informado | Pendente; mantém |
+| 21 | E2E | Playwright + Edge | Não informado | Pendente; mantém |
+| 22 | CI/CD | `npm run ci` local | Deploy manual, sem pipeline | **NÃO SE APLICA**; mantém `npm run ci` como gate |
+| 23 | Docker | MySQL 8.4 em Docker (dev/teste) | Não informado | Pendente; mantém |
+| 24 | Deploy | Não definido | Nginx (front + proxy `/api/`), PM2, Cloudflare Tunnel | **ADOTAR** (quando houver ambiente) |
+| 25 | Secrets | Variáveis; `.env` local fora do Git | `.env`, `.env.development`, `.env.production` (`DATABASE_URL`, `JWT_SECRET`, `TURNSTILE_*`…) | **ADAPTAR**: `.env` por ambiente no servidor, nunca no Git; varredura de segredos mantida |
+| 26 | Central de Interações | Não aplicável na M0 | Componente no Header (sino + contador) | **NÃO SE APLICA** na M0 (F32 é M1) |
+| 27 | Convenções de código | ESLint + Prettier; código em inglês | Não informado | Pendente; mantém |
+| 28 | Segurança | CSP, nosniff, no-referrer, frame DENY, `npm audit` | Cloudflare Turnstile no login | **ADOTAR** Turnstile no login (chaves por ambiente); demais mantidos |
+| — | Tema | — | Alternância `.dark` existe; escuro consolidado | **ADOTAR** escuro como padrão |
+| — | Bibliotecas de UI | — | React 19, MUI 9, Emotion, Tailwind 3, React Icons, Font Awesome, React Router, React Hook Form, Axios | **NÃO SE APLICA** (opção A). Variações legadas da seção 17 do guia: **NÃO RECOMENDADO** |
+| — | Contexto de empresa na sessão | — | `empresa_id`/`empresa_sigla` no token | **PRECISA DE DECISÃO** (P-49) |

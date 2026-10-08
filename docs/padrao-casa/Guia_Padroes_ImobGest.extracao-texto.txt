@@ -1,0 +1,320 @@
+
+===== PÁGINA 1 =====
+  GUIA VISUAL E PADRÕES DE INTERFACE
+ImobGest - Grupo Serbom
+Referência de padrão dotado   
+Objetivo do documento
+Consolidar cores, tipografia, layout, componentes, estados e regras de interface observados no
+ImobGest e transformá-los em uma referência reutilizável para novos sistemas do Grupo Serbom. O
+documento diferencia o padrão recomendado das variações legadas existentes no código atual. 
+1. Diretrizes gerais
+O padrão visual do ImobGest é predominantemente escuro, com alto contraste, navegação fixa e foco em
+telas operacionais de cadastro, consulta e manutenção. Novos sistemas devem reutilizar a lógica visual
+consolidada, mas evitar inconsistências históricas encontradas em telas antigas.
+• Priorizar consistência entre telas em vez de reproduzir exceções locais.
+• Usar Segoe UI como fonte principal e manter alto contraste em tema escuro.
+• Adotar alturas, espaçamentos e estados de interação previsíveis.
+• Diferenciar claramente ações primárias, secundárias, destrutivas e informativas.
+• Preservar responsividade, legibilidade e acessibilidade básica em todas as telas. 
+
+===== PÁGINA 2 =====
+  Quando houver conflito entre um padrão centralizado (tema MUI, Header, Sidebar ou componentes
+atuais) e um estilo legado isolado, o novo sistema deve seguir o padrão centralizado e mais recente. 
+2. Tipografia
+A família tipográfica oficial deve seguir a pilha já utilizada pelo sistema:
+FONTE PRINCIPAL
+'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif 
+Elemento Tamanho
+recomendado Peso Observação
+Título de página 1.8rem (~29 px) 600-700 Alinhado à esquerda, branco.
+Título de seção 1.1-1.3rem 600-700 Usar para blocos e formulários.
+Texto padrão 14-16 px 400-500 Evitar texto menor que 13 px em
+conteúdo operacional.
+Label de campo 14-16 px 500-700 Branco ou branco 70% conforme
+hierarquia.
+Botões principais 15-16 px 700 Sem caixa alta obrigatória.
+Tabela 0.88-0.95rem 400-700 Cabeçalho com peso 600-700.
+Texto secundário 12-14 px 400-600 Usar cinza claro / branco 70%. 
+3. Paleta oficial
+Cor HEX / valor Uso recomendado
+Fundo principal #0F172A Área principal de páginas
+operacionais.
+Fundo base alternativo #1E1E1E Tema MUI, login, superfícies
+globais.
+Header / Sidebar #1C1F26 Barras de navegação e
+tooltips institucionais.
+Superfície / card #1E293B Blocos, formulários e áreas
+agrupadas.
+Paper / modal #2C2C2C Diálogos, autocomplete e
+superfícies MUI. 
+
+===== PÁGINA 3 =====
+  Cor HEX / valor Uso recomendado
+Tabela / faixa escura #111827 Cabeçalhos de tabelas,
+filtros e menus.
+Hover escuro #2A2D36 Hover de menu e ações
+transparentes.
+Texto principal #FFFFFF Texto principal em tema
+escuro.
+Texto secundário rgba(255,255,255,0.7) Labels e informações
+secundárias.
+Azul primário #2196F3 Filtros, ações informativas e
+componentes MUI.
+Foco #2EA8FF Foco de campos e bordas
+ativas.
+Ciano de visualizar #2B9DB0 Visualizar/Editar em
+listagens recentes.
+Verde confirmar #2E7D32 Cadastrar, Atualizar,
+confirmar e GED concluído.
+Vermelho excluir #D32F2F Excluir, erro e ações
+destrutivas.
+Vermelho institucional #E30613 Item ativo na Sidebar e
+identidade de destaque.
+Warning #F59E0B Atenção, inativo e avisos.
+Success #22C55E Estado positivo / ativo.
+Borda padrão #444444 Divisores e campos escuros.
+Borda de campo #555555 Inputs MUI e HTML. 
+4. Estrutura de layout
+Área Padrão Uso
+Header 64 px de altura, fixo, fundo
+#1C1F26
+Navegação global, logos, Central de Interação, tema e
+usuário.
+Sidebar 256 px (w-64), fundo #1C1F26 Navegação principal e hierárquica.
+Conteúdo padding geral ~24 px Área principal, com pt-20 para compensar Header fixo.
+Blocos 8-12 px de raio Cards, formulários, grupos e painéis.
+Sombras sutis, rgba preto Separar superfícies sem criar excesso visual. 
+
+===== PÁGINA 4 =====
+  O conteúdo deve ocupar 100% da largura disponível, respeitando box-sizing e evitando overflow
+horizontal desnecessário. Grids devem usar colunas responsivas e largura mínima compatível com o
+conteúdo.
+5. Header
+• Fixo no topo, altura de 64 px, fundo #1C1F26 e texto branco.
+• Botão de menu: 36 x 36 px, transparente, hover #2A2D36.
+• Logo principal do ImobGest com altura aproximada de 48 px.
+• Logo da empresa (VRI/VSA/Serbom) com altura aproximada de 32 px.
+• Central de Interação exibida como ação do Header com ícone de sino e contador.
+• Contadores com badge circular; utilizar destaque laranja quando houver pendências.
+• Ações de tema e usuário com fundo transparente e hover escuro.
+PADRÃO RECOMENDADA
+Novos sistemas devem manter o Header limpo, com ações globais à direita e identidade do
+produto/empresa à esquerda. Evitar incluir ações específicas da tela no Header. 
+6. Sidebar e navegação
+Elemento Especificação
+Fundo #1C1F26
+Texto Cinza claro / branco
+Hover #2A2D36
+Item ativo #E30613 + texto branco + peso 600
+Itens px-4 / py-2 / radius médio
+Subitens Mesmo padrão com fonte menor (~14 px) e recuo lateral
+Busca Fundo #161920, borda cinza e foco ciano #1AA3B8
+Hierarquia Grupos expansíveis com indicadores ▸ / ▾ 
+O menu deve permitir grupos e subgrupos, pesquisa por nome de tela e realce inequívoco da rota ativa.
+Em novas aplicações, evitar misturar ações operacionais com itens de navegação.
+7. Tela de Login
+Item Padrão 
+
+===== PÁGINA 5 =====
+  Item Padrão
+Fundo da página #121212
+Card #1E1E1E, raio 12 px, padding ~40 px
+Largura do card Máximo ~400 px
+Logo Centralizado, até ~400 px de largura
+Título 1.8rem, branco, alinhado à esquerda
+Campos #2A2A2A, borda #444, raio 4 px
+Placeholder #CCC, peso 500
+Acessar #FF0000; hover #D81B1B; largura 100%
+Recuperar senha #D32F2F, link discreto abaixo do card 
+OBSERVAÇÕES
+O vermelho no login é um elemento de identidade e entrada do sistema. Ele não deve ser usado
+como cor genérica de ação primária em formulários internos, onde o padrão recomendado é verde
+para confirmação.
+8. Formulários e campos
+Propriedade Padrão recomendado
+Altura 56 px para campos principais; 40-52 px em filtros compactos.
+Borda normal #555 ou #444
+Foco #2EA8FF, 2 px quando aplicável
+Fundo Transparente ou superfície escura coerente com o bloco
+Texto #FFFFFF
+Label #FFFFFF; no foco pode usar #2EA8FF
+Raio 4-6 px
+Padding 10-14 px em campos HTML; MUI conforme componente
+Disabled Manter legibilidade; evitar redução excessiva de opacidade  
+
+===== PÁGINA 6 =====
+  8.1 Campos obrigatórios e erro
+Campos obrigatórios inválidos usam borda vermelha e fundo avermelhado claro. Avisos globais de
+obrigatoriedade podem usar barra lateral vermelha, fundo claro e texto vermelho escuro.
+Estado Referência
+Erro de campo Borda #D32F2F / fundo #FFEBEE
+Aviso obrigatório Borda lateral #D32F2F / texto #B71C1C
+Campo pendente Borda ~2 px #D93025 com fundo vermelho translúcido
+9. Botões e ações
+O sistema atual possui variações históricas. Para novos sistemas, adotar a matriz abaixo como padrão
+oficial:
+Ação Cor / estilo Altura Ícone Regra
+Cadastrar / Atualizar #2E7D32; hover #1B5E20 52 px Evitar no padrão
+principal Ação positiva principal.
+Visualizar / Editar #2B9DB0 ou #1998A8 40-48 px Permitido Ação de acesso/manutenção.
+Excluir #D32F2F; hover #B71C1C 40-52 px Permitido Sempre destrutiva e
+visualmente distinta.
+Cancelar Transparente + borda #64748B 52 px Opcional Ação secundária; não
+competir com salvar.
+GED #3B4A60 ou azul; verde quando
+concluído 40-48 px Sim Mostrar badge quando
+houver documentos.
+Copiar / CSV #2196F3 52 px Copiar pode ter;
+CSV sem ícone Ações auxiliares de listagem.
+Limpar filtro Outline #2196F3 52 px Não necessário Ação secundária de filtro.
+Minimizar Outline vermelho/ciano Compacto Chevron Controle de visualização do
+grid. 
+PADRONIZAÇÃO RECOMENDADA
+Evitar criar novas cores por tela. A semântica do botão deve determinar sua cor: confirmar = verde;
+visualizar/editar = ciano; excluir = vermelho; ação informativa/filtro = azul; cancelar = transparente.
+10. Tabelas e grids
+• Cabeçalho em #111827 ou #1E1E1E, texto branco e peso 600-700.
+• Separadores horizontais em #2D3748 ou #444; evitar excesso de bordas verticais.
+• Hover de linha em #2A2A2A. 
+
+===== PÁGINA 7 =====
+  • Tabela com width 100%, border-collapse e table-layout controlado.
+• Coluna de ações alinhada e com botões de tamanhos consistentes.
+• Paginação MUI alinhada à direita, texto e ícones brancos.
+• Filtros permanecem visíveis mesmo quando a tabela é minimizada.
+• Em mobile, a tabela pode virar blocos com data-label.
+Item Referência
+Botão de ação em linha 108 px x 40 px em padrões recentes de listagem.
+Padding de célula ~10-14 px
+Fonte ~0.88-0.95rem
+Paginação 5 / 10 / 25 itens quando aplicável
+11. Badges, status e feedback
+Estado Cor Aplicação
+Ativo #22C55E Badge positivo / registro ativo.
+Inativo / atenção #F59E0B Badge de inatividade ou estado que requer atenção.
+Erro #D32F2F / #E53935 Falha, validação ou exclusão.
+Sucesso #22C55E / #2E7D32 Confirmação e estado concluído.
+Informação #2196F3 Ações informativas, filtros e links operacionais. 
+Badges devem ser compactos, arredondados e legíveis. Evitar usar apenas cor quando o texto do estado
+puder ser apresentado. 
+12. GED e documentos
+O GED possui comportamento visual próprio e deve manter clara distinção entre ausência e presença de
+documentos.
+Elemento Padrão
+GED em listagem Botão ~104 x 40 px, fundo #3B4A60.
+GED com documentos Verde #2E7D32.
+Badge de quantidade Círculo branco, texto verde, ~22 x 22 px.
+Visualizar documento Ciano #1F9AAA.
+Baixar documento Azul #2563EB.
+Excluir documento Vermelho #DC2626. 
+
+===== PÁGINA 8 =====
+  13. Modais, overlays e tooltips
+13.1 Modais
+• Overlay: preto com ~50% de opacidade.
+• Paper escuro no tema MUI: #2C2C2C.
+• Raio moderado, sombra e largura coerente com o conteúdo.
+• Ações de confirmação e cancelamento devem seguir a semântica global de botões.
+13.2 Tooltips
+• Fundo #1C1F26 ou #1F2937.
+• Texto branco, 12-13 px, line-height ~1.35-1.45.
+• Raio 6-8 px e sombra forte o suficiente para separar do fundo.
+• Largura típica 320-340 px, com limite responsivo.
+• Pode usar seta e animação curta de opacidade/deslocamento.
+14. Responsividade
+O breakpoint recorrente no ImobGest é 768 px. Para componentes com botões largos, também aparecem
+ajustes próximos de 700-800 px.
+Componente Comportamento mobile
+Formulários Reduzir grids para uma coluna.
+Botões Empilhar quando não houver espaço suficiente.
+Tabelas Converter em blocos, ocultando th e exibindo data-label.
+Barra de ações Permitir wrap ou empilhamento.
+Sidebar Preferir recolhimento/alternância pelo botão do Header. 
+15. Bibliotecas e base tecnológica da interface
+Biblioteca Uso principal
+React 19 Composição das telas e componentes.
+Material UI 9 Inputs, botões, paginação, diálogos e componentes estruturados.
+Emotion Estilização utilizada pelo ecossistema MUI.
+Tailwind CSS 3 Layout e utilitários em Header, Sidebar e componentes recentes.
+React Icons Ícones funcionais e de navegação. 
+
+===== PÁGINA 9 =====
+  Biblioteca Uso principal
+Font Awesome Ícones em ações e telas legadas/operacionais.
+React Hook Form Base disponível para formulários.
+React Router Navegação entre telas.
+Axios Comunicação HTTP em partes do frontend. 
+16. Tema Material UI oficial
+O tema MUI centraliza os principais tokens semânticos e deve ser tratado como referência prioritária para
+componentes Material UI em novos sistemas.
+Token Valor
+mode dark
+primary.main #2196F3
+primary.dark #0056B3
+error.main #E53935
+warning.main #F59E0B
+success.main #22C55E
+background.default #1E1E1E
+background.paper #2C2C2C
+text.primary #FFFFFF
+text.secondary rgba(255,255,255,0.7)
+divider #444 
+Overrides relevantes: cabeçalho de tabela escuro, borda de inputs #555/#888, Paper sem
+backgroundImage, Dialog #2C2C2C, paginação branca e Autocomplete com fundo escuro.
+17. Padrão oficial x variações legadas
+O código atual contém variações criadas ao longo do desenvolvimento. O objetivo deste guia é impedir
+que novos sistemas reproduzam essas divergências.
+Tema Padrão oficial recomendado Variação legada a evitar
+Cadastrar Verde #2E7D32 Ciano #2B9DB0 usado em alguns CSS antigos.
+Fundo principal Escolher #0F172A para páginas operacionais e Misturar #F5F5F5, #1E1E1E e #0F172A na 
+
+===== PÁGINA 10 =====
+  Tema Padrão oficial recomendado Variação legada a evitar
+manter coerência mesma tela sem regra.
+Botões Alturas padronizadas 40 / 48 / 52 px conforme
+contexto Tamanhos arbitrários por tela.
+Bordas 4-6 px de radius em controles; 8-12 px em
+cards Mistura de raios sem hierarquia.
+Ícones Usar quando agregarem significado Adicionar ícone apenas por decoração.
+Tabela Cabeçalho escuro + divisores horizontais Grades pesadas e excesso de bordas. 
+18. Checklist para novos sistemas
+☐  Usa Segoe UI/Roboto/Helvetica Neue como pilha tipográfica.
+☐  Header e Sidebar seguem a paleta institucional escura.
+☐  A navegação ativa possui destaque inequívoco.
+☐  Campos têm foco azul/ciano e contraste adequado.
+☐  Cadastrar/Atualizar usa verde; Excluir usa vermelho; Cancelar é secundário.
+☐  Tabelas utilizam cabeçalho escuro, hover e ações consistentes.
+☐  GED e estados possuem semântica visual clara.
+☐  Componentes MUI respeitam o tema centralizado.
+☐  Layout funciona em largura <= 768 px.
+☐  Não foram copiadas variações legadas apenas porque existem no ImobGest.
+☐  Cores novas foram justificadas semanticamente e documentadas.
+☐  Alturas, raios e espaçamentos permanecem consistentes entre telas.
+19. Referência rápida de tokens
+Token sugerido Valor Uso
+--bg-page #0F172A Página operacional
+--bg-shell #1C1F26 Header / Sidebar
+--bg-surface #1E293B Cards / blocos
+--bg-paper #2C2C2C Modal / MUI paper
+--text-primary #FFFFFF Texto principal
+--text-secondary rgba(255,255,255,0.7) Texto secundário
+--primary #2196F3 Ação informativa / MUI
+--focus #2EA8FF Foco 
+
+===== PÁGINA 11 =====
+  Token sugerido Valor Uso
+--success #2E7D32 Confirmar / cadastrar
+--danger #D32F2F Excluir / erro
+--brand-active #E30613 Menu ativo / destaque institucional
+--warning #F59E0B Atenção
+--border #444444 Divisores
+--field-border #555555 Campos
+--hover #2A2D36 Hover escuro 
+USO DESTE GUIA
+Este documento deve ser utilizado como referência de interface para novos sistemas do Grupo Serbom. Ao criar um novo
+componente, primeiro reutilize os padrões aqui definidos; somente introduza uma nova regra visual quando houver
+necessidade funcional clara e documentada. 
+Segue abaixo demonstrativo das aplicações. 
+
+===== PÁGINA 12 =====
+  

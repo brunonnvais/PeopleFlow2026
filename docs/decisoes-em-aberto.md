@@ -22,11 +22,11 @@ Fonte: Especificação v2.1 (Seção 10) e R0 (`rebaseline-v2.1/05` e `09`). Nen
 ## B. Pendências técnicas
 | ID | Pendência | Situação |
 |---|---|---|
-| T-01 | **[PENDÊNCIA TÉCNICA — MODELO A SER FORNECIDO PELA PRISCILA]** padrão do ImobGest | Checklist em `padrao-imobgest-pendente.md` |
-| T-02 | Runtime definitivo (Node.js?) | Provisório: Node.js LTS (ADR 0002) |
-| T-03 | Autenticação | Nada decidido (padrão da casa) |
-| T-04 | Acesso a dados e migrations | Nada decidido para a aplicação (ADR 0004) |
-| T-05 | CI/CD de plataforma e deploy | `npm run ci` local até o padrão da casa |
+| T-01 | Padrão do ImobGest | **Recebido em 08/10/2026** (`padrao-casa/`); classificação em `padrao-imobgest-pendente.md`. Itens sem resposta seguem pendentes |
+| T-02 | Runtime definitivo | Padrão da casa: Node.js. Formalizar D30 com o Tadeu; versão não informada (mantém 24 LTS) |
+| T-03 | Autenticação | Login próprio + JWT em cookie HttpOnly (F-01, F-03) |
+| T-04 | Acesso a dados e migrations | Padrão da casa: Prisma + migrations do Prisma, com MySQL |
+| T-05 | CI/CD de plataforma e deploy | Casa: deploy manual (Nginx + PM2 + Cloudflare Tunnel), sem pipeline. `npm run ci` local continua sendo o gate |
 | T-06 | Leitura de Excel (.xlsx) no importador (F40) | Biblioteca ou padrão da casa; até lá só CSV |
 | T-07 | Persistência do núcleo M0-B0 | Repositórios em memória (`src/server/adapters/memory/`), removíveis; trilha append-only no banco aguarda T-04 |
 
@@ -63,3 +63,14 @@ Nenhuma foi resolvida no código. Onde a resposta muda comportamento, o código 
 | P-46 | F41: evento sem colaborador correspondente no cadastro (ex.: S-2200/S-2299 de quem não está no PeopleFlow) e S-2299 para quem está ativo/afastado no cadastro são divergências? | Não viram divergência; aparecem em listas próprias (`unmatchedEvents`, `pendingClassification`) para não serem descartados |
 | P-47 | F35: quando um usuário tem vários perfis, as permissões são: (A) união; (B) maior privilégio; (C) perfil principal; (D) outra regra? | União = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA], estratégia injetada e substituível (`unionOfActiveProfiles`) |
 | P-48 | F37: quem pode ver os valores sensíveis (antes/depois) na leitura da trilha de auditoria? (relacionado à D25) | Registro canônico guarda os valores; leitura mascara sem a permissão "valores sensíveis da auditoria", que nenhum perfil inicial tem |
+| P-49 | Contexto de empresa na sessão: o PeopleFlow terá empresa selecionada no login/token (como o ImobGest, `empresa_id`/`empresa_sigla`)? Relaciona-se com P-17 e P-32 (493 colaboradores em dois códigos de empresa) | Sem contexto de empresa na sessão; nada modelado |
+
+## F. Decisões do responsável (Bruno Novais, 08/10/2026) sobre o padrão da casa
+Decisões técnicas do responsável pelo projeto. Não são [DEF] do Tadeu; as que tocam a v2.1 estão registradas como divergência para ciência dele.
+
+| ID | Decisão | Registro |
+|---|---|---|
+| F-01 | **Cada plataforma com seu login**: o PeopleFlow tem login próprio (usuário/senha), sem SSO e sem compartilhar a base de usuários do ImobGest | DV-R14 |
+| F-02 | **Opção (A)** no front-end: JavaScript puro reproduzindo o padrão visual do ImobGest (guia), sem React/MUI | DV-R12 |
+| F-03 | JWT em **cookie HttpOnly, Secure, SameSite**, validade curta e proteção CSRF, em vez de `localStorage` (recomendação de segurança aceita) | [DECISÃO TÉCNICA DE SEGURANÇA] |
+| F-04 | Contexto de empresa na sessão: **sem resposta** | P-49 |

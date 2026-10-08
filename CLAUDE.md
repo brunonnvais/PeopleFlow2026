@@ -16,10 +16,11 @@ Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-
 ## 3. Stack
 | Item | Situação |
 |---|---|
-| Front-end | **JavaScript puro, sem framework, + CSS** ([DEF], v2.1 P1/D30). Proibido React, Vue, Angular, Svelte. Componentes atuais são provisórios até os do ImobGest |
-| Back-end | **JavaScript no servidor** ([DEF]); **Node.js LTS = [ASSUNÇÃO TÉCNICA TEMPORÁRIA]** (ADR 0002), **não é [DEF]**. Sem framework de back-end até o padrão da casa |
-| Banco | **MySQL** ([DEF]); 8.4 em Docker na porta 3310; dev e teste isolados (ADR 0004). Acesso a dados e migrations **pendentes** |
-| Padrão ImobGest | **[PENDÊNCIA TÉCNICA — MODELO A SER FORNECIDO PELA PRISCILA]** — `docs/padrao-imobgest-pendente.md`. Não inventar componentes, autenticação, sessão, API, ORM, migrations nem CI/CD da casa |
+| Front-end | **JavaScript puro, sem framework, + CSS** ([DEF], v2.1 P1/D30). Proibido React, Vue, Angular, Svelte, MUI. **Reproduz o padrão visual do ImobGest** (guia em `docs/padrao-casa/`; decisão F-02, DV-R12); tema escuro |
+| Back-end | **Node.js** (padrão da casa; formalizar D30 com o Tadeu) + **Express** (padrão da casa). Versões não informadas pela casa |
+| Banco | **MySQL** ([DEF]; a casa usa SQL Server — DV-R13); 8.4 em Docker na porta 3310; dev e teste isolados. Acesso a dados e migrations: **Prisma** (padrão da casa) |
+| Autenticação | **Login próprio** do PeopleFlow (F-01, DV-R14); JWT em **cookie HttpOnly** (F-03). O token só identifica o usuário: perfis e permissões vêm do banco (F35) |
+| Padrão ImobGest | Recebido em 08/10/2026: `docs/padrao-casa/` e classificação em `docs/padrao-imobgest-pendente.md`. Item não informado pela casa continua **[PENDENTE — PADRÃO DA CASA]**: não inventar |
 
 ## 4. Regras fundamentais
 - **Não inventar** regra, campo, status, fluxo, perfil, aprovação, integração ou comportamento. Lacuna → pergunta em `docs/decisoes-em-aberto.md`.
@@ -61,7 +62,7 @@ npm run ci                        # gate completo (local)
 | Rebaseline (R0) | `docs/rebaseline-v2.1/` |
 | Decisões técnicas | `docs/decisoes-tecnicas/` |
 | Decisões em aberto e pendências | `docs/decisoes-em-aberto.md` |
-| Padrão ImobGest (pendente) | `docs/padrao-imobgest-pendente.md` |
+| Padrão ImobGest (fontes e classificação) | `docs/padrao-casa/` · `docs/padrao-imobgest-pendente.md` |
 | Estado da arquitetura (definido × provisório) | `docs/estado-da-arquitetura.md` |
 | Testes e cenários a portar | `docs/estrategia-de-testes.md` |
 | Fluxo de desenvolvimento | `docs/fluxo-de-desenvolvimento.md` |

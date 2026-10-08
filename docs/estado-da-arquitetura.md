@@ -50,5 +50,18 @@ Nada disto foi finalizado na M0-B0:
 - Logging corporativo (o logger atual é provisório).
 - CI/CD definitivo e deploy.
 
-## Próximo passo: M0-A2 — aderência ao padrão da casa
-Quando o material da Priscila chegar, cada item de `padrao-imobgest-pendente.md` será classificado como **ADOTAR**, **ADAPTAR**, **NÃO SE APLICA**, **NÃO RECOMENDADO** ou **PRECISA DE DECISÃO**. O PeopleFlow continua em repositório próprio; não é necessário acesso ao repositório inteiro do ImobGest se o material for suficiente.
+## M0-A2 — aderência ao padrão da casa (material recebido em 08/10/2026)
+Fontes em `padrao-casa/`; classificação item a item em `padrao-imobgest-pendente.md`; decisões do responsável F-01 a F-04 em `decisoes-em-aberto.md`, seção F. Divergências DV-R12 a DV-R14 para ciência do Tadeu.
+
+| Antes provisório | Agora |
+|---|---|
+| Node.js | Padrão da casa (formalizar D30 com o Tadeu); versão 24 LTS mantida (não informada) |
+| `node:http` | **Express** (padrão da casa) |
+| Mecanismo de acesso a dados / migrations | **Prisma + migrations do Prisma**, com **MySQL** (a casa usa SQL Server; a v2.1 fixa MySQL — DV-R13) |
+| Autenticação | **Login próprio** do PeopleFlow (F-01) com JWT em **cookie HttpOnly** (F-03) |
+| Autorização | Núcleo F35; o token só identifica o usuário |
+| Componentes visuais / grids | **JavaScript puro reproduzindo o guia visual** (F-02); tema escuro |
+| Deploy | Nginx + PM2 + Cloudflare Tunnel (quando houver ambiente) |
+| CI/CD | A casa não tem pipeline: `npm run ci` local continua sendo o gate |
+
+Continuam **[PENDENTE — PADRÃO DA CASA]** (não informados): versão do Node e do Express, gerenciador de pacotes, logs/observabilidade, testes e E2E, lint/formatação, Docker, CORS/CSRF/limite de requisições, formato de erro, paginação e filtros da API. Mantêm o padrão provisório da fundação.
