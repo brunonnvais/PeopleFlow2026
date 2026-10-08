@@ -72,12 +72,12 @@ Plano: `docs/planos/f38-grid-padrao.md` (aprovado com ajustes).
 | ID | Pergunta | Situação |
 |---|---|---|
 | P-50 | Primeira lista do grid na M0 | **Decidida (Bruno):** colaboradores (F39) |
-| P-51 | Escopo de linhas por perfil (GESTOR só a própria equipe? COLABORADOR?) | **[DECISÃO PROVISÓRIA até o organograma (1.1)] (Bruno):** na M0, listas só para ADMIN, RH e DP; GESTOR e COLABORADOR sem o item de menu e com **403 na API** (nunca lista vazia). Implementação por permissões (dados), nunca por `if perfil` |
+| P-51 | Escopo de linhas por perfil (GESTOR só a própria equipe? COLABORADOR?) | **[DECISÃO PROVISÓRIA até o organograma (1.1)] (Bruno, 08/10/2026):** na M0, **ADMIN, RH e DP** veem a lista de colaboradores; GESTOR e COLABORADOR sem o item de menu e com **403 na API** (nunca lista vazia). Implementação por permissões (dados), nunca por `if perfil`: "colaboradores × ver" para ADMIN e RH (novo no seed) e para o DP (já no seed, F39: o DP cadastra, edita e desliga) |
 | P-52 | CSV: todas as linhas filtradas ou só a página? | **Provisória adotada:** todas as filtradas; limite de 10.000 linhas (aprovado), com mensagem sugerindo filtrar |
 | P-53 | "Copiar" do guia entra? | **Provisória adotada:** fora; só CSV |
 | P-54 | Exportação na trilha F37 ou só log técnico? (LGPD) | **Provisória adotada:** log técnico (quem, lista, quantidade; sem valores de filtro) |
 | P-55 | Formato do CSV | **Provisória adotada:** ponto e vírgula + UTF-8 com BOM + CRLF (Excel pt-BR) |
-| P-56 | Quem recebe "colaboradores × exportar" no seed? | **Aberta.** Proposta: só o DP até decisão |
+| P-56 | Quem recebe "colaboradores × exportar" no seed? | **[DECISÃO PROVISÓRIA] (Bruno, 08/10/2026):** só o **DP**, até decisão do Tadeu/RH. ADMIN e RH veem a lista, mas não exportam |
 
 ## E3. Perguntas para a Priscila (padrão da casa) — contraste do guia (08/10/2026)
 Com o guia integral (F-09), as cores ficam exatamente como no guia. Estes pares reprovam o AA da WCAG 2.x (texto normal ≥ 4,5:1; componente de interface ≥ 3:1):

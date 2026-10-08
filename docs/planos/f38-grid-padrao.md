@@ -216,7 +216,7 @@ Dados sempre sintéticos; testes só nos bancos `pf_test_*`.
 | ID | Decisão | Como entra no código |
 |---|---|---|
 | P-50 | **Primeira lista = colaboradores (F39).** | Primeiro consumidor do contrato HTTP e do componente |
-| P-51 | **[DECISÃO PROVISÓRIA até o organograma (1.1)]** Na M0, listas só para **ADMIN, RH e DP**. GESTOR e COLABORADOR **não veem o item de menu** e recebem **403 na API** (nunca lista vazia). | Por **dados**, nunca por `if perfil`: seed concede "colaboradores × ver" a ADMIN e RH ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-51; o DP já tem pela F39); GESTOR/COLABORADOR ficam sem a permissão, então o autorizador nega (403) e o menu, montado pelas permissões do usuário, não mostra o item |
+| P-51 | **[DECISÃO PROVISÓRIA até o organograma (1.1)]** Na M0, **ADMIN, RH e DP** veem a lista de colaboradores. GESTOR e COLABORADOR **não veem o item de menu** e recebem **403 na API** (nunca lista vazia). | Por **dados**, nunca por `if perfil`: "colaboradores × ver" para **ADMIN, RH e DP** — ADMIN e RH novos no seed (P-51), DP já no seed (F39: o DP cadastra, edita e desliga). GESTOR/COLABORADOR ficam sem a permissão: o autorizador nega (403) e o menu, montado pelas permissões do usuário, não mostra o item |
 
 ### Provisórias adotadas (ajuste 7) — valem até decisão contrária
 | ID | Pergunta | Proposta provisória adotada |
@@ -225,11 +225,12 @@ Dados sempre sintéticos; testes só nos bancos `pf_test_*`.
 | P-53 | O "Copiar" do guia ("Copiar / CSV") entra? | **Fora**; só CSV (F-07) |
 | P-54 | Exportação na trilha F37 ou só log técnico? | **Log técnico** (quem, qual lista, quantas linhas, sem valores de filtro de texto); trilha F37 só se decidido |
 | P-55 | Formato do CSV | **Ponto e vírgula + UTF-8 com BOM + CRLF** (Excel pt-BR) |
+| P-56 | Quem recebe "colaboradores × exportar" no seed? | **[DECISÃO PROVISÓRIA] (Bruno):** só o **DP**, até decisão do Tadeu/RH; ADMIN e RH veem a lista, mas não exportam |
 
 ### Ainda abertas
 | ID | Pergunta | O que trava | Proposta enquanto não decide |
 |---|---|---|---|
-| P-56 | Quem recebe "colaboradores × **exportar**" no seed? A F-07 exige a permissão, mas não diz quais perfis a têm | O botão CSV para cada perfil | Só o **DP** (dono do cadastro; menor exposição de dado pessoal). ADMIN e RH veem a lista, mas não exportam até decisão |
+
 | P-41 | (já aberta) D25: "nível de sigilo" é escala ou permissão por dado? | Colunas sensíveis no grid (ex.: salário em F02, entrega 1.1). **Não trava a M0**: o cadastro F39 não tem campo sigiloso | Colunas sensíveis com módulo próprio (como `audit-sensitive`) |
 | P-49 | (já aberta) Contexto de empresa na sessão | Filtro implícito por empresa nas listas | Sem filtro implícito; "empresa" como coluna filtrável se entrar no cadastro (P-17) |
 
