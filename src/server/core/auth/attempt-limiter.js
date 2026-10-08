@@ -44,6 +44,13 @@ export function createAttemptLimiter({ maxAttempts = 5, windowMs = 15 * 60_000, 
       return true;
     },
 
+    /** Segundos até a chave aceitar nova tentativa (0 se já aceita): quando a tentativa mais antiga da janela vencer. */
+    retryAfterSeconds(key) {
+      const list = recent(key);
+      if (list.length < maxAttempts) return 0;
+      return Math.max(1, Math.ceil((list[0] + windowMs - now()) / 1000));
+    },
+
     /** Devolve uma tentativa (ex.: login certo não conta para o limite por origem). */
     release(key) {
       const list = recent(key);

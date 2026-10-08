@@ -37,8 +37,8 @@ async function withAuthServer(run, { clock = () => new Date() } = {}) {
     auth: {
       service: createAuthenticationService({
         credentials,
-        accountLimiter: createAttemptLimiter({ maxAttempts: 5 }),
-        originLimiter: createAttemptLimiter({ maxAttempts: 30 }),
+        accountLimiter: createAttemptLimiter({ maxAttempts: 5, clock }),
+        originLimiter: createAttemptLimiter({ maxAttempts: 30, clock }),
       }),
       sessions,
       sessionState: credentials,
@@ -244,6 +244,29 @@ test('HTTP-AUTH-TC-011 usuário inativado: sessão não é renovada nem reconhec
       const response = await fetch(`${base}/api/qualquer`, { headers: { cookie: `__Host-pf_session=${token}` } });
       const cookie = sessionCookieOf(response);
       assert.ok(cookie && cookie.includes('Max-Age=0'), 'cookie limpo, não renovado');
+    },
+    { clock: () => now },
+  );
+});
+
+test('HTTP-AUTH-TC-012 limite sequencial: a 5ª tentativa errada ainda é 401, a 6ª é 429 com Retry-After; libera após a janela', async () => {
+  let now = new Date('2026-10-08T12:00:00Z');
+  await withAuthServer(
+    async ({ post, password }) => {
+      const wrong = `${password}x`;
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).status, 401, `tentativa ${attempt}`);
+      }
+
+      const sixth = await post('/api/login', { login: 'qa.limite', password: wrong });
+      assert.equal(sixth.status, 429);
+      assert.equal(sixth.headers.get('retry-after'), '900', '15 min desde a 1ª tentativa');
+      now = new Date(now.getTime() + 5 * 60_000);
+      assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).headers.get('retry-after'), '600');
+      // Outro login da mesma origem segue com o próprio limite.
+      assert.equal((await post('/api/login', { login: 'qa.outro', password: wrong })).status, 401);
+      now = new Date(now.getTime() + 10 * 60_000 + 1000);
+      assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).status, 401, 'janela vencida: volta a avaliar');
     },
     { clock: () => now },
   );

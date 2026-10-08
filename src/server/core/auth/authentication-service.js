@@ -15,8 +15,10 @@ export class AuthenticationError extends DomainError {
 
 /** Tentativas demais em pouco tempo. */
 export class TooManyAttemptsError extends DomainError {
-  constructor() {
+  /** @param {number} retryAfterSeconds segundos até liberar (vai no cabeçalho Retry-After) */
+  constructor(retryAfterSeconds) {
     super('too-many-attempts', 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -51,11 +53,11 @@ export function createAuthenticationService({ credentials, accountLimiter, origi
       // Login longo demais nunca vira chave (memória); conta só para a origem.
       const accountKey = `${clientKey}|${tooLong ? '' : normalized}`;
       if (!originLimiter.tryAcquire(clientKey)) {
-        throw new TooManyAttemptsError();
+        throw new TooManyAttemptsError(originLimiter.retryAfterSeconds(clientKey));
       }
 
       if (!accountLimiter.tryAcquire(accountKey)) {
-        throw new TooManyAttemptsError();
+        throw new TooManyAttemptsError(accountLimiter.retryAfterSeconds(accountKey));
       }
 
       const valid = normalized !== '' && !tooLong && typeof password === 'string';

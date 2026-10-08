@@ -108,6 +108,7 @@ export function createAuthMiddleware({ service, sessions, sessionState, describe
     } catch (error) {
       if (error instanceof TooManyAttemptsError) {
         logger.warn('Login bloqueado por excesso de tentativas.', { correlationId: response.locals.correlationId });
+        response.set('Retry-After', String(error.retryAfterSeconds ?? 60)); // segundos até liberar
         sendJson(response, 429, { error: error.message });
       } else if (error instanceof AuthenticationError) {
         logger.info('Login recusado.', { correlationId: response.locals.correlationId });
