@@ -77,10 +77,58 @@ test.describe('celular 390×844', () => {
       expect(overflow, `rolagem horizontal em ${path}`).toBe(false);
     }
 
+    // Padrão da casa: no celular o menu lateral fica recolhido e abre pelo botão do Header.
     await page.goto('/');
-    const small = await page.$$eval('.pf-nav a, .pf-brand', (links) => links.filter((l) => l.getBoundingClientRect().height < 44).length);
+    const menu = page.getByRole('button', { name: 'Abrir menu' });
+    await expect(page.getByRole('link', { name: 'Situação do projeto' })).toBeHidden();
+    await menu.tap();
+    await expect(page.getByRole('button', { name: 'Fechar menu' })).toHaveAttribute('aria-expanded', 'true');
+    const small = await page.$$eval(
+      '.pf-nav a, .pf-brand, .pf-menu-button',
+      (targets) =>
+        targets.filter((target) => {
+          const box = target.getBoundingClientRect();
+          return box.height < 44 || box.width < 44;
+        }).length,
+    );
     expect(small).toBe(0);
     await page.getByRole('link', { name: 'Situação do projeto' }).tap();
     await expect(page).toHaveURL(/\/sobre$/);
+    await expect(page.getByRole('link', { name: 'Situação do projeto' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Abrir menu' })).toHaveAttribute('aria-expanded', 'false');
   });
+
+  test('menu do celular fecha com Esc e devolve o foco ao botão', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Abrir menu' }).tap();
+    await expect(page.getByRole('link', { name: 'Início' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('link', { name: 'Início' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeFocused();
+  });
+});
+
+test('padrão visual da casa: tema escuro, Header 64 px, Sidebar 256 px fixa e item ativo em vermelho institucional', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/sobre');
+  const style = await page.evaluate(() => {
+    const css = (selector, property) => getComputedStyle(document.querySelector(selector))[property];
+    return {
+      page: css('body', 'backgroundColor'),
+      header: css('.pf-header', 'backgroundColor'),
+      headerHeight: css('.pf-header', 'height'),
+      sidebarWidth: css('.pf-sidebar', 'width'),
+      active: css('.pf-nav a[aria-current="page"]', 'backgroundColor'),
+      font: css('body', 'fontFamily'),
+    };
+  });
+  expect(style).toEqual({
+    page: 'rgb(15, 23, 42)',
+    header: 'rgb(28, 31, 38)',
+    headerHeight: '64px',
+    sidebarWidth: '256px',
+    active: 'rgb(227, 6, 19)',
+    font: '"Segoe UI", Roboto, "Helvetica Neue", sans-serif',
+  });
+  await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeHidden();
 });

@@ -1,5 +1,5 @@
 // Estados de tela padronizados (lição do protótipo): carregando, vazio, erro, negado, não encontrado.
-// Componente simples, substituível pelo equivalente do ImobGest.
+// Componente simples em JavaScript puro, no visual do padrão da casa (opção A — F-02).
 import { el } from '../dom.js';
 
 const ROLES = { loading: 'status', empty: 'status', error: 'alert', denied: 'alert', notFound: 'alert' };

@@ -1,4 +1,8 @@
-/* Base da fundação: responsiva (mobile-first, P2), acessível (foco visível, alvos de 44px), sem framework. */
+/*
+ * Casca no padrão visual da casa (guia do ImobGest): Header fixo 64 px, Sidebar 256 px, conteúdo com ~24 px,
+ * tema escuro, semântica de botões e estados. CSS puro (opção A — F-02), mobile-first (P2): no celular (≤ 768 px,
+ * breakpoint da casa) a Sidebar recolhe e abre pelo botão do Header; alvos de toque de 44 px.
+ */
 *,
 *::before,
 *::after {
@@ -12,15 +16,26 @@ html {
 body {
   margin: 0;
   font-family: var(--pf-font);
-  color: var(--pf-color-text);
-  background: var(--pf-color-bg);
+  font-size: 15px;
+  color: var(--pf-text-primary);
+  background: var(--pf-bg-page);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
+a {
+  color: var(--pf-focus);
+}
+
 :focus-visible {
-  outline: 3px solid var(--pf-color-focus);
+  outline: 2px solid var(--pf-focus);
   outline-offset: 2px;
+}
+
+h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin: 0 0 1rem;
 }
 
 .pf-skip-link {
@@ -28,96 +43,202 @@ body {
   left: -999px;
   top: 0;
   padding: 0.5rem 1rem;
-  background: var(--pf-color-bg);
-  z-index: 10;
+  background: var(--pf-bg-shell);
+  color: var(--pf-text-primary);
+  z-index: 40;
 }
 
 .pf-skip-link:focus {
-  left: var(--pf-space);
+  left: 1rem;
 }
 
+/* Header (guia, seção 5): fixo, 64 px, identidade à esquerda, ações globais à direita. */
 .pf-header {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 30;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1.5rem;
-  padding: 0.5rem var(--pf-space);
-  border-bottom: 1px solid var(--pf-color-border);
-  background: var(--pf-color-surface);
+  gap: 0.75rem;
+  height: var(--pf-header-height);
+  padding: 0 1rem;
+  background: var(--pf-bg-shell);
+  box-shadow: var(--pf-shadow);
 }
 
 .pf-brand {
-  font-weight: 700;
-  color: var(--pf-color-text);
-  text-decoration: none;
-}
-
-.pf-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-}
-
-.pf-nav a,
-.pf-brand,
-.pf-button {
   display: inline-flex;
   align-items: center;
   min-height: var(--pf-touch);
-}
-
-.pf-nav a[aria-current='page'] {
+  color: var(--pf-text-primary);
+  font-size: 1.25rem;
   font-weight: 700;
   text-decoration: none;
 }
 
+.pf-menu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--pf-touch);
+  height: var(--pf-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--pf-radius-control);
+  background: transparent;
+  color: var(--pf-text-primary);
+  cursor: pointer;
+}
+
+.pf-menu-button:hover {
+  background: var(--pf-hover);
+}
+
+.pf-menu-icon {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+/* Sidebar (guia, seção 6): fundo do shell, hover escuro, item ativo vermelho institucional. */
+.pf-sidebar {
+  position: fixed;
+  top: var(--pf-header-height);
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  width: var(--pf-sidebar-width);
+  max-width: 85vw;
+  padding: 0.75rem;
+  overflow-y: auto;
+  background: var(--pf-bg-shell);
+  display: none;
+}
+
+.pf-sidebar[data-open='true'] {
+  display: block;
+  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.5);
+}
+
+.pf-nav a {
+  display: flex;
+  align-items: center;
+  min-height: var(--pf-touch);
+  padding: 0.5rem 1rem;
+  margin-bottom: 0.25rem;
+  border-radius: var(--pf-radius-control);
+  color: #e5e7eb;
+  text-decoration: none;
+}
+
+.pf-nav a:hover {
+  background: var(--pf-hover);
+}
+
+.pf-nav a[aria-current='page'] {
+  background: var(--pf-brand-active);
+  color: var(--pf-text-primary);
+  font-weight: 600;
+}
+
 .pf-main {
-  padding: var(--pf-space);
-  max-width: 72rem;
-  margin: 0 auto;
+  padding: calc(var(--pf-header-height) + 1rem) 1rem 1.5rem;
 }
 
 .pf-main:focus {
   outline: none;
 }
 
-.pf-button {
-  padding: 0 1rem;
-  border: 1px solid var(--pf-color-primary);
-  border-radius: var(--pf-radius);
-  background: var(--pf-color-primary);
-  color: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-
-.pf-button[disabled] {
-  opacity: 0.6;
-  cursor: not-allowed;
+/* Bloco / card (guia: superfície #1E293B, raio 8-12 px, sombra sutil). */
+.pf-card,
+.pf-state {
+  padding: 1rem 1.25rem;
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+  box-shadow: var(--pf-shadow);
 }
 
 .pf-state {
-  padding: var(--pf-space);
-  border: 1px solid var(--pf-color-border);
-  border-radius: var(--pf-radius);
-  background: var(--pf-color-surface);
+  border-left: 4px solid var(--pf-primary);
 }
 
 .pf-state[data-kind='error'],
 .pf-state[data-kind='denied'] {
-  border-color: var(--pf-color-danger);
+  border-left-color: var(--pf-danger);
 }
 
 .pf-state[data-kind='notFound'] {
-  background: var(--pf-color-warning-bg);
+  border-left-color: var(--pf-warning);
 }
 
 .pf-muted {
-  color: var(--pf-color-muted);
+  color: var(--pf-text-secondary);
 }
 
-@media (min-width: 48rem) {
+/* Botões: a semântica determina a cor (guia, seção 9). */
+.pf-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--pf-button-height);
+  padding: 0 1.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-primary);
+  color: var(--pf-text-primary);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pf-button--confirm {
+  background: var(--pf-success);
+}
+
+.pf-button--confirm:hover {
+  background: var(--pf-success-hover);
+}
+
+.pf-button--view {
+  background: var(--pf-view);
+}
+
+.pf-button--danger {
+  background: var(--pf-danger);
+}
+
+.pf-button--danger:hover {
+  background: var(--pf-danger-hover);
+}
+
+.pf-button--cancel {
+  background: transparent;
+  border-color: var(--pf-cancel-border);
+}
+
+.pf-button[disabled] {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+/* Telas largas (> 768 px, breakpoint da casa): Sidebar fixa à esquerda; botão de menu desnecessário. */
+@media (min-width: 48.0625rem) {
+  .pf-menu-button {
+    display: none;
+  }
+
+  .pf-sidebar {
+    display: block;
+  }
+
+  .pf-sidebar[data-open='true'] {
+    box-shadow: none;
+  }
+
   .pf-main {
-    padding: calc(var(--pf-space) * 1.5);
+    margin-left: var(--pf-sidebar-width);
+    padding: calc(var(--pf-header-height) + var(--pf-content-padding)) var(--pf-content-padding) var(--pf-content-padding);
   }
 }

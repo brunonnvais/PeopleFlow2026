@@ -13,7 +13,7 @@ const pages = {
   about: () => [
     el('h1', {}, ['Situação do projeto']),
     el('p', {}, ['Baseline vigente: Especificação Funcional v2.1. Planejamento: Backlog da Fase 1 v0.4 (documento derivado).']),
-    el('p', {}, ['Padrão técnico da casa: pendente do modelo a ser fornecido. Componentes visuais desta tela são provisórios.']),
+    el('p', {}, ['Padrão técnico da casa: em adoção (aparência e base técnica). Acesso com login ainda não disponível.']),
   ],
   notFound: () => [
     el('h1', {}, ['Página não encontrada']),
@@ -35,11 +35,31 @@ function render() {
   }
 }
 
+// Menu lateral (padrão da casa): no celular recolhe e abre pelo botão do Header; em telas largas fica sempre visível.
+const menuButton = document.querySelector('.pf-menu-button');
+const sidebar = document.getElementById('pf-sidebar');
+
+function setMenuOpen(open) {
+  sidebar.dataset.open = String(open);
+  menuButton.setAttribute('aria-expanded', String(open));
+  menuButton.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+}
+
+menuButton.addEventListener('click', () => setMenuOpen(sidebar.dataset.open !== 'true'));
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && sidebar.dataset.open === 'true') {
+    setMenuOpen(false);
+    menuButton.focus();
+  }
+});
+
 function navigate(href) {
   if (href !== window.location.pathname) {
     window.history.pushState({}, '', href);
   }
 
+  setMenuOpen(false);
   render();
   document.getElementById('conteudo').focus();
 }
