@@ -30,8 +30,10 @@ const pages = {
 
 const main = document.getElementById('conteudo');
 const userArea = document.querySelector('.pf-user');
+const sidebarUser = document.querySelector('.pf-sidebar-user'); // nome completo no topo do menu do celular
 
 function renderUser() {
+  sidebarUser.textContent = currentUser ? currentUser.login : '';
   if (!currentUser) {
     userArea.replaceChildren();
     return;
@@ -93,14 +95,22 @@ function render() {
 // Menu lateral (padrão da casa): no celular recolhe e abre pelo botão do Header; em telas largas fica sempre visível.
 const menuButton = document.querySelector('.pf-menu-button');
 const sidebar = document.getElementById('pf-sidebar');
+const backdrop = document.querySelector('.pf-backdrop'); // só aparece no celular (CSS)
 
 function setMenuOpen(open) {
   sidebar.dataset.open = String(open);
+  backdrop.hidden = !open;
   menuButton.setAttribute('aria-expanded', String(open));
   menuButton.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
 }
 
 menuButton.addEventListener('click', () => setMenuOpen(sidebar.dataset.open !== 'true'));
+
+// Tocar no fundo escurecido fecha o menu e devolve o foco ao botão (como o Esc).
+backdrop.addEventListener('click', () => {
+  setMenuOpen(false);
+  menuButton.focus();
+});
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && sidebar.dataset.open === 'true') {

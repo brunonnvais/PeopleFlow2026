@@ -143,6 +143,32 @@ test.describe('login próprio (F-01/F-03)', () => {
     );
     expect(small).toBe(0);
   });
+
+  test('login exatamente como o guia (F-09): página #121212, card #1E1E1E, "Acessar" #FF0000 com texto branco e o logo', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await expect(page.locator('h1')).toHaveText('Entrar');
+    const style = await page.evaluate(() => {
+      const css = (selector, property) => getComputedStyle(document.querySelector(selector))[property];
+      return {
+        page: css('body', 'backgroundColor'),
+        card: css('.pf-login-card', 'backgroundColor'),
+        cardBorder: css('.pf-login-card', 'borderTopStyle'),
+        button: css('.pf-button--login', 'backgroundColor'),
+        buttonText: css('.pf-button--login', 'color'),
+        logoLoaded: document.querySelector('.pf-login-logo').naturalWidth > 0,
+      };
+    });
+    expect(style).toEqual({
+      page: 'rgb(18, 18, 18)',
+      card: 'rgb(30, 30, 30)',
+      cardBorder: 'none',
+      button: 'rgb(255, 0, 0)',
+      buttonText: 'rgb(255, 255, 255)',
+      logoLoaded: true,
+    });
+  });
 });
 
 test.describe('com sessão', () => {
@@ -218,30 +244,50 @@ test.describe('com sessão', () => {
       await expect(page.getByRole('button', { name: 'Abrir menu' })).toHaveAttribute('aria-expanded', 'false');
     });
 
-    test('Header com login longo: menu, marca e "Sair" não encolhem nem quebram; só o nome é cortado', async ({ page }) => {
-      await page.goto('/');
-      await expect(page.locator('.pf-user-name')).toBeVisible();
-      // Simula um login longo (o da sessão de teste é curto e não aperta o Header).
-      await page.locator('.pf-user-name').evaluate((name) => (name.textContent = 'usuario.com.login.bem.comprido.ficticio'));
-      const header = await page.evaluate(() => {
-        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-        const name = document.querySelector('.pf-user-name');
-        return {
-          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-          menu: box('.pf-menu-button'),
-          brand: box('.pf-brand'),
-          logout: box('.pf-header-action'),
-          nameClipped: name.scrollWidth > name.clientWidth,
-        };
+    for (const width of [360, 390]) {
+      test(`Header com login longo a ${width} px: menu, logo e "Sair" não encolhem nem quebram; só o nome é cortado`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/');
+        await expect(page.locator('.pf-user-name')).toBeVisible();
+        // Simula um login longo (o da sessão de teste é curto e não aperta o Header).
+        await page.locator('.pf-user-name').evaluate((name) => (name.textContent = 'usuario.com.login.bem.comprido.ficticio'));
+        const header = await page.evaluate(() => {
+          const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+          const name = document.querySelector('.pf-user-name');
+          return {
+            overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            menu: box('.pf-menu-button'),
+            brand: box('.pf-brand'),
+            logout: box('.pf-header-action'),
+            nameClipped: name.scrollWidth > name.clientWidth,
+          };
+        });
+        expect(header.overflow).toBe(false);
+        expect(header.menu.width).toBeGreaterThanOrEqual(44);
+        expect(header.menu.height).toBeGreaterThanOrEqual(44);
+        // Altura de uma linha só (alvo de 44 px): marca e "Sair" não quebram.
+        expect(header.brand.height).toBe(44);
+        expect(header.logout.height).toBe(44);
+        expect(header.logout.width).toBeGreaterThanOrEqual(44);
+        expect(header.nameClipped).toBe(true);
       });
-      expect(header.overflow).toBe(false);
-      expect(header.menu.width).toBeGreaterThanOrEqual(44);
-      expect(header.menu.height).toBeGreaterThanOrEqual(44);
-      // Altura de uma linha só (alvo de 44 px): marca e "Sair" não quebram.
-      expect(header.brand.height).toBe(44);
-      expect(header.logout.height).toBe(44);
-      expect(header.logout.width).toBeGreaterThanOrEqual(44);
-      expect(header.nameClipped).toBe(true);
+    }
+
+    test('menu aberto: fundo escurecido (overlay do guia), nome completo no topo; tocar fora fecha e devolve o foco', async ({ page }) => {
+      await page.goto('/');
+      await expect(page.locator('.pf-backdrop')).toBeHidden();
+      await expect(page.locator('.pf-user-name')).toBeVisible(); // sessão carregada
+      const login = await page.locator('.pf-user-name').textContent();
+      await page.getByRole('button', { name: 'Abrir menu' }).tap();
+      const backdrop = page.locator('.pf-backdrop');
+      await expect(backdrop).toBeVisible();
+      expect(await backdrop.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0.5)');
+      await expect(page.locator('.pf-sidebar-user')).toHaveText(login);
+      // Toque no conteúdo escurecido, fora da Sidebar (256 px).
+      await page.touchscreen.tap(330, 400);
+      await expect(page.getByRole('link', { name: 'Início' })).toBeHidden();
+      await expect(backdrop).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeFocused();
     });
 
     test('menu do celular fecha com Esc e devolve o foco ao botão', async ({ page }) => {
@@ -254,7 +300,7 @@ test.describe('com sessão', () => {
     });
   });
 
-  test('padrão visual da casa com a marca (F-08): fundo Tinta, Header 64 px, Sidebar 256 px fixa, bordas de separação e item ativo em Petróleo', async ({
+  test('guia da casa integral (F-09): página #0F172A, Header 64 px, Sidebar 256 px fixa sem borda, item ativo #E30613, fonte do guia, logo', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -267,23 +313,25 @@ test.describe('com sessão', () => {
         header: css('.pf-header', 'backgroundColor'),
         headerHeight: css('.pf-header', 'height'),
         sidebarWidth: css('.pf-sidebar', 'width'),
-        headerBorder: css('.pf-header', 'borderBottom'),
-        sidebarBorder: css('.pf-sidebar', 'borderRight'),
+        headerBorder: css('.pf-header', 'borderBottomStyle'),
+        sidebarBorder: css('.pf-sidebar', 'borderRightStyle'),
+        logoLoaded: document.querySelector('.pf-brand-logo').naturalWidth > 0,
         active: css('.pf-nav a[aria-current="page"]', 'backgroundColor'),
         activeText: css('.pf-nav a[aria-current="page"]', 'color'),
         font: css('body', 'fontFamily'),
       };
     });
     expect(style).toEqual({
-      page: 'rgb(18, 32, 43)',
+      page: 'rgb(15, 23, 42)',
       header: 'rgb(28, 31, 38)',
       headerHeight: '64px',
       sidebarWidth: '256px',
-      headerBorder: '1px solid rgb(58, 81, 98)',
-      sidebarBorder: '1px solid rgb(58, 81, 98)',
-      active: 'rgb(14, 124, 134)',
+      headerBorder: 'none',
+      sidebarBorder: 'none',
+      logoLoaded: true,
+      active: 'rgb(227, 6, 19)',
       activeText: 'rgb(255, 255, 255)',
-      font: '"DM Sans", "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
+      font: '"Segoe UI", Roboto, "Helvetica Neue", sans-serif',
     });
     await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeHidden();
   });

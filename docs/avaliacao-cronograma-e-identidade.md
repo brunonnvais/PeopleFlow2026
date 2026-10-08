@@ -101,9 +101,9 @@ O cronograma está **alinhado à v2.1 em escopo, ordem e integrações**. Situa�
 - **(B) Guia da casa integral:** a marca só aparece no logo e no ícone.
 - **(C) Tema claro da marca** (Névoa): diverge do tema escuro consolidado da casa.
 
-**Decidido (F-05, 08/10/2026): opção (A)**, com as condições registradas em `decisoes-em-aberto.md` (Petróleo só como fundo com texto branco; Menta para texto/link de destaque sobre escuro; fontes no próprio servidor; sem `viadoc.svg`; logo horizontal em curvas). Nome no INPI: pendência T-08, não bloqueia.
+**Atualização (08/10/2026): a opção (A) foi SUBSTITUÍDA pela F-09 — guia da casa integral; da identidade, só o logo (ver `decisoes-em-aberto.md`).** Histórico: **Decidido (F-05, 08/10/2026): opção (A)**, com as condições registradas em `decisoes-em-aberto.md` (Petróleo só como fundo com texto branco; Menta para texto/link de destaque sobre escuro; fontes no próprio servidor; sem `viadoc.svg`; logo horizontal em curvas). Nome no INPI: pendência T-08, não bloqueia.
 
-### 2.4 Lista de mudanças em `src/web/css/tokens.css` (aprovada com ajustes e aplicada em 08/10/2026 — ver F-08 em `decisoes-em-aberto.md`)
+### 2.4 Lista de mudanças em `src/web/css/tokens.css` (HISTÓRICO: aplicada em 08/10/2026 e revertida no mesmo dia pela F-09; da F-08 só vale o texto escuro no ciano e no azul)
 Contrastes calculados pela fórmula da WCAG 2.x.
 
 **Muda:**
