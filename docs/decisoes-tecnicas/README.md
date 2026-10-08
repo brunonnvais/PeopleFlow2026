@@ -11,3 +11,4 @@ Numeração própria deste repositório (as ADRs do protótipo .NET são histór
 | [0005](0005-estrategia-de-testes.md) | Estratégia de testes (unitário, MySQL real, E2E, lint, format, segredos) | [DECISÃO TÉCNICA] reversível | Aceita |
 | [0006](0006-seguranca-desde-o-primeiro-commit.md) | Segurança desde o primeiro commit | [DECISÃO TÉCNICA DE SEGURANÇA] | Aceita |
 | [0007](0007-adocao-do-padrao-da-casa.md) | Adoção do padrão da casa: Express, Prisma com MySQL, visual em JavaScript puro | [DECISÃO TÉCNICA] + F-01 a F-03 | Aceita (M0-A2) |
+| [0008](0008-login-proprio.md) | Login próprio com JWT em cookie HttpOnly | F-01, F-03 + [DECISÃO TÉCNICA DE SEGURANÇA] | Aceita (M0-A3) |

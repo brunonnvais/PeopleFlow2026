@@ -24,7 +24,7 @@ Fonte: Especificação v2.1 (Seção 10) e R0 (`rebaseline-v2.1/05` e `09`). Nen
 |---|---|---|
 | T-01 | Padrão do ImobGest | **Recebido em 08/10/2026** (`padrao-casa/`); classificação em `padrao-imobgest-pendente.md`. Itens sem resposta seguem pendentes |
 | T-02 | Runtime definitivo | Padrão da casa: Node.js. Formalizar D30 com o Tadeu; versão não informada (mantém 24 LTS) |
-| T-03 | Autenticação | Login próprio + JWT em cookie HttpOnly (F-01, F-03) |
+| T-03 | Autenticação | **Implementada (M0-A3, ADR 0008)**: login próprio + JWT em cookie HttpOnly. Pendentes: Turnstile (chaves), gestão de usuários, recuperação de senha |
 | T-04 | Acesso a dados e migrations | **Resolvida (M0-A2)**: Prisma 6.19.1 + migrations do Prisma, MySQL, transação serializável (ADR 0007) |
 | T-05 | CI/CD de plataforma e deploy | Casa: deploy manual (Nginx + PM2 + Cloudflare Tunnel), sem pipeline. `npm run ci` local continua sendo o gate |
 | T-06 | Leitura de Excel (.xlsx) no importador (F40) | Biblioteca ou padrão da casa; até lá só CSV |
