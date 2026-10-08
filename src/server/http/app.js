@@ -22,14 +22,17 @@ export const SECURITY_HEADERS = Object.freeze({
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
 
 /**
- * @param {{ logger: ReturnType<typeof import('../logger.js').createLogger>, publicRoot?: string,
- *           auth?: { service: object, sessions: object, describeUser: (userId: string) => Promise<object|null> } }} deps
+ * @param {{ logger: ReturnType<typeof import('../logger.js').createLogger>, publicRoot?: string, trustProxy?: string|boolean|number,
+ *           auth?: { service: object, sessions: object, sessionState: object, describeUser: (userId: string) => Promise<object|null>,
+ *                    publicOrigin?: string|null } }} deps
  *   auth: login próprio (F-01/F-03). Sem ele, o servidor só entrega o front-end e /health/live.
+ *   trustProxy: de quem aceitar X-Forwarded-For para obter o IP do cliente (padrão: só do próprio servidor, como o Nginx local).
  */
-export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth }) {
+export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy = 'loopback' }) {
   const app = express();
   app.disable('x-powered-by');
   app.disable('etag');
+  app.set('trust proxy', trustProxy);
 
   // Correlação, cabeçalhos de segurança e log de acesso (só o caminho: a query string pode carregar dado pessoal).
   app.use((request, response, next) => {

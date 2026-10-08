@@ -14,7 +14,10 @@ import { createMemoryCredentialStore } from '../../../src/server/adapters/memory
 
 const newPassword = () => `Senha-${randomBytes(9).toString('base64url')}`;
 
-async function setup({ limiter = createAttemptLimiter() } = {}) {
+async function setup({
+  accountLimiter = createAttemptLimiter({ maxAttempts: 5 }),
+  originLimiter = createAttemptLimiter({ maxAttempts: 30 }),
+} = {}) {
   const accessStore = createMemoryAccessStore();
   await accessStore.insertProfile({ id: 'p1', systemKey: null, code: 'DP', name: 'DP', active: true, version: 1 });
   await accessStore.saveUser({ id: 'u1', active: true, profileIds: ['p1'] });
@@ -23,7 +26,7 @@ async function setup({ limiter = createAttemptLimiter() } = {}) {
   const password = newPassword();
   await credentials.setCredentials('u1', 'dp.ficticio', await hashPassword(password));
   await credentials.setCredentials('u2', 'inativo.ficticio', await hashPassword(password));
-  return { accessStore, credentials, password, service: createAuthenticationService({ credentials, limiter }) };
+  return { accessStore, credentials, password, service: createAuthenticationService({ credentials, accountLimiter, originLimiter }) };
 }
 
 test('AUTH-TC-001 senha: hash com sal (dois hashes diferentes), confere só a senha certa; política mínima', async () => {
@@ -42,7 +45,7 @@ test('AUTH-TC-001 senha: hash com sal (dois hashes diferentes), confere só a se
 
 test('AUTH-TC-002 login certo devolve só a identidade; login é normalizado (espaços e maiúsculas)', async () => {
   const { service, password } = await setup();
-  assert.deepEqual(await service.login({ login: '  DP.Ficticio ', password, clientKey: 'ip1' }), { userId: 'u1' });
+  assert.deepEqual(await service.login({ login: '  DP.Ficticio ', password, clientKey: 'ip1' }), { userId: 'u1', sessionVersion: 0 });
 });
 
 test('AUTH-TC-003 falha genérica: senha errada, usuário inexistente e usuário inativo dão o MESMO erro', async () => {
@@ -66,18 +69,18 @@ test('AUTH-TC-003 falha genérica: senha errada, usuário inexistente e usuário
 
 test('AUTH-TC-004 limite: 5 falhas bloqueiam a combinação origem+login, inclusive com a senha certa; sucesso zera', async () => {
   let now = new Date('2026-10-08T12:00:00Z');
-  const limiter = createAttemptLimiter({ maxFailures: 5, windowMs: 15 * 60_000, clock: () => now });
-  const { service, password } = await setup({ limiter });
+  const accountLimiter = createAttemptLimiter({ maxAttempts: 5, windowMs: 15 * 60_000, clock: () => now });
+  const { service, password } = await setup({ accountLimiter });
   for (let i = 0; i < 5; i += 1) {
     await assert.rejects(service.login({ login: 'dp.ficticio', password: newPassword(), clientKey: 'ip1' }), AuthenticationError);
   }
 
   await assert.rejects(service.login({ login: 'dp.ficticio', password, clientKey: 'ip1' }), TooManyAttemptsError);
   // Outra origem não é afetada.
-  assert.deepEqual(await service.login({ login: 'dp.ficticio', password, clientKey: 'ip2' }), { userId: 'u1' });
+  assert.deepEqual(await service.login({ login: 'dp.ficticio', password, clientKey: 'ip2' }), { userId: 'u1', sessionVersion: 0 });
   // Passada a janela, volta a aceitar; o sucesso zera as falhas.
   now = new Date(now.getTime() + 15 * 60_000 + 1);
-  assert.deepEqual(await service.login({ login: 'dp.ficticio', password, clientKey: 'ip1' }), { userId: 'u1' });
+  assert.deepEqual(await service.login({ login: 'dp.ficticio', password, clientKey: 'ip1' }), { userId: 'u1', sessionVersion: 0 });
 });
 
 test('AUTH-TC-005 credenciais: login único entre usuários; redefinir troca o login do próprio usuário', async () => {
@@ -88,4 +91,55 @@ test('AUTH-TC-005 credenciais: login único entre usuários; redefinir troca o l
   assert.equal((await credentials.findByLogin('dp.novo')).userId, 'u1');
   assert.equal(await credentials.findLoginByUserId('u1'), 'dp.novo');
   await assert.rejects(credentials.setCredentials('nao-existe', 'x', 'h'), /inexistente/);
+});
+
+test('AUTH-TC-006 tentativas simultâneas não escapam do limite (contadas antes da verificação)', async () => {
+  const { service, password } = await setup();
+  const attempts = Array.from({ length: 30 }, (_, index) =>
+    service.login({ login: 'dp.ficticio', password: index === 29 ? password : newPassword(), clientKey: 'ip-paralelo' }),
+  );
+  const results = await Promise.allSettled(attempts);
+  const evaluated = results.filter((r) => r.status === 'fulfilled' || r.reason instanceof AuthenticationError).length;
+  assert.equal(evaluated, 5, 'só 5 tentativas chegam a ser avaliadas');
+  assert.equal(results.filter((r) => r.status === 'rejected' && r.reason instanceof TooManyAttemptsError).length, 25);
+});
+
+test('AUTH-TC-007 limite por origem cobre muitos logins diferentes; outra origem não bloqueia a conta de ninguém', async () => {
+  const { service, password } = await setup({ originLimiter: createAttemptLimiter({ maxAttempts: 10 }) });
+  for (let i = 0; i < 10; i += 1) {
+    await assert.rejects(
+      service.login({ login: `usuario${i}.ficticio`, password: newPassword(), clientKey: 'ip-atacante' }),
+      AuthenticationError,
+    );
+  }
+
+  await assert.rejects(service.login({ login: 'dp.ficticio', password, clientKey: 'ip-atacante' }), TooManyAttemptsError);
+  // Um atacante esgotando tentativas contra dp.ficticio a partir da SUA origem não bloqueia o dono da conta em outra origem.
+  for (let i = 0; i < 5; i += 1) {
+    await assert.rejects(
+      service.login({ login: 'dp.ficticio', password: newPassword(), clientKey: 'ip-outro-atacante' }),
+      AuthenticationError,
+    );
+  }
+
+  assert.deepEqual(await service.login({ login: 'dp.ficticio', password, clientKey: 'ip-dono' }), { userId: 'u1', sessionVersion: 0 });
+});
+
+test('AUTH-TC-008 memória limitada: login longo não vira chave; acima do teto, as chaves mais antigas saem', async () => {
+  const accountLimiter = createAttemptLimiter({ maxAttempts: 5, maxKeys: 50 });
+  const { service } = await setup({ accountLimiter, originLimiter: createAttemptLimiter({ maxAttempts: 10_000 }) });
+  for (let i = 0; i < 200; i += 1) {
+    // Todos os logins longos caem na MESMA chave da origem: depois de 5, ficam bloqueados (429).
+    await assert.rejects(
+      service.login({ login: `${'x'.repeat(5000)}${i}`, password: 'a', clientKey: 'ip-longo' }),
+      (error) => error instanceof AuthenticationError || error instanceof TooManyAttemptsError,
+    );
+  }
+
+  assert.equal(accountLimiter.size, 1, 'logins longos demais não geram chaves diferentes');
+  for (let i = 0; i < 200; i += 1) {
+    accountLimiter.tryAcquire(`chave-${i}`);
+  }
+
+  assert.ok(accountLimiter.size <= 50);
 });

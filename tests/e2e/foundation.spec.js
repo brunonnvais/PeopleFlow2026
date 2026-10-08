@@ -76,12 +76,12 @@ test.describe('login próprio (F-01/F-03)', () => {
     await expect(page.getByRole('alert')).toHaveText('Usuário ou senha inválidos.');
     await expect(page.getByLabel('Senha')).toHaveValue('');
     await expect(page.getByLabel('Senha')).toBeFocused();
-    expect((await context.cookies()).some((cookie) => cookie.name === 'pf_session')).toBe(false);
+    expect((await context.cookies()).some((cookie) => cookie.name === '__Host-pf_session')).toBe(false);
   });
 
   test('cookie de sessão HttpOnly, Secure e SameSite=Strict; o JavaScript da página não o lê', async ({ page, context }) => {
     await signIn(page);
-    const cookie = (await context.cookies()).find((c) => c.name === 'pf_session');
+    const cookie = (await context.cookies()).find((c) => c.name === '__Host-pf_session');
     expect({ httpOnly: cookie.httpOnly, secure: cookie.secure, sameSite: cookie.sameSite }).toEqual({
       httpOnly: true,
       secure: true,

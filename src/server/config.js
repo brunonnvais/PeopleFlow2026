@@ -35,8 +35,28 @@ export function loadConfig(env = process.env) {
     throw new Error('PF_JWT_SECRET deve ter pelo menos 32 caracteres.');
   }
 
-  const auth = Object.freeze({ jwtSecret, sessionMinutes: 30 });
-  return Object.freeze({ environment, port, database, auth });
+  // Origem pública (ex.: https://peopleflow.exemplo): com ela, a proteção CSRF compara a origem completa.
+  const publicOrigin = env.PF_PUBLIC_ORIGIN ? parseOrigin(env.PF_PUBLIC_ORIGIN) : null;
+  // De quem aceitar X-Forwarded-For (IP real do cliente atrás do Nginx). Padrão: só do próprio servidor (loopback).
+  const trustProxy = env.PF_TRUST_PROXY || 'loopback';
+
+  const auth = Object.freeze({ jwtSecret, sessionMinutes: 30, maxSessionHours: 10, publicOrigin });
+  return Object.freeze({ environment, port, database, auth, trustProxy });
+}
+
+function parseOrigin(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('PF_PUBLIC_ORIGIN inválida (ex.: https://peopleflow.exemplo).');
+  }
+
+  if (url.origin !== value.replace(/\/$/, '')) {
+    throw new Error('PF_PUBLIC_ORIGIN deve ser só esquema, host e porta (sem caminho).');
+  }
+
+  return url.origin;
 }
 
 function parsePort(value, name) {

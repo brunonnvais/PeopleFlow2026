@@ -20,9 +20,9 @@ export class TooManyAttemptsError extends DomainError {
   }
 }
 
-/** Login normalizado: sem espaços nas pontas, minúsculas. */
+/** Login normalizado: Unicode NFC, sem espaços nas pontas, minúsculas. */
 export function normalizeLogin(login) {
-  return typeof login === 'string' ? login.trim().toLowerCase() : '';
+  return typeof login === 'string' ? login.normalize('NFC').trim().toLowerCase() : '';
 }
 
 // Hash real de uma senha aleatória que ninguém conhece (gerado uma vez): equaliza o tempo de resposta quando o
@@ -31,23 +31,34 @@ let dummyHash;
 const getDummyHash = () => (dummyHash ??= hashPassword(randomBytes(32).toString('base64')));
 
 /**
- * @param {{ credentials: { findByLogin(login: string): Promise<{ userId: string, passwordHash: string, active: boolean }|null> },
- *           limiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter> }} deps
+ * Dois limites, contados ANTES de qualquer espera (requisições simultâneas não escapam):
+ * - origem + login (protege uma conta contra tentativas de uma origem);
+ * - só a origem (protege contra tentar muitos logins diferentes a partir da mesma origem).
+ * O limite NÃO é só pelo login: senão qualquer pessoa bloquearia a conta de outra (negação de serviço).
+ * @param {{ credentials: { findByLogin(login: string): Promise<{ userId: string, passwordHash: string, active: boolean, sessionVersion?: number }|null> },
+ *           accountLimiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter>,
+ *           originLimiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter> }} deps
  */
-export function createAuthenticationService({ credentials, limiter }) {
+export function createAuthenticationService({ credentials, accountLimiter, originLimiter }) {
   return Object.freeze({
     /**
-     * @param {{ login: unknown, password: unknown, clientKey: string }} input clientKey = origem da requisição (ex.: IP)
-     * @returns {Promise<{ userId: string }>}
+     * @param {{ login: unknown, password: unknown, clientKey: string }} input clientKey = origem da requisição (IP do cliente)
+     * @returns {Promise<{ userId: string, sessionVersion: number }>}
      */
     async login({ login, password, clientKey }) {
       const normalized = normalizeLogin(login);
-      const limiterKey = `${clientKey}|${normalized}`;
-      if (limiter.isBlocked(limiterKey)) {
+      const tooLong = normalized.length > LOGIN_MAX_LENGTH;
+      // Login longo demais nunca vira chave (memória); conta só para a origem.
+      const accountKey = `${clientKey}|${tooLong ? '' : normalized}`;
+      if (!originLimiter.tryAcquire(clientKey)) {
         throw new TooManyAttemptsError();
       }
 
-      const valid = normalized !== '' && normalized.length <= LOGIN_MAX_LENGTH && typeof password === 'string';
+      if (!accountLimiter.tryAcquire(accountKey)) {
+        throw new TooManyAttemptsError();
+      }
+
+      const valid = normalized !== '' && !tooLong && typeof password === 'string';
       const record = valid ? await credentials.findByLogin(normalized) : null;
       const passwordMatches = await verifyPassword(
         typeof password === 'string' ? password : '',
@@ -55,12 +66,12 @@ export function createAuthenticationService({ credentials, limiter }) {
       );
 
       if (!record || !passwordMatches || record.active !== true) {
-        limiter.registerFailure(limiterKey);
-        throw new AuthenticationError();
+        throw new AuthenticationError(); // as tentativas já foram contadas
       }
 
-      limiter.reset(limiterKey);
-      return { userId: record.userId };
+      accountLimiter.reset(accountKey);
+      originLimiter.release(clientKey); // login certo não consome o limite da origem
+      return { userId: record.userId, sessionVersion: record.sessionVersion ?? 0 };
     },
   });
 }

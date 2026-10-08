@@ -32,10 +32,21 @@ const credentials = createPrismaCredentialStore(context);
 
 const app = createApp({
   logger,
+  trustProxy: config.trustProxy,
   auth: {
-    service: createAuthenticationService({ credentials, limiter: createAttemptLimiter() }),
-    sessions: createJwtSessions({ secret: config.auth.jwtSecret, sessionMinutes: config.auth.sessionMinutes }),
+    service: createAuthenticationService({
+      credentials,
+      accountLimiter: createAttemptLimiter({ maxAttempts: 5 }), // por origem + login
+      originLimiter: createAttemptLimiter({ maxAttempts: 30 }), // por origem, qualquer login
+    }),
+    sessions: createJwtSessions({
+      secret: config.auth.jwtSecret,
+      sessionMinutes: config.auth.sessionMinutes,
+      maxSessionHours: config.auth.maxSessionHours,
+    }),
+    sessionState: credentials,
     describeUser: createCurrentUserReader({ accessStore, credentials }),
+    publicOrigin: config.auth.publicOrigin,
   },
 });
 

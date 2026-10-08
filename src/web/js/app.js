@@ -53,7 +53,8 @@ function render() {
 
   // Sem sessão, só telas públicas; com sessão, a tela de login leva ao início.
   if (!currentUser && !route.public) {
-    returnTo = window.location.pathname;
+    // Só caminho interno ("/x", nunca "//outro-site"): o retorno após o login não sai do PeopleFlow.
+    returnTo = /^\/(?!\/)/.test(window.location.pathname) ? window.location.pathname : '/';
     window.history.replaceState({}, '', LOGIN_PATH);
     return render();
   }

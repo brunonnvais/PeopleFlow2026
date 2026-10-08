@@ -275,7 +275,14 @@ export function defineCredentialContracts(label, createStores) {
         login: 'dp.ficticio',
         passwordHash: 'hash-1',
         active: true,
+        sessionVersion: 0,
       });
+      // Versão de sessão: "Sair" incrementa e invalida os tokens anteriores do usuário.
+      assert.deepEqual(await credentials.getSessionState('u1'), { active: true, sessionVersion: 0 });
+      await credentials.bumpSessionVersion('u1');
+      assert.deepEqual(await credentials.getSessionState('u1'), { active: true, sessionVersion: 1 });
+      assert.equal((await credentials.findByLogin('dp.ficticio')).sessionVersion, 1);
+      assert.equal(await credentials.getSessionState('nao-existe'), null);
       assert.equal((await credentials.findByLogin('inativo.ficticio')).active, false);
       assert.equal(await credentials.findByLogin('DP.Ficticio'), null);
       assert.equal(await credentials.findByLogin('dp.ficticio '), null);

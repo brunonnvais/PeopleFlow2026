@@ -30,13 +30,18 @@ async function withAuthServer(run, { clock = () => new Date() } = {}) {
   const credentials = createMemoryCredentialStore({ accessStore });
   const password = `Senha-${randomBytes(9).toString('base64url')}`;
   await credentials.setCredentials('u-dp', 'dp.ficticio', await hashPassword(password));
-  const sessions = createJwtSessions({ secret, sessionMinutes: 30, clock });
+  const sessions = createJwtSessions({ secret, sessionMinutes: 30, maxSessionHours: 10, clock });
   const lines = [];
   const app = createApp({
     logger: createLogger({ sink: (line) => lines.push(line) }),
     auth: {
-      service: createAuthenticationService({ credentials, limiter: createAttemptLimiter() }),
+      service: createAuthenticationService({
+        credentials,
+        accountLimiter: createAttemptLimiter({ maxAttempts: 5 }),
+        originLimiter: createAttemptLimiter({ maxAttempts: 30 }),
+      }),
       sessions,
+      sessionState: credentials,
       describeUser: createCurrentUserReader({ accessStore, credentials }),
     },
   });
@@ -50,14 +55,14 @@ async function withAuthServer(run, { clock = () => new Date() } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   try {
-    await run({ base, post, password, accessStore, sessions, lines });
+    await run({ base, post, password, accessStore, credentials, sessions, lines });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 }
 
-const sessionCookieOf = (response) => response.headers.getSetCookie().find((cookie) => cookie.startsWith('pf_session='));
-const tokenOf = (cookie) => cookie.split(';')[0].slice('pf_session='.length);
+const sessionCookieOf = (response) => response.headers.getSetCookie().find((cookie) => cookie.startsWith('__Host-pf_session='));
+const tokenOf = (cookie) => cookie.split(';')[0].slice('__Host-pf_session='.length);
 
 test('HTTP-AUTH-TC-001 login certo: 204 e cookie HttpOnly, Secure, SameSite=Strict, Path=/, 30 min; nada no corpo', async () => {
   await withAuthServer(async ({ post, password }) => {
@@ -131,16 +136,19 @@ test('HTTP-AUTH-TC-005 token adulterado, de outro segredo ou expirado não dá s
   await withAuthServer(
     async ({ base, post, password }) => {
       const token = tokenOf(sessionCookieOf(await post('/api/login', { login: 'dp.ficticio', password })));
-      const me = (value) => fetch(`${base}/api/usuarios/me`, { headers: { cookie: `pf_session=${value}` } });
+      const me = (value) => fetch(`${base}/api/usuarios/me`, { headers: { cookie: `__Host-pf_session=${value}` } });
       assert.equal((await me(token)).status, 200);
       const [header, , signature] = token.split('.');
-      const forgedPayload = Buffer.from(JSON.stringify({ sub: 'u-admin', iat: 1, exp: 9999999999, iss: 'peopleflow' })).toString(
-        'base64url',
-      );
+      const forged = { sub: 'u-admin', sv: 0, at: 1, iat: 1, exp: 9999999999, iss: 'peopleflow' };
+      const forgedPayload = Buffer.from(JSON.stringify(forged)).toString('base64url');
       assert.equal((await me(`${header}.${forgedPayload}.${signature}`)).status, 401);
-      const otherSecret = createJwtSessions({ secret: randomBytes(32).toString('hex'), sessionMinutes: 30, clock: () => now }).issue(
-        'u-dp',
-      );
+      const otherSessions = createJwtSessions({
+        secret: randomBytes(32).toString('hex'),
+        sessionMinutes: 30,
+        maxSessionHours: 10,
+        clock: () => now,
+      });
+      const otherSecret = otherSessions.issue({ userId: 'u-dp', sessionVersion: 0 });
       assert.equal((await me(otherSecret)).status, 401);
       now = new Date(now.getTime() + 31 * 60_000);
       assert.equal((await me(token)).status, 401);
@@ -154,10 +162,10 @@ test('HTTP-AUTH-TC-006 sessão deslizante: depois de metade da validade, a respo
   await withAuthServer(
     async ({ base, post, password }) => {
       const first = tokenOf(sessionCookieOf(await post('/api/login', { login: 'dp.ficticio', password })));
-      const early = await fetch(`${base}/api/usuarios/me`, { headers: { cookie: `pf_session=${first}` } });
+      const early = await fetch(`${base}/api/usuarios/me`, { headers: { cookie: `__Host-pf_session=${first}` } });
       assert.equal(sessionCookieOf(early), undefined);
       now = new Date(now.getTime() + 16 * 60_000);
-      const late = await fetch(`${base}/api/usuarios/me`, { headers: { cookie: `pf_session=${first}` } });
+      const late = await fetch(`${base}/api/usuarios/me`, { headers: { cookie: `__Host-pf_session=${first}` } });
       const renewed = sessionCookieOf(late);
       assert.ok(renewed && tokenOf(renewed) !== first);
     },
@@ -187,4 +195,56 @@ test('HTTP-AUTH-TC-008 logout limpa o cookie; limite de tentativas responde 429'
     const blocked = await post('/api/login', { login: 'dp.ficticio', password });
     assert.equal(blocked.status, 429);
   });
+});
+
+const meWith = (base, token) => fetch(`${base}/api/usuarios/me`, { headers: { cookie: `__Host-pf_session=${token}` } });
+
+test('HTTP-AUTH-TC-009 Sair invalida TODAS as sessões do usuário: um token copiado antes deixa de valer', async () => {
+  await withAuthServer(async ({ base, post, password }) => {
+    const copied = tokenOf(sessionCookieOf(await post('/api/login', { login: 'dp.ficticio', password })));
+    const other = tokenOf(sessionCookieOf(await post('/api/login', { login: 'dp.ficticio', password })));
+    assert.equal((await meWith(base, copied)).status, 200);
+    const logout = await post('/api/logout', undefined, { cookie: `__Host-pf_session=${other}` });
+    assert.equal(logout.status, 204);
+    assert.equal((await meWith(base, copied)).status, 401);
+    assert.equal((await meWith(base, other)).status, 401);
+  });
+});
+
+test('HTTP-AUTH-TC-010 renovação só em chamadas de API; duração máxima absoluta de 10 h desde o login', async () => {
+  let now = new Date('2026-10-08T08:00:00Z');
+  await withAuthServer(
+    async ({ base, post, password }) => {
+      let token = tokenOf(sessionCookieOf(await post('/api/login', { login: 'dp.ficticio', password })));
+      now = new Date(now.getTime() + 20 * 60_000);
+      const asset = await fetch(`${base}/health/live`, { headers: { cookie: `__Host-pf_session=${token}` } });
+      assert.equal(sessionCookieOf(asset), undefined, 'arquivo/health não renova a sessão');
+      // Renovando pela API a cada 20 min, a sessão vale até 10 h depois do login, nunca além.
+      for (let minutes = 20; minutes < 10 * 60; minutes += 20) {
+        const response = await meWith(base, token);
+        assert.equal(response.status, 200, `${minutes} min`);
+        const renewed = sessionCookieOf(response);
+        if (renewed) token = tokenOf(renewed);
+        now = new Date(now.getTime() + 20 * 60_000);
+      }
+
+      assert.equal((await meWith(base, token)).status, 401, 'depois de 10 h do login, mesmo renovada, a sessão termina');
+    },
+    { clock: () => now },
+  );
+});
+
+test('HTTP-AUTH-TC-011 usuário inativado: sessão não é renovada nem reconhecida em nenhuma rota', async () => {
+  let now = new Date('2026-10-08T12:00:00Z');
+  await withAuthServer(
+    async ({ base, post, password, accessStore }) => {
+      const token = tokenOf(sessionCookieOf(await post('/api/login', { login: 'dp.ficticio', password })));
+      await accessStore.saveUser({ id: 'u-dp', active: false, profileIds: ['p-dp'] });
+      now = new Date(now.getTime() + 16 * 60_000);
+      const response = await fetch(`${base}/api/qualquer`, { headers: { cookie: `__Host-pf_session=${token}` } });
+      const cookie = sessionCookieOf(response);
+      assert.ok(cookie && cookie.includes('Max-Age=0'), 'cookie limpo, não renovado');
+    },
+    { clock: () => now },
+  );
 });
