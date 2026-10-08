@@ -13,15 +13,18 @@ Materiais avaliados: `Cronograma de entrega PeopleFlow - Bruno.pdf` (3 ondas, 13
   - P2P sem biometria;
   - FLIT como ponte e ControlID como alvo (D28).
 - **Dependências externas** tratadas como condição de entrega, com a regra de "registrar exceção sem declarar entrega total".
-- **Capacidade das ondas:** Onda 1 tem cerca de 20 dias úteis (descontado Finados) e Onda 2 também (descontado 20/11).
+- **Capacidade das ondas:**
+  - Onda 1: cerca de 20 dias úteis (descontado Finados).
+  - Onda 2: cerca de 20 dias úteis (descontado 20/11).
+  - Onda 3 (10/12 a 22/01): **30 dias úteis no calendário**, já descontados 25/12 e 01/01. A capacidade real depende do recesso de fim de ano.
 
 ### 1.2 Divergências com a v2.1 (a decidir, sem escolher em silêncio)
 | # | No cronograma | Na v2.1 | Encaminhamento |
 |---|---|---|---|
 | C1 | Datas fixas para cada onda | Seção 12: "Não há datas: o prazo só pode ser estimado depois de definidas a equipe e a dedicação (D36)" | O cronograma se declara "demonstrativo". Validar com o Tadeu antes de divulgar como compromisso |
 | C2 | "Dupla checagem **de dados sensíveis**" | D10/F37 [DEF]: "**Qualquer alteração** exige dupla checagem e aprovação" | Mesma divergência do backlog (DV-R01). Corrigir o texto ou pedir decisão ao Tadeu |
-| C3 | "Teremos uma **Central de Interações própria**" | F32/D40: publicar na Central existente (modelo 1B), com **adaptador provisório** (fila simples + e-mail) até a Central única | Confirmar que "própria" significa o adaptador provisório. Uma Central completa no PeopleFlow é escopo novo |
-| C4 | **Exportação CSV padronizada e busca com lupa** em todas as listagens | F38: colunas classificáveis e filtro por coluna; "exportar" existe na matriz F35, mas a exportação padronizada não é requisito | Requisito novo: registrar como decisão (Bruno/Tadeu). A exportação precisa respeitar sigilo e permissão |
+| C3 | Seção 5: "Inicialmente, teremos uma **Central de Interações própria**" | F32/D40: publicar na Central existente (modelo 1B), com **adaptador provisório** (fila simples + e-mail) até a Central única | **Contradição interna do texto, não escopo novo:** a seção 4 do próprio cronograma fala em "mecanismo provisório de aprovação por adaptador até integração com Central". Ajustar a seção 5 para dizer "adaptador provisório de aprovações" |
+| C4 | **Exportação CSV + busca com lupa** em todas as listagens | Não é 100% requisito novo: o guia do ImobGest já tem "Copiar / CSV" nas listagens, a F38 manda reaproveitar a biblioteca do ImobGest e a F35 tem a ação "exportar" | **Decidido (F-07):** CSV + busca com lupa ficam **obrigatórios e padronizados em toda listagem**, como padrão do grid (F38). A exportação exige a permissão "exportar" da F35 e respeita o sigilo (nunca exporta coluna que o usuário não pode ver) |
 | C5 | Onda 2: "relatório VA/VT/refeição conforme regra aprovada" | Na v2.1, as regras de VA, refeição e VT × presença são do **F08 (entrega 2.3)**; o F05 (1.2) só dá a "base". O backlog v0.4 põe a tarefa **1.2.9** "Cruzamento VA/refeição/VT × presença" na 1.2, **bloqueada** pela D5 (regra de VA não descrita) | Divergência entre backlog e v2.1 (prevalece a v2.1): registrar e pedir decisão. Mesmo aceita na 1.2, a tarefa só anda depois da D5 |
 | C6 | "Homologação com dados reais em ambiente de teste" para fechar cada onda | 9.2 é **[PROPOSTA]**; dados reais exigem o registro LGPD (Seção 11) | Sem o registro LGPD (P-25, P-26) e sem ambiente de homologação (P-31, deploy ainda não montado), não há como homologar com dados reais |
 
@@ -30,7 +33,7 @@ Materiais avaliados: `Cronograma de entrega PeopleFlow - Bruno.pdf` (3 ondas, 13
   - **Pronto:** o núcleo sem tela de F35, F36, F37, F39, F40 e F41, mais o login.
   - **Não existe ainda:** nenhuma tela de módulo, o F38 (grid), a D10 operacional e a carga real.
   - **Fora do nosso controle:** a M1 depende da **API de centros de custo do ERP (D26)**, que tem contrato, prazo e equipe externos e ainda está em aberto. Sem ela não há F03 nem organograma.
-  - **Conclusão:** a Onda 1 como está é **muito arriscada**. Proposta: Onda 1 = M0 completa (com uso real pela Meire); a M1 vira a primeira entrega da Onda 2, ou só começa quando a D26 for entregue.
+  - **Decidido (F-06, 08/10/2026): Onda 1 = só a M0 completa.** A M1 (centros de custo, posições, organograma, cargos e salários, matriz e aprovação) começa quando a API de centros de custo do ERP (D26) existir. As homologações de 05/11 (Ivonilda: estrutura, cargos, centros de custo, aprovadores) e 09/11 (Gestor/AAV: organograma e primeira aprovação) saem da Onda 1 e acompanham a M1.
 - **Carga dos 493 (homologação em 04/11)** depende de:
   - registrar a ferramenta de IA, o contrato e a retenção (LGPD);
   - responder as decisões do F39 e do F40 (P-17, P-24, P-32, P-33, P-34, P-36, P-37, P-38);
@@ -48,16 +51,18 @@ Materiais avaliados: `Cronograma de entrega PeopleFlow - Bruno.pdf` (3 ondas, 13
 - **Horas dos pilotos:**
   - Meire: 110–170 h em cerca de 14 semanas dá **8 a 12 h por semana**, o dobro da reserva proposta na 12.1 (4–6 h). Ivonilda fica no limite.
   - Confirmar com as duas antes de fixar as datas de homologação.
-- **Onda 3** inclui Natal e Ano-Novo: a capacidade real é menor que o calendário sugere.
+- **Onda 3:** 30 dias úteis no calendário, mas inclui o período de Natal e Ano-Novo; a capacidade real depende do recesso.
 - **"Revisão por outro desenvolvedor":** a equipe é o Bruno e a IA. A adaptação (revisão por outro agente) é [PROPOSTA] (P-16).
 
 ### 1.4 Parecer
-O cronograma está **alinhado à v2.1 em escopo, ordem e integrações**. Há **seis pontos de texto ou escopo** que divergem ou acrescentam requisito (C1 a C6). A **Onda 1 é incompatível** com o estado atual e com a dependência da API do ERP. Recomenda-se:
-1. corrigir C2, C3 e C5;
-2. registrar C4 como decisão;
-3. separar a M0 da M1;
-4. completar a lista de telas e de decisões;
-5. confirmar as horas dos pilotos.
+O cronograma está **alinhado à v2.1 em escopo, ordem e integrações**. Situação dos pontos:
+- **Já decididos em 08/10/2026:** C4, que passa a padrão do F38 (F-07), e a separação da M0 e da M1, com a Onda 1 só com a M0 (F-06).
+- **Ainda a fazer:**
+  1. ajustar o texto de C2 (D10 vale para qualquer alteração) e de C3 (adaptador provisório);
+  2. decidir C5 (VA/VT na 1.2 ou na 2.3) e C1 (datas com o Tadeu);
+  3. resolver C6 (registro LGPD e ambiente de homologação);
+  4. completar a lista de telas da M0 e de decisões;
+  5. confirmar as horas dos pilotos.
 
 ## 2. Identidade visual do PeopleFlow
 
@@ -96,4 +101,36 @@ O cronograma está **alinhado à v2.1 em escopo, ordem e integrações**. Há **
 - **(B) Guia da casa integral:** a marca só aparece no logo e no ícone.
 - **(C) Tema claro da marca** (Névoa): diverge do tema escuro consolidado da casa.
 
-Nada foi aplicado ao código. Depois da decisão, a aplicação é pequena, porque as cores e fontes já estão concentradas em `src/web/css/tokens.css`.
+**Decidido (F-05, 08/10/2026): opção (A)**, com as condições registradas em `decisoes-em-aberto.md` (Petróleo só como fundo com texto branco; Menta para texto/link de destaque sobre escuro; fontes no próprio servidor; sem `viadoc.svg`; logo horizontal em curvas). Nome no INPI: pendência T-08, não bloqueia.
+
+### 2.4 Lista exata de mudanças propostas em `src/web/css/tokens.css` (NÃO aplicada — aguardando aprovação)
+Contrastes calculados pela fórmula da WCAG 2.x.
+
+**Muda:**
+| Token | Hoje | Proposto | Uso / contraste |
+|---|---|---|---|
+| `--pf-bg-page` | `#0f172a` | `#12202b` (Tinta) | Fundo das páginas. Branco sobre Tinta 16,57:1; texto secundário (70%) 8,67:1 |
+| `--pf-brand-active` | `#e30613` (vermelho institucional da casa) | `#0e7c86` (Petróleo) | **Só fundo**: item ativo da Sidebar, botões de destaque. Branco por cima 4,95:1 |
+| `--pf-font` | `'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif` | `'DM Sans', 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif` | Interface e texto (a pilha da casa fica como fallback) |
+
+**Novo:**
+| Token | Valor | Uso / contraste |
+|---|---|---|
+| `--pf-font-display` | `'Sora', 'DM Sans', 'Segoe UI', sans-serif` | Títulos (h1) e marca no Header/login |
+| `--pf-accent-text` | `#5ed3c0` (Menta) | **Texto/link de destaque sobre fundo escuro**: 9,12:1 sobre Tinta, 9,07:1 sobre o shell, 8,05:1 sobre card |
+| `--pf-brand-active-hover` | `#0b666e` (Petróleo escurecido) | Hover dos botões de destaque. Branco por cima 6,69:1. É cor derivada; aceitar ou usar o Petróleo sem hover de cor |
+| `--pf-brand-coral` | `#f26b4f` | Só no símbolo e no spinner (cabeça do símbolo). **Nunca** como texto |
+| `--pf-brand-steel` | `#7a8a96` | Versão cinza do símbolo |
+
+**Não muda (cores semânticas do guia mantidas, conforme pedido):** `--pf-success` #2e7d32 (verde, confirma), `--pf-danger` #d32f2f (vermelho, exclui), `--pf-view` #2b9db0 (ciano, visualiza), `--pf-primary` #2196f3 (azul, filtro/CSV), `--pf-warning`, `--pf-positive`, `--pf-focus` #2ea8ff (foco e links comuns, 6,44:1 sobre Tinta), `--pf-bg-shell` #1c1f26 (Header/Sidebar), `--pf-bg-surface`, `--pf-bg-paper`, `--pf-bg-table-head`, `--pf-hover`, bordas, alturas, raios, layout e alvo de toque.
+
+**Fora de `tokens.css`, para a mesma aplicação:**
+- Fontes Sora (400/700) e DM Sans (400/500/700) em `src/web/fonts/` (`.woff2`, licença OFL), declaradas com `@font-face` no próprio CSS.
+- Logo e favicon:
+  - **Header:** símbolo em SVG + "People**Flow**" em HTML/CSS com Sora ("Flow" em Menta). Não usa o SVG com texto, então não precisa da conversão em curvas.
+  - **Favicon:** `peopleflow-icone-app.svg`.
+- Botão "Acessar" do login: hoje é `#ff0000`, o vermelho de identidade do ImobGest. Passaria a botão de destaque em Petróleo, com texto branco.
+- Spinner da marca como componente de "carregando".
+- Ícones de módulo, **sem `viadoc.svg`**.
+
+**Ponto de atenção — já existe no guia da casa e não é causado pela identidade:** com texto branco, o **ciano de visualizar (#2B9DB0, 3,20:1)** e o **azul de filtro/CSV (#2196F3, 3,12:1)** **reprovam o AA** para texto normal (mínimo 4,5:1; só passariam com texto grande, ≥ 18,66 px em negrito). Verde (5,13:1) e vermelho (4,98:1) passam. Mantidos como estão, por decisão; corrigir exige escurecer essas duas cores ou usar texto escuro sobre elas — **decisão a tomar**.
