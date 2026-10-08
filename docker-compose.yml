@@ -4,6 +4,10 @@ services:
   mysql:
     image: mysql:8.4
     container_name: peopleflow-v21-mysql
+    # - log-bin-trust-function-creators: com o binlog ligado, criar TRIGGER exige SUPER; as migrations criam triggers
+    #   (auditoria append-only no banco). Só para o ambiente local; em produção é requisito de implantação (db/README.md).
+    # - default-time-zone UTC: instantes gravados em UTC.
+    command: ['--log-bin-trust-function-creators=1', '--default-time-zone=+00:00']
     ports:
       - '127.0.0.1:3310:3306'
     environment:

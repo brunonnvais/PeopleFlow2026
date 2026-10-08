@@ -1,0 +1,17 @@
+// Contratos das portas com os repositórios em memória (os mesmos rodam com Prisma em tests/integration).
+import { defineStoreContracts } from '../contracts/store-contracts.js';
+import { createMemoryAccessStore } from '../../src/server/adapters/memory/memory-access-store.js';
+import { createMemoryAuditStore } from '../../src/server/adapters/memory/memory-audit-store.js';
+import { createMemoryParameterStore } from '../../src/server/adapters/memory/memory-parameter-store.js';
+import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
+import { createMemoryImportExecutionStore } from '../../src/server/adapters/memory/memory-import-execution-store.js';
+import { createMemoryEsocialEventStore } from '../../src/server/adapters/memory/memory-esocial-event-store.js';
+
+defineStoreContracts('memória', async () => ({
+  access: createMemoryAccessStore(),
+  audit: createMemoryAuditStore(),
+  parameters: createMemoryParameterStore(),
+  collaborators: createMemoryCollaboratorStore(),
+  executions: createMemoryImportExecutionStore(),
+  esocial: createMemoryEsocialEventStore(),
+}));

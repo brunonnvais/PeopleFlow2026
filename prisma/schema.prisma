@@ -1,0 +1,133 @@
+// PeopleFlow v2.1 — schema do Prisma (padrão da casa: Prisma + migrations do Prisma), banco MySQL (v2.1 P1/D30).
+// Cada tabela atende uma porta do núcleo (src/server/core). Migrations em prisma/migrations (SQL revisado à mão quando
+// há algo que o Prisma não gera, como os triggers append-only da auditoria).
+// A URL de conexão NUNCA vem deste arquivo nem do Git: é montada a partir da configuração validada (config.js).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// F35 — usuário da aplicação (não é colaborador). Login/senha: etapa de autenticação (F-01, F-03).
+model User {
+  id       String        @id @db.VarChar(36)
+  active   Boolean
+  profiles UserProfile[]
+
+  @@map("users")
+}
+
+// F35 — perfil é dado. systemKey: identidade técnica estável e única dos perfis oficiais do seed (imutável).
+model Profile {
+  id        String        @id @db.VarChar(36)
+  systemKey String?       @unique @map("system_key") @db.VarChar(64)
+  code      String        @unique @db.VarChar(30)
+  name      String        @db.VarChar(200)
+  active    Boolean
+  version   Int
+  users     UserProfile[]
+  grants    Grant[]
+
+  @@map("profiles")
+}
+
+model UserProfile {
+  userId    String  @map("user_id") @db.VarChar(36)
+  profileId String  @map("profile_id") @db.VarChar(36)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@id([userId, profileId])
+  @@index([profileId])
+  @@map("user_profiles")
+}
+
+model Grant {
+  profileId String  @map("profile_id") @db.VarChar(36)
+  module    String  @db.VarChar(64)
+  action    String  @db.VarChar(16)
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@id([profileId, module, action])
+  @@map("profile_grants")
+}
+
+// F37 — trilha canônica, append-only (UPDATE/DELETE bloqueados por trigger na migration).
+// before/after com valores reais; proteção em repouso (criptografia) é [PENDENTE — PADRÃO DA CASA].
+model AuditEntry {
+  seq             BigInt   @id @default(autoincrement())
+  id              String   @unique @db.VarChar(36)
+  occurredAt      DateTime @map("occurred_at") @db.DateTime(3)
+  actorUserId     String   @map("actor_user_id") @db.VarChar(36)
+  operation       String   @db.VarChar(16)
+  entityType      String   @map("entity_type") @db.VarChar(64)
+  entityId        String   @map("entity_id") @db.VarChar(128)
+  before          Json?
+  after           Json?
+  sensitiveFields Json     @map("sensitive_fields")
+  correlationId   String   @map("correlation_id") @db.VarChar(64)
+  context         Json
+
+  @@index([entityType, entityId])
+  @@index([correlationId])
+  @@map("audit_entries")
+}
+
+// F36 — valor e situação dos parâmetros (definições ficam no catálogo em código).
+model ParameterValue {
+  key     String  @id @db.VarChar(128)
+  value   Json
+  active  Boolean
+  version Int
+
+  @@map("parameter_values")
+}
+
+// F39 — cadastro mínimo. functionalKey: chave calculada pela política injetada (P-24/P-32), única.
+model Collaborator {
+  id             String   @id @db.VarChar(36)
+  functionalKey  String   @unique @map("functional_key") @db.VarChar(255)
+  registration   String   @db.VarChar(200)
+  admissionDate  DateTime @map("admission_date") @db.Date
+  jobFunction    String   @map("job_function") @db.VarChar(200)
+  employmentType String   @map("employment_type") @db.VarChar(200)
+  unit           String?  @db.VarChar(200)
+  status         String   @db.VarChar(16)
+  version        Int
+
+  @@map("collaborators")
+}
+
+// F40 — execuções do importador (prévia, conferência, gravação). Retenção do conteúdo: P-27.
+model ImportExecution {
+  id          String    @id @db.VarChar(36)
+  layout      String    @db.VarChar(64)
+  fileName    String    @map("file_name") @db.VarChar(255)
+  origin      String    @db.VarChar(32)
+  fingerprint String    @db.Char(64)
+  createdBy   String    @map("created_by") @db.VarChar(36)
+  createdAt   DateTime  @map("created_at") @db.DateTime(3)
+  status      String    @db.VarChar(16)
+  rows        Json
+  totals      Json
+  committedAt DateTime? @map("committed_at") @db.DateTime(3)
+  committedBy String?   @map("committed_by") @db.VarChar(36)
+  result      Json?
+
+  @@index([fingerprint, layout, status])
+  @@map("import_executions")
+}
+
+// F41 — eventos do eSocial normalizados (XML original não é guardado; retenção: P-27). Contém CPF e salário:
+// proteção em repouso [PENDENTE — PADRÃO DA CASA].
+model EsocialEvent {
+  eventId String @id @map("event_id") @db.VarChar(128)
+  type    String @db.VarChar(8)
+  payload Json
+
+  @@map("esocial_events")
+}

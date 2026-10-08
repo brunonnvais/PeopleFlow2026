@@ -1,0 +1,67 @@
+// Porta das execuções do importador (F40) sobre Prisma/MySQL. Troca de situação por compare-and-set.
+// Retenção do conteúdo: P-27 (não se guarda o arquivo, só linhas normalizadas e a impressão digital).
+import { ConcurrencyError } from '../../core/shared/errors.js';
+
+const toExecution = (row) => ({
+  id: row.id,
+  layout: row.layout,
+  fileName: row.fileName,
+  origin: row.origin,
+  fingerprint: row.fingerprint,
+  createdBy: row.createdBy,
+  createdAt: row.createdAt.toISOString(),
+  status: row.status,
+  rows: row.rows,
+  totals: row.totals,
+  ...(row.committedAt ? { committedAt: row.committedAt.toISOString() } : {}),
+  ...(row.committedBy ? { committedBy: row.committedBy } : {}),
+  ...(row.result ? { result: row.result } : {}),
+});
+
+const toData = (execution) => ({
+  layout: execution.layout,
+  fileName: execution.fileName,
+  origin: execution.origin,
+  fingerprint: execution.fingerprint,
+  createdBy: execution.createdBy,
+  createdAt: new Date(execution.createdAt),
+  status: execution.status,
+  rows: execution.rows,
+  totals: execution.totals,
+  committedAt: execution.committedAt ? new Date(execution.committedAt) : null,
+  committedBy: execution.committedBy ?? null,
+  result: execution.result ?? undefined,
+});
+
+/** @param {{ db: () => import('@prisma/client').PrismaClient }} context */
+export function createPrismaImportExecutionStore({ db }) {
+  return Object.freeze({
+    async insert(execution) {
+      await db().importExecution.create({ data: { id: execution.id, ...toData(execution) } });
+    },
+
+    async get(id) {
+      const row = await db().importExecution.findUnique({ where: { id } });
+      return row ? toExecution(row) : null;
+    },
+
+    /** Só grava se a situação atual for a esperada (compare-and-set). */
+    async update(execution, expectedStatus) {
+      const { count } = await db().importExecution.updateMany({
+        where: { id: execution.id, status: expectedStatus },
+        data: toData(execution),
+      });
+      if (count === 0) {
+        throw new ConcurrencyError();
+      }
+    },
+
+    async findCommittedByFingerprint(fingerprint, layout) {
+      const row = await db().importExecution.findFirst({
+        where: { fingerprint, layout, status: 'committed' },
+        orderBy: { createdAt: 'asc' },
+      });
+      return row ? toExecution(row) : null;
+    },
+  });
+}
