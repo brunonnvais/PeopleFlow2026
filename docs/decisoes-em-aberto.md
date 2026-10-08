@@ -66,6 +66,19 @@ Nenhuma foi resolvida no código. Onde a resposta muda comportamento, o código 
 | P-48 | F37: quem pode ver os valores sensíveis (antes/depois) na leitura da trilha de auditoria? (relacionado à D25) | Registro canônico guarda os valores; leitura mascara sem a permissão "valores sensíveis da auditoria", que nenhum perfil inicial tem |
 | P-49 | Contexto de empresa na sessão: o PeopleFlow terá empresa selecionada no login/token (como o ImobGest, `empresa_id`/`empresa_sigla`)? Relaciona-se com P-17 e P-32 (493 colaboradores em dois códigos de empresa) | Sem contexto de empresa na sessão; nada modelado |
 
+## E2. Perguntas do plano do F38 (grids) — 08/10/2026
+Plano: `docs/planos/f38-grid-padrao.md` (aprovado com ajustes).
+
+| ID | Pergunta | Situação |
+|---|---|---|
+| P-50 | Primeira lista do grid na M0 | **Decidida (Bruno):** colaboradores (F39) |
+| P-51 | Escopo de linhas por perfil (GESTOR só a própria equipe? COLABORADOR?) | **[DECISÃO PROVISÓRIA até o organograma (1.1)] (Bruno):** na M0, listas só para ADMIN, RH e DP; GESTOR e COLABORADOR sem o item de menu e com **403 na API** (nunca lista vazia). Implementação por permissões (dados), nunca por `if perfil` |
+| P-52 | CSV: todas as linhas filtradas ou só a página? | **Provisória adotada:** todas as filtradas; limite de 10.000 linhas (aprovado), com mensagem sugerindo filtrar |
+| P-53 | "Copiar" do guia entra? | **Provisória adotada:** fora; só CSV |
+| P-54 | Exportação na trilha F37 ou só log técnico? (LGPD) | **Provisória adotada:** log técnico (quem, lista, quantidade; sem valores de filtro) |
+| P-55 | Formato do CSV | **Provisória adotada:** ponto e vírgula + UTF-8 com BOM + CRLF (Excel pt-BR) |
+| P-56 | Quem recebe "colaboradores × exportar" no seed? | **Aberta.** Proposta: só o DP até decisão |
+
 ## F. Decisões do responsável (Bruno Novais, 08/10/2026) sobre o padrão da casa
 Decisões técnicas do responsável pelo projeto. Não são [DEF] do Tadeu; as que tocam a v2.1 estão registradas como divergência para ciência dele.
 
