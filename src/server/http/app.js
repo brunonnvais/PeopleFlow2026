@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { serveStatic } from './static-files.js';
+import { createAuthMiddleware } from './auth-routes.js';
 
 const PUBLIC_ROOT = fileURLToPath(new URL('../../web/', import.meta.url));
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -21,9 +22,11 @@ export const SECURITY_HEADERS = Object.freeze({
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
 
 /**
- * @param {{ logger: ReturnType<typeof import('../logger.js').createLogger>, publicRoot?: string }} deps
+ * @param {{ logger: ReturnType<typeof import('../logger.js').createLogger>, publicRoot?: string,
+ *           auth?: { service: object, sessions: object, describeUser: (userId: string) => Promise<object|null> } }} deps
+ *   auth: login próprio (F-01/F-03). Sem ele, o servidor só entrega o front-end e /health/live.
  */
-export function createApp({ logger, publicRoot = PUBLIC_ROOT }) {
+export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth }) {
   const app = express();
   app.disable('x-powered-by');
   app.disable('etag');
@@ -43,7 +46,12 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT }) {
     next();
   });
 
-  // Nenhuma rota de escrita existe ainda.
+  // Sessão e rotas de login (lê o cookie, POST /api/login, POST /api/logout, GET /api/usuarios/me).
+  if (auth) {
+    app.use(createAuthMiddleware({ ...auth, logger }));
+  }
+
+  // Nenhuma outra rota de escrita existe ainda.
   app.use((request, response, next) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       sendJson(response, 405, { error: 'Método não permitido.' });

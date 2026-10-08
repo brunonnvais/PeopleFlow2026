@@ -1,12 +1,22 @@
 // [DECISÃO TÉCNICA] Playwright com o Microsoft Edge instalado (canal msedge): nenhum navegador é baixado.
-// O servidor de teste sobe com PF_ENV=test e banco de teste (trava de banco), mesmo sem usar o banco ainda.
+// O servidor de teste sobe com PF_ENV=test, banco de TESTE pf_test_e2e (trava de banco), usuário de TESTE do MySQL e
+// segredo de sessão aleatório por execução. O setup global cria o usuário fictício do login.
+import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { defineConfig } from '@playwright/test';
+import { E2E_DATABASE } from './tests/e2e/e2e-database.js';
+
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
 
 const port = Number(process.env.PF_E2E_PORT ?? 5180);
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  globalSetup: './tests/e2e/global-setup.js',
   fullyParallel: false,
+  workers: 1,
   retries: 0, // um clique = um clique: falha intermitente aparece, nunca é mascarada
   reporter: [['list']],
   use: {
@@ -22,7 +32,11 @@ export default defineConfig({
     env: {
       PF_ENV: 'test',
       PF_HTTP_PORT: String(port),
-      PF_DB_NAME: process.env.PF_TEST_DB_NAME ?? 'peopleflow_test',
+      PF_DB_NAME: E2E_DATABASE,
+      // Credenciais do usuário de TESTE do MySQL (nunca as de Development, que também estão no .env).
+      PF_DB_USER: process.env.PF_TEST_DB_USER ?? '',
+      PF_DB_PASSWORD: process.env.PF_TEST_DB_PASSWORD ?? '',
+      PF_JWT_SECRET: process.env.PF_E2E_JWT_SECRET ?? (process.env.PF_E2E_JWT_SECRET = randomBytes(48).toString('base64url')),
       PF_LOG_LEVEL: 'warn',
     },
   },

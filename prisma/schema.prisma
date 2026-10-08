@@ -12,11 +12,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// F35 — usuário da aplicação (não é colaborador). Login/senha: etapa de autenticação (F-01, F-03).
+// F35 — usuário da aplicação (não é colaborador). Login próprio (F-01): login normalizado (minúsculas) e hash scrypt.
 model User {
-  id       String        @id @db.VarChar(36)
-  active   Boolean
-  profiles UserProfile[]
+  id           String        @id @db.VarChar(36)
+  active       Boolean
+  login        String?       @unique @db.VarChar(100)
+  passwordHash String?       @map("password_hash") @db.VarChar(255)
+  profiles     UserProfile[]
 
   @@map("users")
 }

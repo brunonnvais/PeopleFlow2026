@@ -242,3 +242,118 @@ h1 {
     padding: calc(var(--pf-header-height) + var(--pf-content-padding)) var(--pf-content-padding) var(--pf-content-padding);
   }
 }
+
+/* Usuário logado e ações globais à direita do Header (guia, seção 5). */
+.pf-user {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.pf-user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pf-text-secondary);
+}
+
+.pf-header-action {
+  min-height: var(--pf-touch);
+  padding: 0 0.75rem;
+  border: 1px solid var(--pf-cancel-border);
+  border-radius: var(--pf-radius-control);
+  background: transparent;
+  color: var(--pf-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pf-header-action:hover {
+  background: var(--pf-hover);
+}
+
+/* Tela de login (guia, seção 7): página #121212, card #1E1E1E (raio 12, ~40 px, até 400 px), campos #2A2A2A/#444,
+   botão "Acessar" vermelho de identidade (#FF0000, hover #D81B1B) com largura total. Header e Sidebar ocultos. */
+body[data-layout='login'] {
+  background: #121212;
+}
+
+body[data-layout='login'] .pf-header,
+body[data-layout='login'] .pf-sidebar {
+  display: none;
+}
+
+body[data-layout='login'] .pf-main {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100vh;
+  margin-left: 0;
+  padding: 10vh 1rem 2rem;
+}
+
+.pf-login-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 2.5rem 2rem;
+  border-radius: 12px;
+  background: #1e1e1e;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+.pf-login-brand {
+  margin: 0 0 1.5rem;
+  text-align: center;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.pf-login-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pf-login-form label {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
+.pf-login-form input {
+  min-height: 56px;
+  padding: 0 0.875rem;
+  border: 1px solid var(--pf-border);
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: var(--pf-text-primary);
+  font: inherit;
+}
+
+.pf-login-form input:focus {
+  border-color: var(--pf-focus);
+  outline: 2px solid var(--pf-focus);
+  outline-offset: 0;
+}
+
+/* Aviso de erro (guia, seção 8.1: borda lateral #D32F2F, texto #B71C1C sobre fundo claro). */
+.pf-login-alert {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--pf-danger);
+  border-radius: 4px;
+  background: #ffebee;
+  color: #b71c1c;
+  font-weight: 600;
+}
+
+.pf-button--login {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 1rem;
+  background: #ff0000;
+}
+
+.pf-button--login:hover:not([disabled]) {
+  background: #d81b1b;
+}

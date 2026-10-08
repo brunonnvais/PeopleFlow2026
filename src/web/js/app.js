@@ -1,8 +1,14 @@
 // Casca da aplicação (JavaScript puro, sem framework). Navegação por URL com History API:
 // links reais (copiáveis, abrem em nova aba), voltar/avançar e refresh mantêm a tela (lições B9–B11 do protótipo).
+// Sessão: login próprio (F-01). Sem sessão, telas protegidas levam ao login; a proteção real dos dados é no servidor.
 import { el } from './dom.js';
 import { stateView } from './components/state.js';
-import { documentTitle, resolveRoute } from './routes.js';
+import { documentTitle, LOGIN_PATH, resolveRoute } from './routes.js';
+import { fetchCurrentUser, logout } from './api.js';
+import { loginPage } from './pages/login.js';
+
+let currentUser = null;
+let returnTo = '/';
 
 const pages = {
   home: () => [
@@ -13,25 +19,64 @@ const pages = {
   about: () => [
     el('h1', {}, ['Situação do projeto']),
     el('p', {}, ['Baseline vigente: Especificação Funcional v2.1. Planejamento: Backlog da Fase 1 v0.4 (documento derivado).']),
-    el('p', {}, ['Padrão técnico da casa: em adoção (aparência e base técnica). Acesso com login ainda não disponível.']),
+    el('p', {}, ['Padrão técnico da casa: em adoção (aparência e base técnica).']),
   ],
+  login: () => loginPage({ onSuccess: () => start(returnTo, { focus: true }) }),
   notFound: () => [
     el('h1', {}, ['Página não encontrada']),
     stateView('notFound', 'O endereço acessado não existe.', [el('a', { href: '/', 'data-link': '' }, ['Voltar ao início'])]),
   ],
 };
 
+const main = document.getElementById('conteudo');
+const userArea = document.querySelector('.pf-user');
+
+function renderUser() {
+  if (!currentUser) {
+    userArea.replaceChildren();
+    return;
+  }
+
+  const logoutButton = el('button', { type: 'button', class: 'pf-header-action' }, ['Sair']);
+  logoutButton.addEventListener('click', async () => {
+    logoutButton.disabled = true;
+    await logout();
+    currentUser = null;
+    returnTo = '/';
+    navigate(LOGIN_PATH, { replace: true });
+  });
+  userArea.replaceChildren(el('span', { class: 'pf-user-name' }, [currentUser.login]), logoutButton);
+}
+
 function render() {
   const route = resolveRoute(window.location.pathname);
-  const main = document.getElementById('conteudo');
+
+  // Sem sessão, só telas públicas; com sessão, a tela de login leva ao início.
+  if (!currentUser && !route.public) {
+    returnTo = window.location.pathname;
+    window.history.replaceState({}, '', LOGIN_PATH);
+    return render();
+  }
+
+  if (currentUser && route.page === 'login') {
+    window.history.replaceState({}, '', '/');
+    return render();
+  }
+
+  document.body.dataset.layout = route.page === 'login' ? 'login' : 'app';
   main.replaceChildren(...pages[route.page]());
   document.title = documentTitle(route);
+  renderUser();
   for (const link of document.querySelectorAll('.pf-nav a')) {
     if (link.getAttribute('href') === route.path) {
       link.setAttribute('aria-current', 'page');
     } else {
       link.removeAttribute('aria-current');
     }
+  }
+
+  if (route.page === 'login') {
+    document.getElementById('pf-login')?.focus();
   }
 }
 
@@ -54,14 +99,17 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-function navigate(href) {
+/** focus: move o foco para o conteúdo (navegação dentro do app); na abertura da página o foco fica no início do documento. */
+function navigate(href, { replace = false, focus = true } = {}) {
   if (href !== window.location.pathname) {
-    window.history.pushState({}, '', href);
+    window.history[replace ? 'replaceState' : 'pushState']({}, '', href);
   }
 
   setMenuOpen(false);
   render();
-  document.getElementById('conteudo').focus();
+  if (focus && document.body.dataset.layout === 'app') {
+    main.focus();
+  }
 }
 
 // Intercepta só links internos marcados; o resto segue o comportamento normal do navegador.
@@ -76,4 +124,22 @@ document.addEventListener('click', (event) => {
 });
 
 window.addEventListener('popstate', render);
-render();
+
+/** Verifica a sessão no servidor e mostra a tela pedida (ou o login). */
+async function start(path = window.location.pathname, { focus = false } = {}) {
+  try {
+    currentUser = await fetchCurrentUser();
+  } catch {
+    document.body.dataset.layout = 'login';
+    main.replaceChildren(
+      stateView('error', 'Não foi possível conectar ao servidor. Verifique a conexão e recarregue a página.', [
+        el('a', { href: window.location.pathname }, ['Recarregar']),
+      ]),
+    );
+    return;
+  }
+
+  navigate(path === LOGIN_PATH ? '/' : path, { replace: true, focus });
+}
+
+start();

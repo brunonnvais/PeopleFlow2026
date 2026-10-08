@@ -28,7 +28,15 @@ export function loadConfig(env = process.env) {
 
   assertDatabaseMatchesEnvironment(environment, database.name);
 
-  return Object.freeze({ environment, port, database });
+  // Login próprio (F-01/F-03): segredo de assinatura do JWT só por variável de ambiente. Opcional aqui (ferramentas
+  // como db:migrate não precisam dele); o servidor exige (index.js). Nunca aparece em mensagem de erro.
+  const jwtSecret = env.PF_JWT_SECRET ?? null;
+  if (jwtSecret !== null && jwtSecret.length < 32) {
+    throw new Error('PF_JWT_SECRET deve ter pelo menos 32 caracteres.');
+  }
+
+  const auth = Object.freeze({ jwtSecret, sessionMinutes: 30 });
+  return Object.freeze({ environment, port, database, auth });
 }
 
 function parsePort(value, name) {

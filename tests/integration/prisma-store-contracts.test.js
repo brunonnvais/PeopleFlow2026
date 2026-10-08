@@ -1,7 +1,8 @@
 // Contratos das portas com os adaptadores Prisma em MySQL 8.4 real (banco descartável pf_test_*, migrations aplicadas).
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defineStoreContractRegressions, defineStoreContracts } from '../contracts/store-contracts.js';
+import { defineCredentialContracts, defineStoreContractRegressions, defineStoreContracts } from '../contracts/store-contracts.js';
+import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/prisma-credential-store.js';
 import { ConcurrencyError } from '../../src/server/core/shared/errors.js';
 import { createTestDatabase } from '../helpers/test-database.js';
 import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
@@ -66,6 +67,11 @@ const prismaStores = async () => {
 
 defineStoreContracts('prisma/mysql', prismaStores);
 defineStoreContractRegressions('prisma/mysql', prismaStores);
+defineCredentialContracts('prisma/mysql', async () => {
+  await clean();
+  const context = createPrismaContext(database.prisma);
+  return { access: createPrismaAccessStore(context), credentials: createPrismaCredentialStore(context) };
+});
 
 test('[prisma/mysql] trilha append-only NO BANCO: UPDATE e DELETE por SQL direto são recusados', async () => {
   const store = createPrismaAuditStore(createPrismaContext(database.prisma));

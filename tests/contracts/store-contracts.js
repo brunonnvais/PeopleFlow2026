@@ -256,3 +256,37 @@ export function defineStoreContractRegressions(label, createStores) {
     },
   );
 }
+
+/** Credenciais do login próprio (F-01): login único e exato, situação do usuário, troca de login. */
+export function defineCredentialContracts(label, createStores) {
+  test(`[${label}] credenciais: login único e exato; usuário inativo; troca de login; usuário inexistente`, async () => {
+    const { access, credentials, cleanup } = await createStores();
+    try {
+      await access.insertProfile({ id: 'p1', systemKey: null, code: 'A', name: 'A', active: true, version: 1 });
+      await access.saveUser({ id: 'u1', active: true, profileIds: ['p1'] });
+      await access.saveUser({ id: 'u2', active: false, profileIds: ['p1'] });
+      assert.equal(await credentials.findByLogin('dp.ficticio'), null);
+      assert.equal(await credentials.findLoginByUserId('u1'), null);
+
+      await credentials.setCredentials('u1', 'dp.ficticio', 'hash-1');
+      await credentials.setCredentials('u2', 'inativo.ficticio', 'hash-2');
+      assert.deepEqual(await credentials.findByLogin('dp.ficticio'), {
+        userId: 'u1',
+        login: 'dp.ficticio',
+        passwordHash: 'hash-1',
+        active: true,
+      });
+      assert.equal((await credentials.findByLogin('inativo.ficticio')).active, false);
+      assert.equal(await credentials.findByLogin('DP.Ficticio'), null);
+      assert.equal(await credentials.findByLogin('dp.ficticio '), null);
+
+      await assert.rejects(credentials.setCredentials('u2', 'dp.ficticio', 'h'), { code: 'duplicate-login' });
+      await credentials.setCredentials('u1', 'dp.novo', 'hash-3');
+      assert.equal(await credentials.findByLogin('dp.ficticio'), null);
+      assert.equal(await credentials.findLoginByUserId('u1'), 'dp.novo');
+      await assert.rejects(credentials.setCredentials('nao-existe', 'x', 'h'), /inexistente/);
+    } finally {
+      await cleanup?.();
+    }
+  });
+}
