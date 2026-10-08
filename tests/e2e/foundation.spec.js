@@ -228,7 +228,9 @@ test.describe('com sessão', () => {
     });
   });
 
-  test('padrão visual da casa: tema escuro, Header 64 px, Sidebar 256 px fixa e item ativo em vermelho institucional', async ({ page }) => {
+  test('padrão visual da casa com a marca (F-08): fundo Tinta, Header 64 px, Sidebar 256 px fixa, bordas de separação e item ativo em Petróleo', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/sobre');
     await expect(page.locator('h1')).toHaveText('Situação do projeto'); // espera a verificação da sessão e o desenho da tela
@@ -239,17 +241,23 @@ test.describe('com sessão', () => {
         header: css('.pf-header', 'backgroundColor'),
         headerHeight: css('.pf-header', 'height'),
         sidebarWidth: css('.pf-sidebar', 'width'),
+        headerBorder: css('.pf-header', 'borderBottom'),
+        sidebarBorder: css('.pf-sidebar', 'borderRight'),
         active: css('.pf-nav a[aria-current="page"]', 'backgroundColor'),
+        activeText: css('.pf-nav a[aria-current="page"]', 'color'),
         font: css('body', 'fontFamily'),
       };
     });
     expect(style).toEqual({
-      page: 'rgb(15, 23, 42)',
+      page: 'rgb(18, 32, 43)',
       header: 'rgb(28, 31, 38)',
       headerHeight: '64px',
       sidebarWidth: '256px',
-      active: 'rgb(227, 6, 19)',
-      font: '"Segoe UI", Roboto, "Helvetica Neue", sans-serif',
+      headerBorder: '1px solid rgb(58, 81, 98)',
+      sidebarBorder: '1px solid rgb(58, 81, 98)',
+      active: 'rgb(14, 124, 134)',
+      activeText: 'rgb(255, 255, 255)',
+      font: '"DM Sans", "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
     });
     await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeHidden();
   });

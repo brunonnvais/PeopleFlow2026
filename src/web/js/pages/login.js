@@ -68,7 +68,10 @@ export function loginPage({ onSuccess }) {
 
   return [
     el('section', { class: 'pf-login-card', 'aria-labelledby': 'pf-login-title' }, [
-      el('p', { class: 'pf-login-brand' }, ['PeopleFlow']),
+      el('p', { class: 'pf-login-brand' }, [
+        el('img', { class: 'pf-brand-symbol', src: '/img/peopleflow-simbolo-escuro.svg', alt: '', width: '40', height: '40' }),
+        el('span', {}, ['People', el('span', { class: 'pf-brand-accent' }, ['Flow'])]),
+      ]),
       el('h1', { id: 'pf-login-title' }, ['Entrar']),
       form,
     ]),

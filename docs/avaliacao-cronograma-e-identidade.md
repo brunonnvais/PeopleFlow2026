@@ -103,7 +103,7 @@ O cronograma está **alinhado à v2.1 em escopo, ordem e integrações**. Situa�
 
 **Decidido (F-05, 08/10/2026): opção (A)**, com as condições registradas em `decisoes-em-aberto.md` (Petróleo só como fundo com texto branco; Menta para texto/link de destaque sobre escuro; fontes no próprio servidor; sem `viadoc.svg`; logo horizontal em curvas). Nome no INPI: pendência T-08, não bloqueia.
 
-### 2.4 Lista exata de mudanças propostas em `src/web/css/tokens.css` (NÃO aplicada — aguardando aprovação)
+### 2.4 Lista de mudanças em `src/web/css/tokens.css` (aprovada com ajustes e aplicada em 08/10/2026 — ver F-08 em `decisoes-em-aberto.md`)
 Contrastes calculados pela fórmula da WCAG 2.x.
 
 **Muda:**

@@ -3,6 +3,49 @@
  * tema escuro, semântica de botões e estados. CSS puro (opção A — F-02), mobile-first (P2): no celular (≤ 768 px,
  * breakpoint da casa) a Sidebar recolhe e abre pelo botão do Header; alvos de toque de 44 px.
  */
+
+/* Fontes da marca (F-05) hospedadas no próprio servidor — a CSP não aceita Google Fonts. Licença OFL em /fonts/.
+   Subconjunto latino (inclui os acentos do português). Origem: pacotes @fontsource/sora e @fontsource/dm-sans 5.3.0. */
+@font-face {
+  font-family: 'Sora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/sora-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Sora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/sora-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/dm-sans-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/dm-sans-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/dm-sans-latin-700-normal.woff2') format('woff2');
+}
+
 *,
 *::before,
 *::after {
@@ -33,6 +76,7 @@ a {
 }
 
 h1 {
+  font-family: var(--pf-font-display);
   font-size: 1.8rem;
   font-weight: 700;
   margin: 0 0 1rem;
@@ -63,17 +107,32 @@ h1 {
   height: var(--pf-header-height);
   padding: 0 1rem;
   background: var(--pf-bg-shell);
+  border-bottom: 1px solid var(--pf-shell-border);
   box-shadow: var(--pf-shadow);
 }
 
-.pf-brand {
+/* Marca (F-05): símbolo em SVG + "People" branco e "Flow" em Menta, em Sora (texto em HTML, sem SVG com texto). */
+.pf-brand,
+.pf-login-brand {
   display: inline-flex;
   align-items: center;
+  gap: 0.5rem;
   min-height: var(--pf-touch);
   color: var(--pf-text-primary);
+  font-family: var(--pf-font-display);
   font-size: 1.25rem;
   font-weight: 700;
   text-decoration: none;
+}
+
+.pf-brand-symbol {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.pf-brand-accent {
+  color: var(--pf-accent-text);
 }
 
 .pf-menu-button {
@@ -100,7 +159,8 @@ h1 {
   fill: currentColor;
 }
 
-/* Sidebar (guia, seção 6): fundo do shell, hover escuro, item ativo vermelho institucional. */
+/* Sidebar (guia, seção 6): fundo do shell, hover escuro; item ativo em Petróleo com texto branco (F-05, no lugar do
+   vermelho institucional da casa). */
 .pf-sidebar {
   position: fixed;
   top: var(--pf-header-height);
@@ -112,6 +172,7 @@ h1 {
   padding: 0.75rem;
   overflow-y: auto;
   background: var(--pf-bg-shell);
+  border-right: 1px solid var(--pf-shell-border);
   display: none;
 }
 
@@ -149,13 +210,79 @@ h1 {
   outline: none;
 }
 
-/* Bloco / card (guia: superfície #1E293B, raio 8-12 px, sombra sutil). */
+/* Bloco / card (guia: superfície #1E293B, raio 8-12 px, sombra sutil; borda de 1 px para separar do fundo Tinta). */
 .pf-card,
 .pf-state {
   padding: 1rem 1.25rem;
+  border: 1px solid var(--pf-shell-border);
   border-radius: var(--pf-radius-card);
   background: var(--pf-bg-surface);
   box-shadow: var(--pf-shadow);
+}
+
+/* Spinner da marca (kit de identidade, F-05): símbolo com os arcos de fluxo desenhando e a cabeça pulsando.
+   Com movimento reduzido, a animação fica lenta (comportamento do kit). */
+.pf-spinner {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+
+.pf-spinner .pf-arc {
+  stroke-dasharray: 14 10;
+  animation: pf-draw 1.6s ease-in-out infinite;
+}
+
+.pf-spinner .pf-arc2 {
+  animation-delay: 0.4s;
+}
+
+.pf-spinner .pf-head {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pf-head 1.6s ease-in-out infinite;
+}
+
+@keyframes pf-draw {
+  0% {
+    stroke-dashoffset: 24;
+  }
+
+  50% {
+    stroke-dashoffset: 0;
+  }
+
+  100% {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes pf-head {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-spinner .pf-arc,
+  .pf-spinner .pf-head {
+    animation-duration: 4s;
+  }
+}
+
+.pf-state[data-kind='loading'] {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.pf-state[data-kind='loading'] p {
+  margin: 0;
 }
 
 .pf-state {
@@ -175,7 +302,9 @@ h1 {
   color: var(--pf-text-secondary);
 }
 
-/* Botões: a semântica determina a cor (guia, seção 9). */
+/* Botões: a semântica determina a cor (guia, seção 9). Cores do guia mantidas; no ciano e no azul o texto é Tinta,
+   porque o branco reprova o AA (F-08): Tinta sobre azul 5,30:1 (hover 6,26:1), sobre ciano 5,17:1 (hover 4,81:1).
+   Botão sem modificador = azul (ação informativa / filtro / CSV). */
 .pf-button {
   display: inline-flex;
   align-items: center;
@@ -186,36 +315,51 @@ h1 {
   border: 1px solid transparent;
   border-radius: var(--pf-radius-control);
   background: var(--pf-primary);
-  color: var(--pf-text-primary);
+  color: var(--pf-text-on-light);
   font: inherit;
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
 }
 
-.pf-button--confirm {
-  background: var(--pf-success);
-}
-
-.pf-button--confirm:hover {
-  background: var(--pf-success-hover);
+.pf-button:hover:not([disabled]) {
+  background: var(--pf-primary-hover);
 }
 
 .pf-button--view {
   background: var(--pf-view);
 }
 
-.pf-button--danger {
-  background: var(--pf-danger);
+.pf-button--view:hover:not([disabled]) {
+  background: var(--pf-view-hover);
 }
 
-.pf-button--danger:hover {
+.pf-button--confirm {
+  background: var(--pf-success);
+  color: var(--pf-text-primary);
+}
+
+.pf-button--confirm:hover:not([disabled]) {
+  background: var(--pf-success-hover);
+}
+
+.pf-button--danger {
+  background: var(--pf-danger);
+  color: var(--pf-text-primary);
+}
+
+.pf-button--danger:hover:not([disabled]) {
   background: var(--pf-danger-hover);
 }
 
 .pf-button--cancel {
   background: transparent;
   border-color: var(--pf-cancel-border);
+  color: var(--pf-text-primary);
+}
+
+.pf-button--cancel:hover:not([disabled]) {
+  background: var(--pf-hover);
 }
 
 .pf-button[disabled] {
@@ -275,7 +419,8 @@ h1 {
 }
 
 /* Tela de login (guia, seção 7): página #121212, card #1E1E1E (raio 12, ~40 px, até 400 px), campos #2A2A2A/#444,
-   botão "Acessar" vermelho de identidade (#FF0000, hover #D81B1B) com largura total. Header e Sidebar ocultos. */
+   botão "Acessar" com largura total — em Petróleo com texto branco (F-05), no lugar do vermelho de identidade do
+   ImobGest (#FF0000). Header e Sidebar ocultos. */
 body[data-layout='login'] {
   background: #121212;
 }
@@ -298,16 +443,22 @@ body[data-layout='login'] .pf-main {
   width: 100%;
   max-width: 400px;
   padding: 2.5rem 2rem;
+  border: 1px solid var(--pf-shell-border);
   border-radius: 12px;
   background: #1e1e1e;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
 
 .pf-login-brand {
+  display: flex;
+  justify-content: center;
   margin: 0 0 1.5rem;
-  text-align: center;
   font-size: 1.6rem;
-  font-weight: 700;
+}
+
+.pf-login-brand .pf-brand-symbol {
+  width: 40px;
+  height: 40px;
 }
 
 .pf-login-form {
@@ -351,9 +502,10 @@ body[data-layout='login'] .pf-main {
   width: 100%;
   min-height: 52px;
   margin-top: 1rem;
-  background: #ff0000;
+  background: var(--pf-brand-active);
+  color: var(--pf-text-primary);
 }
 
 .pf-button--login:hover:not([disabled]) {
-  background: #d81b1b;
+  background: var(--pf-brand-active-hover);
 }
