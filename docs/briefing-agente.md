@@ -118,4 +118,4 @@ O `.env` é local e nunca vai para o Git (modelo em `.env.example`).
 
 ## 10. Materiais novos de 08/10/2026 (ainda não incorporados)
 - **Cronograma** (`Cronograma de entrega PeopleFlow - Bruno.pdf`): 3 ondas, de 13/10/2026 a 22/01/2027. Avaliação em `docs/avaliacao-cronograma-e-identidade.md`.
-- **Identidade visual do PeopleFlow** (Antonio Tadeu): logo, 16 ícones, spinner, cores Petróleo #0E7C86, Menta #5ED3C0, Coral #F26B4F e Tinta #12202B, fontes Sora e DM Sans. **Decidido (F-09, 08/10/2026):** guia da casa integral; da identidade, só o logo (horizontal em curvas e ícone de app).
+- **Identidade visual do PeopleFlow** (Antonio Tadeu): logo, 16 ícones, spinner, cores Petróleo #0E7C86, Menta #5ED3C0, Coral #F26B4F e Tinta #12202B, fontes Sora e DM Sans. **Decidido pelo Tadeu (F-10, 08/10/2026):** identidade do PeopleFlow em tema escuro (Tinta, Petróleo, Menta, Sora/DM Sans, spinner, ícones de módulos, logo em curvas); o guia da casa vale só para o padrão técnico; `viadoc.svg` proibido.

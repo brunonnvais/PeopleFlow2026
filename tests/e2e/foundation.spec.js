@@ -144,7 +144,7 @@ test.describe('login próprio (F-01/F-03)', () => {
     expect(small).toBe(0);
   });
 
-  test('login exatamente como o guia (F-09): página #121212, card #1E1E1E, "Acessar" #FF0000 com texto branco e o logo', async ({
+  test('login com a identidade do PeopleFlow (F-10): página Tinta, card com borda #3A5162, "Acessar" em Petróleo com texto branco e o logo', async ({
     page,
   }) => {
     await page.goto('/login');
@@ -154,17 +154,17 @@ test.describe('login próprio (F-01/F-03)', () => {
       return {
         page: css('body', 'backgroundColor'),
         card: css('.pf-login-card', 'backgroundColor'),
-        cardBorder: css('.pf-login-card', 'borderTopStyle'),
+        cardBorder: css('.pf-login-card', 'borderTop'),
         button: css('.pf-button--login', 'backgroundColor'),
         buttonText: css('.pf-button--login', 'color'),
         logoLoaded: document.querySelector('.pf-login-logo').naturalWidth > 0,
       };
     });
     expect(style).toEqual({
-      page: 'rgb(18, 18, 18)',
+      page: 'rgb(18, 32, 43)',
       card: 'rgb(30, 30, 30)',
-      cardBorder: 'none',
-      button: 'rgb(255, 0, 0)',
+      cardBorder: '1px solid rgb(58, 81, 98)',
+      button: 'rgb(14, 124, 134)',
       buttonText: 'rgb(255, 255, 255)',
       logoLoaded: true,
     });
@@ -300,7 +300,7 @@ test.describe('com sessão', () => {
     });
   });
 
-  test('guia da casa integral (F-09): página #0F172A, Header 64 px, Sidebar 256 px fixa sem borda, item ativo #E30613, fonte do guia, logo', async ({
+  test('identidade do PeopleFlow (F-10): página Tinta, Header 64 px, Sidebar 256 px fixa, bordas #3A5162, item ativo em Petróleo, DM Sans, logo', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -313,8 +313,8 @@ test.describe('com sessão', () => {
         header: css('.pf-header', 'backgroundColor'),
         headerHeight: css('.pf-header', 'height'),
         sidebarWidth: css('.pf-sidebar', 'width'),
-        headerBorder: css('.pf-header', 'borderBottomStyle'),
-        sidebarBorder: css('.pf-sidebar', 'borderRightStyle'),
+        headerBorder: css('.pf-header', 'borderBottom'),
+        sidebarBorder: css('.pf-sidebar', 'borderRight'),
         logoLoaded: document.querySelector('.pf-brand-logo').naturalWidth > 0,
         active: css('.pf-nav a[aria-current="page"]', 'backgroundColor'),
         activeText: css('.pf-nav a[aria-current="page"]', 'color'),
@@ -322,16 +322,16 @@ test.describe('com sessão', () => {
       };
     });
     expect(style).toEqual({
-      page: 'rgb(15, 23, 42)',
+      page: 'rgb(18, 32, 43)',
       header: 'rgb(28, 31, 38)',
       headerHeight: '64px',
       sidebarWidth: '256px',
-      headerBorder: 'none',
-      sidebarBorder: 'none',
+      headerBorder: '1px solid rgb(58, 81, 98)',
+      sidebarBorder: '1px solid rgb(58, 81, 98)',
       logoLoaded: true,
-      active: 'rgb(227, 6, 19)',
+      active: 'rgb(14, 124, 134)',
       activeText: 'rgb(255, 255, 255)',
-      font: '"Segoe UI", Roboto, "Helvetica Neue", sans-serif',
+      font: '"DM Sans", "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
     });
     await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeHidden();
   });

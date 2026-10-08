@@ -1,7 +1,7 @@
 # Plano — F38 Padrão de grids da casa (M0 / entrega 1.0)
 
 > **Situação:** PLANO **aprovado com ajustes** pelo Bruno em 08/10/2026 (ajustes 1 a 8 incorporados abaixo). Sem código e sem
-> branch até o merge da M0-A2/M0-A3. Visual: **guia da casa integral** (F-09), não a identidade nova.
+> branch até o merge da M0-A2/M0-A3. Visual: **identidade do PeopleFlow, tema escuro** (F-10); comportamento do grid conforme o guia da casa (seção 10).
 
 ## 1. Origem (o que é requisito e o que é proposta)
 
@@ -46,7 +46,7 @@ Fora do escopo: edição em linha, seleção múltipla, colunas que o usuário e
 ### Estados
 | ID | Critério | Origem |
 |---|---|---|
-| F38-AC-10 | **Carregando:** estado "carregando" visível (componente de estados do padrão, sem o spinner da identidade nova — F-09) e lista atual inerte (sem cliques) até a resposta; sem camada transparente invisível interceptando cliques | B12, B13; F-09 |
+| F38-AC-10 | **Carregando:** estado "carregando" visível com o **spinner da marca** (F-10) e lista atual inerte (sem cliques) até a resposta; sem camada transparente invisível interceptando cliques | B12, B13; F-10 |
 | F38-AC-11 | **Vazio sem cadastro** ("Nenhum colaborador cadastrado.") ≠ **vazio por filtro** ("Nenhum resultado para os filtros aplicados." + "Limpar filtros") | ADR 0014 |
 | F38-AC-12 | **Erro:** mensagem explícita e ação "Tentar novamente" que de fato refaz a consulta; nada de dados antigos apresentados como atuais | B12, B14 |
 | F38-AC-13 | **Negado (403):** mensagem de acesso negado, sem nenhuma linha nem cabeçalho de coluna. Na M0, GESTOR e COLABORADOR **não veem o item de menu** da lista de colaboradores e recebem **403 na API** (nunca lista vazia) — P-51 | F35; P4; ajuste 6 |
