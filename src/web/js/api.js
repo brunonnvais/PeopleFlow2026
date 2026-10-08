@@ -34,6 +34,12 @@ export async function login(login, password) {
   return { ok: false, message: body.error ?? 'Não foi possível entrar. Tente novamente.' };
 }
 
+/** Encerra a sessão no servidor. true só com a confirmação (204); falha de rede ou outro status → false (a sessão pode continuar). */
 export async function logout() {
-  await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+  try {
+    const response = await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+    return response.status === 204;
+  } catch {
+    return false;
+  }
 }

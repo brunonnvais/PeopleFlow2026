@@ -55,7 +55,40 @@ async function signIn(page) {
   await expect(page).toHaveURL(/\/$/);
 }
 
+/** O 503 simulado no teste aparece no console do navegador; só ele é retirado da lista de erros. */
+function ignoreSimulated503(page) {
+  const errors = consoleErrors.get(page);
+  for (let index = errors.length - 1; index >= 0; index -= 1) {
+    if (errors[index].includes('status of 503')) errors.splice(index, 1);
+  }
+}
+
 test.describe('login próprio (F-01/F-03)', () => {
+  test('falha do servidor no "Sair" (503): a tela NÃO finge que saiu — mantém a sessão e avisa', async ({ page }) => {
+    await signIn(page);
+    await page.route('**/api/logout', (route) => route.fulfill({ status: 503, body: 'Service Unavailable' }));
+    await page.getByRole('button', { name: 'Sair' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Não foi possível sair agora. Tente novamente.');
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('button', { name: 'Sair' })).toBeEnabled();
+    ignoreSimulated503(page);
+
+    await page.unroute('**/api/logout');
+    await page.getByRole('button', { name: 'Sair' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test('falha do servidor no "Acessar" (503): mensagem genérica, sem entrar', async ({ page }) => {
+    await page.route('**/api/login', (route) => route.fulfill({ status: 503, body: 'Service Unavailable' }));
+    await page.goto('/login');
+    await page.getByLabel('Usuário').fill(process.env.PF_E2E_LOGIN);
+    await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
+    await page.getByRole('button', { name: 'Acessar' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Não foi possível entrar. Tente novamente.');
+    await expect(page).toHaveURL(/\/login$/);
+    ignoreSimulated503(page);
+  });
+
   test('sem sessão, tela protegida leva ao login; após entrar, volta à tela pedida', async ({ page }) => {
     await page.goto('/sobre');
     await expect(page).toHaveURL(/\/login$/);

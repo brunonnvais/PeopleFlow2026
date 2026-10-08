@@ -40,7 +40,16 @@ function renderUser() {
   const logoutButton = el('button', { type: 'button', class: 'pf-header-action' }, ['Sair']);
   logoutButton.addEventListener('click', async () => {
     logoutButton.disabled = true;
-    await logout();
+    if (!(await logout())) {
+      // Sem confirmação do servidor a sessão pode continuar ativa: não finge que saiu.
+      logoutButton.disabled = false;
+      main.querySelector('.pf-logout-error')?.remove();
+      const notice = stateView('error', 'Não foi possível sair agora. Tente novamente.');
+      notice.classList.add('pf-logout-error');
+      main.prepend(notice);
+      return;
+    }
+
     currentUser = null;
     returnTo = '/';
     navigate(LOGIN_PATH, { replace: true });
