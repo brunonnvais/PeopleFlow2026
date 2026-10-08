@@ -218,6 +218,32 @@ test.describe('com sessão', () => {
       await expect(page.getByRole('button', { name: 'Abrir menu' })).toHaveAttribute('aria-expanded', 'false');
     });
 
+    test('Header com login longo: menu, marca e "Sair" não encolhem nem quebram; só o nome é cortado', async ({ page }) => {
+      await page.goto('/');
+      await expect(page.locator('.pf-user-name')).toBeVisible();
+      // Simula um login longo (o da sessão de teste é curto e não aperta o Header).
+      await page.locator('.pf-user-name').evaluate((name) => (name.textContent = 'usuario.com.login.bem.comprido.ficticio'));
+      const header = await page.evaluate(() => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const name = document.querySelector('.pf-user-name');
+        return {
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+          menu: box('.pf-menu-button'),
+          brand: box('.pf-brand'),
+          logout: box('.pf-header-action'),
+          nameClipped: name.scrollWidth > name.clientWidth,
+        };
+      });
+      expect(header.overflow).toBe(false);
+      expect(header.menu.width).toBeGreaterThanOrEqual(44);
+      expect(header.menu.height).toBeGreaterThanOrEqual(44);
+      // Altura de uma linha só (alvo de 44 px): marca e "Sair" não quebram.
+      expect(header.brand.height).toBe(44);
+      expect(header.logout.height).toBe(44);
+      expect(header.logout.width).toBeGreaterThanOrEqual(44);
+      expect(header.nameClipped).toBe(true);
+    });
+
     test('menu do celular fecha com Esc e devolve o foco ao botão', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('button', { name: 'Abrir menu' }).tap();

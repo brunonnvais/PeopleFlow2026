@@ -125,6 +125,12 @@ h1 {
   text-decoration: none;
 }
 
+/* No Header, marca, botão de menu e "Sair" não encolhem nem quebram (P2, 390 px): só o nome do usuário cede espaço. */
+.pf-brand {
+  flex: none;
+  white-space: nowrap;
+}
+
 .pf-brand-symbol {
   flex: none;
   width: 32px;
@@ -136,6 +142,7 @@ h1 {
 }
 
 .pf-menu-button {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -404,6 +411,8 @@ h1 {
 }
 
 .pf-header-action {
+  flex: none;
+  white-space: nowrap;
   min-height: var(--pf-touch);
   padding: 0 0.75rem;
   border: 1px solid var(--pf-cancel-border);
@@ -418,11 +427,11 @@ h1 {
   background: var(--pf-hover);
 }
 
-/* Tela de login (guia, seção 7): página #121212, card #1E1E1E (raio 12, ~40 px, até 400 px), campos #2A2A2A/#444,
-   botão "Acessar" com largura total — em Petróleo com texto branco (F-05), no lugar do vermelho de identidade do
-   ImobGest (#FF0000). Header e Sidebar ocultos. */
+/* Tela de login (guia, seção 7): card #1E1E1E (raio 12, ~40 px, até 400 px), campos #2A2A2A/#444, botão "Acessar"
+   com largura total. Com a marca (F-08): página em Tinta (no lugar do #121212 do guia) e "Acessar" em Petróleo com
+   texto branco (no lugar do vermelho de identidade do ImobGest, #FF0000). Header e Sidebar ocultos. */
 body[data-layout='login'] {
-  background: #121212;
+  background: var(--pf-bg-page);
 }
 
 body[data-layout='login'] .pf-header,
