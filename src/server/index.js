@@ -1,5 +1,5 @@
-// Ponto de entrada do servidor da fundação.
-// Runtime: Node.js LTS como [ASSUNÇÃO TÉCNICA TEMPORÁRIA] (não é [DEF]; ver docs/decisoes-tecnicas/0002-runtime-provisorio.md).
+// Ponto de entrada do servidor (Express — padrão da casa).
+// Runtime: Node.js (padrão da casa; formalizar D30 com o Tadeu). Versão 24 LTS mantida.
 import { createServer } from 'node:http';
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';

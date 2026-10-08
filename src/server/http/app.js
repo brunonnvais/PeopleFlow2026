@@ -1,10 +1,12 @@
-// Handler HTTP da fundação (node:http, sem framework). Nenhuma regra de negócio nem API de módulo ainda.
-// [ASSUNÇÃO TÉCNICA TEMPORÁRIA] até o padrão de API da casa (docs/padrao-imobgest-pendente.md).
+// Aplicação HTTP em Express (padrão da casa, docs/padrao-imobgest-pendente.md item 3). Nenhuma regra de negócio aqui.
+// Comportamento preservado da fundação: cabeçalhos de segurança, correlation ID, log sem query string, erro genérico.
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import express from 'express';
 import { serveStatic } from './static-files.js';
 
 const PUBLIC_ROOT = fileURLToPath(new URL('../../web/', import.meta.url));
+const JSON_TYPE = 'application/json; charset=utf-8';
 
 /** Cabeçalhos de segurança aplicados a toda resposta. */
 export const SECURITY_HEADERS = Object.freeze({
@@ -16,51 +18,68 @@ export const SECURITY_HEADERS = Object.freeze({
   'Cross-Origin-Opener-Policy': 'same-origin',
 });
 
+const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
+
 /**
  * @param {{ logger: ReturnType<typeof import('../logger.js').createLogger>, publicRoot?: string }} deps
  */
 export function createApp({ logger, publicRoot = PUBLIC_ROOT }) {
-  return async function handle(request, response) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.disable('etag');
+
+  // Correlação, cabeçalhos de segurança e log de acesso (só o caminho: a query string pode carregar dado pessoal).
+  app.use((request, response, next) => {
     const started = process.hrtime.bigint();
     const correlationId = randomUUID();
-    // Só o caminho: a query string pode carregar dado pessoal e nunca vai para o log.
-    const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+    const path = new URL(request.originalUrl ?? '/', 'http://localhost').pathname;
+    response.locals.correlationId = correlationId;
+    response.locals.path = path;
+    response.set({ ...SECURITY_HEADERS, 'X-Correlation-Id': correlationId, 'Cache-Control': 'no-store' });
+    response.on('finish', () => {
+      const ms = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
+      logger.info('http', { method: request.method, path, status: response.statusCode, ms, correlationId });
+    });
+    next();
+  });
 
-    const send = (status, body, contentType) => {
-      response.writeHead(status, {
-        ...SECURITY_HEADERS,
-        'Content-Type': contentType,
-        'X-Correlation-Id': correlationId,
-        'Cache-Control': 'no-store',
-      });
-      response.end(body);
-    };
-
-    try {
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
-        send(405, JSON.stringify({ error: 'Método não permitido.' }), 'application/json; charset=utf-8');
-      } else if (path === '/health/live') {
-        send(200, JSON.stringify({ status: 'ok' }), 'application/json; charset=utf-8');
-      } else if (path.startsWith('/api/')) {
-        // Nenhuma API de módulo existe na M0-A1 (F35–F41 não implementados).
-        send(404, JSON.stringify({ error: 'Recurso não encontrado.' }), 'application/json; charset=utf-8');
-      } else {
-        const file = await serveStatic(publicRoot, path);
-        if (file.body) {
-          send(file.status, request.method === 'HEAD' ? undefined : file.body, file.contentType);
-        } else {
-          send(file.status, file.status === 400 ? 'Requisição inválida.' : 'Não encontrado.', 'text/plain; charset=utf-8');
-        }
-      }
-    } catch (error) {
-      // Mensagem genérica ao usuário; detalhe (mascarado) só no log, com o id de correlação.
-      logger.error('Erro não tratado na requisição.', { correlationId, path, error });
-      if (!response.headersSent) {
-        send(500, JSON.stringify({ error: 'Erro inesperado.', correlationId }), 'application/json; charset=utf-8');
-      }
-    } finally {
-      const ms = Number(process.hrtime.bigint() - started) / 1e6;
-      logger.info('http', { method: request.method, path, status: response.statusCode, ms: Math.round(ms), correlationId });
+  // Nenhuma rota de escrita existe ainda.
+  app.use((request, response, next) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      sendJson(response, 405, { error: 'Método não permitido.' });
+      return;
     }
-  };
+
+    next();
+  });
+
+  app.get('/health/live', (_request, response) => sendJson(response, 200, { status: 'ok' }));
+
+  // Nenhuma API de módulo exposta ainda (padrão da casa: prefixo /api/).
+  app.use('/api', (_request, response) => sendJson(response, 404, { error: 'Recurso não encontrado.' }));
+
+  // Front-end (JavaScript puro): arquivos estáticos e páginas; rota de página inexistente → index.html com 404.
+  app.use(async (request, response) => {
+    const file = await serveStatic(publicRoot, response.locals.path);
+    if (file.body) {
+      response.status(file.status).type(file.contentType);
+      response.end(request.method === 'HEAD' ? undefined : file.body);
+    } else {
+      response
+        .status(file.status)
+        .type('text/plain; charset=utf-8')
+        .end(file.status === 400 ? 'Requisição inválida.' : 'Não encontrado.');
+    }
+  });
+
+  // Mensagem genérica ao usuário; detalhe (mascarado) só no log, com o id de correlação.
+  app.use((error, _request, response, _next) => {
+    const { correlationId, path } = response.locals;
+    logger.error('Erro não tratado na requisição.', { correlationId, path, error });
+    if (!response.headersSent) {
+      sendJson(response, 500, { error: 'Erro inesperado.', correlationId });
+    }
+  });
+
+  return app;
 }

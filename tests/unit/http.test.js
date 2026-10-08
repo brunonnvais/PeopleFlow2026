@@ -71,3 +71,28 @@ test('o log de acesso não contém a query string (pode carregar dado pessoal)',
     assert.ok(!lines.join('\n').includes('12345678909'));
   });
 });
+
+test('Express não expõe X-Powered-By nem ETag', async () => {
+  await withServer(async (base) => {
+    const response = await fetch(`${base}/`);
+    assert.equal(response.headers.get('x-powered-by'), null);
+    assert.equal(response.headers.get('etag'), null);
+  });
+});
+
+test('erro inesperado: 500 genérico com correlation ID, sem detalhe interno; detalhe só no log', async () => {
+  const lines = [];
+  const server = createServer(createApp({ logger: createLogger({ sink: (l) => lines.push(l) }), publicRoot: null }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/`);
+    assert.equal(response.status, 500);
+    const body = await response.json();
+    assert.equal(body.error, 'Erro inesperado.');
+    assert.equal(body.correlationId, response.headers.get('x-correlation-id'));
+    assert.deepEqual(Object.keys(body).sort(), ['correlationId', 'error']);
+    assert.ok(lines.some((line) => line.includes('Erro não tratado') && line.includes(body.correlationId)));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
