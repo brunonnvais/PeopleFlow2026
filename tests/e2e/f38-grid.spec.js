@@ -45,7 +45,7 @@ test.describe('lista de colaboradores (DP)', () => {
   });
 
   test('item de menu, título, 25 por página, resumo e paginação', async ({ page }) => {
-    await page.getByRole('link', { name: 'Colaboradores' }).click();
+    await page.getByRole('link', { name: 'Colaboradores', exact: true }).click();
     await expect(page).toHaveURL(/\/colaboradores$/);
     await expect(page).toHaveTitle('Colaboradores · PeopleFlow');
     await expect(rows(page)).toHaveCount(25);
@@ -173,7 +173,7 @@ test.describe('lista de colaboradores (DP)', () => {
 test.describe('permissões da lista (P-51, P-56)', () => {
   test('RH vê a lista, mas sem o botão CSV (só o DP exporta)', async ({ page }) => {
     await signIn(page, 'e2e.rh');
-    await page.getByRole('link', { name: 'Colaboradores' }).click();
+    await page.getByRole('link', { name: 'Colaboradores', exact: true }).click();
     await expect(rows(page)).toHaveCount(25);
     await expect(page.getByRole('button', { name: 'CSV' })).toHaveCount(0);
   });
@@ -181,7 +181,7 @@ test.describe('permissões da lista (P-51, P-56)', () => {
   test('GESTOR não vê o item de menu; pelo endereço direto recebe "sem permissão" (403), nunca lista vazia', async ({ page }) => {
     expected.get(page).push('status of 403');
     await signIn(page, 'e2e.gestor');
-    await expect(page.getByRole('link', { name: 'Colaboradores' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Colaboradores', exact: true })).toHaveCount(0);
     await page.goto('/colaboradores');
     await expect(page.getByText('Você não tem permissão para ver esta lista.')).toBeVisible();
     await expect(page.locator('.pf-grid-table')).toHaveCount(0);

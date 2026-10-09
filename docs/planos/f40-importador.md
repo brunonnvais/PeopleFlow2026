@@ -11,7 +11,8 @@
   espaços nas pontas diferentes** — vai para o **relatório de erros da carga**, para **decisão humana**.
 - Vale para repetição **dentro do arquivo** e **contra o que já está gravado**. Exceção decidida (P-65, seção 3): o
   colaborador já cadastrado **igual** (mesma matrícula, mesma grafia, mesmos dados) entra no relatório como **aviso**.
-- **Nunca** há desempate automático. O desempate "fica com o menor id" da migração `20261009120000` foi só para tratar
+- **Nunca** há desempate automático. Isso vale também para **linhas idênticas repetidas**: todas as ocorrências vão para
+  o relatório (antes o motor mantinha a primeira e apontava só as seguintes; corrigido na fase A). O desempate "fica com o menor id" da migração `20261009120000` foi só para tratar
   os dados fictícios de QA do banco de Development; **não se aplica à carga**.
 - Ligações: **P-62** (formato da matrícula) e **item 9 da pauta do Tadeu / P-36** (carga "tudo ou nada" × "grava as
   certas"): a linha repetida entra no relatório nos dois casos; o que muda é se as demais linhas são gravadas.
@@ -45,8 +46,8 @@ fase B, junto com a gravação.
 ### Fluxo e telas (DP)
 1. Menu **"Importar colaboradores"** → `/importacoes/colaboradores` (permissão "Importador de planilhas — criar"; o seed
    dá ao DP). Escolha do arquivo (`.csv`), aviso fixo "somente arquivos fictícios até o registro LGPD", botão "Ver prévia".
-2. **Prévia:** totais (linhas lidas, novas, já cadastradas iguais, com erro, linhas em branco, colunas ignoradas); as
-   20 primeiras linhas válidas; o **relatório** (linha, coluna, tipo erro/aviso, motivo — **nunca o valor da célula**),
+2. **Prévia** (`/importacoes/:id`): totais (linhas lidas, novas, já cadastradas iguais, com erro, linhas em branco, colunas ignoradas); uma
+   **amostra** com as 20 primeiras linhas válidas (para conferir a leitura; não é uma listagem, por isso não segue o grid); o **relatório** (linha, coluna, tipo erro/aviso, motivo — **nunca o valor da célula**),
    no grid F38, com CSV (F-07) e cartões no celular.
 3. A tela explica a numeração: **"Linha 1 = cabeçalho; linha 2 = primeira linha de dados (como no Excel)."**
 4. Aviso da gravação desligada (acima).
@@ -59,6 +60,8 @@ relatório respondem 403. Sem nenhuma das duas: sem menu, tela "sem permissão" 
 - `POST /api/importacoes/colaboradores/previa` — corpo **binário** (`text/csv` ou `application/octet-stream`, até
   **1 MB**), nome do arquivo no cabeçalho `X-Nome-Arquivo` (codificado com `encodeURIComponent`). Responde totais,
   prévia, colunas ignoradas e o id da prévia.
+- `GET /api/importacoes/:id` — resumo da prévia (a tela da prévia tem endereço próprio: refresh e voltar/avançar
+  funcionam, lição B9).
 - `GET /api/importacoes/:id/relatorio?(parâmetros do grid F38)` e `GET /api/importacoes/:id/relatorio.csv`.
   Só a pessoa que gerou a prévia a consulta ([DECISÃO TÉCNICA DE SEGURANÇA]: outra pessoa recebe 404).
 - Em todas: permissão "Importador — criar" conferida **antes de ler o corpo** (403 antes de 415/413/400).

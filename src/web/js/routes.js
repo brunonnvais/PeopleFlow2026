@@ -1,6 +1,7 @@
 // Tabela de rotas (sem DOM, testável no Node). O estado navegável fica na URL (lição B9 do protótipo).
 // public: acessível sem login. Toda outra tela exige sessão (a proteção real dos dados é sempre no servidor).
-// permission: "módulo:ação" que mostra o item de menu (F35); sem ela o item some e a API responde 403.
+// permission: "módulo:ação" que mostra o item de menu (F35); sem ela o item some e a API responde 403. Várias separadas
+// por "|" = basta uma (ex.: o importador aparece para quem tem "ver" ou "criar").
 // Rotas com parâmetro (pattern): o id vem da URL, mas quem decide o acesso é sempre o servidor; o título da aba nunca
 // repete o id (lição B9).
 
@@ -24,6 +25,18 @@ export const ROUTES = Object.freeze([
   { path: '/perfis', title: 'Perfis de acesso', page: 'profiles', permission: 'access-profiles:view' },
   { path: '/perfis/novo', title: 'Novo perfil', page: 'profileNew', section: '/perfis' },
   { pattern: new RegExp(`^/perfis/${ID}$`), title: 'Perfil de acesso', page: 'profileDetail', section: '/perfis' },
+  {
+    path: '/importacoes/colaboradores',
+    title: 'Importar colaboradores',
+    page: 'importUpload',
+    permission: 'imports:view|imports:create',
+  },
+  {
+    pattern: new RegExp(`^/importacoes/${ID}$`),
+    title: 'Prévia da importação',
+    page: 'importPreview',
+    section: '/importacoes/colaboradores',
+  },
   { path: LOGIN_PATH, title: 'Entrar', page: 'login', public: true },
 ]);
 

@@ -1,7 +1,8 @@
 // Varredura de segredos nos arquivos do repositório (versionados e novos não ignorados).
 // [DECISÃO TÉCNICA] script próprio, sem dependência externa; substituível por ferramenta da casa (gitleaks, etc.).
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const PATTERNS = [
   { name: 'chave privada', regex: /-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/ },
@@ -14,15 +15,28 @@ const PATTERNS = [
 ];
 
 const ALLOWED_FILES = new Set(['scripts/secret-scan.js']);
+// Pastas no .gitignore que a varredura também lê: arquivos FICTÍCIOS gerados pelo projeto (F40, npm run import:exemplos).
+export const IGNORED_DIRS_SCANNED = Object.freeze(['exemplos-importacao']);
 const BINARY = /\.(pdf|png|jpg|jpeg|ico|woff2?|zip)$/i;
 
 export function scanText(text) {
   return PATTERNS.filter((p) => p.regex.test(text)).map((p) => p.name);
 }
 
+/** Arquivos de pastas no .gitignore que também são lidos (o git ls-files não os lista). */
+export function filesInScannedDirs(dirs = IGNORED_DIRS_SCANNED) {
+  return dirs
+    .filter((dir) => existsSync(dir))
+    .flatMap((dir) =>
+      readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name).replaceAll('\\', '/')),
+    );
+}
+
 function listFiles() {
   const output = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' });
-  return output.split('\n').filter(Boolean);
+  return [...output.split('\n').filter(Boolean), ...filesInScannedDirs()];
 }
 
 function main() {

@@ -64,3 +64,23 @@ export async function requestJson(method, path, body) {
     return { status: 0, body: {} };
   }
 }
+
+/**
+ * Envio de arquivo (F40): os BYTES do arquivo no corpo, como estão (o servidor confere a codificação de novo), e o nome
+ * em X-Nome-Arquivo (encodeURIComponent: o nome é texto não confiável e pode ter acento). Resolve com { status, body }.
+ * @param {string} path
+ * @param {File} file
+ */
+export async function uploadFile(path, file) {
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { accept: 'application/json', 'content-type': 'text/csv', 'x-nome-arquivo': encodeURIComponent(file.name) },
+      body: await file.arrayBuffer(),
+    });
+    return { status: response.status, body: await response.json().catch(() => ({})) };
+  } catch {
+    return { status: 0, body: {} };
+  }
+}

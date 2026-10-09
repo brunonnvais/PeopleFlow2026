@@ -18,6 +18,7 @@
     "test:integration": "node scripts/prisma-generate-if-needed.js && node --env-file-if-exists=.env --test \"tests/integration/**/*.test.js\"",
     "test:e2e": "playwright test",
     "secrets:scan": "node scripts/secret-scan.js",
+    "import:exemplos": "node scripts/generate-import-samples.js",
     "audit": "npm audit --audit-level=high",
     "db:up": "docker compose up -d mysql",
     "db:down": "docker compose down",

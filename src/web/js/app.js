@@ -9,6 +9,7 @@ import { loginPage } from './pages/login.js';
 import { collaboratorsPage } from './pages/collaborators.js';
 import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborator.js';
 import { profilesPage, profileDetailPage, profileFormPage } from './pages/profiles.js';
+import { importPreviewPage, importUploadPage } from './pages/imports.js';
 
 let currentUser = null;
 let returnTo = '/';
@@ -35,6 +36,8 @@ const pages = {
   profiles: (_route, context) => profilesPage(context),
   profileNew: (_route, context) => profileFormPage(context),
   profileDetail: (route, context) => profileDetailPage(route.params.id, context),
+  importUpload: (_route, context) => importUploadPage(context),
+  importPreview: (route, context) => importPreviewPage(route.params.id, context),
   login: () => loginPage({ onSuccess: () => start(returnTo, { focus: true }) }),
   notFound: () => [
     el('h1', {}, ['Página não encontrada']),
@@ -51,7 +54,7 @@ function renderUser() {
   // Itens de menu por permissão (F35, P-51): só para a interface; a API protege de verdade (403).
   const permissions = new Set(currentUser?.permissions ?? []);
   for (const link of document.querySelectorAll('.pf-nav a[data-permission]')) {
-    link.hidden = !permissions.has(link.dataset.permission);
+    link.hidden = !link.dataset.permission.split('|').some((permission) => permissions.has(permission));
   }
 
   if (!currentUser) {

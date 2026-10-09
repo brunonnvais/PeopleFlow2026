@@ -21,7 +21,7 @@ function display(column, value) {
 
 /** Classe da célula: principal (título do cartão) e sem quebra para datas e listas (ex.: "08/02/2016", "Afastado"). */
 const cellClass = (column) =>
-  [column.principal ? 'pf-grid-principal' : '', column.tipo === 'data' || column.tipo === 'lista' ? 'pf-grid-nowrap' : '']
+  [column.principal ? 'pf-grid-principal' : '', ['data', 'lista', 'numero'].includes(column.tipo) ? 'pf-grid-nowrap' : '']
     .filter(Boolean)
     .join(' ');
 

@@ -1166,6 +1166,16 @@ body[data-layout='login'] .pf-main {
   font-weight: 600;
 }
 
+/* F40 fase A: gravação da carga desligada (item 9 da pauta / P-36). */
+.pf-import-commit-off {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-left: 4px solid var(--pf-warning);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
 /* Aviso junto da caixa de permissão sensível (P-48): só informação, não bloqueia. */
 .pf-matrix-warning {
   margin: 0.25rem 0 0.5rem;

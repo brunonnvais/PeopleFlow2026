@@ -20,6 +20,8 @@ dados-reais/
 *.xls
 *.csv
 !tests/**/fixtures/**/*.csv
+# Arquivos FICTÍCIOS gerados por npm run import:exemplos (F40); a varredura de segredos também lê esta pasta
+exemplos-importacao/
 
 # Sistema/editores
 .DS_Store
