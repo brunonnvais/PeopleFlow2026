@@ -106,7 +106,13 @@ function setMenuOpen(open) {
 
 menuButton.addEventListener('click', () => setMenuOpen(sidebar.dataset.open !== 'true'));
 
-// Tocar no fundo escurecido fecha o menu e devolve o foco ao botão (como o Esc).
+// Tocar no fundo escurecido fecha o menu e devolve o foco ao botão (como o Esc). O pointerdown/mousedown no fundo não
+// pode levar o foco para o body (ação padrão do navegador), seja qual for a ordem dos eventos de toque do aparelho.
+// Após toque ou clique o navegador não desenha o anel de foco (:focus-visible), mas o foco está no botão.
+for (const type of ['pointerdown', 'mousedown']) {
+  backdrop.addEventListener(type, (event) => event.preventDefault());
+}
+
 backdrop.addEventListener('click', () => {
   setMenuOpen(false);
   menuButton.focus();

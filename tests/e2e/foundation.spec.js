@@ -290,6 +290,24 @@ test.describe('com sessão', () => {
       await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeFocused();
     });
 
+    for (const how of ['toque', 'clique de mouse']) {
+      test(`fechar pelo fundo escurecido (${how}): o foco volta ao botão e continua lá (não vai para o body)`, async ({ page }) => {
+        await page.goto('/');
+        await expect(page.locator('.pf-user-name')).toBeVisible();
+        await page.getByRole('button', { name: 'Abrir menu' }).tap();
+        await expect(page.locator('.pf-backdrop')).toBeVisible();
+        if (how === 'toque') {
+          await page.touchscreen.tap(330, 400);
+        } else {
+          await page.mouse.click(330, 400);
+        }
+
+        await expect(page.locator('.pf-backdrop')).toBeHidden();
+        await page.waitForTimeout(300); // nada assíncrono pode tirar o foco depois
+        expect(await page.evaluate(() => document.activeElement?.classList.contains('pf-menu-button'))).toBe(true);
+      });
+    }
+
     test('menu do celular fecha com Esc e devolve o foco ao botão', async ({ page }) => {
       await page.goto('/');
       await page.getByRole('button', { name: 'Abrir menu' }).tap();
