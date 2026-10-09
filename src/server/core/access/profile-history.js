@@ -15,6 +15,17 @@ const display = (spec, value) =>
 export const permissionLabel = (module, action) =>
   `${MODULES[module]?.label ?? module} · ${(ACTIONS[action] ?? action).toLocaleLowerCase('pt-BR')}`;
 
+/**
+ * Nome da operação: cadastro; "Inativação"/"Ativação" quando muda a situação (coerente com o "Desligamento" do F39,
+ * QA de 09/10/2026; vale também para entradas antigas da trilha); "Alteração" no resto.
+ */
+function operationOf(before, after) {
+  if (before === null) return 'Cadastro';
+  if (before.active === true && after.active === false) return 'Inativação';
+  if (before.active === false && after.active === true) return 'Ativação';
+  return 'Alteração';
+}
+
 /** Item do histórico do perfil a partir de uma entrada já projetada. */
 export function presentProfileHistoryEntry(entry, who) {
   const base = historyItemBase(entry, who);
@@ -38,7 +49,7 @@ export function presentProfileHistoryEntry(entry, who) {
           antes: display(spec, before[spec.field]),
           depois: display(spec, after[spec.field]),
         }));
-  return { ...base, operacao: before === null ? 'Cadastro' : 'Alteração', mudancas };
+  return { ...base, operacao: operationOf(before, after), mudancas };
 }
 
 /**

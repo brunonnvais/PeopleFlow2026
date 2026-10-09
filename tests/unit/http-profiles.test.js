@@ -37,14 +37,14 @@ test('F35-TC-040 os 5 perfis: só o ADMIN vê e altera perfis; os demais recebem
   });
 });
 
-test('F35-TC-041 lista no grid: 5 oficiais, busca e filtro por tipo; sem CSV', async () => {
+test('F35-TC-041 lista no grid: 5 oficiais, busca e filtro por tipo; o ADMIN pode exportar (P-64)', async () => {
   await withCollaboratorServer(async ({ get }) => {
     const body = await (await get('/api/perfis', 'admin')).json();
     assert.deepEqual(
       body.itens.map((item) => item.codigo),
       ['ADMIN', 'COLABORADOR', 'DP', 'GESTOR', 'RH'],
     );
-    assert.deepEqual([body.total, body.podeExportar, body.podeCriar], [5, false, true]);
+    assert.deepEqual([body.total, body.podeExportar, body.podeCriar], [5, true, true]);
     assert.equal(body.itens[0].tipo, 'oficial');
     assert.equal((await (await get('/api/perfis?busca=pessoal', 'admin')).json()).total, 1);
     assert.equal((await (await get('/api/perfis?filtro.tipo=criado', 'admin')).json()).total, 0);
@@ -65,7 +65,7 @@ test('F35-TC-042 novo perfil: todos os erros de uma vez; nome único sem maiúsc
     assert.equal(created.status, 201);
     const body = await created.json();
     assert.deepEqual([body.codigo, body.ativo, body.oficial, body.podeInativar], ['AUDITORIA', true, false, true]);
-    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 15);
+    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 16);
     assert.ok(body.matriz.flatMap((entry) => entry.acoes).every((item) => item.concedida === false));
   });
 });
@@ -154,5 +154,68 @@ test('F35-TC-047 histórico do perfil: "Permissão retirada · Cadastro de colab
       mudancas: [{ campo: 'Cadastro de colaboradores · exportar', antes: 'Sim', depois: 'Não' }],
     });
     assert.equal((await get(`/api/perfis/${dpId}/historico`, 'dp')).status, 403); // DP vê trilha, mas não administra perfis
+  });
+});
+
+test('F35-TC-048 CSV da lista de perfis (F-07): respeita busca e filtro; BOM, ";" e CRLF; só com "perfis × exportar"', async () => {
+  await withCollaboratorServer(async ({ get, send }) => {
+    const all = await get('/api/perfis/exportar.csv', 'admin');
+    assert.equal(all.status, 200);
+    assert.match(all.headers.get('content-type'), /^text\/csv; charset=utf-8/);
+    assert.match(all.headers.get('content-disposition'), /^attachment; filename="peopleflow-perfis-\d{4}-\d{2}-\d{2}\.csv"$/);
+    const bytes = Buffer.from(await all.arrayBuffer());
+    assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]); // BOM (o text() do fetch o removeria)
+    const lines = bytes.subarray(3).toString('utf8').split('\r\n');
+    assert.deepEqual(lines, [
+      'Código;Nome;Situação;Tipo',
+      'ADMIN;Administrador;Ativo;Oficial (da especificação)',
+      'COLABORADOR;Colaborador;Ativo;Oficial (da especificação)',
+      'DP;Departamento Pessoal;Ativo;Oficial (da especificação)',
+      'GESTOR;Gestor;Ativo;Oficial (da especificação)',
+      'RH;Recursos Humanos;Ativo;Oficial (da especificação)',
+      '',
+    ]);
+    const filtered = await get('/api/perfis/exportar.csv?busca=pessoal&ordem=nome&direcao=desc', 'admin');
+    assert.deepEqual(
+      Buffer.from(await filtered.arrayBuffer())
+        .subarray(3)
+        .toString('utf8')
+        .split('\r\n')
+        .slice(1),
+      ['DP;Departamento Pessoal;Ativo;Oficial (da especificação)', ''],
+    );
+    assert.equal((await get('/api/perfis/exportar.csv?pagina=2', 'admin')).status, 400); // sem paginação no CSV
+
+    // Sem "exportar": o botão some (podeExportar=false) e a API dá 403; quem nem vê perfis também 403.
+    const adminId = await profileIdByCode(get, 'ADMIN');
+    const detail = await (await get(`/api/perfis/${adminId}`, 'admin')).json();
+    const withoutExport = detail.matriz
+      .flatMap((entry) => entry.acoes.filter((item) => item.concedida).map((item) => ({ modulo: entry.modulo, acao: item.acao })))
+      .filter((item) => !(item.modulo === 'access-profiles' && item.acao === 'export'));
+    assert.equal(
+      (await send('PUT', `/api/perfis/${adminId}/permissoes`, 'admin', { permissoes: withoutExport, versao: detail.versao })).status,
+      200,
+    );
+    assert.equal((await (await get('/api/perfis', 'admin')).json()).podeExportar, false);
+    assert.equal((await get('/api/perfis/exportar.csv', 'admin')).status, 403);
+    for (const key of ['rh', 'dp', 'gestor', 'colaborador']) {
+      assert.equal((await get('/api/perfis/exportar.csv', key)).status, 403, key);
+    }
+  });
+});
+
+test('F35-TC-049 histórico: inativar e ativar aparecem como "Inativação" e "Ativação" (coerente com o "Desligamento")', async () => {
+  await withCollaboratorServer(async ({ get, send }) => {
+    const dpId = await profileIdByCode(get, 'DP');
+    await send('PUT', `/api/perfis/${dpId}/situacao`, 'admin', { ativo: false, versao: 1 });
+    await send('PUT', `/api/perfis/${dpId}/situacao`, 'admin', { ativo: true, versao: 2 });
+    const body = await (await get(`/api/perfis/${dpId}/historico`, 'admin')).json();
+    assert.deepEqual(
+      body.itens.map((item) => [item.operacao, item.mudancas]),
+      [
+        ['Ativação', [{ campo: 'Situação', antes: 'Inativo', depois: 'Ativo' }]],
+        ['Inativação', [{ campo: 'Situação', antes: 'Ativo', depois: 'Inativo' }]],
+      ],
+    );
   });
 });

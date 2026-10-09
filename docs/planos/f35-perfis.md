@@ -13,8 +13,8 @@
 ## 2. Escopo
 **Fase A (esta branch) — perfis e matriz:**
 - **Lista de perfis** (`/perfis`) com o grid F38: código, nome, situação (ativo/inativo), tipo (oficial do seed ou criado
-  na aplicação). Busca e filtro por situação. Botão "Novo perfil" com a permissão de criar. Sem CSV (ninguém tem
-  "perfis × exportar").
+  na aplicação). Busca e filtro por situação. Botão "Novo perfil" com a permissão de criar. **CSV** (F-07, ajuste do QA de 09/10/2026): mesmo padrão
+  do F38 (busca e filtro, ";", UTF-8 com BOM, CRLF), com a ação "perfis × exportar"; no seed só o ADMIN (P-64 provisória).
 - **Detalhe do perfil** (`/perfis/:id`): dados, **matriz** módulo × ação com caixas de seleção, ativar/inativar.
   Cada marcação/desmarcação é **uma alteração** (conceder/retirar) com o aviso da D10 e registro na auditoria; o
   histórico do perfil (F37) aparece para quem tem "auditoria × ver".
@@ -33,11 +33,11 @@ colaborador. **Depende das "Perguntas para o negócio" 1 a 3** (seção 6). O n�
 - Perfil inativo não concede nada; usuário com vários perfis = **união** (assunção P-47). Mudança vale na próxima ação
   (sem cache).
 - **A matriz só mostra as ações que cada módulo usa de fato no código** ([DECISÃO TÉCNICA], derivada do código, sem
-  regra nova) — evita 42 caixas, muitas sem efeito (15 caixas):
+  regra nova) — evita 42 caixas, muitas sem efeito (16 caixas desde o QA de 09/10/2026; eram 15):
 
   | Módulo | Ações na matriz |
   |---|---|
-  | Perfis de acesso | ver, criar, editar |
+  | Perfis de acesso | ver, criar, editar, exportar |
   | Cadastro de colaboradores | ver, criar, editar, exportar |
   | Auditoria | ver |
   | Valores sensíveis da auditoria | ver (marcado como **sensível**; ver pergunta 4) |
@@ -89,7 +89,7 @@ Permissão antes de qualquer validação (403), erros com campo, 409 para versã
    só o DP exporta; ADMIN e DP veem o histórico — está certo?" (P-56 e P-40 já estão na pauta do Tadeu, itens 11 e 12; P-51 ainda não)
 
 ## 7. Decisões e cuidados da revisão (09/10/2026)
-- **Matriz com 15 caixas (o plano dizia 16 por erro de soma; a tabela da seção 3 sempre listou 15), vinda do catálogo do código:** cada módulo declara no catálogo (`core/access/catalog.js`) as
+- **Matriz com 16 caixas (eram 15; o QA de 09/10/2026 incluiu "perfis × exportar" para o CSV da lista), vinda do catálogo do código:** cada módulo declara no catálogo (`core/access/catalog.js`) as
   ações que algum caso de uso usa; uma ação nova passa a aparecer na matriz quando um caso de uso passar a usá-la (e for
   declarada no catálogo junto). Nada de lista fixa na tela.
 - **Nunca ficar sem administrador** (no servidor, com teste de integração): vale para inativar o perfil, para retirar
@@ -114,3 +114,13 @@ Permissão antes de qualquer validação (403), erros com campo, 409 para versã
   (fieldset/legend), alvos de 44 px; a 390×844 a matriz vira lista por módulo, sem rolagem horizontal.
 - **Permissões:** só quem administra perfis vê o menu e as telas; os demais recebem 403 na API e não veem o item. Teste
   com os 5 perfis.
+
+## Ajustes do QA de 09/10/2026 (antes do merge)
+1. **Uma só região de status** (componente compartilhado `components/form-status.js`, F39 e F35): o aviso de sucesso
+   e os erros ficam no mesmo lugar; cada novo envio limpa a região; só um elemento anuncia (role="status" ou "alert").
+2. **CSV da lista de perfis** (F-07) com "perfis × exportar"; seed: só o ADMIN (P-64 provisória).
+3. Histórico: "Inativação" e "Ativação" como operação (coerente com o "Desligamento" do F39).
+4. Depois de gravar um perfil, a tela relê `/api/usuarios/me` e redesenha o menu.
+5. Diálogo de inativar: "Quem usa este perfil perde, na próxima ação, as permissões que vêm só dele."
+6. Permissão sensível marcada: aviso "Permissão sensível: quem pode ver valores sensíveis ainda não foi definido
+   (P-48)." Só aviso; não cria regra.

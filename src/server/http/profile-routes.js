@@ -1,6 +1,7 @@
 // F35 fase A — API de perfis de acesso (padrão da casa: /api/). Nenhuma regra aqui: autorização, último administrador,
 // portão D10 e auditoria ficam no núcleo (access-admin-service). Contrato: docs/planos/f35-perfis.md (seções 4 e 7).
 // - GET  /api/perfis?(parâmetros do grid F38)                    lista
+// - GET  /api/perfis/exportar.csv?(mesmos, sem pagina/tamanho)   exportação (F-07; "perfis × exportar")
 // - POST /api/perfis                { codigo, nome }              novo perfil
 // - GET  /api/perfis/:id                                          detalhe + matriz
 // - PUT  /api/perfis/:id/situacao   { ativo, versao }             ativar/inativar
@@ -10,6 +11,8 @@
 import express from 'express';
 import { AccessDeniedError, ChangeNotApprovedError, ConcurrencyError, NotFoundError, ValidationError } from '../core/shared/errors.js';
 import { ACTIONS } from '../core/access/catalog.js';
+import { ExportTooLargeError } from '../core/grid/grid.js';
+import { sendCsv } from './csv-response.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
@@ -72,6 +75,8 @@ export function createProfileRoutes({ adminService, listService, historyService,
       sendJson(response, 404, { error: 'Perfil não encontrado.' });
     } else if (error instanceof ConcurrencyError) {
       sendJson(response, 409, { error: error.message, codigo: 'conflito' });
+    } else if (error instanceof ExportTooLargeError) {
+      sendJson(response, 413, { error: error.message, total: error.details.total, limite: error.details.limit });
     } else if (error instanceof ChangeNotApprovedError) {
       sendJson(response, 409, {
         error: `${error.message} O fluxo de aprovação ainda não está disponível (P-23). Nada foi gravado.`,
@@ -125,9 +130,14 @@ export function createProfileRoutes({ adminService, listService, historyService,
       tamanho: result.pageSize,
       total: result.total,
       ordem: { coluna: result.sort.key, direcao: result.sort.direction },
-      podeExportar: false,
+      podeExportar: result.canExport,
       podeCriar: result.canCreate,
     });
+  }
+
+  async function exportCsv(request, response, identity) {
+    const params = new URL(request.originalUrl, 'http://localhost').searchParams;
+    await sendCsv(response, await listService.exportCsv(identity, params), { logger, identity, list: 'perfis' });
   }
 
   async function detail(_request, response, identity, id) {
@@ -183,6 +193,7 @@ export function createProfileRoutes({ adminService, listService, historyService,
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/perfis') return read ? [list] : method === 'POST' ? [create, null, 'create'] : null;
+    if (path === '/api/perfis/exportar.csv') return read ? [exportCsv] : null;
     const parts = path.split('/'); // ['', 'api', 'perfis', id, sub?]
     if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'perfis' || !ID_PATTERN.test(parts[3])) {
       return null;

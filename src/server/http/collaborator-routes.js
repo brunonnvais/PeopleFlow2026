@@ -19,6 +19,7 @@ import {
   ValidationError,
 } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
+import { sendCsv } from './csv-response.js';
 import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -203,33 +204,7 @@ export function createCollaboratorRoutes({ listService, writeService = null, his
   }
 
   async function exportCsv(request, response, identity) {
-    const exported = await listService.exportCsv(identity, searchParams(request));
-    response.status(200);
-    response.set({
-      'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${exported.fileName}"`,
-    });
-    try {
-      for await (const chunk of exported.chunks()) {
-        if (!response.write(chunk)) {
-          await new Promise((resolve) => response.once('drain', resolve));
-        }
-      }
-    } catch (error) {
-      // Cabeçalho já enviado: encerra a conexão para o arquivo não parecer completo; detalhe só no log.
-      logger.error('Exportação CSV interrompida.', { correlationId: response.locals.correlationId, error });
-      response.destroy();
-      return;
-    }
-
-    response.end();
-    // P-54 (provisória): exportação no log técnico — quem, qual lista, quantas linhas; nunca os valores dos filtros.
-    logger.info('Exportação CSV.', {
-      userId: identity.userId,
-      lista: 'colaboradores',
-      linhas: exported.total,
-      correlationId: response.locals.correlationId,
-    });
+    await sendCsv(response, await listService.exportCsv(identity, searchParams(request)), { logger, identity, list: 'colaboradores' });
   }
 
   async function detail(_request, response, identity, id) {

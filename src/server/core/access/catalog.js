@@ -17,7 +17,11 @@ export const ACTIONS = Object.freeze({
  * 09/10/2026). Uma ação nova entra aqui junto com o caso de uso que passar a usá-la.
  */
 export const MODULES = Object.freeze({
-  'access-profiles': Object.freeze({ label: 'Perfis de acesso', feature: 'F35', actions: Object.freeze(['view', 'create', 'edit']) }),
+  'access-profiles': Object.freeze({
+    label: 'Perfis de acesso',
+    feature: 'F35',
+    actions: Object.freeze(['view', 'create', 'edit', 'export']),
+  }),
   collaborators: Object.freeze({
     label: 'Cadastro de colaboradores',
     feature: 'F39',

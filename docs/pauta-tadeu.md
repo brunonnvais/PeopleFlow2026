@@ -23,6 +23,7 @@
 | 17 | **Quem pode ver valores sensíveis** (ex.: salários) quando aparecerem no histórico de alterações? (P-48) | (a) **ninguém** por enquanto (como está) · (b) **só o DP** · (c) DP e RH | (a) até existir dado salarial no sistema (entrega 1.1) | Nada na M0 (o cadastro não tem campo sensível) |
 | 18 | **Uma pessoa com dois perfis** (ex.: DP e GESTOR) pode fazer tudo o que qualquer um dos dois permite? (P-47) | (a) **sim, soma** os dois (como está, provisório) · (b) vale só um perfil principal | (a) | Nada (já funciona como em a) |
 | 19 | **Os perfis oficiais** (ADMIN, RH, DP, GESTOR, COLABORADOR) podem ser renomeados ou desativados? (P-63) | (a) **nenhum** renomeado; o ADMIN nunca desativado; os outros podem ser desativados (como está, provisório) · (b) podem ser renomeados | (a) | Nada (já funciona como em a) |
+| 20 | **Quem pode baixar a lista de perfis de acesso em planilha?** (P-64) | (a) **só o ADMIN** (como está, provisório) · (b) ADMIN e quem mais administrar perfis | (a) | Nada (já funciona como em a) |
 
 **Para ciência do Tadeu**
 - Decisões técnicas já tomadas: tela feita sem React/MUI, imitando o comportamento do ImobGest (DV-R12); banco MySQL como diz a especificação, com a mesma ferramenta de banco da casa (DV-R13); login próprio, sem login único com o ImobGest (DV-R14).

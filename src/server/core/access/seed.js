@@ -29,6 +29,8 @@ const grants = (profile, module, actions, origin) => actions.map((action) => ({ 
 export const INITIAL_GRANTS = Object.freeze([
   // [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (P-40): alguém precisa administrar os perfis; a baseline não diz quem.
   ...grants('ADMIN', 'access-profiles', ['view', 'create', 'edit'], '[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-40'),
+  // F-07/P-64 [DECISÃO PROVISÓRIA do Bruno, 09/10/2026]: todo grid tem CSV; o da lista de perfis, só o ADMIN exporta.
+  ...grants('ADMIN', 'access-profiles', ['export'], 'F-07; P-64 (provisória)'),
   // F36: "Parametrização pelo RH".
   ...grants('RH', 'parameters', ['view', 'edit'], 'F36'),
   // F39 [DEF]: "o DP cadastra, edita e desliga o colaborador". Desligar = editar: [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-39.
