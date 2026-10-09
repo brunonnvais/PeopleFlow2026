@@ -53,7 +53,7 @@ Nenhuma foi resolvida no código. Onde a resposta muda comportamento, o código 
 | P-37 | Transições de situação: ativo ↔ afastado pela edição? Readmissão de desligado? Cadastro já como desligado? | Ativo ↔ afastado = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]; o resto bloqueado como pendente |
 | P-38 | O cadastro guarda data (e motivo) do desligamento? (F41 compara "data") | Sem campo; comparação de data de desligamento não realizada |
 | P-39 | "Desligar" usa a ação Editar da matriz ou uma ação própria? | Editar = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] |
-| P-40 | Matriz inicial: quem administra perfis (ADMIN?), quem vê a auditoria, quem vê o cadastro (P-21)? | Seed só com o que tem texto; ADMIN em perfis = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] |
+| P-40 | Matriz inicial: quem administra perfis (ADMIN?), quem vê a auditoria, quem vê o cadastro (P-21)? | Seed só com o que tem texto; ADMIN em perfis = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]. **Auditoria — [DECISÃO PROVISÓRIA do Bruno, 09/10/2026; pendente de confirmação do Tadeu]: ADMIN e DP veem a trilha ("auditoria × ver" no seed)**; RH, GESTOR e COLABORADOR não veem. Valores sensíveis: ninguém (P-48). Cadastro: P-51 |
 | P-41 | D25: "nível de sigilo" é uma escala de níveis por perfil ou permissões por dado sensível? | Nada implementado como D25. A regra específica do S-1200 (F41/D39, "só ao perfil DP") é separada: identidade técnica do perfil oficial DP |
 | P-42 | Quais parâmetros (F36) pertencem à 1.0? | Catálogo vazio; motor testado com definições sintéticas |
 | P-43 | Conferência do F40: tamanho/critério da amostra; contagem comparada com qual total do Alterdata? | Exige contagem declarada = total de linhas e confirmação da amostra |
