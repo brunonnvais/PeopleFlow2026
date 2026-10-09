@@ -160,6 +160,8 @@ GET /api/<recurso>?pagina=1&tamanho=25&ordem=nome&direcao=asc&busca=texto
 - Gera **em lotes** (ex.: 500 linhas por consulta, ordenadas pelo mesmo critério com desempate por `id`) e escreve em fluxo na resposta: memória limitada, sem montar o arquivo inteiro.
 - Cada exportação gera evento no log técnico (quem, qual lista, quantas linhas, **sem** valores de filtro de texto) [DECISÃO TÉCNICA DE SEGURANÇA]. Se a exportação deve entrar na trilha F37 é a pergunta P-54.
 
+**Limitação conhecida (aceita pelo Bruno em 09/10/2026):** a exportação lê em lotes de 500 linhas, não numa leitura única. Se alguém cadastrar ou alterar colaboradores durante a exportação, o arquivo pode refletir a mudança no meio (linha a mais, a menos ou repetida na fronteira de um lote). Também o arquivo é montado inteiro no navegador antes de salvar (até ~1 MB no limite de 10.000 linhas). Revisar se o volume ou o uso mudarem.
+
 **Download no navegador:** link comum para o endpoint (GET). O cookie `SameSite=Strict` impede que outro site dispare a exportação com a sessão do usuário.
 
 ## 6. Comportamento no celular (≤ 768 px)

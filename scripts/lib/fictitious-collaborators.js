@@ -1,6 +1,9 @@
 // Colaboradores FICTÍCIOS para Desenvolvimento (QA) e para o E2E (banco pf_test_e2e). Nenhum dado real: matrículas,
 // funções e unidades são inventadas. Gravados pelo caso de uso real do cadastro (F39) — permissão do DP, portão D10
-// provisório e trilha de auditoria —, como um cadastro de verdade. Idempotente: matrícula já existente é pulada.
+// provisório e trilha de auditoria —, como um cadastro de verdade. Idempotente: matrícula já existente não é recriada;
+// se a versão anterior do seed a gravou com outra admissão ou outro vínculo, é corrigida pelo caso de uso "editar".
+// Sem admissão futura (P-59 sem regra: não confundir os pilotos) e vínculos só os citados na v2.1 (P-60: o campo é
+// texto livre; não há lista fixa no sistema).
 //
 // POLÍTICAS DE TESTE (não são decisão; P-24/P-32 e P-34 continuam em aberto): chave funcional = matrícula; unidade
 // opcional. Valem só para estes dados fictícios.
@@ -26,14 +29,14 @@ const FUNCTIONS = [
   'Porteiro',
   'Recepcionista',
 ];
-const EMPLOYMENT = ['CLT', 'CLT', 'CLT', 'PJ', 'Estágio', 'Temporário'];
+const EMPLOYMENT = ['CLT', 'CLT', 'CLT', 'PJ', 'Terceiro'];
 const UNITS = ['Unidade Norte', 'Unidade Sul', 'Unidade Centro', 'Unidade São João', null];
 
 /** Lista determinística de colaboradores fictícios (a mesma a cada execução). */
 export function fictitiousCollaborators(count) {
   return Array.from({ length: count }, (_, index) => {
     const n = index + 1;
-    const year = 2015 + (n % 12);
+    const year = 2015 + (n % 11); // 2015 a 2025: nenhuma admissão no futuro
     const month = String(1 + (n % 12)).padStart(2, '0');
     const day = String(1 + ((n * 7) % 28)).padStart(2, '0');
     return {
@@ -68,8 +71,19 @@ export async function seedFictitiousCollaborators({ prisma, environment, dpUserI
   });
   const dp = { userId: dpUserId };
   let created = 0;
+  let corrected = 0;
   for (const { input, terminate } of fictitiousCollaborators(count)) {
-    if (await store.findByKey(input.registration)) continue;
+    const existing = await store.findByKey(input.registration);
+    if (existing) {
+      if (existing.admissionDate !== input.admissionDate || existing.employmentType !== input.employmentType) {
+        const changes = { admissionDate: input.admissionDate, employmentType: input.employmentType };
+        await service.update(dp, existing.id, changes, existing.version, randomUUID());
+        corrected += 1;
+      }
+
+      continue;
+    }
+
     const record = await service.register(dp, input, randomUUID());
     if (terminate) {
       await service.terminate(dp, record.id, record.version, randomUUID());
@@ -78,6 +92,6 @@ export async function seedFictitiousCollaborators({ prisma, environment, dpUserI
     created += 1;
   }
 
-  log(`Colaboradores fictícios: ${created} criados, ${count - created} já existiam.`);
+  log(`Colaboradores fictícios: ${created} criados, ${corrected} corrigidos, ${count - created - corrected} sem mudança.`);
   return created;
 }

@@ -79,6 +79,15 @@ Plano: `docs/planos/f38-grid-padrao.md` (aprovado com ajustes).
 | P-55 | Formato do CSV | **Provisória adotada:** ponto e vírgula + UTF-8 com BOM + CRLF (Excel pt-BR) |
 | P-56 | Quem recebe "colaboradores × exportar" no seed? | **[DECISÃO PROVISÓRIA] (Bruno, 08/10/2026):** só o **DP**, até decisão do Tadeu/RH. ADMIN e RH veem a lista, mas não exportam |
 
+## E2.1. Perguntas do QA da lista de colaboradores (09/10/2026) — para o Tadeu/RH
+Registradas pelo Bruno no QA do F38. **Nenhuma foi decidida pelo agente.**
+
+| ID | Pergunta | Situação atual no sistema |
+|---|---|---|
+| P-58 | A lista não tem coluna **"Nome"**. A v2.1 (F39) descreve o cadastro mínimo com matrícula, admissão, função, vínculo e unidade, sem citar nome. Sem nome o RH dificilmente identifica as pessoas. **O nome faz parte do cadastro? Há restrição de LGPD na listagem?** (relaciona-se com P-17) | Sem campo nome (cadastro só com os campos da v2.1). Nada inventado |
+| P-59 | O cadastro deve aceitar **admissão com data futura**? | **Sem regra**: hoje aceita qualquer data válida. O seed fictício foi corrigido para não ter datas futuras (não confundir os pilotos) |
+| P-60 | O campo **vínculo** é texto livre ou uma lista fechada? A v2.1 só cita CLT, PJ e Terceiro (F01, como cor no organograma). Terceiros (F18) e PJ (F19) têm cadastros próprios em outras entregas | **Texto livre** (obrigatório, até 200 caracteres). **Não existe lista fixa no sistema.** O seed fictício usa só CLT, PJ e Terceiro |
+
 ## E3. Perguntas para a Priscila (padrão da casa) — contraste do guia (08/10/2026) — **ENCERRADAS pela F-10**
 **Encerradas em 08/10/2026:** com a F-10 o visual não segue mais o guia da casa, então estas perguntas deixaram de valer. Mantidas só como histórico.
 Com o guia integral (F-09), as cores ficam exatamente como no guia. Estes pares reprovam o AA da WCAG 2.x (texto normal ≥ 4,5:1; componente de interface ≥ 3:1):
