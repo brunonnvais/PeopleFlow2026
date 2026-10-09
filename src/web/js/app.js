@@ -11,6 +11,9 @@ import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborat
 
 let currentUser = null;
 let returnTo = '/';
+// Enquanto a sessão não foi verificada no servidor, a navegação só atualiza o endereço: a primeira tela é desenhada
+// quando a verificação termina, com o endereço ATUAL (um clique feito nesse intervalo não é desfeito — lição B10).
+let sessionChecked = false;
 let flash = null; // aviso de uma tela para a próxima (ex.: "alteração gravada"), consumido uma vez
 
 const pages = {
@@ -158,6 +161,10 @@ function navigate(href, { replace = false, focus = true } = {}) {
     window.history[replace ? 'replaceState' : 'pushState']({}, '', href);
   }
 
+  if (!sessionChecked) {
+    return; // start() desenha a tela do endereço atual quando a sessão for conhecida
+  }
+
   setMenuOpen(false);
   render();
   if (focus && document.body.dataset.layout === 'app') {
@@ -176,10 +183,13 @@ document.addEventListener('click', (event) => {
   navigate(link.getAttribute('href'));
 });
 
-window.addEventListener('popstate', render);
+window.addEventListener('popstate', () => sessionChecked && render());
 
-/** Verifica a sessão no servidor e mostra a tela pedida (ou o login). */
-async function start(path = window.location.pathname + window.location.search, { focus = false } = {}) {
+/**
+ * Verifica a sessão no servidor e mostra a tela pedida (ou o login).
+ * @param {string} [path] destino explícito (ex.: volta após o login); sem ele, o endereço ATUAL depois da verificação.
+ */
+async function start(path, { focus = false } = {}) {
   try {
     currentUser = await fetchCurrentUser();
   } catch {
@@ -192,7 +202,9 @@ async function start(path = window.location.pathname + window.location.search, {
     return;
   }
 
-  navigate(path === LOGIN_PATH ? '/' : path, { replace: true, focus });
+  sessionChecked = true;
+  const target = path ?? window.location.pathname + window.location.search;
+  navigate(target === LOGIN_PATH ? '/' : target, { replace: true, focus });
 }
 
 start();

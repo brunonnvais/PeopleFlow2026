@@ -181,6 +181,20 @@ test.describe('com sessão', () => {
     expect(response.headers()['content-security-policy']).toContain("default-src 'self'");
   });
 
+  test('clique no menu enquanto a sessão ainda é verificada não é desfeito quando a verificação termina (B10)', async ({ page }) => {
+    // Verificação de sessão lenta: o clique acontece antes de ela terminar.
+    await page.route('**/api/usuarios/me', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await route.continue();
+    });
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Situação do projeto' }).click();
+    await expect(page).toHaveURL(/\/sobre$/);
+    await expect(page.locator('h1')).toHaveText('Situação do projeto');
+    await page.waitForTimeout(300);
+    await expect(page).toHaveURL(/\/sobre$/); // continua na tela escolhida depois da verificação
+  });
+
   test('navegação por um clique, URL como estado, voltar/avançar e refresh', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Situação do projeto' }).click();
