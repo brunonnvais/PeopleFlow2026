@@ -219,3 +219,19 @@ test.describe('celular 390×844', () => {
     await expect(rows(page).first().locator('td').first()).toHaveText('F-0030');
   });
 });
+
+test.describe('painel de filtros em telas largas', () => {
+  for (const width of [1280, 2400]) {
+    test(`a ${width} px, todos os campos de filtro têm a mesma altura (44 px), sem esticar`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signIn(page);
+      await openList(page);
+      await page.getByRole('button', { name: 'Filtros' }).click();
+      const heights = await page.$$eval('.pf-grid-filters input:not([type="checkbox"])', (inputs) =>
+        inputs.map((input) => Math.round(input.getBoundingClientRect().height)),
+      );
+      expect(heights.length).toBe(6);
+      expect(new Set(heights)).toEqual(new Set([44]));
+    });
+  }
+});
