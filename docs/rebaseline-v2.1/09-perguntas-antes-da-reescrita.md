@@ -17,7 +17,7 @@
 ## Bloqueadoras para a carga com dados reais (0.8) e para fechar a M0
 | # | Pergunta |
 |---|---|
-| P-25 | A conversão PDF → CSV será feita por IA (qual ferramenta, contrato/plano, retenção, autorização, base legal, responsável) ou localmente? (doc 07) |
+| P-25 | A conversão PDF → CSV será feita por IA (qual ferramenta, contrato/plano, retenção, autorização, base legal, responsável) ou localmente? (doc 07) **Anotação de 09/10/2026:** o cronograma de 09/10 fixa a importação do Alterdata **em CSV, sem PDF**; se confirmado, a conversão PDF → CSV (e a IA) deixa de ser necessária. **Pendente de confirmação** |
 | P-26 | Quem autoriza formalmente o envio de dados reais e quem é o responsável LGPD? |
 | P-27 | Retenção dos arquivos (PDF, CSV, XML, relatório de erros) no PeopleFlow e fora dele |
 | P-31 | Ambiente de homologação com dados reais: onde, com que controle de acesso? (9.2 exige homologar com dados reais) |
