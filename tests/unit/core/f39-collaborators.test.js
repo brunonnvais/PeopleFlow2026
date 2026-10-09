@@ -208,3 +208,21 @@ test('F39-TC-012 portão D10 recusando: nada é gravado nem auditado', async () 
   assert.equal((await store.list()).length, 0);
   assert.equal((await world.audit.list()).length, 0);
 });
+
+test('F39-TC-020 salvar sem mudança (inclusive só espaços extras): não grava, não passa pelo portão, sem trilha, mesma versão', async () => {
+  const { world, service, dp } = await setup();
+  const created = await service.register(dp, SYNTHETIC, 'c1');
+  const gateCalls = world.gateRequests.length;
+  const auditCount = (await world.audit.list()).length;
+
+  const same = await service.update(dp, created.id, { jobFunction: created.jobFunction }, 1, 'c2');
+  const spaced = await service.update(dp, created.id, { jobFunction: `  ${created.jobFunction}   `, unit: ` ${created.unit} ` }, 1, 'c3');
+  assert.equal(same.version, 1);
+  assert.equal(spaced.version, 1);
+  assert.equal(world.gateRequests.length, gateCalls);
+  assert.equal((await world.audit.list()).length, auditCount);
+
+  const changed = await service.update(dp, created.id, { jobFunction: 'Outra função' }, 1, 'c4');
+  assert.equal(changed.version, 2);
+  assert.equal((await world.audit.list()).length, auditCount + 1);
+});

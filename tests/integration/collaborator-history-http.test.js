@@ -97,3 +97,38 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
     assert.equal(response.status, 403, login);
   }
 });
+
+test('F37-TC-041 MySQL: PUT idêntico (ou só com espaços extras) não cria auditoria nem muda a versão', async () => {
+  const dp = await sessionOf('dp.ficticio');
+  const send = (method, path, body) =>
+    fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', origin: base, cookie: dp },
+      body: JSON.stringify(body),
+    });
+  const values = {
+    matricula: 'HIST-0002',
+    admissao: '2025-05-02',
+    funcao: 'Conferente',
+    vinculo: 'CLT',
+    unidade: 'Unidade Sul',
+    situacao: 'ativo',
+  };
+  const { id } = await (await send('POST', '/api/colaboradores', values)).json();
+  const count = async () =>
+    Number((await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_id` = ?', id))[0].n);
+  const version = async () =>
+    Number((await database.prisma.$queryRawUnsafe('SELECT `version` AS v FROM `collaborators` WHERE `id` = ?', id))[0].v);
+  assert.deepEqual([await count(), await version()], [1, 1]);
+
+  for (const body of [
+    { ...values, versao: 1 },
+    { ...values, funcao: '  Conferente  ', unidade: 'Unidade   Sul ', versao: 1 },
+  ]) {
+    const response = await send('PUT', `/api/colaboradores/${id}`, body);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).semMudanca, true);
+  }
+
+  assert.deepEqual([await count(), await version()], [1, 1]);
+});

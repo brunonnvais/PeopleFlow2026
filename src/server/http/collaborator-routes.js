@@ -249,9 +249,15 @@ export function createCollaboratorRoutes({ listService, writeService = null, his
     const service = requireWrite();
     const body = await readBody(request, response);
     const input = readInput(body, { allowVersion: true });
-    const record = await service.update(identity, id, input, readVersion(body), response.locals.correlationId);
-    logWrite('update', identity, id, response);
-    sendJson(response, 200, toApiDetail(record, true));
+    const version = readVersion(body);
+    const record = await service.update(identity, id, input, version, response.locals.correlationId);
+    // Sem mudança nos campos: nada foi gravado (mesma versão, sem trilha). A tela diz "Nenhuma alteração para salvar."
+    const unchanged = record.version === version;
+    if (!unchanged) {
+      logWrite('update', identity, id, response);
+    }
+
+    sendJson(response, 200, { ...toApiDetail(record, true), semMudanca: unchanged });
   }
 
   async function terminate(request, response, identity, id) {

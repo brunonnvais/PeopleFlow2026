@@ -84,3 +84,19 @@ test('F37-TC-033 /api/usuarios/me informa "audit:view" só para quem vê o hist�
     }
   });
 });
+
+test('F37-TC-034 salvar sem mudança: 200 com semMudanca, mesma versão e nenhum item novo no histórico', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const { id } = await (await send('POST', '/api/colaboradores', 'dp', NEW)).json();
+      const same = await send('PUT', `/api/colaboradores/${id}`, 'dp', { ...NEW, funcao: '  Conferente ', versao: 1 });
+      assert.equal(same.status, 200);
+      const body = await same.json();
+      assert.deepEqual([body.semMudanca, body.versao], [true, 1]);
+      assert.equal((await (await get(`/api/colaboradores/${id}/historico`, 'dp')).json()).total, 1); // só o cadastro
+      const changed = await (await send('PUT', `/api/colaboradores/${id}`, 'dp', { funcao: 'Outra', versao: 1 })).json();
+      assert.deepEqual([changed.semMudanca, changed.versao], [false, 2]);
+    },
+    { writable: true },
+  );
+});

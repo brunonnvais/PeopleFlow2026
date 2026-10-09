@@ -322,7 +322,8 @@ export function collaboratorFormPage(id, { user, navigate }) {
       save.disabled = false;
 
       if (status === 200 || status === 201) {
-        navigate(`/colaboradores/${encodeURIComponent(body.id)}`, { notice: SAVED });
+        // Salvar sem mudança não grava nada nem cria item no histórico (F37).
+        navigate(`/colaboradores/${encodeURIComponent(body.id)}`, { notice: body.semMudanca ? 'Nenhuma alteração para salvar.' : SAVED });
         return;
       }
 

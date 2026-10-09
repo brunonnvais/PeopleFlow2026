@@ -1,7 +1,7 @@
 // F39 — Casos de uso do cadastro: o DP cadastra, edita e desliga (F39 [DEF]). Toda escrita: F35 + portão D10 + auditoria (F37).
 // Identidade técnica opaca (id gerado). A CHAVE FUNCIONAL é política injetada obrigatória (P-24, P-32): o código não escolhe.
 import { randomUUID } from 'node:crypto';
-import { assertEditTransition, assertInitialStatus, buildCollaboratorData } from './collaborator.js';
+import { assertEditTransition, assertInitialStatus, buildCollaboratorData, COLLABORATOR_FIELDS } from './collaborator.js';
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, ValidationError, requirePolicy } from '../shared/errors.js';
 
@@ -102,6 +102,12 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
 
       const data = buildCollaboratorData({ ...snapshot(before), ...changes }, policy);
       assertEditTransition(before.status, data.status);
+      // Nada mudou nos campos (depois da normalização, ex.: espaços extras): não grava, não passa pelo portão D10, não
+      // registra trilha e não incrementa a versão — salvar sem mudança não polui a auditoria (QA de 09/10/2026).
+      if (Object.keys(COLLABORATOR_FIELDS).every((field) => (before[field] ?? null) === (data[field] ?? null))) {
+        return before;
+      }
+
       const key = functionalKey(data);
       await assertKeyAvailable(key, id);
       const after = { id, ...data, version: before.version + 1 };

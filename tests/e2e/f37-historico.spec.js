@@ -115,6 +115,18 @@ test('"Carregar mais": 20 por vez, o botão some na última página e o foco vai
   await expect(items.last()).toContainText('Cadastro');
 });
 
+test('salvar sem mudar nada: "Nenhuma alteração para salvar." e nenhum item novo no histórico', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page);
+  const created = await createCollaborator(page);
+  await page.goto(`/colaboradores/${created.id}/editar`);
+  await page.getByLabel('Função').fill('  Conferente  '); // só espaços extras: normaliza para o mesmo valor
+  await page.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(page.locator('.pf-flash')).toHaveText('Nenhuma alteração para salvar.');
+  await expect(page.locator('.pf-history-item')).toHaveCount(1);
+  await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro');
+});
+
 test.describe('celular 390×844', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
