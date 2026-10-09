@@ -12,10 +12,23 @@ import { createAuthorizer, unionOfActiveProfiles } from './core/access/authorize
 import { createPrismaCollaboratorStore } from './adapters/prisma/prisma-collaborator-store.js';
 import { createCollaboratorListService } from './core/collaborators/collaborator-list-service.js';
 import { createCollaboratorRoutes } from './http/collaborator-routes.js';
+import { createPrismaAuditStore } from './adapters/prisma/prisma-audit-store.js';
+import { createAuditTrail } from './core/audit/audit-trail.js';
+import { DIRECT_GATE_ENVIRONMENTS, selectChangeGate } from './core/audit/change-gate.js';
+import { createCollaboratorService } from './core/collaborators/collaborator-service.js';
+
+/**
+ * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
+ * declaradas — [ASSUNÇÃO TÉCNICA TEMPORÁRIA], nunca decisão: chave = matrícula (P-24/P-32) e unidade opcional (P-33/P-34).
+ * Em qualquer outro ambiente: null → a escrita do cadastro fica indisponível (falha fechada) até a decisão.
+ */
+function collaboratorPoliciesFor(environment) {
+  return DIRECT_GATE_ENVIRONMENTS.includes(environment) ? { keyOf: (data) => data.registration, unitRequired: false } : null;
+}
 
 /**
  * @param {{ prisma: object, logger: object,
- *           config: { trustProxy: string, auth: { jwtSecret: string, sessionMinutes: number, maxSessionHours: number,
+ *           config: { environment?: string, trustProxy: string, auth: { jwtSecret: string, sessionMinutes: number, maxSessionHours: number,
  *                     publicOrigin: string|null } } }} deps
  */
 export function composeApp({ prisma, logger, config }) {
@@ -24,13 +37,38 @@ export function composeApp({ prisma, logger, config }) {
   const credentials = createPrismaCredentialStore(context);
   // P-47: união das permissões dos perfis ativos ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA], a mesma do núcleo M0-B0).
   const authorizer = createAuthorizer({ store: accessStore, combineProfiles: unionOfActiveProfiles });
+  const collaboratorStore = createPrismaCollaboratorStore(context);
+  // D10: portão por ambiente — development/test aplica direto (NÃO cumpre D10); qualquer outro recusa toda escrita.
+  const gate = selectChangeGate({ environment: config.environment });
+  const policies = collaboratorPoliciesFor(config.environment);
+  const writeService = policies
+    ? createCollaboratorService({
+        store: collaboratorStore,
+        authorizer,
+        gate,
+        audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
+        transaction: context.transaction,
+        ...policies,
+      })
+    : null;
+  const readUser = createCurrentUserReader({ accessStore, credentials, authorizer });
+  // A tela mostra o aviso da D10 conforme o servidor (nunca por suposição do navegador). Nenhum modo cumpre D10.
+  const d10 = {
+    cumprida: gate.d10Compliant === true,
+    modo: gate.kind === 'provisional-direct' ? 'aplica-direto-desenvolvimento' : 'recusa',
+  };
+  const describeUser = async (userId) => {
+    const user = await readUser(userId);
+    return user ? { ...user, d10 } : null;
+  };
 
   return createApp({
     logger,
     trustProxy: config.trustProxy,
     apiRoutes: [
       createCollaboratorRoutes({
-        listService: createCollaboratorListService({ store: createPrismaCollaboratorStore(context), authorizer }),
+        listService: createCollaboratorListService({ store: collaboratorStore, authorizer }),
+        writeService,
         logger,
       }),
     ],
@@ -46,7 +84,7 @@ export function composeApp({ prisma, logger, config }) {
         maxSessionHours: config.auth.maxSessionHours,
       }),
       sessionState: credentials,
-      describeUser: createCurrentUserReader({ accessStore, credentials, authorizer }),
+      describeUser,
       publicOrigin: config.auth.publicOrigin,
     },
   });

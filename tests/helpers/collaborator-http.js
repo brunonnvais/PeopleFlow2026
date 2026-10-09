@@ -1,0 +1,116 @@
+// Servidor HTTP de teste da API de colaboradores (F38/F39): app real, sessão real (login próprio), seed de F35 e
+// repositórios em memória. Usuários FICTÍCIOS (<perfil>.ficticio) com senha aleatória gerada no teste.
+// Opções: store (repositório de colaboradores), writable (monta a escrita com POLÍTICAS DE TESTE), gate (portão D10).
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { createApp } from '../../src/server/http/app.js';
+import { createLogger } from '../../src/server/logger.js';
+import { createCollaboratorRoutes } from '../../src/server/http/collaborator-routes.js';
+import { createJwtSessions } from '../../src/server/adapters/auth/jwt-sessions.js';
+import { hashPassword } from '../../src/server/core/auth/password.js';
+import { createAttemptLimiter } from '../../src/server/core/auth/attempt-limiter.js';
+import { createAuthenticationService } from '../../src/server/core/auth/authentication-service.js';
+import { createCurrentUserReader } from '../../src/server/core/auth/current-user.js';
+import { createCollaboratorListService } from '../../src/server/core/collaborators/collaborator-list-service.js';
+import { createCollaboratorService } from '../../src/server/core/collaborators/collaborator-service.js';
+import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
+import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
+import { createAccessWorld, USERS } from './access-world.js';
+
+export async function withCollaboratorServer(run, { store: customStore, writable = false, gate } = {}) {
+  const world = await createAccessWorld();
+  const credentials = createMemoryCredentialStore({ accessStore: world.store });
+  const password = `Senha-${randomBytes(9).toString('base64url')}`;
+  const hash = await hashPassword(password);
+  for (const [key, user] of Object.entries(USERS)) {
+    await credentials.setCredentials(user.id, `${key}.ficticio`, hash);
+  }
+
+  const store = customStore ?? world.track(createMemoryCollaboratorStore());
+  if (!customStore) {
+    for (const [n, status] of [
+      [1, 'active'],
+      [2, 'on-leave'],
+      [3, 'active'],
+    ]) {
+      await store.insert(
+        {
+          id: `c${n}`,
+          registration: `T-00${n}`,
+          admissionDate: '2024-03-01',
+          jobFunction: 'Função',
+          employmentType: 'CLT',
+          unit: 'Unidade A',
+          status,
+          version: 1,
+        },
+        `T-00${n}`,
+      );
+    }
+  }
+
+  const writeService = writable
+    ? createCollaboratorService({
+        store,
+        authorizer: world.authorizer,
+        gate: gate ?? world.gate,
+        audit: world.audit,
+        transaction: world.transaction,
+        keyOf: (data) => data.registration, // POLÍTICA DE TESTE (P-24)
+        unitRequired: false, // POLÍTICA DE TESTE (P-34)
+      })
+    : null;
+  const lines = [];
+  const logger = createLogger({ sink: (line) => lines.push(line) });
+  const app = createApp({
+    logger,
+    auth: {
+      service: createAuthenticationService({
+        credentials,
+        accountLimiter: createAttemptLimiter({ maxAttempts: 50 }),
+        originLimiter: createAttemptLimiter({ maxAttempts: 100 }),
+      }),
+      sessions: createJwtSessions({ secret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10 }),
+      sessionState: credentials,
+      describeUser: createCurrentUserReader({ accessStore: world.store, credentials, authorizer: world.authorizer }),
+    },
+    apiRoutes: [
+      createCollaboratorRoutes({
+        listService: createCollaboratorListService({ store, authorizer: world.authorizer }),
+        writeService,
+        logger,
+      }),
+    ],
+  });
+  const server = createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const sessions = new Map();
+  const sessionOf = async (key) => {
+    if (!sessions.has(key)) {
+      const response = await fetch(`${base}/api/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: base },
+        body: JSON.stringify({ login: `${key}.ficticio`, password }),
+      });
+      assert.equal(response.status, 204);
+      sessions.set(key, response.headers.getSetCookie()[0].split(';')[0]);
+    }
+
+    return sessions.get(key);
+  };
+  const get = async (path, key) => fetch(`${base}${path}`, { headers: key ? { cookie: await sessionOf(key) } : {} });
+  /** Escrita com sessão, mesma origem e JSON (como a tela). */
+  const send = async (method, path, key, body, headers = {}) =>
+    fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', origin: base, ...(key ? { cookie: await sessionOf(key) } : {}), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  try {
+    await run({ get, send, lines, store, world, base });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}

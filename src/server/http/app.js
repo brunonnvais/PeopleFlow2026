@@ -26,7 +26,7 @@ const sendJson = (response, status, body) => response.status(status).type(JSON_T
  *           auth?: { service: object, sessions: object, sessionState: object, describeUser: (userId: string) => Promise<object|null>,
  *                    publicOrigin?: string|null }, apiRoutes?: Function[] }} deps
  *   auth: login próprio (F-01/F-03). Sem ele, o servidor só entrega o front-end e /health/live.
- *   apiRoutes: rotas de módulo em /api/ (middlewares Express), depois da sessão; só leitura (GET/HEAD) por enquanto.
+ *   apiRoutes: rotas de módulo em /api/ (middlewares Express), depois da sessão e da proteção de origem.
  *   trustProxy: de quem aceitar X-Forwarded-For para obter o IP do cliente (padrão: só do próprio servidor, como o Nginx local).
  */
 export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy = 'loopback', apiRoutes = [] }) {
@@ -55,7 +55,13 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy =
     app.use(createAuthMiddleware({ ...auth, logger }));
   }
 
-  // Nenhuma outra rota de escrita existe ainda.
+  // Rotas de módulo (F38/F39 colaboradores). Vêm DEPOIS da sessão e da proteção de origem (CSRF) do login; cada uma
+  // confere a identidade e chama o caso de uso. Escrita só nas rotas que a declaram.
+  for (const route of apiRoutes) {
+    app.use(route);
+  }
+
+  // Qualquer outra escrita não existe.
   app.use((request, response, next) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       sendJson(response, 405, { error: 'Método não permitido.' });
@@ -64,11 +70,6 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy =
 
     next();
   });
-
-  // Rotas de módulo (ex.: F38 lista de colaboradores). Cada uma confere a sessão e chama o caso de uso.
-  for (const route of apiRoutes) {
-    app.use(route);
-  }
 
   // Roteamento pelo MESMO caminho normalizado que vai para o log, com comparação exata (maiúsculas e barra final contam),
   // como no handler anterior. O roteador do Express ignoraria maiúsculas/barra final e veria o caminho sem normalizar.

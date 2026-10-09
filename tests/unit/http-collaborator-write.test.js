@@ -1,0 +1,180 @@
+// F39 — detalhe, cadastrar, editar e desligar sobre HTTP (sessão real, seed de F35, repositórios em memória).
+// Só o DP escreve (F39); ADMIN e RH só leem (P-51); GESTOR e COLABORADOR → 403. Dados SINTÉTICOS; políticas de TESTE
+// (chave = matrícula, unidade opcional) — P-24/P-34 continuam em aberto.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApprovalRequiredGate } from '../../src/server/core/audit/change-gate.js';
+import { withCollaboratorServer } from '../helpers/collaborator-http.js';
+
+const NEW = {
+  matricula: 'N-0100',
+  admissao: '2025-02-03',
+  funcao: 'Conferente',
+  vinculo: 'CLT',
+  unidade: 'Unidade Norte',
+  situacao: 'ativo',
+};
+
+test('F39-TC-050 detalhe: ADMIN, RH e DP veem (só o DP pode editar); GESTOR 403; inexistente 404; sem sessão 401', async () => {
+  await withCollaboratorServer(async ({ get }) => {
+    const dp = await (await get('/api/colaboradores/c2', 'dp')).json();
+    assert.deepEqual(dp, {
+      id: 'c2',
+      matricula: 'T-002',
+      admissao: '2024-03-01',
+      funcao: 'Função',
+      vinculo: 'CLT',
+      unidade: 'Unidade A',
+      situacao: 'afastado',
+      versao: 1,
+      podeEditar: true,
+    });
+    for (const key of ['admin', 'rh']) {
+      const response = await get('/api/colaboradores/c2', key);
+      assert.equal(response.status, 200, key);
+      assert.equal((await response.json()).podeEditar, false, key);
+    }
+
+    assert.equal((await get('/api/colaboradores/c2', 'gestor')).status, 403);
+    assert.equal((await get('/api/colaboradores/c2', 'colaborador')).status, 403);
+    assert.equal((await get('/api/colaboradores/nao-existe', 'dp')).status, 404);
+    assert.equal((await get('/api/colaboradores/c2')).status, 401);
+  });
+});
+
+test('F39-TC-051 DP cadastra: 201 com o detalhe; passa pelo portão D10 (provisório) e aparece na lista', async () => {
+  await withCollaboratorServer(
+    async ({ get, send, world }) => {
+      const response = await send('POST', '/api/colaboradores', 'dp', NEW);
+      assert.equal(response.status, 201);
+      const body = await response.json();
+      assert.deepEqual({ ...body, id: undefined }, { ...NEW, id: undefined, versao: 1, podeEditar: true });
+      assert.equal(world.gateRequests.at(-1).operation, 'create');
+      const list = await (await get('/api/colaboradores?busca=N-0100', 'dp')).json();
+      assert.equal(list.total, 1);
+    },
+    { writable: true },
+  );
+});
+
+test('F39-TC-052 validação no servidor: campo obrigatório, data, campo fora do cadastro, chave repetida, situação inicial', async () => {
+  await withCollaboratorServer(
+    async ({ send }) => {
+      const expect = async (body, status, fields) => {
+        const response = await send('POST', '/api/colaboradores', 'dp', body);
+        assert.equal(response.status, status, JSON.stringify(body));
+        const json = await response.json();
+        for (const [key, value] of Object.entries(fields)) assert.equal(json[key], value);
+      };
+      await expect({ ...NEW, matricula: '  ' }, 400, { campo: 'matricula' });
+      await expect({ ...NEW, admissao: '31/02/2025' }, 400, { campo: 'admissao' });
+      await expect({ ...NEW, nome: 'Nome Fictício' }, 400, { campo: 'nome' }); // nome não existe no cadastro (P-58)
+      await expect({ ...NEW, situacao: 'desligado' }, 422, { pergunta: 'P-37' }); // cadastro já desligado: pendente
+      await expect({ ...NEW, matricula: 'T-001' }, 409, { campo: 'matricula' }); // chave repetida (política de teste)
+      await expect({ ...NEW, unidade: '' }, 201, {}); // unidade opcional = POLÍTICA DE TESTE (P-34)
+    },
+    { writable: true },
+  );
+});
+
+test('F39-TC-053 só o DP escreve; sem sessão 401; outra origem 403 (CSRF); corpo não JSON 415', async () => {
+  await withCollaboratorServer(
+    async ({ send }) => {
+      for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
+        assert.equal((await send('POST', '/api/colaboradores', key, NEW)).status, 403, key);
+        assert.equal((await send('PUT', '/api/colaboradores/c1', key, { funcao: 'X', versao: 1 })).status, 403, key);
+        assert.equal((await send('POST', '/api/colaboradores/c1/desligar', key, { versao: 1 })).status, 403, key);
+      }
+
+      assert.equal((await send('POST', '/api/colaboradores', null, NEW)).status, 401);
+      assert.equal((await send('POST', '/api/colaboradores', 'dp', NEW, { origin: 'https://outro-site.example' })).status, 403);
+      assert.equal((await send('POST', '/api/colaboradores', 'dp', NEW, { 'content-type': 'text/plain' })).status, 415);
+      assert.equal((await send('DELETE', '/api/colaboradores/c1', 'dp')).status, 405); // excluir não existe
+    },
+    { writable: true },
+  );
+});
+
+test('F39-TC-054 editar com versão; versão desatualizada 409; ativo ↔ afastado; readmissão bloqueada (P-37)', async () => {
+  await withCollaboratorServer(
+    async ({ send }) => {
+      const first = await send('PUT', '/api/colaboradores/c1', 'dp', { funcao: 'Operador', situacao: 'afastado', versao: 1 });
+      assert.equal(first.status, 200);
+      assert.deepEqual((({ funcao, situacao, versao }) => ({ funcao, situacao, versao }))(await first.json()), {
+        funcao: 'Operador',
+        situacao: 'afastado',
+        versao: 2,
+      });
+      const stale = await send('PUT', '/api/colaboradores/c1', 'dp', { funcao: 'Outra', versao: 1 });
+      assert.equal(stale.status, 409);
+      assert.equal((await stale.json()).codigo, 'conflito');
+      assert.equal((await send('PUT', '/api/colaboradores/c1', 'dp', { funcao: 'Outra' })).status, 400); // sem versão
+      assert.equal((await send('PUT', '/api/colaboradores/c1', 'dp', { situacao: 'desligado', versao: 2 })).status, 400); // use "desligar"
+
+      assert.equal((await send('POST', '/api/colaboradores/c3/desligar', 'dp', { versao: 1 })).status, 200);
+      const readmit = await send('PUT', '/api/colaboradores/c3', 'dp', { situacao: 'ativo', versao: 2 });
+      assert.equal(readmit.status, 422);
+      assert.equal((await readmit.json()).pergunta, 'P-37');
+    },
+    { writable: true },
+  );
+});
+
+test('F39-TC-055 desligar: vira desligado; repetir é recusado; corrigir outros campos do desligado é permitido (P-61)', async () => {
+  await withCollaboratorServer(
+    async ({ send }) => {
+      const done = await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 });
+      assert.equal(done.status, 200);
+      assert.equal((await done.json()).situacao, 'desligado');
+      assert.equal((await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 2 })).status, 400);
+      const fix = await send('PUT', '/api/colaboradores/c1', 'dp', { funcao: 'Função corrigida', situacao: 'desligado', versao: 2 });
+      assert.equal(fix.status, 200);
+      assert.deepEqual((({ funcao, situacao }) => ({ funcao, situacao }))(await fix.json()), {
+        funcao: 'Função corrigida',
+        situacao: 'desligado',
+      });
+    },
+    { writable: true },
+  );
+});
+
+test('F39-TC-056 portão D10 que recusa (fora de dev/teste): 409 explicando a D10 e NADA é gravado', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const create = await send('POST', '/api/colaboradores', 'dp', NEW);
+      assert.equal(create.status, 409);
+      const body = await create.json();
+      assert.equal(body.codigo, 'd10');
+      assert.match(body.error, /dupla checagem e aprovação.*P-23.*Nada foi gravado/);
+      assert.equal((await send('PUT', '/api/colaboradores/c1', 'dp', { funcao: 'X', versao: 1 })).status, 409);
+      assert.equal((await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 })).status, 409);
+      assert.equal((await (await get('/api/colaboradores', 'dp')).json()).total, 3);
+      const c1 = await (await get('/api/colaboradores/c1', 'dp')).json();
+      assert.deepEqual([c1.funcao, c1.situacao, c1.versao], ['Função', 'ativo', 1]);
+    },
+    { writable: true, gate: createApprovalRequiredGate() },
+  );
+});
+
+test('F39-TC-057 sem as políticas (P-24/P-34) a escrita fica indisponível (503); a leitura continua', async () => {
+  await withCollaboratorServer(async ({ get, send }) => {
+    const response = await send('POST', '/api/colaboradores', 'dp', NEW);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).pergunta, 'P-24');
+    assert.equal((await get('/api/colaboradores/c1', 'dp')).status, 200);
+  });
+});
+
+test('F39-TC-058 o log registra a operação, nunca os valores enviados', async () => {
+  await withCollaboratorServer(
+    async ({ send, lines }) => {
+      const marker = 'VALOR-QUE-NAO-VAI-PARA-O-LOG';
+      assert.equal((await send('POST', '/api/colaboradores', 'dp', { ...NEW, funcao: marker })).status, 201);
+      const log = lines.join('\n');
+      assert.ok(log.includes('Cadastro de colaborador alterado.'));
+      assert.ok(!log.includes(marker));
+      assert.ok(!log.includes('N-0100'));
+    },
+    { writable: true },
+  );
+});

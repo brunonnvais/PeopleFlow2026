@@ -1,13 +1,50 @@
-// F38 × F39 — API da lista de colaboradores (padrão da casa: prefixo /api/). Nenhuma regra de negócio aqui: autorização,
-// sigilo, validação e limite ficam no núcleo (collaborator-list-service). Contrato: docs/planos/f38-grid-padrao.md, seção 4.
-// - GET /api/colaboradores?pagina=&tamanho=&ordem=&direcao=&busca=&filtro.<coluna>=...
-// - GET /api/colaboradores/exportar.csv?(mesmos parâmetros, sem pagina/tamanho)
-// A query string NUNCA vai para o log (pode conter dado pessoal digitado na busca/filtro).
-import { AccessDeniedError, ValidationError } from '../core/shared/errors.js';
+// F38 × F39 — API de colaboradores (padrão da casa: prefixo /api/). Nenhuma regra de negócio aqui: autorização, sigilo,
+// validação, portão D10 e auditoria ficam no núcleo (collaborator-list-service, collaborator-service).
+// Contratos: docs/planos/f38-grid-padrao.md (seção 4) e docs/planos/f39-cadastro.md (seção 5).
+// - GET  /api/colaboradores?pagina=&tamanho=&ordem=&direcao=&busca=&filtro.<coluna>=...   lista (F38)
+// - GET  /api/colaboradores/exportar.csv?(mesmos parâmetros, sem pagina/tamanho)             exportação (F-07)
+// - GET  /api/colaboradores/:id                                                              detalhe (F39)
+// - POST /api/colaboradores                                                                  cadastrar (F39)
+// - PUT  /api/colaboradores/:id            { ...campos, versao }                             editar (F39)
+// - POST /api/colaboradores/:id/desligar   { versao }                                        desligar (F39)
+// A query string e os valores enviados NUNCA vão para o log (podem conter dado pessoal).
+import express from 'express';
+import {
+  AccessDeniedError,
+  ChangeNotApprovedError,
+  ConcurrencyError,
+  NotFoundError,
+  PendingDecisionError,
+  ValidationError,
+} from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
+import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
+const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'application/json' });
+const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+
+/** Campos do contrato (pt-BR) → campos do núcleo. Nenhum outro campo é aceito (F39-RN-001). */
+const API_FIELDS = Object.freeze({
+  matricula: 'registration',
+  admissao: 'admissionDate',
+  funcao: 'jobFunction',
+  vinculo: 'employmentType',
+  unidade: 'unit',
+  situacao: 'status',
+});
+/** Rótulo do campo nas mensagens do núcleo → campo do contrato (para a tela marcar o campo certo). */
+const FIELD_BY_LABEL = Object.freeze({
+  matrícula: 'matricula',
+  admissão: 'admissao',
+  função: 'funcao',
+  vínculo: 'vinculo',
+  unidade: 'unidade',
+  situação: 'situacao',
+  chave: 'matricula', // POLÍTICA DE TESTE em dev/test: chave = matrícula (P-24)
+});
+const STORED_BY_VALUE = Object.freeze(Object.fromEntries(Object.entries(COLLABORATOR_STATUS).map(([stored, value]) => [value, stored])));
 
 /** Coluna no contrato da API (pt-BR). */
 const toApiColumn = (column) => ({
@@ -21,16 +58,77 @@ const toApiColumn = (column) => ({
   ...(column.options ? { opcoes: column.options.map((option) => ({ valor: option.value, rotulo: option.label })) } : {}),
 });
 
+/** Registro do núcleo → detalhe no contrato da API. */
+const toApiDetail = (record, canEdit) => ({
+  id: record.id,
+  matricula: record.registration,
+  admissao: record.admissionDate,
+  funcao: record.jobFunction,
+  vinculo: record.employmentType,
+  unidade: record.unit ?? null,
+  situacao: COLLABORATOR_STATUS[record.status] ?? null,
+  versao: record.version,
+  podeEditar: canEdit,
+});
+
+class UnsupportedMediaError extends Error {}
+
+/** Corpo JSON → campos do núcleo. Campo desconhecido → ValidationError (400). `versao` sai separada. */
+function readInput(body, { allowVersion }) {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ValidationError('invalid-body', 'Requisição inválida.');
+  }
+
+  const input = {};
+  for (const [key, value] of Object.entries(body)) {
+    if (allowVersion && key === 'versao') continue;
+    if (!Object.hasOwn(API_FIELDS, key)) {
+      throw new ValidationError('unknown-field', 'Campo não pertence ao cadastro de colaboradores.', { field: key });
+    }
+
+    input[API_FIELDS[key]] = key === 'situacao' && typeof value === 'string' ? (STORED_BY_VALUE[value] ?? value) : value;
+  }
+
+  return input;
+}
+
+function readVersion(body) {
+  const version = body?.versao;
+  if (!Number.isInteger(version) || version < 1) {
+    throw new ValidationError('invalid-version', 'Versão do registro ausente ou inválida. Recarregue e tente novamente.', {
+      field: 'versao',
+    });
+  }
+
+  return version;
+}
+
 /**
- * @param {{ listService: ReturnType<typeof import('../core/collaborators/collaborator-list-service.js').createCollaboratorListService>,
- *           logger: object }} deps
+ * @param {{ listService: object, writeService: object|null, logger: object }} deps
+ *   writeService: casos de uso de escrita (F39); null quando as políticas obrigatórias (P-24/P-34) não estão definidas
+ *   para o ambiente — a escrita fica indisponível (falha fechada).
  */
-export function createCollaboratorRoutes({ listService, logger }) {
+export function createCollaboratorRoutes({ listService, writeService = null, logger }) {
   function handleError(error, response) {
-    if (error instanceof ValidationError) {
-      sendJson(response, 400, { error: error.message, campo: error.details.field ?? null });
+    if (error instanceof UnsupportedMediaError) {
+      sendJson(response, 415, { error: 'Envie os dados em JSON.' });
+    } else if (error instanceof ValidationError) {
+      const campo = FIELD_BY_LABEL[error.details.field] ?? error.details.field ?? null;
+      sendJson(response, error.code === 'duplicate-key' ? 409 : 400, { error: error.message, campo });
     } else if (error instanceof AccessDeniedError) {
       sendJson(response, 403, { error: error.message });
+    } else if (error instanceof NotFoundError) {
+      sendJson(response, 404, { error: 'Colaborador não encontrado.' });
+    } else if (error instanceof ConcurrencyError) {
+      sendJson(response, 409, { error: error.message, codigo: 'conflito' });
+    } else if (error instanceof ChangeNotApprovedError) {
+      // D10: o portão não autorizou a gravação (fora de desenvolvimento/teste). Nada foi gravado.
+      sendJson(response, 409, {
+        error: `${error.message} O fluxo de aprovação ainda não está disponível (P-23). Nada foi gravado.`,
+        codigo: 'd10',
+      });
+    } else if (error instanceof PendingDecisionError) {
+      sendJson(response, 422, { error: error.message, pergunta: error.details.question ?? null });
     } else if (error instanceof ExportTooLargeError) {
       sendJson(response, 413, { error: error.message, total: error.details.total, limite: error.details.limit });
     } else {
@@ -38,8 +136,43 @@ export function createCollaboratorRoutes({ listService, logger }) {
     }
   }
 
+  const searchParams = (request) => new URL(request.originalUrl, 'http://localhost').searchParams;
+
+  async function readBody(request, response) {
+    if (!request.is('application/json')) throw new UnsupportedMediaError();
+    try {
+      await new Promise((resolve, reject) => parseJsonBody(request, response, (error) => (error ? reject(error) : resolve())));
+    } catch {
+      throw new ValidationError('invalid-body', 'Requisição inválida.');
+    }
+
+    return request.body;
+  }
+
+  function requireWrite() {
+    if (!writeService) {
+      const error = new PendingDecisionError(
+        'write-unavailable',
+        'Cadastro indisponível neste ambiente: decisão pendente sobre o que identifica o colaborador e a unidade (P-24/P-34).',
+        'P-24',
+      );
+      error.unavailable = true;
+      throw error;
+    }
+
+    return writeService;
+  }
+
+  const logWrite = (operation, identity, id, response) =>
+    logger.info('Cadastro de colaborador alterado.', {
+      operacao: operation,
+      userId: identity.userId,
+      collaboratorId: id,
+      correlationId: response.locals.correlationId,
+    });
+
   async function list(request, response, identity) {
-    const result = await listService.list(identity, new URL(request.originalUrl, 'http://localhost').searchParams);
+    const result = await listService.list(identity, searchParams(request));
     sendJson(response, 200, {
       colunas: result.columns.map(toApiColumn),
       itens: result.rows,
@@ -52,7 +185,7 @@ export function createCollaboratorRoutes({ listService, logger }) {
   }
 
   async function exportCsv(request, response, identity) {
-    const exported = await listService.exportCsv(identity, new URL(request.originalUrl, 'http://localhost').searchParams);
+    const exported = await listService.exportCsv(identity, searchParams(request));
     response.status(200);
     response.set({
       'Content-Type': 'text/csv; charset=utf-8',
@@ -81,10 +214,53 @@ export function createCollaboratorRoutes({ listService, logger }) {
     });
   }
 
+  async function detail(_request, response, identity, id) {
+    const { record, canEdit } = await listService.get(identity, id);
+    sendJson(response, 200, toApiDetail(record, canEdit));
+  }
+
+  async function create(request, response, identity) {
+    const service = requireWrite();
+    const input = readInput(await readBody(request, response), { allowVersion: false });
+    const record = await service.register(identity, input, response.locals.correlationId);
+    logWrite('create', identity, record.id, response);
+    sendJson(response, 201, toApiDetail(record, true));
+  }
+
+  async function update(request, response, identity, id) {
+    const service = requireWrite();
+    const body = await readBody(request, response);
+    const input = readInput(body, { allowVersion: true });
+    const record = await service.update(identity, id, input, readVersion(body), response.locals.correlationId);
+    logWrite('update', identity, id, response);
+    sendJson(response, 200, toApiDetail(record, true));
+  }
+
+  async function terminate(request, response, identity, id) {
+    const service = requireWrite();
+    const body = await readBody(request, response);
+    const record = await service.terminate(identity, id, readVersion(body), response.locals.correlationId);
+    logWrite('terminate', identity, id, response);
+    sendJson(response, 200, toApiDetail(record, true));
+  }
+
+  /** Rota pelo caminho normalizado (comparação exata) e método. */
+  function match(method, path) {
+    const read = method === 'GET' || method === 'HEAD';
+    if (path === '/api/colaboradores') return read ? [list] : method === 'POST' ? [create] : null;
+    if (path === '/api/colaboradores/exportar.csv') return read ? [exportCsv] : null;
+    const parts = path.split('/'); // ['', 'api', 'colaboradores', id, 'desligar'?]
+    if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'colaboradores' || !ID_PATTERN.test(parts[3])) {
+      return null;
+    }
+
+    if (parts.length === 5) return parts[4] === 'desligar' && method === 'POST' ? [terminate, parts[3]] : null;
+    return read ? [detail, parts[3]] : method === 'PUT' ? [update, parts[3]] : null;
+  }
+
   return async function collaboratorRoutes(request, response, next) {
-    const { path } = response.locals;
-    const route = path === '/api/colaboradores' ? list : path === '/api/colaboradores/exportar.csv' ? exportCsv : null;
-    if (!route || (request.method !== 'GET' && request.method !== 'HEAD')) {
+    const route = match(request.method, response.locals.path);
+    if (!route) {
       next();
       return;
     }
@@ -96,9 +272,14 @@ export function createCollaboratorRoutes({ listService, logger }) {
     }
 
     try {
-      await route(request, response, identity);
+      const [handler, id] = route;
+      await handler(request, response, identity, id);
     } catch (error) {
-      handleError(error, response);
+      if (error instanceof PendingDecisionError && error.unavailable) {
+        sendJson(response, 503, { error: error.message, pergunta: error.details.question });
+      } else {
+        handleError(error, response);
+      }
     }
   };
 }

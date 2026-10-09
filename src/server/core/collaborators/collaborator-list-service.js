@@ -5,15 +5,31 @@
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, parseGridQuery, projectRow, visibleColumns } from '../grid/grid.js';
 import { COLLABORATOR_GRID } from './collaborator-grid.js';
+import { NotFoundError } from '../shared/errors.js';
 
 const MODULE = 'collaborators';
 const EXPORT_BATCH = 500;
 
-/** @param {{ store: { queryPage(query: object): Promise<{ total: number, rows: object[] }>, countMatching(query: object): Promise<number> }, authorizer: object, grid?: object }} deps */
+/** @param {{ store: { queryPage(query: object): Promise<{ total: number, rows: object[] }>, countMatching(query: object): Promise<number>, findById(id: string): Promise<object|null> }, authorizer: object, grid?: object }} deps */
 export function createCollaboratorListService({ store, authorizer, grid = COLLABORATOR_GRID }) {
   const columnsFor = (identity) => visibleColumns(grid, (module, action) => authorizer.can(identity, module, action));
 
   return Object.freeze({
+    /**
+     * Detalhe de um colaborador (F39), só leitura: "colaboradores × ver". O id vem da URL, mas a autorização é pela
+     * identidade da sessão (P4). canEdit só orienta a tela; a escrita confere de novo no servidor.
+     * @returns {Promise<{ record: object, canEdit: boolean }>}
+     */
+    async get(identity, id) {
+      await authorizer.ensure(identity, MODULE, 'view');
+      const record = typeof id === 'string' ? await store.findById(id) : null;
+      if (!record) {
+        throw new NotFoundError();
+      }
+
+      return { record, canEdit: await authorizer.can(identity, MODULE, 'edit') };
+    },
+
     /**
      * Página da lista. `entries` = parâmetros da URL (pt-BR). Erro de parâmetro → ValidationError (400).
      * @returns {Promise<{ columns: object[], rows: object[], page: number, pageSize: number, total: number, sort: object, canExport: boolean }>}

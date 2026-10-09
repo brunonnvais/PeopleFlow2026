@@ -2,90 +2,9 @@
 // P-51 (provisória): ADMIN, RH e DP veem; GESTOR e COLABORADOR → 403. P-56 (provisória): só o DP exporta. Dados SINTÉTICOS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { randomBytes } from 'node:crypto';
-import { createApp } from '../../src/server/http/app.js';
-import { createLogger } from '../../src/server/logger.js';
-import { createCollaboratorRoutes } from '../../src/server/http/collaborator-routes.js';
-import { createJwtSessions } from '../../src/server/adapters/auth/jwt-sessions.js';
-import { hashPassword } from '../../src/server/core/auth/password.js';
-import { createAttemptLimiter } from '../../src/server/core/auth/attempt-limiter.js';
-import { createAuthenticationService } from '../../src/server/core/auth/authentication-service.js';
-import { createCurrentUserReader } from '../../src/server/core/auth/current-user.js';
-import { createCollaboratorListService } from '../../src/server/core/collaborators/collaborator-list-service.js';
-import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
-import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
-import { createAccessWorld, USERS } from '../helpers/access-world.js';
+import { withCollaboratorServer as withServer } from '../helpers/collaborator-http.js';
 
 const SEARCHED_TEXT = 'texto-de-busca-que-nao-pode-ir-ao-log';
-
-async function withServer(run, { store: customStore } = {}) {
-  const world = await createAccessWorld();
-  const credentials = createMemoryCredentialStore({ accessStore: world.store });
-  const password = `Senha-${randomBytes(9).toString('base64url')}`;
-  const hash = await hashPassword(password);
-  for (const [key, user] of Object.entries(USERS)) {
-    await credentials.setCredentials(user.id, `${key}.ficticio`, hash);
-  }
-
-  const store = customStore ?? createMemoryCollaboratorStore();
-  if (!customStore) {
-    for (const [n, status] of [
-      [1, 'active'],
-      [2, 'on-leave'],
-      [3, 'active'],
-    ]) {
-      await store.insert(
-        {
-          id: `c${n}`,
-          registration: `T-00${n}`,
-          admissionDate: '2024-03-01',
-          jobFunction: 'Função',
-          employmentType: 'CLT',
-          unit: 'Unidade A',
-          status,
-          version: 1,
-        },
-        `k${n}`,
-      );
-    }
-  }
-
-  const lines = [];
-  const logger = createLogger({ sink: (line) => lines.push(line) });
-  const app = createApp({
-    logger,
-    auth: {
-      service: createAuthenticationService({
-        credentials,
-        accountLimiter: createAttemptLimiter({ maxAttempts: 5 }),
-        originLimiter: createAttemptLimiter({ maxAttempts: 30 }),
-      }),
-      sessions: createJwtSessions({ secret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10 }),
-      sessionState: credentials,
-      describeUser: createCurrentUserReader({ accessStore: world.store, credentials, authorizer: world.authorizer }),
-    },
-    apiRoutes: [createCollaboratorRoutes({ listService: createCollaboratorListService({ store, authorizer: world.authorizer }), logger })],
-  });
-  const server = createServer(app);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const sessionOf = async (key) => {
-    const response = await fetch(`${base}/api/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: base },
-      body: JSON.stringify({ login: `${key}.ficticio`, password }),
-    });
-    assert.equal(response.status, 204);
-    return response.headers.getSetCookie()[0].split(';')[0];
-  };
-  const get = async (path, key) => fetch(`${base}${path}`, { headers: key ? { cookie: await sessionOf(key) } : {} });
-  try {
-    await run({ get, lines });
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
-}
 
 test('F38-TC-040 sem sessão → 401 na lista e na exportação', async () => {
   await withServer(async ({ get }) => {
