@@ -33,7 +33,7 @@ colaborador. **Depende das "Perguntas para o negócio" 1 a 3** (seção 6). O n�
 - Perfil inativo não concede nada; usuário com vários perfis = **união** (assunção P-47). Mudança vale na próxima ação
   (sem cache).
 - **A matriz só mostra as ações que cada módulo usa de fato no código** ([DECISÃO TÉCNICA], derivada do código, sem
-  regra nova) — evita 42 caixas, muitas sem efeito:
+  regra nova) — evita 42 caixas, muitas sem efeito (15 caixas):
 
   | Módulo | Ações na matriz |
   |---|---|
@@ -89,7 +89,7 @@ Permissão antes de qualquer validação (403), erros com campo, 409 para versã
    só o DP exporta; ADMIN e DP veem o histórico — está certo?" (P-56 e P-40 já estão na pauta do Tadeu, itens 11 e 12; P-51 ainda não)
 
 ## 7. Decisões e cuidados da revisão (09/10/2026)
-- **Matriz com 16 caixas, vinda do catálogo do código:** cada módulo declara no catálogo (`core/access/catalog.js`) as
+- **Matriz com 15 caixas (o plano dizia 16 por erro de soma; a tabela da seção 3 sempre listou 15), vinda do catálogo do código:** cada módulo declara no catálogo (`core/access/catalog.js`) as
   ações que algum caso de uso usa; uma ação nova passa a aparecer na matriz quando um caso de uso passar a usá-la (e for
   declarada no catálogo junto). Nada de lista fixa na tela.
 - **Nunca ficar sem administrador** (no servidor, com teste de integração): vale para inativar o perfil, para retirar

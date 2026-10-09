@@ -42,6 +42,13 @@ export function createPrismaAccessStore({ db, transaction }) {
           throw new TypeError('Já existe um perfil com esta identidade técnica (systemKey).', { cause: error });
         }
 
+        if (isUniqueViolation(error, 'name')) {
+          // Nome único sem diferenciar maiúsculas (índice do banco): mesma resposta da verificação do caso de uso.
+          throw Object.assign(new ValidationError('duplicate-name', 'Já existe um perfil com este nome.', { field: 'nome' }), {
+            cause: error,
+          });
+        }
+
         if (isUniqueViolation(error, 'code')) {
           // Corrida entre duas criações com o mesmo código: mesma resposta da verificação do caso de uso.
           throw Object.assign(new ValidationError('duplicate-code', 'Já existe um perfil com este código.', { field: 'código' }), {

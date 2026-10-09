@@ -1,0 +1,175 @@
+// F35 fase A — matriz de permissões, gravação de uma vez, nome único, último administrador, perfis oficiais (P-63).
+// Dados SINTÉTICOS.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PERMISSION_MATRIX } from '../../../src/server/core/access/catalog.js';
+import { createAccessAdminService } from '../../../src/server/core/access/access-admin-service.js';
+import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
+import { ChangeNotApprovedError, ConcurrencyError, ValidationError } from '../../../src/server/core/shared/errors.js';
+import { createAccessWorld } from '../../helpers/access-world.js';
+import { sequentialIds } from '../../helpers/synthetic.js';
+
+const service = (world, overrides = {}) =>
+  createAccessAdminService({
+    store: world.store,
+    authorizer: world.authorizer,
+    gate: world.gate,
+    audit: world.audit,
+    transaction: world.transaction,
+    newId: sequentialIds('p'),
+    ...overrides,
+  });
+const marked = (detail) =>
+  detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
+
+test('F35-TC-030 a matriz vem do catálogo do código: 15 caixas (só ações usadas); "aprovar" e "excluir" não aparecem', () => {
+  assert.equal(
+    PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
+    15,
+  );
+  assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('approve') && !entry.actions.includes('delete')));
+  assert.deepEqual(PERMISSION_MATRIX.find((entry) => entry.module === 'collaborators').actions, ['view', 'create', 'edit', 'export']);
+  assert.equal(PERMISSION_MATRIX.find((entry) => entry.module === 'audit-sensitive').sensitive, true);
+});
+
+test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser inativado; RH/DP sem acesso à tela', async () => {
+  const world = await createAccessWorld();
+  const admin = world.identity('admin');
+  const dp = await service(world).getProfile(admin, world.profileIds.get('DP'));
+  assert.deepEqual(marked(dp).sort(), [
+    'audit:view',
+    'collaborators:create',
+    'collaborators:edit',
+    'collaborators:export',
+    'collaborators:view',
+    'esocial:create',
+    'esocial:view',
+    'imports:create',
+    'imports:view',
+  ]);
+  assert.deepEqual([dp.official, dp.canDeactivate, dp.canEdit], [true, true, true]);
+  assert.equal((await service(world).getProfile(admin, world.profileIds.get('ADMIN'))).canDeactivate, false);
+  for (const key of ['rh', 'dp', 'gestor', 'colaborador']) {
+    await assert.rejects(service(world).getProfile(world.identity(key), world.profileIds.get('DP')), { code: 'access-denied' });
+  }
+});
+
+test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de auditoria por permissão, versão +1', async () => {
+  const world = await createAccessWorld();
+  const admin = world.identity('admin');
+  const rh = world.profileIds.get('RH');
+  const before = (await world.audit.list()).length;
+  const result = await service(world).saveMatrix(
+    admin,
+    rh,
+    [
+      { module: 'parameters', action: 'view' }, // já tinha (F36)
+      { module: 'collaborators', action: 'view' }, // já tinha (P-51)
+      { module: 'collaborators', action: 'export' }, // nova
+      { module: 'audit', action: 'view' }, // nova
+    ], // "parâmetros × editar" foi desmarcada → retirada
+    1,
+    'c1',
+  );
+  assert.deepEqual([result.unchanged, result.granted, result.revoked, result.profile.version], [false, 2, 1, 2]);
+  const entries = (await world.audit.list()).slice(before);
+  assert.deepEqual(
+    entries.map((entry) => [entry.operation, entry.after?.module ?? entry.before.module, entry.after?.action ?? entry.before.action]),
+    [
+      ['grant', 'collaborators', 'export'],
+      ['grant', 'audit', 'view'],
+      ['revoke', 'parameters', 'edit'],
+    ],
+  );
+  assert.equal(await world.authorizer.can({ userId: 'u-rh' }, 'collaborators', 'export'), true); // efeito imediato
+  assert.equal(await world.authorizer.can({ userId: 'u-rh' }, 'parameters', 'edit'), false);
+});
+
+test('F35-TC-033 salvar sem mudança não grava (nem trilha nem versão); versão desatualizada 409 sem gravar nada', async () => {
+  const world = await createAccessWorld();
+  const admin = world.identity('admin');
+  const gestor = world.profileIds.get('GESTOR');
+  const before = (await world.audit.list()).length;
+  const same = await service(world).saveMatrix(admin, gestor, [], 1, 'c1');
+  assert.deepEqual([same.unchanged, same.profile.version], [true, 1]);
+  assert.equal((await world.audit.list()).length, before);
+  await assert.rejects(service(world).saveMatrix(admin, gestor, [{ module: 'audit', action: 'view' }], 9, 'c2'), ConcurrencyError);
+  assert.equal(await world.authorizer.can({ userId: 'u-gestor' }, 'audit', 'view'), false);
+  await assert.rejects(service(world).saveMatrix(admin, gestor, [{ module: 'audit', action: 'delete' }], 1, 'c3'), ValidationError);
+});
+
+test('F35-TC-034 matriz: o último administrador não perde "ver" nem "editar" perfis; nada é gravado na recusa', async () => {
+  const world = await createAccessWorld();
+  const admin = world.identity('admin');
+  const adminProfile = world.profileIds.get('ADMIN');
+  const keep = [
+    { module: 'access-profiles', action: 'view' },
+    { module: 'access-profiles', action: 'create' },
+    { module: 'access-profiles', action: 'edit' },
+    { module: 'collaborators', action: 'view' },
+    { module: 'audit', action: 'view' },
+  ];
+  for (const removed of ['view', 'edit']) {
+    await assert.rejects(
+      service(world).saveMatrix(
+        admin,
+        adminProfile,
+        keep.filter((g) => !(g.module === 'access-profiles' && g.action === removed)),
+        1,
+        'c',
+      ),
+      { code: 'last-administrator', message: 'Pelo menos um perfil ativo precisa administrar perfis.' },
+    );
+  }
+
+  assert.equal((await world.store.getProfile(adminProfile)).version, 1);
+  assert.equal(await world.authorizer.can(admin, 'access-profiles', 'edit'), true);
+});
+
+test('F35-TC-035 D10 recusando: nada da matriz é gravado (transação desfeita, sem trilha)', async () => {
+  const world = await createAccessWorld();
+  const admin = world.identity('admin');
+  const before = (await world.audit.list()).length;
+  await assert.rejects(
+    service(world, { gate: createApprovalRequiredGate() }).saveMatrix(
+      admin,
+      world.profileIds.get('GESTOR'),
+      [{ module: 'audit', action: 'view' }],
+      1,
+      'c',
+    ),
+    ChangeNotApprovedError,
+  );
+  assert.equal((await world.store.getProfile(world.profileIds.get('GESTOR'))).version, 1);
+  assert.equal((await world.audit.list()).length, before);
+  assert.equal(await world.authorizer.can({ userId: 'u-gestor' }, 'audit', 'view'), false);
+});
+
+test('F35-TC-036 novo perfil: todos os erros de uma vez; nome único sem diferenciar maiúsculas nem espaços', async () => {
+  const world = await createAccessWorld();
+  const admin = world.identity('admin');
+  await assert.rejects(service(world).createProfile(admin, { code: '', name: '' }, 'c'), (error) => {
+    assert.deepEqual(
+      error.details.errors.map((item) => item.message),
+      ['Informe o código do perfil.', 'Informe o nome do perfil.'],
+    );
+    return true;
+  });
+  await assert.rejects(service(world).createProfile(admin, { code: 'OUTRO', name: '  departamento   PESSOAL ' }, 'c'), {
+    code: 'duplicate-name',
+  });
+  await assert.rejects(service(world).createProfile(admin, { code: 'dp', name: 'Outro nome' }, 'c'), { code: 'duplicate-code' });
+  const created = await service(world).createProfile(admin, { code: 'auditoria_int', name: '  Auditoria   interna ' }, 'c');
+  assert.deepEqual([created.code, created.name, created.systemKey], ['AUDITORIA_INT', 'Auditoria interna', null]);
+});
+
+test('F35-TC-037 ativar/inativar sem mudança não grava; perfil inativo perde o acesso na próxima verificação', async () => {
+  const world = await createAccessWorld();
+  const admin = world.identity('admin');
+  const dp = world.profileIds.get('DP');
+  const before = (await world.audit.list()).length;
+  assert.equal((await service(world).setProfileActive(admin, dp, true, 1, 'c')).version, 1); // já ativo
+  assert.equal((await world.audit.list()).length, before);
+  await service(world).setProfileActive(admin, dp, false, 1, 'c2');
+  assert.equal(await world.authorizer.can({ userId: 'u-dp' }, 'collaborators', 'view'), false);
+});

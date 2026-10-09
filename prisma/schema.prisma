@@ -30,7 +30,8 @@ model Profile {
   id        String        @id @db.VarChar(36)
   systemKey String?       @unique @map("system_key") @db.VarChar(64)
   code      String        @unique @db.VarChar(30)
-  name      String        @db.VarChar(200)
+  // name: único sem diferenciar maiúsculas (collation utf8mb4_0900_as_ci da migração 20261009150000).
+  name      String        @unique @db.VarChar(200)
   active    Boolean
   version   Int
   users     UserProfile[]

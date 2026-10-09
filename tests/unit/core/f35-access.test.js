@@ -174,6 +174,8 @@ test('F35-TC-017 duas revogações simultâneas não removem juntas os dois últ
   const service = adminService(world);
   const admin = world.identity('admin');
   const backup = await service.createProfile(admin, { code: 'ADMIN_2', name: 'Administrador reserva' }, 'c1');
+  // Administrar perfis = ver E editar perfis.
+  await service.grant(admin, backup.id, 'access-profiles', 'view', 'c2a');
   await service.grant(admin, backup.id, 'access-profiles', 'edit', 'c2');
   await world.store.saveUser({ id: 'u-admin-2', active: true, profileIds: [backup.id] });
 
@@ -223,21 +225,28 @@ test('F35-TC-011 administração de perfis exige permissão; código duplicado, 
   assert.equal((await world.audit.list()).length, 0);
 });
 
-test('F35-TC-012 nunca fica sem administrador: inativar o último perfil admin ou revogar sua permissão é recusado', async () => {
+test('F35-TC-012 nunca fica sem administrador (ver + editar perfis); o ADMIN oficial não é inativado (P-63)', async () => {
   const world = await createAccessWorld();
   const service = adminService(world);
+  const admin = world.identity('admin');
   const adminProfileId = world.profileIds.get('ADMIN');
-  await assert.rejects(service.setProfileActive(world.identity('admin'), adminProfileId, false, 1, 'c'), { code: 'last-administrator' });
-  await assert.rejects(service.revoke(world.identity('admin'), adminProfileId, 'access-profiles', 'edit', 'c'), {
-    code: 'last-administrator',
-  });
+  await assert.rejects(service.setProfileActive(admin, adminProfileId, false, 1, 'c'), { code: 'protected-profile' });
+  for (const action of ['edit', 'view']) {
+    // O próprio ADMIN tirando de si "editar" ou "ver" perfis, sendo o último: recusado, com a mensagem combinada.
+    await assert.rejects(service.revoke(admin, adminProfileId, 'access-profiles', action, 'c'), {
+      code: 'last-administrator',
+      message: 'Pelo menos um perfil ativo precisa administrar perfis.',
+    });
+  }
 
-  // Com um segundo administrador ativo em outro perfil, a mesma operação é permitida.
-  const backup = await service.createProfile(world.identity('admin'), { code: 'ADMIN_2', name: 'Administrador reserva' }, 'c1');
-  await service.grant(world.identity('admin'), backup.id, 'access-profiles', 'edit', 'c2');
+  // Com um segundo administrador ativo em outro perfil, retirar do ADMIN é permitido.
+  const backup = await service.createProfile(admin, { code: 'ADMIN_2', name: 'Administrador reserva' }, 'c1');
+  await service.grant(admin, backup.id, 'access-profiles', 'view', 'c2a');
+  await service.grant(admin, backup.id, 'access-profiles', 'edit', 'c2');
   await world.store.saveUser({ id: 'u-admin-2', active: true, profileIds: [backup.id] });
-  const updated = await service.setProfileActive(world.identity('admin'), adminProfileId, false, 1, 'c3');
-  assert.equal(updated.active, false);
+  await service.revoke(admin, adminProfileId, 'access-profiles', 'edit', 'c3');
+  // Agora o reserva é o último administrador: inativá-lo é recusado.
+  await assert.rejects(service.setProfileActive({ userId: 'u-admin-2' }, backup.id, false, 1, 'c4'), { code: 'last-administrator' });
 });
 
 test('F35-TC-013 concorrência: versão desatualizada é recusada', async () => {

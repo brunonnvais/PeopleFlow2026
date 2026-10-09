@@ -27,6 +27,10 @@ export function defineStoreContracts(label, createStores) {
       /systemKey/,
     );
 
+    // F35: nome do perfil único SEM diferenciar maiúsculas (índice do banco com collation as_ci; migração 20261009150000).
+    await assert.rejects(access.insertProfile({ id: 'p9', systemKey: null, code: 'FOLHA2', name: 'FOLHA', active: true, version: 1 }), {
+      code: 'duplicate-name',
+    });
     await access.saveUser({ id: 'u1', active: true, profileIds: ['p2', 'p1'] });
     // A ordem dos perfis do usuário não tem significado ("perfil principal" exigiria campo próprio — P-47).
     const user = await access.getUser('u1');
