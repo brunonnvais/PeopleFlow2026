@@ -2,7 +2,7 @@
 // A unicidade da chave funcional é garantida aqui também (no banco real: índice único com collation utf8mb4_0900_as_ci):
 // comparada SEM diferenciar maiúsculas e minúsculas, acentos diferenciados.
 import { transactional } from './memory-transaction.js';
-import { countMatching, pageOf } from './memory-grid-query.js';
+import { countMatching, pageOf } from '../../core/grid/in-memory.js';
 import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
 
 export function createMemoryCollaboratorStore() {

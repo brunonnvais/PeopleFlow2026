@@ -1,6 +1,7 @@
 // Servidor HTTP de teste da API de colaboradores (F38/F39): app real, sessão real (login próprio), seed de F35 e
 // repositórios em memória. Usuários FICTÍCIOS (<perfil>.ficticio) com senha aleatória gerada no teste.
-// Opções: store (repositório de colaboradores), writable (monta a escrita com POLÍTICAS DE TESTE), gate (portão D10).
+// Opções: store (repositório de colaboradores), writable (monta a escrita com POLÍTICAS DE TESTE), gate (portão D10, vale
+// também para os perfis — F35). As rotas de perfis (F35) são montadas sempre.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -15,6 +16,10 @@ import { createCurrentUserReader } from '../../src/server/core/auth/current-user
 import { createCollaboratorListService } from '../../src/server/core/collaborators/collaborator-list-service.js';
 import { createCollaboratorService } from '../../src/server/core/collaborators/collaborator-service.js';
 import { createCollaboratorHistoryService } from '../../src/server/core/collaborators/collaborator-history.js';
+import { createAccessAdminService } from '../../src/server/core/access/access-admin-service.js';
+import { createProfileListService } from '../../src/server/core/access/profile-list.js';
+import { createProfileHistoryService } from '../../src/server/core/access/profile-history.js';
+import { createProfileRoutes } from '../../src/server/http/profile-routes.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld, USERS } from './access-world.js';
@@ -83,6 +88,24 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         historyService: createCollaboratorHistoryService({
           audit: world.auditStore,
           collaborators: store,
+          authorizer: world.authorizer,
+          currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
+        }),
+        authorizer: world.authorizer,
+        logger,
+      }),
+      createProfileRoutes({
+        adminService: createAccessAdminService({
+          store: world.store,
+          authorizer: world.authorizer,
+          gate: gate ?? world.gate,
+          audit: world.audit,
+          transaction: world.transaction,
+        }),
+        listService: createProfileListService({ store: world.store, authorizer: world.authorizer }),
+        historyService: createProfileHistoryService({
+          audit: world.auditStore,
+          store: world.store,
           authorizer: world.authorizer,
           currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
         }),

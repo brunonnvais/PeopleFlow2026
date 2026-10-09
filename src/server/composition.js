@@ -17,6 +17,10 @@ import { createAuditTrail } from './core/audit/audit-trail.js';
 import { DIRECT_GATE_ENVIRONMENTS, selectChangeGate } from './core/audit/change-gate.js';
 import { createCollaboratorService } from './core/collaborators/collaborator-service.js';
 import { createCollaboratorHistoryService } from './core/collaborators/collaborator-history.js';
+import { createAccessAdminService } from './core/access/access-admin-service.js';
+import { createProfileListService } from './core/access/profile-list.js';
+import { createProfileHistoryService } from './core/access/profile-history.js';
+import { createProfileRoutes } from './http/profile-routes.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -73,6 +77,25 @@ export function composeApp({ prisma, logger, config }) {
         historyService: createCollaboratorHistoryService({
           audit: createPrismaAuditStore(context),
           collaborators: collaboratorStore,
+          authorizer,
+          currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
+        }),
+        authorizer,
+        logger,
+      }),
+      // F35 fase A: perfis de acesso (mesmo portão D10 do cadastro: aplica direto em dev/teste, recusa nos demais).
+      createProfileRoutes({
+        adminService: createAccessAdminService({
+          store: accessStore,
+          authorizer,
+          gate,
+          audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
+          transaction: context.transaction,
+        }),
+        listService: createProfileListService({ store: accessStore, authorizer }),
+        historyService: createProfileHistoryService({
+          audit: createPrismaAuditStore(context),
+          store: accessStore,
           authorizer,
           currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
         }),

@@ -1,6 +1,7 @@
-// [ASSUNÇÃO TÉCNICA TEMPORÁRIA] Consulta de grid (F38) sobre registros em memória (testes rápidos, T-07). Imita o MySQL,
-// que é a referência: texto comparado sem acento e sem maiúscula (utf8mb4_0900_ai_ci), NULL primeiro na ordem crescente,
-// desempate estável pelo id. Os testes de contrato rodam a MESMA suíte aqui e no MySQL real.
+// F38 — consulta de grid sobre registros EM MEMÓRIA (pura, sem I/O). Usada pelo repositório em memória (testes
+// rápidos, T-07) e por listas pequenas montadas no servidor (ex.: perfis de acesso, F35). Imita o MySQL, que é a
+// referência: texto sem acento e sem maiúscula (utf8mb4_0900_ai_ci), NULL primeiro na ordem crescente, desempate estável
+// pelo id. Os testes de contrato rodam a MESMA suíte aqui e no MySQL real.
 
 const fold = (value) =>
   String(value)

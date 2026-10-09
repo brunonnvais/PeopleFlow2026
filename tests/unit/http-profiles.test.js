@@ -1,0 +1,158 @@
+// F35 fase A — API de perfis de acesso sobre HTTP (sessão real, seed de F35, repositórios em memória). Dados SINTÉTICOS.
+// Só quem administra perfis (hoje: ADMIN, P-40) vê e altera; os demais recebem 403.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApprovalRequiredGate } from '../../src/server/core/audit/change-gate.js';
+import { withCollaboratorServer } from './../helpers/collaborator-http.js';
+
+const DP_MATRIX_WITHOUT_EXPORT = [
+  ['collaborators', 'view'],
+  ['collaborators', 'create'],
+  ['collaborators', 'edit'],
+  ['imports', 'view'],
+  ['imports', 'create'],
+  ['esocial', 'view'],
+  ['esocial', 'create'],
+  ['audit', 'view'],
+].map(([modulo, acao]) => ({ modulo, acao }));
+
+const profileIdByCode = async (get, code) =>
+  (await (await get(`/api/perfis?busca=${code}`, 'admin')).json()).itens.find((item) => item.codigo === code).id;
+
+test('F35-TC-040 os 5 perfis: só o ADMIN vê e altera perfis; os demais recebem 403 (inclusive com corpo inválido)', async () => {
+  await withCollaboratorServer(async ({ get, send }) => {
+    assert.equal((await get('/api/perfis', 'admin')).status, 200);
+    const dpId = await profileIdByCode(get, 'DP');
+    for (const key of ['rh', 'dp', 'gestor', 'colaborador']) {
+      assert.equal((await get('/api/perfis', key)).status, 403, key);
+      assert.equal((await get(`/api/perfis/${dpId}`, key)).status, 403, key);
+      assert.equal((await send('POST', '/api/perfis', key, {})).status, 403, key);
+      assert.equal((await send('PUT', `/api/perfis/${dpId}/situacao`, key, {})).status, 403, key);
+      assert.equal((await send('PUT', `/api/perfis/${dpId}/permissoes`, key, 'x', { 'content-type': 'text/plain' })).status, 403, key);
+      const me = await (await get('/api/usuarios/me', key)).json();
+      assert.equal(me.permissions.includes('access-profiles:view'), false, key); // sem o item de menu
+    }
+
+    assert.equal((await get('/api/perfis')).status, 401);
+  });
+});
+
+test('F35-TC-041 lista no grid: 5 oficiais, busca e filtro por tipo; sem CSV', async () => {
+  await withCollaboratorServer(async ({ get }) => {
+    const body = await (await get('/api/perfis', 'admin')).json();
+    assert.deepEqual(
+      body.itens.map((item) => item.codigo),
+      ['ADMIN', 'COLABORADOR', 'DP', 'GESTOR', 'RH'],
+    );
+    assert.deepEqual([body.total, body.podeExportar, body.podeCriar], [5, false, true]);
+    assert.equal(body.itens[0].tipo, 'oficial');
+    assert.equal((await (await get('/api/perfis?busca=pessoal', 'admin')).json()).total, 1);
+    assert.equal((await (await get('/api/perfis?filtro.tipo=criado', 'admin')).json()).total, 0);
+  });
+});
+
+test('F35-TC-042 novo perfil: todos os erros de uma vez; nome único sem maiúsculas/espaços; detalhe com a matriz vazia', async () => {
+  await withCollaboratorServer(async ({ send }) => {
+    const empty = await send('POST', '/api/perfis', 'admin', { codigo: '', nome: '' });
+    assert.equal(empty.status, 400);
+    assert.deepEqual((await empty.json()).erros, [
+      { campo: 'codigo', mensagem: 'Informe o código do perfil.' },
+      { campo: 'nome', mensagem: 'Informe o nome do perfil.' },
+    ]);
+    const duplicate = await send('POST', '/api/perfis', 'admin', { codigo: 'OUTRO', nome: '  GESTOR ' });
+    assert.deepEqual((await duplicate.json()).erros, [{ campo: 'nome', mensagem: 'Já existe um perfil com este nome.' }]);
+    const created = await send('POST', '/api/perfis', 'admin', { codigo: 'auditoria', nome: 'Auditoria interna' });
+    assert.equal(created.status, 201);
+    const body = await created.json();
+    assert.deepEqual([body.codigo, body.ativo, body.oficial, body.podeInativar], ['AUDITORIA', true, false, true]);
+    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 15);
+    assert.ok(body.matriz.flatMap((entry) => entry.acoes).every((item) => item.concedida === false));
+  });
+});
+
+test('F35-TC-043 efeito imediato: tirar "exportar" do DP → o próximo CSV do dp.ficticio dá 403 sem novo login; devolver → 200', async () => {
+  await withCollaboratorServer(async ({ get, send }) => {
+    assert.equal((await get('/api/colaboradores/exportar.csv', 'dp')).status, 200); // sessão do DP aberta
+    const dpId = await profileIdByCode(get, 'DP');
+    const removed = await send('PUT', `/api/perfis/${dpId}/permissoes`, 'admin', { permissoes: DP_MATRIX_WITHOUT_EXPORT, versao: 1 });
+    assert.equal(removed.status, 200);
+    assert.deepEqual(
+      (({ semMudanca, concedidas, retiradas, versao }) => ({ semMudanca, concedidas, retiradas, versao }))(await removed.json()),
+      { semMudanca: false, concedidas: 0, retiradas: 1, versao: 2 },
+    );
+    assert.equal((await get('/api/colaboradores/exportar.csv', 'dp')).status, 403); // mesma sessão, sem novo login
+
+    const same = await send('PUT', `/api/perfis/${dpId}/permissoes`, 'admin', { permissoes: DP_MATRIX_WITHOUT_EXPORT, versao: 2 });
+    assert.deepEqual([(await same.json()).semMudanca], [true]); // salvar sem mudança não grava
+    const restored = await send('PUT', `/api/perfis/${dpId}/permissoes`, 'admin', {
+      permissoes: [...DP_MATRIX_WITHOUT_EXPORT, { modulo: 'collaborators', acao: 'export' }],
+      versao: 2,
+    });
+    assert.equal(restored.status, 200);
+    assert.equal((await get('/api/colaboradores/exportar.csv', 'dp')).status, 200);
+
+    const stale = await send('PUT', `/api/perfis/${dpId}/permissoes`, 'admin', { permissoes: [], versao: 1 });
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).codigo, 'conflito');
+  });
+});
+
+test('F35-TC-044 inativar o perfil DP: dp.ficticio perde o acesso na próxima requisição; reativar devolve', async () => {
+  await withCollaboratorServer(async ({ get, send }) => {
+    assert.equal((await get('/api/colaboradores', 'dp')).status, 200);
+    const dpId = await profileIdByCode(get, 'DP');
+    assert.equal((await send('PUT', `/api/perfis/${dpId}/situacao`, 'admin', { ativo: false, versao: 1 })).status, 200);
+    assert.equal((await get('/api/colaboradores', 'dp')).status, 403);
+    const again = await send('PUT', `/api/perfis/${dpId}/situacao`, 'admin', { ativo: false, versao: 2 });
+    assert.equal((await again.json()).semMudanca, true);
+    assert.equal((await send('PUT', `/api/perfis/${dpId}/situacao`, 'admin', { ativo: true, versao: 2 })).status, 200);
+    assert.equal((await get('/api/colaboradores', 'dp')).status, 200);
+  });
+});
+
+test('F35-TC-045 nunca sem administrador: o ADMIN não tira de si "ver" nem "editar" perfis; ADMIN oficial não é inativado', async () => {
+  await withCollaboratorServer(async ({ get, send }) => {
+    const adminId = await profileIdByCode(get, 'ADMIN');
+    for (const removed of ['view', 'edit']) {
+      const keep = ['view', 'create', 'edit'].filter((acao) => acao !== removed).map((acao) => ({ modulo: 'access-profiles', acao }));
+      const response = await send('PUT', `/api/perfis/${adminId}/permissoes`, 'admin', { permissoes: keep, versao: 1 });
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).error, 'Pelo menos um perfil ativo precisa administrar perfis.');
+    }
+
+    const deactivate = await send('PUT', `/api/perfis/${adminId}/situacao`, 'admin', { ativo: false, versao: 1 });
+    assert.equal(deactivate.status, 400);
+    assert.match((await deactivate.json()).error, /Administrador oficial não pode ser inativado/);
+    assert.equal((await get('/api/perfis', 'admin')).status, 200); // o administrador continua administrando
+  });
+});
+
+test('F35-TC-046 D10 recusando (fora de dev/teste): 409 explicando a D10 e nada muda', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const dpId = await profileIdByCode(get, 'DP');
+      const response = await send('PUT', `/api/perfis/${dpId}/permissoes`, 'admin', { permissoes: DP_MATRIX_WITHOUT_EXPORT, versao: 1 });
+      assert.equal(response.status, 409);
+      assert.equal((await response.json()).codigo, 'd10');
+      assert.equal((await get('/api/colaboradores/exportar.csv', 'dp')).status, 200);
+      assert.equal((await send('POST', '/api/perfis', 'admin', { codigo: 'NOVO', nome: 'Novo' })).status, 409);
+    },
+    { gate: createApprovalRequiredGate() },
+  );
+});
+
+test('F35-TC-047 histórico do perfil: "Permissão retirada · Cadastro de colaboradores · exportar: de Sim para Não", por admin', async () => {
+  await withCollaboratorServer(async ({ get, send }) => {
+    const dpId = await profileIdByCode(get, 'DP');
+    await send('PUT', `/api/perfis/${dpId}/permissoes`, 'admin', { permissoes: DP_MATRIX_WITHOUT_EXPORT, versao: 1 });
+    const body = await (await get(`/api/perfis/${dpId}/historico`, 'admin')).json();
+    assert.equal(body.total, 1);
+    assert.deepEqual((({ operacao, quem, aplicadaDireto, mudancas }) => ({ operacao, quem, aplicadaDireto, mudancas }))(body.itens[0]), {
+      operacao: 'Permissão retirada',
+      quem: 'admin.ficticio',
+      aplicadaDireto: true,
+      mudancas: [{ campo: 'Cadastro de colaboradores · exportar', antes: 'Sim', depois: 'Não' }],
+    });
+    assert.equal((await get(`/api/perfis/${dpId}/historico`, 'dp')).status, 403); // DP vê trilha, mas não administra perfis
+  });
+});
