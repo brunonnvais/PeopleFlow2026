@@ -2,7 +2,7 @@
 // Colunas = campos do F39 (+ CPF só para VALIDAÇÃO, nunca gravado nem usado como chave — P-17, P-24). Demais colunas são ignoradas e listadas.
 import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS } from '../collaborators/collaborator.js';
 import { ValidationError } from '../shared/errors.js';
-import { comparableText } from '../shared/values.js';
+import { caseInsensitiveKey, comparableText } from '../shared/values.js';
 
 export const COLLABORATOR_LAYOUT = Object.freeze({
   name: 'colaboradores-cadastro-minimo',
@@ -20,10 +20,22 @@ export const COLLABORATOR_LAYOUT = Object.freeze({
 
 const STATUS_BY_LABEL = new Map(Object.entries(COLLABORATOR_STATUS).map(([key, label]) => [comparableText(label), key]));
 
-/** @param {ReturnType<typeof import('../collaborators/collaborator-service.js').createCollaboratorService>} collaborators */
-export function createCollaboratorImportTarget(collaborators) {
+/**
+ * @param {ReturnType<typeof import('../collaborators/collaborator-service.js').createCollaboratorService>} collaborators
+ * @param {{ keyLabel?: string }} [options] keyLabel: nome da chave na mensagem (ex.: "Matrícula", pela política de TESTE
+ *   chave = matrícula — P-24); sem ele, "Chave".
+ */
+export function createCollaboratorImportTarget(collaborators, { keyLabel } = {}) {
   return Object.freeze({
     module: 'collaborators',
+
+    /** Chave de um cadastro já gravado (para saber se a do arquivo só difere na grafia). */
+    keyOf: (existing) => collaborators.keyOf(existing),
+
+    /** Repetição dentro do arquivo com a regra do banco: sem diferenciar maiúsculas, acentos diferenciados (R1). */
+    comparableKey: caseInsensitiveKey,
+
+    otherSpellingMessage: `${keyLabel ?? 'Chave'} já cadastrada com outra grafia (maiúsculas/minúsculas).`,
 
     validate(input) {
       const { status, ...rest } = input;

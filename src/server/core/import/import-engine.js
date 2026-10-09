@@ -19,7 +19,16 @@ const ROW_MESSAGES = Object.freeze({
   'repeated-line': 'Linha repetida: idêntica a outra linha do arquivo.',
   'duplicate-in-file': 'Chave repetida em outra linha do arquivo com dados diferentes.',
   'exists-with-different-data': 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.',
+  'key-other-spelling': 'Chave já cadastrada com outra grafia (maiúsculas/minúsculas).',
 });
+
+/** Aviso (não é erro) do relatório: registro já cadastrado igual (P-65, decisão provisória do Bruno). */
+export const ALREADY_REGISTERED_WARNING = 'Já cadastrado, igual: não será importado de novo.';
+/** Aviso do relatório: coluna do arquivo que não faz parte do leiaute. */
+export const IGNORED_COLUMN_WARNING = 'Coluna fora do cadastro: foi ignorada.';
+
+/** [DECISÃO TÉCNICA DE SEGURANÇA] máximo de linhas de dados por arquivo (o mesmo limite do CSV do F38, P-52). */
+export const MAX_IMPORT_ROWS = 10_000;
 
 const rowError = (line, column, code, message = ROW_MESSAGES[code]) => ({ line, column, code, message });
 const noopLogger = { info() {}, warn() {} };
@@ -53,10 +62,13 @@ export function createImportEngine({
     throw new TypeError('Leitor de tabela não informado.');
   }
 
-  requirePolicy(commitPolicy, 'política de gravação do lote', 'P-36');
-  if (!COMMIT_POLICIES.includes(commitPolicy)) {
+  // A política do lote (P-36, item 9 da pauta) só é exigida na GRAVAÇÃO: a prévia funciona sem ela (F40 fase A).
+  if (commitPolicy !== undefined && !COMMIT_POLICIES.includes(commitPolicy)) {
     throw new TypeError(`Política de gravação desconhecida: ${commitPolicy}`);
   }
+
+  // A chave do arquivo é comparada com a mesma regra do banco (ex.: sem diferenciar maiúsculas); sem regra, exata.
+  const comparableKey = typeof target.comparableKey === 'function' ? target.comparableKey : (key) => key;
 
   // "Tudo ou nada" só é verdade com transação: sem ela, uma falha no meio do lote deixaria linhas gravadas (T-04).
   if (commitPolicy === 'all-or-nothing' && typeof transaction !== 'function') {
@@ -201,7 +213,8 @@ export function createImportEngine({
 
     const byKey = new Map();
     for (const row of rows.filter((candidate) => candidate.status === 'valid')) {
-      byKey.set(row.key, [...(byKey.get(row.key) ?? []), row]);
+      const key = comparableKey(row.key);
+      byKey.set(key, [...(byKey.get(key) ?? []), row]);
     }
 
     for (const group of byKey.values()) {
@@ -215,12 +228,18 @@ export function createImportEngine({
     }
   }
 
-  /** Compara com o que já está gravado: idêntico → ignorado (reexecução não duplica); diferente → erro. */
+  /**
+   * Compara com o que já está gravado: idêntico → "sem mudança" (aviso; reexecução não duplica, P-65); mesma chave com
+   * outra grafia (ex.: só maiúsculas) → erro próprio (R1); dados diferentes → erro.
+   */
   async function classifyAgainstExisting(identity, rows) {
     for (const row of rows.filter((candidate) => candidate.status === 'valid' || candidate.status === 'new')) {
       const existing = await target.findExisting(identity, row.key);
       if (!existing) {
         row.status = 'new';
+      } else if (typeof target.keyOf === 'function' && target.keyOf(existing) !== row.key) {
+        row.status = 'invalid';
+        row.errors = [rowError(row.line, null, 'key-other-spelling', target.otherSpellingMessage ?? ROW_MESSAGES['key-other-spelling'])];
       } else if (target.isSame(existing, row.data)) {
         row.status = 'unchanged';
       } else {
@@ -247,7 +266,19 @@ export function createImportEngine({
       await authorizer.ensure(identity, MODULE, 'create');
       const accepted = acceptImportSource(source);
       const { header, records, blankLines } = readTable(accepted);
-      const { columns, ignoredColumns } = mapHeader(header);
+      const { columns, ignoredColumns } = mapHeader(header); // problema no cabeçalho é apontado primeiro
+      if (records.length === 0) {
+        throw new ValidationError('no-data-rows', 'O arquivo não tem linhas de dados (só o cabeçalho).', { field: 'arquivo' });
+      }
+
+      if (records.length > MAX_IMPORT_ROWS) {
+        throw new ValidationError(
+          'too-many-rows',
+          `O arquivo tem ${records.length.toLocaleString('pt-BR')} linhas de dados; o limite é ${MAX_IMPORT_ROWS.toLocaleString('pt-BR')}.`,
+          { field: 'arquivo', total: records.length, limit: MAX_IMPORT_ROWS },
+        );
+      }
+
       const rows = records.map((record) => readRow(record, columns));
       flagDuplicates(rows);
       await classifyAgainstExisting(identity, rows);
@@ -264,17 +295,20 @@ export function createImportEngine({
         createdAt: clock().toISOString(),
         status: 'previewed',
         rows: rows.map(({ signature: _signature, ...row }) => row),
-        totals: totalsOf(rows, blankLines),
+        // As colunas ignoradas ficam junto dos totais (só nomes de cabeçalho, para o relatório); nunca vão para o log.
+        totals: { ...totalsOf(rows, blankLines), ignoredColumns },
       };
       await executions.insert(execution);
-      logger.info('Importação: prévia gerada.', { executionId: execution.id, layout: layout.name, ...execution.totals });
+      const totals = totalsOf(rows, blankLines);
+      logger.info('Importação: prévia gerada.', { executionId: execution.id, layout: layout.name, ...totals });
 
       return {
         executionId: execution.id,
         fileName: execution.fileName,
-        totals: execution.totals,
+        totals,
         ignoredColumns,
         errors: execution.rows.flatMap((row) => row.errors),
+        report: reportItems(execution),
         previewRows: execution.rows
           .filter((row) => row.status === 'new' || row.status === 'unchanged')
           .slice(0, previewSize)
@@ -284,11 +318,27 @@ export function createImportEngine({
     },
 
     /**
+     * Relatório (erros e avisos) de uma prévia. [DECISÃO TÉCNICA DE SEGURANÇA] só quem gerou a prévia o consulta; para
+     * qualquer outra pessoa a prévia "não existe" (404), sem revelar que existe.
+     * @returns {Promise<{ fileName: string, items: object[] }>}
+     */
+    async report(identity, executionId) {
+      await authorizer.ensure(identity, MODULE, 'create');
+      const execution = typeof executionId === 'string' ? await executions.get(executionId) : null;
+      if (!execution || execution.layout !== layout.name || execution.createdBy !== identity.userId) {
+        throw new NotFoundError();
+      }
+
+      return { fileName: execution.fileName, items: reportItems(execution) };
+    },
+
+    /**
      * Conferência do DP e gravação. Exige a contagem declarada (igual ao total de linhas do arquivo) e a amostra revisada.
      * A gravação passa pelo portão D10 do lote e, por registro, pelo caso de uso do destino (F35 + D10 + F37).
      */
     async confirm(identity, executionId, { declaredCount, sampleReviewed } = {}, correlationId) {
       await authorizer.ensure(identity, MODULE, 'create');
+      requirePolicy(commitPolicy, 'política de gravação do lote', 'P-36');
       const execution = await requirePreviewed(executionId);
       if (declaredCount !== execution.totals.lines) {
         throw new ValidationError('count-mismatch', 'A contagem informada não confere com o total de linhas do arquivo.', {
@@ -326,6 +376,32 @@ export function createImportEngine({
       });
     },
   });
+
+  /**
+   * Relatório da prévia: um item por erro de linha e um AVISO por linha já cadastrada igual (P-65) e por coluna ignorada
+   * (linha 1 = cabeçalho). Nunca o valor da célula (F40-RN-007); o nome de coluna ignorada vem do arquivo (texto não
+   * confiável: a exportação CSV neutraliza fórmulas).
+   */
+  function reportItems(execution) {
+    const items = (execution.totals.ignoredColumns ?? []).map((name) => ({
+      line: 1,
+      column: name,
+      kind: 'warning',
+      code: 'ignored-column',
+      message: IGNORED_COLUMN_WARNING,
+    }));
+    for (const row of execution.rows) {
+      for (const error of row.errors ?? []) {
+        items.push({ line: error.line, column: error.column, kind: 'error', code: error.code, message: error.message });
+      }
+
+      if (row.status === 'unchanged') {
+        items.push({ line: row.line, column: null, kind: 'warning', code: 'already-registered', message: ALREADY_REGISTERED_WARNING });
+      }
+    }
+
+    return items;
+  }
 
   async function requirePreviewed(executionId) {
     const execution = await executions.get(executionId);

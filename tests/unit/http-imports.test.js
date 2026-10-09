@@ -1,0 +1,178 @@
+// F40 fase A — prévia e relatório da importação sobre HTTP (sessão real, seed de F35, repositórios em memória).
+// Só "Importador × criar" (seed: DP) envia; a gravação NÃO existe. Arquivos 100% FICTÍCIOS montados aqui; nenhum dado real.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withCollaboratorServer } from './../helpers/collaborator-http.js';
+
+const HEADER = 'matrícula;admissão;função;vínculo;unidade;situação';
+const file = (...lines) => Buffer.from([HEADER, ...lines].join('\r\n'), 'utf8');
+const PREVIEW = '/api/importacoes/colaboradores/previa';
+const csvLines = async (response) => {
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]); // BOM (o text() do fetch o removeria)
+  return bytes.subarray(3).toString('utf8').split('\r\n');
+};
+
+test('F40-TC-040 permissões com os 5 perfis: só o DP envia; os demais 403 ANTES de ler o corpo; sem sessão 401', async () => {
+  await withCollaboratorServer(
+    async ({ get, upload }) => {
+      for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
+        assert.equal((await upload(PREVIEW, key, Buffer.from('x'), { type: 'text/plain', fileName: null })).status, 403, key);
+        assert.equal((await get('/api/importacoes/qualquer/relatorio', key)).status, 403, key);
+        assert.equal((await get('/api/importacoes/qualquer/relatorio.csv', key)).status, 403, key);
+        const me = await (await get('/api/usuarios/me', key)).json();
+        assert.equal(me.permissions.includes('imports:create'), false, key); // sem o item de menu
+      }
+
+      const dp = await (await get('/api/usuarios/me', 'dp')).json();
+      assert.ok(dp.permissions.includes('imports:create'));
+      assert.equal((await upload(PREVIEW, null, file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 401);
+    },
+    { writable: true },
+  );
+});
+
+test('F40-TC-041 só "Importador × ver": vê o item de menu, mas prévia e relatório dão 403', async () => {
+  await withCollaboratorServer(
+    async ({ get, upload, world }) => {
+      await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'imports', action: 'view' });
+      const me = await (await get('/api/usuarios/me', 'rh')).json();
+      assert.ok(me.permissions.includes('imports:view') && !me.permissions.includes('imports:create'));
+      assert.equal((await upload(PREVIEW, 'rh', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 403);
+      assert.equal((await get('/api/importacoes/qualquer/relatorio', 'rh')).status, 403);
+    },
+    { writable: true },
+  );
+});
+
+test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65), outra grafia é erro; NADA gravado', async () => {
+  await withCollaboratorServer(
+    async ({ upload, store, get, lines }) => {
+      const before = (await store.list()).length;
+      const response = await upload(
+        PREVIEW,
+        'dp',
+        file(
+          'FIC-1;10/01/2026;Conferente;CLT;Unidade Fictícia;ativo',
+          'T-001;01/03/2024;Função;CLT;Unidade A;ativo', // igual ao cadastrado (T-001 do servidor de teste)
+          't-002;01/03/2024;Função;CLT;Unidade A;afastado', // T-002 com outra grafia
+          'FIC-2;31/02/2026;Conferente;CLT;U;ativo',
+        ),
+        { fileName: 'C:\\pasta\\carga-ficticia.csv' },
+      );
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.arquivo, 'carga-ficticia.csv'); // sem caminho
+      assert.deepEqual(body.totais, { linhas: 4, novas: 1, jaCadastradas: 1, comErro: 2, linhasEmBranco: 0, colunasIgnoradas: 0 });
+      assert.deepEqual(body.previa[0], {
+        linha: 2,
+        situacaoNaImportacao: 'nova',
+        matricula: 'FIC-1',
+        admissao: '2026-01-10',
+        funcao: 'Conferente',
+        vinculo: 'CLT',
+        unidade: 'Unidade Fictícia',
+        situacao: 'ativo',
+      });
+      assert.equal(body.gravacao.disponivel, false);
+      assert.equal(
+        body.gravacao.motivo,
+        'A gravação da carga está desligada. Falta decidir o que fazer com as linhas com erro (pauta do Tadeu, item 9 / P-36) ' +
+          'e quem confere e aprova a carga (P-23/P-35). Nada foi gravado.',
+      );
+
+      const report = await (await get(`/api/importacoes/${body.id}/relatorio`, 'dp')).json();
+      assert.deepEqual(
+        report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
+        [
+          [3, 'aviso', null, 'Já cadastrado, igual: não será importado de novo.'],
+          [4, 'erro', null, 'Matrícula já cadastrada com outra grafia (maiúsculas/minúsculas).'],
+          [5, 'erro', 'admissão', 'Data inválida (use dd/mm/aaaa).'],
+        ],
+      );
+      assert.equal(report.colunas[0].tipo, 'numero');
+      const errorsOnly = await (await get(`/api/importacoes/${body.id}/relatorio?filtro.tipo=erro&ordem=linha&direcao=desc`, 'dp')).json();
+      assert.deepEqual(
+        errorsOnly.itens.map((item) => item.linha),
+        [5, 4],
+      );
+
+      assert.equal((await store.list()).length, before); // nada gravado
+      const log = lines.map((line) => JSON.parse(line)).find((entry) => entry.message === 'Importação de colaboradores: prévia.');
+      assert.equal(log.arquivo, 'carga-ficticia.csv');
+      assert.ok(!JSON.stringify(lines).includes('FIC-1') && !JSON.stringify(lines).includes('Unidade Fictícia'), 'conteúdo fora do log');
+      // A gravação não existe nesta fase.
+      assert.ok((await upload(`/api/importacoes/${body.id}/confirmar`, 'dp', Buffer.from('{}'))).status >= 400);
+    },
+    { writable: true },
+  );
+});
+
+test('F40-TC-043 recusas do arquivo: tipo, tamanho, codificação, separador, vazio, só cabeçalho e nome ausente', async () => {
+  await withCollaboratorServer(
+    async ({ upload }) => {
+      const expectRefusal = async (bytes, options, status, error) => {
+        const response = await upload(PREVIEW, 'dp', bytes, options);
+        assert.equal(response.status, status, error);
+        const body = await response.json();
+        if (error) assert.match(body.error, error);
+      };
+      const valid = file('FIC-1;10/01/2026;Conferente;CLT;U;ativo');
+      await expectRefusal(valid, { type: 'application/json' }, 415, /Envie o arquivo CSV/);
+      await expectRefusal(Buffer.alloc(1024 * 1024 + 1, 0x41), {}, 413, /passa de 1 MB/);
+      await expectRefusal(
+        Buffer.from(`${HEADER}\r\nFIC-1;10/01/2026;Função;CLT;U;ativo`, 'latin1'),
+        {},
+        400,
+        /^Salve o arquivo como CSV UTF-8\.$/,
+      );
+      await expectRefusal(Buffer.from('matrícula,admissão,função,vínculo\nFIC-1,10/01/2026,X,CLT'), {}, 400, /ponto e vírgula \(;\)/);
+      await expectRefusal(Buffer.alloc(0), {}, 400, /vazio/);
+      await expectRefusal(file(), {}, 400, /não tem linhas de dados/);
+      await expectRefusal(valid, { fileName: null }, 400, /nome do arquivo/);
+      await expectRefusal(Buffer.from('matrícula;função\nFIC-1;X'), {}, 400, /Colunas obrigatórias ausentes: admissão, vínculo/);
+      // Com BOM e "application/octet-stream" (o que alguns navegadores mandam para .csv): aceito.
+      const withBom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), valid]);
+      assert.equal((await upload(PREVIEW, 'dp', withBom, { type: 'application/octet-stream' })).status, 200);
+    },
+    { writable: true },
+  );
+});
+
+test('F40-TC-044 fora de development/test (sem as políticas de teste): 503 para o DP; 403 para quem não importa', async () => {
+  await withCollaboratorServer(async ({ upload, get }) => {
+    const response = await upload(PREVIEW, 'dp', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'));
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /registro LGPD da carga ainda não existe \(P-25\/P-26\)/);
+    assert.equal((await get('/api/importacoes/x/relatorio', 'dp')).status, 503);
+    assert.equal((await upload(PREVIEW, 'rh', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 403);
+  });
+});
+
+test('F40-TC-045 CSV do relatório: BOM, ";", CRLF, filtro respeitado; nome de coluna do arquivo com fórmula neutralizado', async () => {
+  await withCollaboratorServer(
+    async ({ upload, get }) => {
+      const content = Buffer.from(
+        ['matrícula;admissão;função;vínculo;=1+1;@SOMA', 'FIC-1;10/01/2026;Conferente;CLT;a;b', 'FIC-2;;Conferente;CLT;a;b'].join('\r\n'),
+      );
+      const { id } = await (await upload(PREVIEW, 'dp', content)).json();
+      const response = await get(`/api/importacoes/${id}/relatorio.csv`, 'dp');
+      assert.equal(response.status, 200);
+      assert.match(
+        response.headers.get('content-disposition'),
+        /^attachment; filename="peopleflow-importacao-relatorio-\d{4}-\d{2}-\d{2}\.csv"$/,
+      );
+      assert.deepEqual(await csvLines(response), [
+        'Linha;Tipo;Coluna;Motivo',
+        "1;Aviso;'=1+1;Coluna fora do cadastro: foi ignorada.",
+        "1;Aviso;'@SOMA;Coluna fora do cadastro: foi ignorada.",
+        '3;Erro;admissão;Campo obrigatório vazio.',
+        '',
+      ]);
+      const onlyErrors = await get(`/api/importacoes/${id}/relatorio.csv?filtro.tipo=erro`, 'dp');
+      assert.deepEqual((await csvLines(onlyErrors)).slice(1), ['3;Erro;admissão;Campo obrigatório vazio.', '']);
+      assert.equal((await get(`/api/importacoes/${id}/relatorio.csv?pagina=1`, 'dp')).status, 400);
+    },
+    { writable: true },
+  );
+});

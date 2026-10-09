@@ -21,6 +21,9 @@ import { createAccessAdminService } from './core/access/access-admin-service.js'
 import { createProfileListService } from './core/access/profile-list.js';
 import { createProfileHistoryService } from './core/access/profile-history.js';
 import { createProfileRoutes } from './http/profile-routes.js';
+import { createImportRoutes } from './http/import-routes.js';
+import { createPrismaImportExecutionStore } from './adapters/prisma/prisma-import-execution-store.js';
+import { createCollaboratorImportPreview } from './collaborator-import-preview.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -56,6 +59,20 @@ export function composeApp({ prisma, logger, config }) {
         ...policies,
       })
     : null;
+  // F40 fase A: só a PRÉVIA, e só onde existem as políticas de TESTE do cadastro (development/test). Nos demais ambientes
+  // a importação responde 503: o registro LGPD da carga ainda não existe (P-25/P-26). Sem política do lote (P-36).
+  const importPreview = writeService
+    ? createCollaboratorImportPreview({
+        collaborators: writeService,
+        keyLabel: 'Matrícula', // política de TESTE: chave = matrícula (P-24)
+        executions: createPrismaImportExecutionStore(context),
+        authorizer,
+        gate,
+        audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
+        transaction: context.transaction,
+        logger,
+      })
+    : { previewEngine: null, reportService: null };
   const readUser = createCurrentUserReader({ accessStore, credentials, authorizer });
   // A tela mostra o aviso da D10 conforme o servidor (nunca por suposição do navegador). Nenhum modo cumpre D10.
   const d10 = {
@@ -102,6 +119,7 @@ export function composeApp({ prisma, logger, config }) {
         authorizer,
         logger,
       }),
+      createImportRoutes({ ...importPreview, authorizer, logger }),
     ],
     auth: {
       service: createAuthenticationService({

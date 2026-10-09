@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { acceptImportSource } from '../../../src/server/core/import/input-contract.js';
-import { csvTableReader, parseCsv } from '../../../src/server/adapters/csv/csv-table-reader.js';
+import { acceptImportSource, safeFileName } from '../../../src/server/core/import/input-contract.js';
+import { csvTableReader, decodeCsvBytes, parseCsv } from '../../../src/server/adapters/csv/csv-table-reader.js';
 import { createImportEngine } from '../../../src/server/core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT, createCollaboratorImportTarget } from '../../../src/server/core/import/collaborator-import.js';
 import { createCollaboratorService } from '../../../src/server/core/collaborators/collaborator-service.js';
@@ -20,7 +20,9 @@ const HEADER = 'matrícula;admissão;função;vínculo;unidade';
 const csv = (...lines) => [HEADER, ...lines].join('\n');
 const source = (content, overrides = {}) => ({ fileName: 'colaboradores.csv', format: 'csv', origin: 'synthetic', content, ...overrides });
 
-async function setup({ commitPolicy = 'all-or-nothing', gate } = {}) {
+async function setup(options = {}) {
+  const { gate } = options;
+  const commitPolicy = 'commitPolicy' in options ? options.commitPolicy : 'all-or-nothing'; // undefined = sem política (P-36)
   const world = await createAccessWorld();
   const store = world.track(createMemoryCollaboratorStore());
   const executions = world.track(createMemoryImportExecutionStore());
@@ -151,8 +153,51 @@ test('F40-TC-002 leitor CSV: aspas, aspas escapadas, quebra dentro de aspas, CRL
     { line: 4, values: ['2', 'linha\nquebrada', '3'] },
   ]);
   assert.deepEqual(parsed.blankLines, [3]);
-  assert.deepEqual(parseCsv('a,b\n1,2').records[0].values, ['1', '2']);
+  // Separador: só ";" (Excel em pt-BR). Cabeçalho com "," e sem ";" é recusado com mensagem que diz o separador esperado.
+  assert.throws(
+    () => parseCsv('a,b\n1,2'),
+    (error) => error.code === 'wrong-delimiter' && /ponto e vírgula \(;\)/.test(error.message),
+  );
+  assert.deepEqual(parseCsv('a;b\n"1,5";2').records[0].values, ['1,5', '2']); // vírgula dentro do campo é texto
   assert.throws(() => parseCsv('a;b\n1;"sem fim'), { code: 'csv-malformed' });
+});
+
+test('F40-TC-025 numeração como no Excel: quebra dentro de aspas não muda a linha; linhas em branco contam', () => {
+  const parsed = parseCsv('a;b\r\n"um\r\ndois";1\r\n\r\n"três\nlinhas\naqui";2\r\n3;4');
+  assert.deepEqual(
+    parsed.records.map((record) => record.line),
+    [2, 4, 5],
+  );
+  assert.deepEqual(parsed.blankLines, [3]);
+  assert.equal(parsed.records[1].values[0], 'três\nlinhas\naqui');
+  assert.throws(
+    () => parseCsv('a;b\n1;2\n"x"yz;2'),
+    (error) => error.code === 'csv-malformed' && error.details.line === 3 && /linha 3/.test(error.message),
+  );
+  assert.throws(() => parseCsv('\na;b\n1;2'), { code: 'empty-file' }); // cabeçalho tem de estar na linha 1
+});
+
+test('F40-TC-026 UTF-8 estrito (com ou sem BOM); outra codificação → "Salve o arquivo como CSV UTF-8."', () => {
+  const text = 'matrícula;função\nFIC-1;Conferente';
+  assert.equal(decodeCsvBytes(Buffer.from(text, 'utf8')), text);
+  assert.equal(decodeCsvBytes(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, 'utf8')])), text);
+  for (const bytes of [Buffer.from(text, 'latin1'), Buffer.from(`\uFEFF${text}`, 'utf16le')]) {
+    assert.throws(
+      () => decodeCsvBytes(bytes),
+      (error) => error.code === 'not-utf8' && error.message === 'Salve o arquivo como CSV UTF-8.',
+    );
+  }
+});
+
+test('F40-TC-027 nome do arquivo é texto não confiável: sem caminho, sem controle, até 120 caracteres', () => {
+  assert.equal(safeFileName('C:\\Users\\alguem\\Desktop\\carga.csv'), 'carga.csv');
+  assert.equal(safeFileName('../../etc/passwd'), 'passwd');
+  assert.equal(safeFileName('nome\u0000com\u001bcontrole\u202e.csv'), 'nomecomcontrole.csv');
+  assert.equal(safeFileName(`${'a'.repeat(200)}.csv`).length, 120);
+  assert.equal(safeFileName('   '), '');
+  assert.equal(safeFileName(undefined), '');
+  assert.throws(() => acceptImportSource(source('x', { fileName: '/' })), { code: 'invalid-file-name' });
+  assert.equal(acceptImportSource(source('x', { fileName: 'pasta/arq.csv' })).fileName, 'arq.csv');
 });
 
 test('F40-TC-003 arquivo válido: prévia normalizada, colunas ignoradas listadas e NADA gravado', async () => {
@@ -376,21 +421,15 @@ test('F40-TC-016 log técnico só com contagens: sem matrícula, função, CPF o
   }
 });
 
-test('F40-TC-017 política do lote é obrigatória (P-36); situação desconhecida e linha com colunas a mais são erros', async () => {
-  const world = await createAccessWorld();
-  assert.throws(
-    () =>
-      createImportEngine({
-        layout: COLLABORATOR_LAYOUT,
-        target: {},
-        executions: {},
-        authorizer: world.authorizer,
-        gate: world.gate,
-        audit: world.audit,
-        tableReader: csvTableReader,
-      }),
-    { code: 'policy-required' },
-  );
+test('F40-TC-017 política do lote (P-36) só é exigida na GRAVAÇÃO; situação desconhecida e colunas a mais são erros', async () => {
+  // Sem política: a prévia funciona (F40 fase A) e a confirmação recusa por falta de decisão, sem gravar nada.
+  const { store, engine: withoutPolicy, dp: dpUser } = await setup({ commitPolicy: undefined });
+  const draft = await withoutPolicy.preview(dpUser, source(FIXTURE));
+  assert.equal(draft.totals.toCreate, 5);
+  await assert.rejects(withoutPolicy.confirm(dpUser, draft.executionId, { declaredCount: 5, sampleReviewed: true }, 'c'), {
+    code: 'policy-required',
+  });
+  assert.equal((await store.list()).length, 0);
 
   const { engine, dp } = await setup();
   const preview = await engine.preview(
@@ -414,16 +453,16 @@ test('F40-TC-017 política do lote é obrigatória (P-36); situação desconheci
   );
 });
 
-test('F40-TC-022 CSV: texto depois da aspa de fechamento é erro; espaço depois da aspa é ignorado; CR sozinho conta linha', () => {
+test('F40-TC-022 CSV: texto depois da aspa de fechamento é erro; espaço depois da aspa é ignorado; CR sozinho fecha a linha', () => {
   assert.throws(
-    () => parseCsv('a,b\n"x"yz,2'),
+    () => parseCsv('a;b\n"x"yz;2'),
     (error) => error.code === 'csv-malformed' && error.details.line === 2,
   );
-  assert.deepEqual(parseCsv('a,b\n"x" ,2').records[0].values, ['x', '2']);
+  assert.deepEqual(parseCsv('a;b\n"x" ;2').records[0].values, ['x', '2']);
   const crOnly = parseCsv('a;b\r"um\rdois";1\r3;4');
   assert.deepEqual(
     crOnly.records.map((record) => record.line),
-    [2, 4],
+    [2, 3], // como no Excel: o CR dentro de aspas não abre outra linha
   );
 });
 
@@ -488,4 +527,78 @@ test('F40-TC-024 tabela do leitor: buracos, linhas inválidas/repetidas e linhas
   for (const table of bad) {
     await assert.rejects(engineWith(table).preview(world.identity('dp'), source('qualquer')), /formato inválido/);
   }
+});
+
+test('F40-TC-028 limites: só cabeçalho e linhas em branco → sem dados; acima de 10.000 linhas → recusado com o total', async () => {
+  const { engine, dp } = await setup();
+  await assert.rejects(engine.preview(dp, source(HEADER)), { code: 'no-data-rows' });
+  await assert.rejects(engine.preview(dp, source(`${HEADER}\n\n\n`)), { code: 'no-data-rows' });
+  const lines = Array.from({ length: 10_001 }, (_, n) => `FIC-${n};10/01/2026;Conferente;CLT;U`);
+  await assert.rejects(engine.preview(dp, source(csv(...lines))), (error) => {
+    assert.equal(error.code, 'too-many-rows');
+    assert.match(error.message, /10\.001 linhas de dados; o limite é 10\.000/);
+    return true;
+  });
+  const ok = await engine.preview(dp, source(csv(...lines.slice(0, 10_000))));
+  assert.equal(ok.totals.lines, 10_000);
+});
+
+test('F40-TC-029 R1: matrícula repetida no arquivo só por maiúsculas ou espaços é erro (regra do banco: acento conta)', async () => {
+  const { engine, dp } = await setup();
+  const preview = await engine.preview(
+    dp,
+    source(
+      csv(
+        'FIC-1;10/01/2026;Conferente;CLT;U',
+        'fic-1;10/01/2026;Conferente;CLT;U',
+        '  FIC-2 ;10/01/2026;Porteiro;CLT;U',
+        'FIC-2;11/01/2026;Porteiro;CLT;U',
+        'FIC-Á;10/01/2026;Porteiro;CLT;U',
+        'FIC-A;10/01/2026;Porteiro;CLT;U',
+      ),
+    ),
+  );
+  const byLine = Object.fromEntries(preview.errors.map((error) => [error.line, error.code]));
+  assert.deepEqual(byLine, { 2: 'duplicate-in-file', 3: 'duplicate-in-file', 4: 'duplicate-in-file', 5: 'duplicate-in-file' });
+  assert.equal(preview.totals.toCreate, 2); // "FIC-Á" e "FIC-A" são chaves diferentes (acento conta)
+});
+
+test('F40-TC-030 contra o banco: igual → AVISO (P-65); só maiúsculas diferentes → erro próprio; coluna ignorada → aviso', async () => {
+  const { engine, dp } = await setup();
+  const first = await engine.preview(dp, source(csv('FIC-1;10/01/2026;Conferente;CLT;U', 'FIC-2;10/01/2026;Porteiro;CLT;U')));
+  await engine.confirm(dp, first.executionId, { declaredCount: 2, sampleReviewed: true }, 'c1');
+
+  const again = await engine.preview(
+    dp,
+    source(
+      ['matrícula;admissão;função;vínculo;unidade;=cmd', 'FIC-1;10/01/2026;Conferente;CLT;U;x', 'fic-2;10/01/2026;Porteiro;CLT;U;y'].join(
+        '\n',
+      ),
+    ),
+  );
+  assert.deepEqual(again.totals, { lines: 2, toCreate: 0, unchanged: 1, invalid: 1, blankLines: 0 });
+  assert.deepEqual(
+    again.report.map(({ line, column, kind, code, message }) => [line, column, kind, code, message]),
+    [
+      [1, '=cmd', 'warning', 'ignored-column', 'Coluna fora do cadastro: foi ignorada.'],
+      [2, null, 'warning', 'already-registered', 'Já cadastrado, igual: não será importado de novo.'],
+      [3, null, 'error', 'key-other-spelling', 'Chave já cadastrada com outra grafia (maiúsculas/minúsculas).'],
+    ],
+  );
+  assert.deepEqual(
+    again.errors.map((error) => error.code),
+    ['key-other-spelling'],
+  ); // o aviso não conta como erro
+});
+
+test('F40-TC-031 relatório: só quem gerou a prévia consulta (outra pessoa com a mesma permissão recebe "não encontrado")', async () => {
+  const { world, engine, dp } = await setup();
+  const preview = await engine.preview(dp, source(csv('FIC-1;10/01/2026;Conferente;CLT;U', 'FIC-1;10/01/2026;Conferente;CLT;U')));
+  const report = await engine.report(dp, preview.executionId);
+  assert.equal(report.fileName, 'colaboradores.csv');
+  assert.equal(report.items.length, 1);
+  await world.store.saveUser({ id: 'u-dp-2', active: true, profileIds: [world.profileIds.get('DP')] });
+  await assert.rejects(engine.report({ userId: 'u-dp-2' }, preview.executionId), { code: 'not-found' });
+  await assert.rejects(engine.report(world.identity('rh'), preview.executionId), (error) => error instanceof AccessDeniedError);
+  await assert.rejects(engine.report(dp, 'nao-existe'), { code: 'not-found' });
 });

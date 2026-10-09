@@ -15,13 +15,32 @@ export const SOURCE_ORIGINS = Object.freeze({
   'dp-spreadsheet': { label: 'Planilha do DP', realData: true },
 });
 
+/** [DECISÃO TÉCNICA DE SEGURANÇA] tamanho máximo do nome do arquivo guardado, exibido e registrado no log. */
+export const MAX_FILE_NAME_LENGTH = 120;
+
+/**
+ * Nome do arquivo é texto NÃO CONFIÁVEL (vem do navegador): fica só o nome (sem caminho), sem caracteres de controle ou
+ * de formatação invisíveis, espaços colapsados, até 120 caracteres. A tela o mostra sempre como texto (escapado).
+ * @param {unknown} raw
+ */
+export function safeFileName(raw) {
+  if (typeof raw !== 'string') return '';
+  const base = raw.split(/[\\/]/).pop() ?? '';
+  const clean = base
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return Array.from(clean).slice(0, MAX_FILE_NAME_LENGTH).join('').trim();
+}
+
 /**
  * @typedef {{ fileName: string, format: 'csv'|'xlsx', origin: keyof typeof SOURCE_ORIGINS, content: string }} ImportSource
  * @param {ImportSource} source
  */
 export function acceptImportSource(source) {
-  const { fileName, format, origin, content } = source ?? {};
-  if (typeof fileName !== 'string' || fileName.trim() === '' || fileName.length > 255) {
+  const { format, origin, content } = source ?? {};
+  const fileName = safeFileName(source?.fileName);
+  if (fileName === '') {
     throw new ValidationError('invalid-file-name', 'Informe o nome do arquivo.', { field: 'arquivo' });
   }
 
@@ -49,5 +68,5 @@ export function acceptImportSource(source) {
     throw new ValidationError('file-too-large', 'O arquivo excede o tamanho máximo.', { field: 'arquivo' });
   }
 
-  return Object.freeze({ fileName: fileName.trim(), format, origin, content });
+  return Object.freeze({ fileName, format, origin, content });
 }

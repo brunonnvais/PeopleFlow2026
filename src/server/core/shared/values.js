@@ -23,6 +23,15 @@ export function requireText(value, field) {
   return text;
 }
 
+/**
+ * Chave funcional comparada como no banco (collation utf8mb4_0900_as_ci da chave do colaborador): SEM diferenciar
+ * maiúsculas e minúsculas, acentos DIFERENCIADOS. Usada pela memória e pelo importador (repetição dentro do arquivo);
+ * teste de contrato contra o MySQL real.
+ */
+export function caseInsensitiveKey(value) {
+  return String(value).normalize('NFC').toUpperCase();
+}
+
 /** Comparação tolerante a maiúsculas, acentos e espaços (ex.: função do cadastro × cargo do eSocial). */
 export function comparableText(value) {
   return normalizeText(String(value ?? ''))

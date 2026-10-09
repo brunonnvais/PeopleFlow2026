@@ -20,6 +20,9 @@ import { createAccessAdminService } from '../../src/server/core/access/access-ad
 import { createProfileListService } from '../../src/server/core/access/profile-list.js';
 import { createProfileHistoryService } from '../../src/server/core/access/profile-history.js';
 import { createProfileRoutes } from '../../src/server/http/profile-routes.js';
+import { createImportRoutes } from '../../src/server/http/import-routes.js';
+import { createCollaboratorImportPreview } from '../../src/server/collaborator-import-preview.js';
+import { createMemoryImportExecutionStore } from '../../src/server/adapters/memory/memory-import-execution-store.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld, USERS } from './access-world.js';
@@ -112,6 +115,23 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         authorizer: world.authorizer,
         logger,
       }),
+      // F40 fase A: prévia da importação só com a escrita montada (políticas de TESTE), como na composição real.
+      createImportRoutes({
+        ...(writeService
+          ? createCollaboratorImportPreview({
+              collaborators: writeService,
+              keyLabel: 'Matrícula',
+              executions: world.track(createMemoryImportExecutionStore()),
+              authorizer: world.authorizer,
+              gate: gate ?? world.gate,
+              audit: world.audit,
+              transaction: world.transaction,
+              logger,
+            })
+          : { previewEngine: null, reportService: null }),
+        authorizer: world.authorizer,
+        logger,
+      }),
     ],
   });
   const server = createServer(app);
@@ -139,8 +159,21 @@ export async function withCollaboratorServer(run, { store: customStore, writable
       headers: { 'content-type': 'application/json', origin: base, ...(key ? { cookie: await sessionOf(key) } : {}), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  /** Envio de arquivo como a tela: bytes no corpo, nome em X-Nome-Arquivo (encodeURIComponent). */
+  const upload = async (path, key, bytes, { fileName = 'colaboradores.csv', type = 'text/csv', headers = {} } = {}) =>
+    fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': type,
+        origin: base,
+        ...(fileName === null ? {} : { 'x-nome-arquivo': encodeURIComponent(fileName) }),
+        ...(key ? { cookie: await sessionOf(key) } : {}),
+        ...headers,
+      },
+      body: bytes,
+    });
   try {
-    await run({ get, send, lines, store, world, base });
+    await run({ get, send, upload, lines, store, world, base });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

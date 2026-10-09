@@ -14,7 +14,8 @@ export const MAX_QUERY_TEXT = 100;
 export const MAX_LIST_VALUES = 20;
 export const MAX_PAGE = 100_000;
 
-const COLUMN_TYPES = Object.freeze(['text', 'date', 'list']);
+// number: ordena como número (ex.: a coluna Linha do relatório da importação, F40); sem filtro nem busca.
+const COLUMN_TYPES = Object.freeze(['text', 'date', 'list', 'number']);
 const KEY_PATTERN = /^[a-z][a-z0-9]*$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -32,7 +33,7 @@ export class ExportTooLargeError extends DomainError {
 
 /**
  * Define o catálogo de uma listagem. Erro aqui é de programação (catálogo malformado), não de usuário.
- * Coluna: { key, label, type: 'text'|'date'|'list', field, sortable = true, filter = false, searchable = false,
+ * Coluna: { key, label, type: 'text'|'date'|'list'|'number', field, sortable = true, filter = false, searchable = false,
  *           principal = false, options?: [{ value, stored, label }] (lista), requires?: { module, action } (sigilo) }
  * @param {{ id: string, columns: object[], defaultSort: { key: string, direction?: 'asc'|'desc' } }} definition
  */
@@ -51,6 +52,7 @@ export function defineGrid({ id, columns, defaultSort }) {
 
     if (!COLUMN_TYPES.includes(type)) throw new Error(`Grid ${id}: tipo inválido na coluna ${key}.`);
     if (column.searchable && type !== 'text') throw new Error(`Grid ${id}: só coluna de texto é pesquisável (${key}).`);
+    if (column.filter && type === 'number') throw new Error(`Grid ${id}: coluna numérica não tem filtro (${key}).`);
     if (type === 'list') {
       const values = (column.options ?? []).map((option) => option.value);
       if (values.length === 0 || new Set(values).size !== values.length) throw new Error(`Grid ${id}: opções inválidas em ${key}.`);

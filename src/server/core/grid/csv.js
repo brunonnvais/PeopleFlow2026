@@ -24,6 +24,10 @@ function cell(value, column) {
     return `${day}/${month}/${year}`;
   }
 
+  if (column.type === 'number') {
+    return String(value);
+  }
+
   if (column.type === 'list') {
     return quote(column.options.find((option) => option.value === value)?.label ?? '');
   }

@@ -4,12 +4,13 @@
 import { transactional } from './memory-transaction.js';
 import { countMatching, pageOf } from '../../core/grid/in-memory.js';
 import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
+import { caseInsensitiveKey } from '../../core/shared/values.js';
 
 export function createMemoryCollaboratorStore() {
   const byId = new Map();
   const idByKey = new Map();
   const copy = (value) => structuredClone(value);
-  const fold = (key) => String(key).normalize('NFC').toUpperCase(); // imita utf8mb4_0900_as_ci
+  const fold = caseInsensitiveKey; // imita utf8mb4_0900_as_ci
   const duplicate = () => new ValidationError('duplicate-key', 'Já existe colaborador com a mesma chave.', { field: 'chave' });
 
   return Object.freeze({
