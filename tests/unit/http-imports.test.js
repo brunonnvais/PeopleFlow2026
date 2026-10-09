@@ -176,3 +176,17 @@ test('F40-TC-045 CSV do relatório: BOM, ";", CRLF, filtro respeitado; nome de c
     { writable: true },
   );
 });
+
+test('F40-TC-046 resumo da prévia por endereço (GET /api/importacoes/:id): o mesmo da prévia; outra pessoa → 404', async () => {
+  await withCollaboratorServer(
+    async ({ upload, get, world }) => {
+      const sent = await (await upload(PREVIEW, 'dp', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).json();
+      const again = await (await get(`/api/importacoes/${sent.id}`, 'dp')).json();
+      assert.deepEqual(again, sent);
+      await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'imports', action: 'create' });
+      assert.equal((await get(`/api/importacoes/${sent.id}`, 'rh')).status, 404); // tem a permissão, mas não gerou a prévia
+      assert.equal((await get(`/api/importacoes/${sent.id}/relatorio`, 'rh')).status, 404);
+    },
+    { writable: true },
+  );
+});

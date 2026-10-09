@@ -197,17 +197,23 @@ export function createImportEngine({
     }
   }
 
-  /** Linhas idênticas repetidas e chaves repetidas no arquivo. */
+  /**
+   * Linhas idênticas repetidas e chaves repetidas no arquivo. TODAS as linhas envolvidas vão para o relatório: nunca há
+   * desempate automático, nem "fica a primeira" (R1, Bruno, 09/10/2026).
+   */
   function flagDuplicates(rows) {
-    const firstLineBySignature = new Map();
+    const bySignature = new Map();
     for (const row of rows.filter((candidate) => candidate.status === 'valid')) {
-      if (firstLineBySignature.has(row.signature)) {
-        row.status = 'invalid';
-        row.errors = [
-          rowError(row.line, null, 'repeated-line', `${ROW_MESSAGES['repeated-line']} (linha ${firstLineBySignature.get(row.signature)})`),
-        ];
-      } else {
-        firstLineBySignature.set(row.signature, row.line);
+      bySignature.set(row.signature, [...(bySignature.get(row.signature) ?? []), row]);
+    }
+
+    for (const group of bySignature.values()) {
+      if (group.length > 1) {
+        const lines = group.map((row) => row.line).join(', ');
+        for (const row of group) {
+          row.status = 'invalid';
+          row.errors = [rowError(row.line, null, 'repeated-line', `${ROW_MESSAGES['repeated-line']} (linhas ${lines})`)];
+        }
       }
     }
 
@@ -309,10 +315,7 @@ export function createImportEngine({
         ignoredColumns,
         errors: execution.rows.flatMap((row) => row.errors),
         report: reportItems(execution),
-        previewRows: execution.rows
-          .filter((row) => row.status === 'new' || row.status === 'unchanged')
-          .slice(0, previewSize)
-          .map(({ line, status, data }) => ({ line, status, data })),
+        previewRows: previewRowsOf(execution),
         alreadyCommittedExecutionId: previous?.id ?? null,
       };
     },
@@ -320,7 +323,7 @@ export function createImportEngine({
     /**
      * Relatório (erros e avisos) de uma prévia. [DECISÃO TÉCNICA DE SEGURANÇA] só quem gerou a prévia o consulta; para
      * qualquer outra pessoa a prévia "não existe" (404), sem revelar que existe.
-     * @returns {Promise<{ fileName: string, items: object[] }>}
+     * @returns {Promise<{ fileName: string, totals: object, ignoredColumns: string[], previewRows: object[], items: object[] }>}
      */
     async report(identity, executionId) {
       await authorizer.ensure(identity, MODULE, 'create');
@@ -329,7 +332,8 @@ export function createImportEngine({
         throw new NotFoundError();
       }
 
-      return { fileName: execution.fileName, items: reportItems(execution) };
+      const { ignoredColumns = [], ...totals } = execution.totals;
+      return { fileName: execution.fileName, totals, ignoredColumns, previewRows: previewRowsOf(execution), items: reportItems(execution) };
     },
 
     /**
@@ -401,6 +405,14 @@ export function createImportEngine({
     }
 
     return items;
+  }
+
+  /** Primeiras linhas válidas (novas ou já cadastradas iguais) para a prévia na tela. */
+  function previewRowsOf(execution) {
+    return execution.rows
+      .filter((row) => row.status === 'new' || row.status === 'unchanged')
+      .slice(0, previewSize)
+      .map(({ line, status, data }) => ({ line, status, data }));
   }
 
   async function requirePreviewed(executionId) {

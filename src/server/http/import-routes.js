@@ -3,6 +3,7 @@
 // Contrato (docs/planos/f40-importador.md, seção 2):
 // - POST /api/importacoes/colaboradores/previa   corpo = bytes do CSV (text/csv ou application/octet-stream, até 1 MB);
 //                                                nome do arquivo no cabeçalho X-Nome-Arquivo (encodeURIComponent)
+// - GET  /api/importacoes/:id                                         resumo de uma prévia (totais, primeiras linhas)
 // - GET  /api/importacoes/:id/relatorio?(parâmetros do grid F38)      relatório (erros e avisos) da prévia
 // - GET  /api/importacoes/:id/relatorio.csv?(mesmos, sem pagina/tamanho) exportação do relatório (F-07)
 // Em todas, "Importador × criar" é conferida ANTES de ler o corpo (403 antes de 503/415/413/400). Só em development/test:
@@ -53,6 +54,23 @@ const toApiPreviewRow = ({ line, status, data }) => ({
   vinculo: data.employmentType,
   unidade: data.unit ?? null,
   situacao: COLLABORATOR_STATUS[data.status] ?? null,
+});
+
+/** Resumo da prévia no contrato (pt-BR): totais, primeiras linhas e a gravação desligada. */
+const toApiSummary = (id, result) => ({
+  id,
+  arquivo: result.fileName,
+  totais: {
+    linhas: result.totals.lines,
+    novas: result.totals.toCreate,
+    jaCadastradas: result.totals.unchanged,
+    comErro: result.totals.invalid,
+    linhasEmBranco: result.totals.blankLines,
+    colunasIgnoradas: result.ignoredColumns.length,
+  },
+  colunasIgnoradas: result.ignoredColumns,
+  previa: result.previewRows.map(toApiPreviewRow),
+  gravacao: { disponivel: false, motivo: COMMIT_DISABLED_MESSAGE },
 });
 
 /**
@@ -132,21 +150,17 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
       ...result.totals,
       correlationId: response.locals.correlationId,
     });
-    sendJson(response, 200, {
-      id: result.executionId,
-      arquivo: result.fileName,
-      totais: {
-        linhas: result.totals.lines,
-        novas: result.totals.toCreate,
-        jaCadastradas: result.totals.unchanged,
-        comErro: result.totals.invalid,
-        linhasEmBranco: result.totals.blankLines,
-        colunasIgnoradas: result.ignoredColumns.length,
-      },
-      colunasIgnoradas: result.ignoredColumns,
-      previa: result.previewRows.map(toApiPreviewRow),
-      gravacao: { disponivel: false, motivo: COMMIT_DISABLED_MESSAGE },
-    });
+    sendJson(response, 200, toApiSummary(result.executionId, result));
+  }
+
+  /** Resumo de uma prévia já gerada (a tela da prévia tem endereço próprio: refresh e voltar/avançar funcionam). */
+  async function summary(_request, response, identity, id) {
+    if (!previewEngine) {
+      sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
+      return;
+    }
+
+    sendJson(response, 200, toApiSummary(id, await previewEngine.report(identity, id)));
   }
 
   const searchParams = (request) => new URL(request.originalUrl, 'http://localhost').searchParams;
@@ -187,8 +201,12 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/importacoes/colaboradores/previa') return method === 'POST' ? [preview] : null;
-    const parts = path.split('/'); // ['', 'api', 'importacoes', id, 'relatorio' | 'relatorio.csv']
-    if (parts.length !== 5 || parts[1] !== 'api' || parts[2] !== 'importacoes' || !ID_PATTERN.test(parts[3]) || !read) return null;
+    const parts = path.split('/'); // ['', 'api', 'importacoes', id, 'relatorio' | 'relatorio.csv' | (nada)]
+    if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'importacoes' || !ID_PATTERN.test(parts[3]) || !read) {
+      return null;
+    }
+
+    if (parts.length === 4) return [summary, parts[3]];
     if (parts[4] === 'relatorio') return [report, parts[3]];
     if (parts[4] === 'relatorio.csv') return [reportCsv, parts[3]];
     return null;

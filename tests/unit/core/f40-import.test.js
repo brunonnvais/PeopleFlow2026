@@ -287,13 +287,14 @@ test('F40-TC-007 duplicidade no arquivo e linhas repetidas apontadas com as linh
     ),
   );
   const byLine = Object.fromEntries(preview.errors.map((error) => [error.line, error]));
+  // R1: TODAS as linhas envolvidas vão para o relatório (nunca "fica a primeira").
+  assert.equal(byLine[2].code, 'repeated-line');
   assert.equal(byLine[4].code, 'repeated-line');
-  assert.match(byLine[4].message, /linha 2/);
+  assert.match(byLine[2].message, /linhas 2, 4/);
   assert.equal(byLine[3].code, 'duplicate-in-file');
   assert.equal(byLine[5].code, 'duplicate-in-file');
   assert.match(byLine[5].message, /linhas 3, 5/);
-  assert.equal(byLine[2], undefined);
-  assert.deepEqual(preview.totals, { lines: 4, toCreate: 1, unchanged: 0, invalid: 3, blankLines: 0 });
+  assert.deepEqual(preview.totals, { lines: 4, toCreate: 0, unchanged: 0, invalid: 4, blankLines: 0 });
 });
 
 test('F40-TC-008 conferência obrigatória: contagem declarada e amostra revisada; sem elas nada é gravado', async () => {
@@ -596,7 +597,7 @@ test('F40-TC-031 relatório: só quem gerou a prévia consulta (outra pessoa com
   const preview = await engine.preview(dp, source(csv('FIC-1;10/01/2026;Conferente;CLT;U', 'FIC-1;10/01/2026;Conferente;CLT;U')));
   const report = await engine.report(dp, preview.executionId);
   assert.equal(report.fileName, 'colaboradores.csv');
-  assert.equal(report.items.length, 1);
+  assert.equal(report.items.length, 2); // as duas linhas idênticas (R1)
   await world.store.saveUser({ id: 'u-dp-2', active: true, profileIds: [world.profileIds.get('DP')] });
   await assert.rejects(engine.report({ userId: 'u-dp-2' }, preview.executionId), { code: 'not-found' });
   await assert.rejects(engine.report(world.identity('rh'), preview.executionId), (error) => error instanceof AccessDeniedError);
