@@ -305,6 +305,7 @@ export function createImportEngine({
 
       const batch = {
         actorUserId: identity.userId,
+        actorLogin: identity.login,
         module: MODULE,
         operation: 'import',
         entityType: 'import-execution',

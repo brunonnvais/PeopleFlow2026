@@ -44,5 +44,15 @@ export function createPrismaAuditStore({ db }) {
       const rows = await db().auditEntry.findMany({ where: { entityType, entityId, correlationId }, orderBy: { seq: 'asc' } });
       return rows.map(toEntry);
     },
+
+    /** F37: trilha de UM registro, da mais recente para a mais antiga (seq decrescente), paginada pelo índice (entidade). */
+    async listPage({ entityType, entityId, offset = 0, limit = 20 }) {
+      const where = { entityType, entityId: String(entityId) };
+      const [total, rows] = await Promise.all([
+        db().auditEntry.count({ where }),
+        db().auditEntry.findMany({ where, orderBy: { seq: 'desc' }, skip: offset, take: limit }),
+      ]);
+      return { total, entries: rows.map(toEntry) };
+    },
   });
 }

@@ -14,6 +14,7 @@ import { createAuthenticationService } from '../../src/server/core/auth/authenti
 import { createCurrentUserReader } from '../../src/server/core/auth/current-user.js';
 import { createCollaboratorListService } from '../../src/server/core/collaborators/collaborator-list-service.js';
 import { createCollaboratorService } from '../../src/server/core/collaborators/collaborator-service.js';
+import { createCollaboratorHistoryService } from '../../src/server/core/collaborators/collaborator-history.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld, USERS } from './access-world.js';
@@ -79,6 +80,12 @@ export async function withCollaboratorServer(run, { store: customStore, writable
       createCollaboratorRoutes({
         listService: createCollaboratorListService({ store, authorizer: world.authorizer }),
         writeService,
+        historyService: createCollaboratorHistoryService({
+          audit: world.auditStore,
+          collaborators: store,
+          authorizer: world.authorizer,
+          currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
+        }),
         authorizer: world.authorizer,
         logger,
       }),

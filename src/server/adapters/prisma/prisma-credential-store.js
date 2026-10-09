@@ -19,8 +19,8 @@ export function createPrismaCredentialStore({ db }) {
 
     /** Situação para validar a sessão a cada requisição: ativo e versão de sessão atual; null se o usuário não existe. */
     async getSessionState(userId) {
-      const user = await db().user.findUnique({ where: { id: userId }, select: { active: true, sessionVersion: true } });
-      return user ? { active: user.active, sessionVersion: user.sessionVersion } : null;
+      const user = await db().user.findUnique({ where: { id: userId }, select: { active: true, sessionVersion: true, login: true } });
+      return user ? { active: user.active, sessionVersion: user.sessionVersion, login: user.login ?? null } : null;
     },
 
     /** Invalida todas as sessões do usuário (ex.: "Sair"): incremento atômico no banco. */

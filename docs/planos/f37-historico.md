@@ -15,7 +15,7 @@ Valor para o piloto: a tela do F39 já diz "Alteração gravada e registrada na 
 
 ## 2. Escopo (fase A, esta branch)
 - **"Histórico de alterações"** no detalhe do colaborador (`/colaboradores/:id`): lista das alterações daquele colaborador, da mais recente para a mais antiga.
-- Cada item: **data e hora** (dd/mm/aaaa hh:mm, horário de Brasília), **quem** (login, nunca id técnico — lição B15), **o que** em pt-BR (Cadastro, Edição, Desligamento, Importação) e **o que mudou**: campo → antes → depois, com os **rótulos** da tela ("Situação: Ativo → Afastado"; datas dd/mm/aaaa; vazio = "—").
+- Cada item: **data e hora** (dd/mm/aaaa hh:mm, horário de Brasília), **quem** (login, nunca id técnico — lição B15), **o que** em pt-BR (Cadastro, Alteração, Desligamento — seção 7) e **o que mudou**: campo → antes → depois, com os **rótulos** da tela ("Situação: Ativo → Afastado"; datas dd/mm/aaaa; vazio = "—").
 - **Fora** (fase B, branch própria depois): tela geral "Auditoria" com o grid F38 (filtros por período, usuário, operação e tipo; busca com lupa exige definir **o que** se busca — ex.: a matrícula, que hoje está dentro do JSON — decisão técnica a propor). Também fora: exportar a trilha.
 
 ## 3. Regras (já no núcleo; nada novo)

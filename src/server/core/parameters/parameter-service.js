@@ -61,6 +61,7 @@ export function createParameterService({ catalog, store, authorizer, gate, audit
         { gate, audit, transaction },
         {
           actorUserId: identity.userId,
+          actorLogin: identity.login,
           module: MODULE,
           operation: 'update',
           entityType: 'parameter',

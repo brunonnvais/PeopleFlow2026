@@ -86,6 +86,20 @@ export function defineStoreContracts(label, createStores) {
     assert.throws(() => {
       all[0].after.salary = 1;
     }, TypeError);
+    // F37: página da trilha de UM registro, mais recente primeiro, com o total.
+    await audit.append(entry(3));
+    await audit.append(entry(4));
+    const first = await audit.listPage({ entityType: 'collaborator', entityId: 'c1', offset: 0, limit: 2 });
+    assert.deepEqual([first.total, first.entries.map((e) => e.id)], [3, ['a-4', 'a-3']]);
+    const second = await audit.listPage({ entityType: 'collaborator', entityId: 'c1', offset: 2, limit: 2 });
+    assert.deepEqual(
+      second.entries.map((e) => e.id),
+      ['a-1'],
+    );
+    assert.deepEqual(await audit.listPage({ entityType: 'collaborator', entityId: 'nao-existe', offset: 0, limit: 20 }), {
+      total: 0,
+      entries: [],
+    });
     assert.equal(typeof audit.update, 'undefined');
     assert.equal(typeof audit.delete, 'undefined');
   });
@@ -280,9 +294,9 @@ export function defineCredentialContracts(label, createStores) {
         sessionVersion: 0,
       });
       // Versão de sessão: "Sair" incrementa e invalida os tokens anteriores do usuário.
-      assert.deepEqual(await credentials.getSessionState('u1'), { active: true, sessionVersion: 0 });
+      assert.deepEqual(await credentials.getSessionState('u1'), { active: true, sessionVersion: 0, login: 'dp.ficticio' });
       await credentials.bumpSessionVersion('u1');
-      assert.deepEqual(await credentials.getSessionState('u1'), { active: true, sessionVersion: 1 });
+      assert.deepEqual(await credentials.getSessionState('u1'), { active: true, sessionVersion: 1, login: 'dp.ficticio' });
       assert.equal((await credentials.findByLogin('dp.ficticio')).sessionVersion, 1);
       assert.equal(await credentials.getSessionState('nao-existe'), null);
       assert.equal((await credentials.findByLogin('inativo.ficticio')).active, false);

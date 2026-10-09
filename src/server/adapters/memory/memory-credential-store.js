@@ -35,10 +35,12 @@ export function createMemoryCredentialStore({ accessStore }) {
       return [...byLogin.entries()].find(([, credential]) => credential.userId === userId)?.[0] ?? null;
     },
 
-    /** Situação para validar a sessão a cada requisição: ativo e versão de sessão atual; null se o usuário não existe. */
+    /** Situação para validar a sessão a cada requisição: ativo, versão de sessão atual e login; null se o usuário não existe. */
     async getSessionState(userId) {
       const user = await accessStore.getUser(userId);
-      return user ? { active: user.active, sessionVersion: versionOf(userId) } : null;
+      if (!user) return null;
+      const login = [...byLogin.entries()].find(([, credential]) => credential.userId === userId)?.[0] ?? null;
+      return { active: user.active, sessionVersion: versionOf(userId), login };
     },
 
     /** Invalida todas as sessões do usuário (ex.: "Sair"). */

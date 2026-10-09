@@ -79,7 +79,8 @@ export function createAuthMiddleware({ service, sessions, sessionState, describe
       return;
     }
 
-    response.locals.identity = { userId: session.userId };
+    // login lido do banco junto com a sessão (nunca do navegador): a trilha grava quem alterou (F37).
+    response.locals.identity = { userId: session.userId, login: state.login ?? null };
     if (response.locals.path.startsWith('/api/') && sessions.shouldRenew(session)) {
       setSession(response, session);
     }

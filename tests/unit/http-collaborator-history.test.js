@@ -1,0 +1,86 @@
+// F37 — GET /api/colaboradores/:id/historico sobre HTTP (sessão real, seed de F35, repositórios em memória).
+// P-40 (provisória): ADMIN e DP veem; RH, GESTOR e COLABORADOR → 403. Dados SINTÉTICOS.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withCollaboratorServer } from '../helpers/collaborator-http.js';
+
+const NEW = { matricula: 'H-0001', admissao: '2025-02-03', funcao: 'Conferente', vinculo: 'CLT', unidade: '', situacao: 'ativo' };
+const DATE_TIME = /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/;
+
+test('F37-TC-030 os 5 perfis: ADMIN e DP veem o histórico; RH, GESTOR e COLABORADOR recebem 403; sem sessão 401', async () => {
+  await withCollaboratorServer(async ({ get }) => {
+    for (const key of ['admin', 'dp']) assert.equal((await get('/api/colaboradores/c1/historico', key)).status, 200, key);
+    for (const key of ['rh', 'gestor', 'colaborador']) assert.equal((await get('/api/colaboradores/c1/historico', key)).status, 403, key);
+    assert.equal((await get('/api/colaboradores/c1/historico')).status, 401);
+    // Sem trilha (registro gravado sem auditoria, como um seed antigo): lista vazia, sem erro.
+    assert.deepEqual(await (await get('/api/colaboradores/c1/historico', 'dp')).json(), { itens: [], total: 0, temMais: false, pagina: 1 });
+  });
+});
+
+test('F37-TC-031 cadastro → alteração → desligamento: mais recente primeiro, login gravado, "aplicada direto", só o que mudou', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const { id } = await (await send('POST', '/api/colaboradores', 'dp', NEW)).json();
+      await send('PUT', `/api/colaboradores/${id}`, 'dp', { situacao: 'afastado', versao: 1 });
+      await send('POST', `/api/colaboradores/${id}/desligar`, 'dp', { versao: 2 });
+
+      const body = await (await get(`/api/colaboradores/${id}/historico`, 'admin')).json();
+      assert.equal(body.total, 3);
+      assert.deepEqual(
+        body.itens.map((item) => item.operacao),
+        ['Desligamento', 'Alteração', 'Cadastro'],
+      );
+      for (const item of body.itens) {
+        assert.equal(item.quem, 'dp.ficticio'); // login de quem alterou, gravado no momento — nunca o id
+        assert.equal(item.aplicadaDireto, true);
+        assert.match(item.quando, DATE_TIME);
+      }
+
+      assert.deepEqual(body.itens[0].mudancas, [{ campo: 'Situação', antes: 'Afastado', depois: 'Desligado' }]);
+      assert.deepEqual(body.itens[1].mudancas, [{ campo: 'Situação', antes: 'Ativo', depois: 'Afastado' }]);
+      assert.equal(body.itens[2].mudancas.length, 6); // cadastro: valores iniciais
+      assert.ok(!JSON.stringify(body).includes('u-dp'));
+    },
+    { writable: true },
+  );
+});
+
+test('F37-TC-032 20 por página no servidor; "temMais" até a última; página e parâmetros validados; inexistente 404', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const { id } = await (await send('POST', '/api/colaboradores', 'dp', NEW)).json();
+      for (let version = 1; version <= 24; version += 1) {
+        const response = await send('PUT', `/api/colaboradores/${id}`, 'dp', { funcao: `Função ${version}`, versao: version });
+        assert.equal(response.status, 200);
+      }
+
+      const first = await (await get(`/api/colaboradores/${id}/historico`, 'dp')).json();
+      assert.deepEqual([first.total, first.itens.length, first.temMais], [25, 20, true]);
+      assert.deepEqual(first.itens[0].mudancas, [{ campo: 'Função', antes: 'Função 23', depois: 'Função 24' }]);
+      const second = await (await get(`/api/colaboradores/${id}/historico?pagina=2`, 'dp')).json();
+      assert.deepEqual([second.itens.length, second.temMais, second.itens.at(-1).operacao], [5, false, 'Cadastro']);
+
+      assert.equal((await get(`/api/colaboradores/${id}/historico?pagina=0`, 'dp')).status, 400);
+      assert.equal((await get(`/api/colaboradores/${id}/historico?pagina=x`, 'dp')).status, 400);
+      assert.equal((await get(`/api/colaboradores/${id}/historico?ordem=asc`, 'dp')).status, 400);
+      assert.equal((await get('/api/colaboradores/nao-existe/historico', 'dp')).status, 404);
+      assert.equal((await get('/api/colaboradores/nao-existe/historico', 'rh')).status, 403); // sem permissão: 403 antes do 404
+    },
+    { writable: true },
+  );
+});
+
+test('F37-TC-033 /api/usuarios/me informa "audit:view" só para quem vê o histórico (a tela decide mostrar a seção)', async () => {
+  await withCollaboratorServer(async ({ get }) => {
+    for (const [key, sees] of [
+      ['admin', true],
+      ['dp', true],
+      ['rh', false],
+      ['gestor', false],
+      ['colaborador', false],
+    ]) {
+      const me = await (await get('/api/usuarios/me', key)).json();
+      assert.equal(me.permissions.includes('audit:view'), sees, key);
+    }
+  });
+});

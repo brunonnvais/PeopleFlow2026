@@ -23,7 +23,7 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
   const write = (identity, change, persist) =>
     applyChange(
       { gate, audit, transaction },
-      { actorUserId: identity.userId, module: MODULE, entityType: 'collaborator', ...change },
+      { actorUserId: identity.userId, actorLogin: identity.login, module: MODULE, entityType: 'collaborator', ...change },
       persist,
     );
 

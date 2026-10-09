@@ -16,6 +16,7 @@ import { createPrismaAuditStore } from './adapters/prisma/prisma-audit-store.js'
 import { createAuditTrail } from './core/audit/audit-trail.js';
 import { DIRECT_GATE_ENVIRONMENTS, selectChangeGate } from './core/audit/change-gate.js';
 import { createCollaboratorService } from './core/collaborators/collaborator-service.js';
+import { createCollaboratorHistoryService } from './core/collaborators/collaborator-history.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -69,6 +70,12 @@ export function composeApp({ prisma, logger, config }) {
       createCollaboratorRoutes({
         listService: createCollaboratorListService({ store: collaboratorStore, authorizer }),
         writeService,
+        historyService: createCollaboratorHistoryService({
+          audit: createPrismaAuditStore(context),
+          collaborators: collaboratorStore,
+          authorizer,
+          currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
+        }),
         authorizer,
         logger,
       }),

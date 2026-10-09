@@ -38,6 +38,9 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('RH', 'collaborators', ['view'], 'P-51 (provisória)'),
   // F-07/P-56 [DECISÃO PROVISÓRIA até decisão do Tadeu/RH]: só o DP exporta o CSV de colaboradores.
   ...grants('DP', 'collaborators', ['export'], 'F-07; P-56 (provisória)'),
+  // F37/P-40 [DECISÃO PROVISÓRIA do Bruno, pendente do Tadeu]: ADMIN e DP veem a trilha (histórico de alterações).
+  ...grants('ADMIN', 'audit', ['view'], 'P-40 (provisória)'),
+  ...grants('DP', 'audit', ['view'], 'P-40 (provisória)'),
   // F40 [DEF]: "gravação só depois da conferência do DP"; backlog 0.7/0.8 (piloto Meire).
   ...grants('DP', 'imports', ['view', 'create'], 'F40'),
   // F41 [DEF]: o DP carrega os XML e vê as divergências. (Salário do S-1200: regra própria, não permissão — ver catalog.js.)

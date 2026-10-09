@@ -89,6 +89,7 @@ export function createEsocialCheckService({
 
         const change = {
           actorUserId: identity.userId,
+          actorLogin: identity.login,
           module: MODULE,
           operation: 'import',
           entityType: 'esocial-event',

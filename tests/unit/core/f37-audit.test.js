@@ -186,11 +186,15 @@ test('F37-TC-008 nenhuma implementação do portão declara cumprir D10', () => 
   assert.equal(createApprovalRequiredGate().d10Compliant, false);
 });
 
-test('F37-TC-009 consulta da trilha só com a permissão "auditoria × ver" (nenhum perfil inicial a tem: P-40)', async () => {
+test('F37-TC-009 consulta da trilha só com a permissão "auditoria × ver" (P-40 provisória: ADMIN e DP)', async () => {
   const world = await createAccessWorld();
   const query = createAuditQueryService({ audit: world.audit, authorizer: world.authorizer });
-  for (const key of ['admin', 'rh', 'dp', 'gestor', 'colaborador']) {
+  for (const key of ['rh', 'gestor', 'colaborador']) {
     await assert.rejects(query.list(world.identity(key)), AccessDeniedError);
+  }
+
+  for (const key of ['admin', 'dp']) {
+    assert.deepEqual(await query.list(world.identity(key)), []);
   }
 
   await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'audit', action: 'view' });

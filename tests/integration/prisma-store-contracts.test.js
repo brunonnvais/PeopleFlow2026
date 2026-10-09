@@ -56,6 +56,7 @@ const prismaStores = async () => {
           return audit.append(entry);
         },
         list: (filter) => audit.list(filter),
+        listPage: (filter) => audit.listPage(filter),
       };
     },
     parameters: createPrismaParameterStore(context),

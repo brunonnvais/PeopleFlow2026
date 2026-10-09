@@ -20,7 +20,11 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
   }
 
   const write = (identity, change, persist) =>
-    applyChange({ gate, audit, transaction }, { actorUserId: identity.userId, module: MODULE, ...change }, persist);
+    applyChange(
+      { gate, audit, transaction },
+      { actorUserId: identity.userId, actorLogin: identity.login, module: MODULE, ...change },
+      persist,
+    );
 
   /** F35-RN-007: depois da mudança simulada, ainda existe usuário ativo capaz de administrar perfis? */
   async function assertAdministratorRemains({ profileOverride, removedGrant }) {

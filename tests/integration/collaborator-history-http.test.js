@@ -1,0 +1,99 @@
+// F37 sobre a composição REAL (composition.js), Prisma e MySQL 8.4 (banco descartável pf_test_*; nunca Development).
+// Os 5 perfis do seed: ADMIN e DP veem o histórico (P-40 provisória); RH, GESTOR e COLABORADOR → 403.
+// O login de quem alterou é o gravado no momento da alteração. Usuários e dados FICTÍCIOS; senha gerada no teste.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createTestDatabase } from '../helpers/test-database.js';
+import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
+import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
+import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/prisma-credential-store.js';
+import { composeApp } from '../../src/server/composition.js';
+import { createLogger } from '../../src/server/logger.js';
+import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+
+let database;
+let server;
+let base;
+const password = `Senha-${randomBytes(12).toString('base64url')}`;
+
+before(async () => {
+  database = await createTestDatabase();
+  const context = createPrismaContext(database.prisma);
+  await seedFictitiousUsers({
+    access: createPrismaAccessStore(context),
+    credentials: createPrismaCredentialStore(context),
+    password,
+    newId: randomUUID,
+  });
+  const app = composeApp({
+    prisma: database.prisma,
+    logger: createLogger({ sink: () => {} }),
+    config: {
+      environment: 'test',
+      trustProxy: 'loopback',
+      auth: { jwtSecret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10, publicOrigin: null },
+    },
+  });
+  server = createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+  await database?.drop();
+});
+
+async function sessionOf(login) {
+  const response = await fetch(`${base}/api/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: base },
+    body: JSON.stringify({ login, password }),
+  });
+  assert.equal(response.status, 204);
+  return response.headers.getSetCookie()[0].split(';')[0];
+}
+
+test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, mais recente primeiro, sem id técnico', async () => {
+  const dp = await sessionOf('dp.ficticio');
+  const send = (method, path, body) =>
+    fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', origin: base, cookie: dp },
+      body: JSON.stringify(body),
+    });
+  const created = await send('POST', '/api/colaboradores', {
+    matricula: 'HIST-0001',
+    admissao: '2025-05-02',
+    funcao: 'Conferente',
+    vinculo: 'CLT',
+    unidade: 'Unidade Norte',
+    situacao: 'ativo',
+  });
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  assert.equal((await send('PUT', `/api/colaboradores/${id}`, { unidade: '', versao: 1 })).status, 200);
+
+  for (const login of ['admin.ficticio', 'dp.ficticio']) {
+    const response = await fetch(`${base}/api/colaboradores/${id}/historico`, { headers: { cookie: await sessionOf(login) } });
+    assert.equal(response.status, 200, login);
+    const body = await response.json();
+    assert.deepEqual(
+      body.itens.map((item) => [item.operacao, item.quem]),
+      [
+        ['Alteração', 'dp.ficticio'],
+        ['Cadastro', 'dp.ficticio'],
+      ],
+    );
+    assert.deepEqual(body.itens[0].mudancas, [{ campo: 'Unidade', antes: 'Unidade Norte', depois: '—' }]);
+    assert.match(body.itens[0].quando, /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+    assert.ok(!JSON.stringify(body).includes(id.slice(0, 8))); // nenhum id técnico na resposta
+  }
+
+  for (const login of ['rh.ficticio', 'gestor.ficticio', 'colaborador.ficticio']) {
+    const response = await fetch(`${base}/api/colaboradores/${id}/historico`, { headers: { cookie: await sessionOf(login) } });
+    assert.equal(response.status, 403, login);
+  }
+});

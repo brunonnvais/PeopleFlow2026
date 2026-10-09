@@ -7,6 +7,7 @@
 // - POST /api/colaboradores                                                                  cadastrar (F39)
 // - PUT  /api/colaboradores/:id            { ...campos, versao }                             editar (F39)
 // - POST /api/colaboradores/:id/desligar   { versao }                                        desligar (F39)
+// - GET  /api/colaboradores/:id/historico?pagina=N                                            histórico (F37)
 // A query string e os valores enviados NUNCA vão para o log (podem conter dado pessoal).
 import express from 'express';
 import {
@@ -104,13 +105,13 @@ function readVersion(body) {
 }
 
 /**
- * @param {{ listService: object, writeService: object|null, authorizer: { ensure: Function }, logger: object }} deps
+ * @param {{ listService: object, writeService: object|null, historyService?: object, authorizer: { ensure: Function }, logger: object }} deps
  *   authorizer: nas rotas de escrita a permissão é conferida ANTES de ler o corpo — quem não tem permissão recebe 403,
  *   nunca retorno de validação (QA de 09/10/2026). O caso de uso confere de novo (defesa em profundidade).
  *   writeService: casos de uso de escrita (F39); null quando as políticas obrigatórias (P-24/P-34) não estão definidas
  *   para o ambiente — a escrita fica indisponível (falha fechada).
  */
-export function createCollaboratorRoutes({ listService, writeService = null, authorizer, logger }) {
+export function createCollaboratorRoutes({ listService, writeService = null, historyService = null, authorizer, logger }) {
   if (!authorizer) {
     throw new Error('Rotas de colaboradores: autorizador obrigatório.');
   }
@@ -261,6 +262,22 @@ export function createCollaboratorRoutes({ listService, writeService = null, aut
     sendJson(response, 200, toApiDetail(record, true));
   }
 
+  async function history(request, response, identity, id) {
+    if (!historyService) {
+      sendJson(response, 404, { error: 'Recurso não encontrado.' });
+      return;
+    }
+
+    const params = searchParams(request);
+    for (const key of params.keys()) {
+      if (key !== 'pagina') throw new ValidationError('unknown-parameter', 'Parâmetro desconhecido.', { field: key });
+    }
+
+    const raw = params.get('pagina') ?? '1';
+    const page = /^[1-9]\d{0,4}$/.test(raw) ? Number(raw) : Number.NaN;
+    sendJson(response, 200, await historyService.history(identity, id, page));
+  }
+
   /** Rota pelo caminho normalizado (comparação exata) e método. */
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
@@ -271,7 +288,11 @@ export function createCollaboratorRoutes({ listService, writeService = null, aut
       return null;
     }
 
-    if (parts.length === 5) return parts[4] === 'desligar' && method === 'POST' ? [terminate, parts[3], 'edit'] : null;
+    if (parts.length === 5) {
+      if (parts[4] === 'desligar' && method === 'POST') return [terminate, parts[3], 'edit'];
+      return parts[4] === 'historico' && read ? [history, parts[3]] : null;
+    }
+
     return read ? [detail, parts[3]] : method === 'PUT' ? [update, parts[3], 'edit'] : null;
   }
 

@@ -36,6 +36,7 @@ export async function createAccessWorld() {
     profileIds,
     authorizer: createAuthorizer({ store, combineProfiles: unionOfActiveProfiles }),
     audit,
+    auditStore, // leitura paginada da trilha (F37)
     gate,
     gateRequests,
     transaction: createMemoryTransaction(trackedStores),
