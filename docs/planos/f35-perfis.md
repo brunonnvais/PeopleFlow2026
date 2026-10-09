@@ -55,7 +55,7 @@ colaborador. **Depende das "Perguntas para o negócio" 1 a 3** (seção 6). O n�
 | `GET /api/perfis/:id` | detalhe + matriz (módulos, ações possíveis, marcadas) | perfis × ver |
 | `POST /api/perfis` | criar | perfis × criar |
 | `PUT /api/perfis/:id/situacao` `{ ativo, versao }` | ativar/inativar | perfis × editar |
-| `PUT /api/perfis/:id/permissoes/:modulo/:acao` / `DELETE` mesmo caminho | conceder / retirar | perfis × editar |
+| `PUT /api/perfis/:id/permissoes` `{ permissoes: [{ modulo, acao }], versao }` | grava a matriz **de uma vez** (seção 7) | perfis × editar |
 | `GET /api/perfis/:id/historico` | histórico (F37) | perfis × ver + auditoria × ver |
 
 Permissão antes de qualquer validação (403), erros com campo, 409 para versão desatualizada e para a D10 recusada,

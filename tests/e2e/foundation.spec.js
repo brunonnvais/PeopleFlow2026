@@ -247,6 +247,8 @@ test.describe('com sessão', () => {
         '.pf-nav a, .pf-brand, .pf-menu-button',
         (targets) =>
           targets.filter((target) => {
+            // Itens de menu ocultos por permissão (hidden) não aparecem: não são alvo de toque.
+            if (target.hidden) return false;
             const box = target.getBoundingClientRect();
             return box.height < 44 || box.width < 44;
           }).length,

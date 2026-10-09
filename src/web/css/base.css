@@ -1129,3 +1129,62 @@ body[data-layout='login'] .pf-main {
     color: var(--pf-text-secondary);
   }
 }
+
+/* F35 — matriz módulo × ação: um grupo por módulo (fieldset/legend), caixas com alvo de 44 px; no celular, lista. */
+.pf-matrix-section {
+  margin-top: 1.5rem;
+}
+
+.pf-matrix-section h2 {
+  margin: 0 0 0.75rem;
+  font-family: var(--pf-font-display);
+  font-size: 1.25rem;
+}
+
+.pf-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.75rem;
+  max-width: 60rem;
+}
+
+.pf-matrix-module {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
+.pf-matrix-module legend {
+  padding: 0 0.25rem;
+  font-weight: 700;
+}
+
+.pf-matrix-sensitive {
+  color: var(--pf-warning);
+  font-weight: 600;
+}
+
+.pf-matrix-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: var(--pf-touch);
+}
+
+.pf-matrix-option input {
+  width: 22px;
+  height: 22px;
+}
+
+.pf-matrix .pf-d10,
+.pf-matrix .pf-form-actions {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 48rem) {
+  .pf-matrix {
+    grid-template-columns: 1fr;
+  }
+}

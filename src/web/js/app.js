@@ -8,6 +8,7 @@ import { fetchCurrentUser, logout } from './api.js';
 import { loginPage } from './pages/login.js';
 import { collaboratorsPage } from './pages/collaborators.js';
 import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborator.js';
+import { profilesPage, profileDetailPage, profileFormPage } from './pages/profiles.js';
 
 let currentUser = null;
 let returnTo = '/';
@@ -31,6 +32,9 @@ const pages = {
   collaboratorNew: (_route, context) => collaboratorFormPage(null, context),
   collaboratorDetail: (route, context) => collaboratorDetailPage(route.params.id, context),
   collaboratorEdit: (route, context) => collaboratorFormPage(route.params.id, context),
+  profiles: (_route, context) => profilesPage(context),
+  profileNew: (_route, context) => profileFormPage(context),
+  profileDetail: (route, context) => profileDetailPage(route.params.id, context),
   login: () => loginPage({ onSuccess: () => start(returnTo, { focus: true }) }),
   notFound: () => [
     el('h1', {}, ['Página não encontrada']),

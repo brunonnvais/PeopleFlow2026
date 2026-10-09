@@ -1,5 +1,5 @@
 // Prepara o banco do E2E (pf_test_e2e — banco de TESTE descartável, nunca Development): migrations do Prisma,
-// perfis oficiais, usuários FICTÍCIOS (DP, RH e GESTOR) com senha aleatória gerada a cada execução (nada no Git) e
+// perfis oficiais, usuários FICTÍCIOS (DP, RH, GESTOR e ADMIN) com senha aleatória gerada a cada execução (nada no Git) e
 // colaboradores FICTÍCIOS para a lista do F38 (pelo caso de uso real; idempotente).
 // O servidor do Playwright conecta só na primeira consulta, então a ordem entre este setup e o servidor não importa.
 import { execFileSync } from 'node:child_process';
@@ -50,7 +50,7 @@ export default async function globalSetup() {
     const hash = await hashPassword(password);
     const credentials = createPrismaCredentialStore(context);
     const ids = {};
-    for (const profile of ['DP', 'RH', 'GESTOR']) {
+    for (const profile of ['DP', 'RH', 'GESTOR', 'ADMIN']) {
       ids[profile] = randomUUID();
       await access.saveUser({ id: ids[profile], active: true, profileIds: [profileIds.get(profile)] });
       await credentials.setCredentials(ids[profile], `e2e.${profile.toLowerCase()}`, hash);

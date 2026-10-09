@@ -6,6 +6,8 @@ import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { lastListKey } from '../components/grid.js';
 import { requestJson } from '../api.js';
+import { d10Notice, writesBlocked } from '../components/d10.js';
+import { historySection } from '../components/history.js';
 
 const FIELDS = Object.freeze([
   { key: 'matricula', label: 'Matrícula', type: 'text', required: true },
@@ -34,23 +36,6 @@ function listHref() {
 }
 
 const backToList = () => el('a', { href: listHref(), 'data-link': '', class: 'pf-back-link' }, ['‹ Voltar à lista']);
-
-/**
- * Aviso da D10 conforme o servidor (/api/usuarios/me). NUNCA diz que a alteração foi aprovada ou conferida.
- * @param {{ modo: string }|undefined} d10
- */
-export function d10Notice(d10) {
-  const text =
-    d10?.modo === 'aplica-direto-desenvolvimento'
-      ? 'Ambiente de desenvolvimento: a alteração é gravada direto. A dupla checagem e aprovação (D10) ainda não está implementada — o fluxo está em definição (P-23). Toda alteração fica registrada na auditoria.'
-      : 'Esta alteração exige dupla checagem e aprovação antes de ser aplicada (D10). O fluxo de aprovação ainda não está disponível (P-23): nada será gravado.';
-  return el('div', { class: 'pf-d10', role: 'note', 'data-mode': d10?.modo ?? 'recusa' }, [
-    el('strong', {}, ['Dupla checagem (D10): ']),
-    text,
-  ]);
-}
-
-const writesBlocked = (user) => user?.d10?.modo !== 'aplica-direto-desenvolvimento';
 
 const canViewList = (user) => (user?.permissions ?? []).includes('collaborators:view');
 const toHome = () => el('a', { href: '/', 'data-link': '', class: 'pf-back-link' }, ['Ir para o início']);
@@ -103,7 +88,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
     body.replaceChildren(list, ...(data.podeEditar ? [d10Notice(user?.d10)] : []), actions);
     // F37: só para quem tem "auditoria × ver" (P-40 provisória: ADMIN e DP). A API confere de novo (403).
     if ((user?.permissions ?? []).includes('audit:view')) {
-      body.append(historySection(id));
+      body.append(historySection(`/api/colaboradores/${encodeURIComponent(id)}/historico`));
     }
   }
 
@@ -349,83 +334,4 @@ export function collaboratorFormPage(id, { user, navigate }) {
 
   start();
   return [title, container];
-}
-
-// ---------------------------------------------------------------- Histórico (F37)
-/**
- * "Histórico de alterações" do colaborador: lista semântica, a mais recente primeiro, 20 por vez ("Carregar mais").
- * Só apresentação do que o servidor devolve (rótulos, datas e login já formatados; nunca id nem chave interna).
- * @param {string} id
- */
-function historySection(id) {
-  const list = el('ol', { class: 'pf-history-list' });
-  const status = el('div', { class: 'pf-history-status', 'aria-live': 'polite' });
-  const more = el('button', { type: 'button', class: 'pf-button pf-button--cancel', hidden: '' }, ['Carregar mais']);
-  const section = el('section', { class: 'pf-history', 'aria-labelledby': 'pf-historico-titulo' }, [
-    el('h2', { id: 'pf-historico-titulo' }, ['Histórico de alterações']),
-    status,
-    list,
-    more,
-  ]);
-  let page = 0;
-
-  async function load() {
-    more.disabled = true;
-    status.replaceChildren(stateView('loading', 'Carregando o histórico…'));
-    const { status: code, body } = await requestJson('GET', `/api/colaboradores/${encodeURIComponent(id)}/historico?pagina=${page + 1}`);
-    more.disabled = false;
-    if (code !== 200) {
-      const retry = el('button', { type: 'button', class: 'pf-button' }, ['Tentar novamente']);
-      retry.addEventListener('click', () => load());
-      status.replaceChildren(stateView('error', body?.error ?? 'Não foi possível carregar o histórico.', [retry]));
-      return;
-    }
-
-    page = body.pagina;
-    status.replaceChildren();
-    if (body.total === 0) {
-      status.replaceChildren(el('p', { class: 'pf-muted' }, ['Nenhuma alteração registrada.']));
-    }
-
-    const items = body.itens.map(historyItem);
-    list.append(...items);
-    more.hidden = !body.temMais;
-    if (page > 1 && items[0]) {
-      items[0].focus(); // "Carregar mais": o foco vai para o primeiro item novo
-    }
-  }
-
-  more.addEventListener('click', () => load());
-  load();
-  return section;
-}
-
-/** Um item do histórico: o quê, quando, quem, aviso da D10 e as mudanças (de → para; no cadastro, valores iniciais). */
-function historyItem(item) {
-  const isCreation = item.mudancas.length > 0 && item.mudancas.every((change) => change.antes === null);
-  const head = el('p', { class: 'pf-history-head' }, [
-    el('strong', {}, [item.operacao]),
-    ' · ',
-    el('time', { datetime: item.quandoIso }, [item.quando]),
-    ' · por ',
-    item.quem,
-  ]);
-  const changes = el('dl', { class: 'pf-history-changes' });
-  for (const change of item.mudancas) {
-    const value = isCreation
-      ? el('dd', {}, [change.depois])
-      : el('dd', { class: 'pf-history-change' }, [
-          el('span', { class: 'pf-history-from' }, [el('span', { class: 'pf-history-label' }, ['de ']), change.antes]),
-          el('span', { class: 'pf-history-arrow', 'aria-hidden': 'true' }, [' → ']),
-          el('span', { class: 'pf-history-to' }, [el('span', { class: 'pf-history-label' }, ['para ']), change.depois]),
-        ]);
-    changes.append(el('dt', {}, [change.campo]), value);
-  }
-
-  return el('li', { class: 'pf-history-item', tabindex: '-1' }, [
-    head,
-    ...(item.aplicadaDireto ? [el('p', { class: 'pf-history-d10' }, ['Aplicada direto (dupla checagem ainda não implementada)'])] : []),
-    ...(isCreation ? [el('p', { class: 'pf-history-note' }, ['Valores iniciais:'])] : []),
-    item.mudancas.length > 0 ? changes : el('p', { class: 'pf-muted' }, ['Sem mudança nos campos da tela.']),
-  ]);
 }
