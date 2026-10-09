@@ -86,6 +86,7 @@ Registradas pelo Bruno no QA do F38. **Nenhuma foi decidida pelo agente.**
 |---|---|---|
 | P-58 | A lista não tem coluna **"Nome"**. A v2.1 (F39) descreve o cadastro mínimo com matrícula, admissão, função, vínculo e unidade, sem citar nome. Sem nome o RH dificilmente identifica as pessoas. **O nome faz parte do cadastro? Há restrição de LGPD na listagem?** (relaciona-se com P-17) | Sem campo nome (cadastro só com os campos da v2.1). Nada inventado |
 | P-59 | O cadastro deve aceitar **admissão com data futura**? | **Sem regra**: hoje aceita qualquer data válida. O seed fictício foi corrigido para não ter datas futuras (não confundir os pilotos) |
+| P-61 | Colaborador **desligado** pode ter dados corrigidos (matrícula, admissão, função, vínculo, unidade)? **Quem pode?** | **Permitido ao DP**, sem mudar a situação, como o núcleo já faz: a v2.1 não proíbe e bloquear seria regra inventada (decisão do Bruno, 09/10/2026, até a resposta) |
 | P-60 | O campo **vínculo** é texto livre ou uma lista fechada? A v2.1 só cita CLT, PJ e Terceiro (F01, como cor no organograma). Terceiros (F18) e PJ (F19) têm cadastros próprios em outras entregas | **Texto livre** (obrigatório, até 200 caracteres). **Não existe lista fixa no sistema.** O seed fictício usa só CLT, PJ e Terceiro |
 
 ## E3. Perguntas para a Priscila (padrão da casa) — contraste do guia (08/10/2026) — **ENCERRADAS pela F-10**
