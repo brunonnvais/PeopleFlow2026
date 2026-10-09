@@ -24,11 +24,12 @@ const sendJson = (response, status, body) => response.status(status).type(JSON_T
 /**
  * @param {{ logger: ReturnType<typeof import('../logger.js').createLogger>, publicRoot?: string, trustProxy?: string|boolean|number,
  *           auth?: { service: object, sessions: object, sessionState: object, describeUser: (userId: string) => Promise<object|null>,
- *                    publicOrigin?: string|null } }} deps
+ *                    publicOrigin?: string|null }, apiRoutes?: Function[] }} deps
  *   auth: login próprio (F-01/F-03). Sem ele, o servidor só entrega o front-end e /health/live.
+ *   apiRoutes: rotas de módulo em /api/ (middlewares Express), depois da sessão; só leitura (GET/HEAD) por enquanto.
  *   trustProxy: de quem aceitar X-Forwarded-For para obter o IP do cliente (padrão: só do próprio servidor, como o Nginx local).
  */
-export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy = 'loopback' }) {
+export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy = 'loopback', apiRoutes = [] }) {
   const app = express();
   app.disable('x-powered-by');
   app.disable('etag');
@@ -64,6 +65,11 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy =
     next();
   });
 
+  // Rotas de módulo (ex.: F38 lista de colaboradores). Cada uma confere a sessão e chama o caso de uso.
+  for (const route of apiRoutes) {
+    app.use(route);
+  }
+
   // Roteamento pelo MESMO caminho normalizado que vai para o log, com comparação exata (maiúsculas e barra final contam),
   // como no handler anterior. O roteador do Express ignoraria maiúsculas/barra final e veria o caminho sem normalizar.
   app.use((_request, response, next) => {
@@ -71,7 +77,7 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy =
     if (path === '/health/live') {
       sendJson(response, 200, { status: 'ok' });
     } else if (path.startsWith('/api/')) {
-      // Nenhuma API de módulo exposta ainda (padrão da casa: prefixo /api/).
+      // Recurso de API inexistente (padrão da casa: prefixo /api/).
       sendJson(response, 404, { error: 'Recurso não encontrado.' });
     } else {
       next();

@@ -5,7 +5,7 @@
 
 /** P-52 (aprovado): limite de linhas por exportação. */
 export const CSV_MAX_ROWS = 10_000;
-export const CSV_BOM = '﻿';
+export const CSV_BOM = '\uFEFF';
 const SEPARATOR = ';';
 const LINE_END = '\r\n';
 const FORMULA_START = /^[=+\-@\t\r]/;

@@ -88,7 +88,7 @@ test('F38-TC-032 exportação: só o DP (P-56); CSV com as colunas visíveis, fi
   assert.equal(exported.total, 3);
   assert.equal(
     await collect(exported.chunks),
-    '﻿Matrícula;Admissão;Função;Vínculo;Unidade;Situação\r\n' +
+    '\uFEFFMatrícula;Admissão;Função;Vínculo;Unidade;Situação\r\n' +
       'T-00003;01/03/2024;Função Sintética;CLT;Unidade A;Ativo\r\n' +
       'T-00002;01/03/2024;"\'=HIPERLINK(""x"")";CLT;;Afastado\r\n' +
       'T-00001;01/03/2024;Função Sintética;CLT;Unidade A;Ativo\r\n',

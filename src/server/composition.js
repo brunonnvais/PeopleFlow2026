@@ -9,6 +9,9 @@ import { createAttemptLimiter } from './core/auth/attempt-limiter.js';
 import { createAuthenticationService } from './core/auth/authentication-service.js';
 import { createCurrentUserReader } from './core/auth/current-user.js';
 import { createAuthorizer, unionOfActiveProfiles } from './core/access/authorizer.js';
+import { createPrismaCollaboratorStore } from './adapters/prisma/prisma-collaborator-store.js';
+import { createCollaboratorListService } from './core/collaborators/collaborator-list-service.js';
+import { createCollaboratorRoutes } from './http/collaborator-routes.js';
 
 /**
  * @param {{ prisma: object, logger: object,
@@ -25,6 +28,12 @@ export function composeApp({ prisma, logger, config }) {
   return createApp({
     logger,
     trustProxy: config.trustProxy,
+    apiRoutes: [
+      createCollaboratorRoutes({
+        listService: createCollaboratorListService({ store: createPrismaCollaboratorStore(context), authorizer }),
+        logger,
+      }),
+    ],
     auth: {
       service: createAuthenticationService({
         credentials,
