@@ -8,6 +8,9 @@ import { scanText } from '../../scripts/secret-scan.js';
 test('rotas resolvem pela URL; desconhecida vira "não encontrado" sem repetir o caminho no título', () => {
   assert.equal(resolveRoute('/').page, 'home');
   assert.equal(resolveRoute('/sobre/').page, 'about');
+  // F38: lista de colaboradores; o item de menu depende da permissão de ver (P-51).
+  assert.equal(resolveRoute('/colaboradores').page, 'collaborators');
+  assert.equal(resolveRoute('/colaboradores').permission, 'collaborators:view');
   const unknown = resolveRoute('/colaboradores/123');
   assert.equal(unknown.page, 'notFound');
   assert.equal(documentTitle(unknown), 'Página não encontrada · PeopleFlow');

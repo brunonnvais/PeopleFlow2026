@@ -6,6 +6,7 @@ import { stateView } from './components/state.js';
 import { documentTitle, LOGIN_PATH, resolveRoute } from './routes.js';
 import { fetchCurrentUser, logout } from './api.js';
 import { loginPage } from './pages/login.js';
+import { collaboratorsPage } from './pages/collaborators.js';
 
 let currentUser = null;
 let returnTo = '/';
@@ -21,6 +22,7 @@ const pages = {
     el('p', {}, ['Baseline vigente: Especificação Funcional v2.1. Planejamento: Backlog da Fase 1 v0.4 (documento derivado).']),
     el('p', {}, ['Padrão técnico da casa: em adoção (aparência e base técnica).']),
   ],
+  collaborators: () => collaboratorsPage(),
   login: () => loginPage({ onSuccess: () => start(returnTo, { focus: true }) }),
   notFound: () => [
     el('h1', {}, ['Página não encontrada']),
@@ -34,6 +36,12 @@ const sidebarUser = document.querySelector('.pf-sidebar-user'); // nome completo
 
 function renderUser() {
   sidebarUser.textContent = currentUser ? currentUser.login : '';
+  // Itens de menu por permissão (F35, P-51): só para a interface; a API protege de verdade (403).
+  const permissions = new Set(currentUser?.permissions ?? []);
+  for (const link of document.querySelectorAll('.pf-nav a[data-permission]')) {
+    link.hidden = !permissions.has(link.dataset.permission);
+  }
+
   if (!currentUser) {
     userArea.replaceChildren();
     return;
@@ -65,7 +73,8 @@ function render() {
   // Sem sessão, só telas públicas; com sessão, a tela de login leva ao início.
   if (!currentUser && !route.public) {
     // Só caminho interno ("/x", nunca "//outro-site"): o retorno após o login não sai do PeopleFlow.
-    returnTo = /^\/(?!\/)/.test(window.location.pathname) ? window.location.pathname : '/';
+    // A query string vai junto (ex.: filtros de uma lista copiada como link — F38).
+    returnTo = /^\/(?!\/)/.test(window.location.pathname) ? window.location.pathname + window.location.search : '/';
     window.history.replaceState({}, '', LOGIN_PATH);
     return render();
   }
@@ -127,7 +136,7 @@ document.addEventListener('keydown', (event) => {
 
 /** focus: move o foco para o conteúdo (navegação dentro do app); na abertura da página o foco fica no início do documento. */
 function navigate(href, { replace = false, focus = true } = {}) {
-  if (href !== window.location.pathname) {
+  if (href !== window.location.pathname + window.location.search) {
     window.history[replace ? 'replaceState' : 'pushState']({}, '', href);
   }
 
@@ -152,7 +161,7 @@ document.addEventListener('click', (event) => {
 window.addEventListener('popstate', render);
 
 /** Verifica a sessão no servidor e mostra a tela pedida (ou o login). */
-async function start(path = window.location.pathname, { focus = false } = {}) {
+async function start(path = window.location.pathname + window.location.search, { focus = false } = {}) {
   try {
     currentUser = await fetchCurrentUser();
   } catch {

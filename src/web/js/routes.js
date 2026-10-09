@@ -1,5 +1,6 @@
 // Tabela de rotas (sem DOM, testável no Node). O estado navegável fica na URL (lição B9 do protótipo).
 // public: acessível sem login. Toda outra tela exige sessão (a proteção real dos dados é sempre no servidor).
+// permission: "módulo:ação" que mostra o item de menu (F35); sem ela o item some e a API responde 403.
 
 export const APP_NAME = 'PeopleFlow';
 export const LOGIN_PATH = '/login';
@@ -7,6 +8,7 @@ export const LOGIN_PATH = '/login';
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
   { path: '/sobre', title: 'Situação do projeto', page: 'about' },
+  { path: '/colaboradores', title: 'Colaboradores', page: 'collaborators', permission: 'collaborators:view' },
   { path: LOGIN_PATH, title: 'Entrar', page: 'login', public: true },
 ]);
 

@@ -534,3 +534,297 @@ body[data-layout='login'] .pf-main {
 .pf-button--login:hover:not([disabled]) {
   background: var(--pf-brand-active-hover);
 }
+
+/* Utilitários: [hidden] sempre esconde (inclusive itens com display próprio, como os do menu); texto só para leitor de tela. */
+[hidden] {
+  display: none !important;
+}
+
+.pf-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* F38 — Grid padrão (guia, seção 10: cabeçalho escuro, divisores horizontais, hover de linha, paginação à direita;
+   cores da identidade, F-10). Celular (≤ 768 px): cartões com rótulo em cada valor, sem rolagem horizontal. */
+.pf-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.pf-grid-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.pf-grid-search {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pf-grid-search input,
+.pf-grid-filter input,
+.pf-grid-mobile-sort select,
+.pf-grid-size select {
+  min-height: var(--pf-touch);
+  padding: 0 0.75rem;
+  border: 1px solid var(--pf-field-border);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-primary);
+  font: inherit;
+}
+
+.pf-grid-search input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pf-grid-search-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.pf-grid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pf-grid-filters {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
+.pf-grid-filters > legend,
+.pf-grid-filter legend {
+  padding: 0 0.25rem;
+  font-weight: 700;
+}
+
+.pf-grid-filter {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pf-grid-filter--date {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
+.pf-grid-filter--date legend {
+  grid-column: 1 / -1;
+}
+
+.pf-grid-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--pf-touch);
+  margin-right: 1rem;
+}
+
+.pf-grid-check input {
+  width: 20px;
+  height: 20px;
+}
+
+.pf-grid-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pf-grid-mobile-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pf-grid-table-wrap {
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  overflow: hidden;
+}
+
+.pf-grid-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.pf-grid-table:focus {
+  outline: none;
+}
+
+.pf-grid-table th {
+  padding: 0;
+  background: var(--pf-bg-table-head);
+  text-align: left;
+  font-weight: 700;
+}
+
+.pf-grid-table td {
+  padding: 0.75rem;
+  border-top: 1px solid var(--pf-shell-border);
+}
+
+.pf-grid-table tbody tr:hover {
+  background: var(--pf-hover);
+}
+
+.pf-grid-sort {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: var(--pf-touch);
+  padding: 0 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--pf-text-primary);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pf-grid-sort:hover {
+  background: var(--pf-hover);
+}
+
+.pf-grid-sort-icon {
+  color: var(--pf-accent-text);
+  font-size: 0.75rem;
+}
+
+.pf-grid-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem 1.25rem;
+}
+
+.pf-grid-size,
+.pf-grid-pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pf-grid-results[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+/* Desktop: a ordenação é pelo cabeçalho; o seletor do celular some. */
+@media (min-width: 48.0625rem) {
+  .pf-grid-form {
+    grid-template-columns: minmax(16rem, 1fr) auto;
+    align-items: start;
+  }
+
+  .pf-grid-filters {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  }
+
+  .pf-grid-filters > legend {
+    float: left;
+    width: 100%;
+  }
+
+  .pf-grid-filter-actions {
+    grid-column: 1 / -1;
+  }
+
+  .pf-grid-mobile-sort {
+    display: none;
+  }
+}
+
+/* Celular: tabela vira cartões (guia, seção 14: "Converter em blocos, ocultando th e exibindo data-label"). */
+@media (max-width: 48rem) {
+  .pf-grid-table-wrap {
+    border: 0;
+    overflow: visible;
+  }
+
+  .pf-grid-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .pf-grid-table,
+  .pf-grid-table tbody,
+  .pf-grid-table tr,
+  .pf-grid-table td {
+    display: block;
+  }
+
+  .pf-grid-table tr {
+    margin-bottom: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--pf-shell-border);
+    border-radius: var(--pf-radius-card);
+    background: var(--pf-bg-surface);
+  }
+
+  .pf-grid-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0;
+    border-top: 0;
+    text-align: right;
+  }
+
+  .pf-grid-table td::before {
+    content: attr(data-label);
+    color: var(--pf-text-secondary);
+    text-align: left;
+  }
+
+  /* Coluna principal = título do cartão, sem rótulo. */
+  .pf-grid-table td.pf-grid-principal {
+    padding-bottom: 0.5rem;
+    font-family: var(--pf-font-display);
+    font-size: 1.05rem;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .pf-grid-table td.pf-grid-principal::before {
+    content: none;
+  }
+
+  .pf-grid-pager {
+    justify-content: center;
+  }
+
+  .pf-grid-summary {
+    width: 100%;
+    text-align: center;
+  }
+}
