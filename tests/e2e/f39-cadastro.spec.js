@@ -77,14 +77,28 @@ test.describe('DP mantém o cadastro', () => {
     await expect(notice).toContainText('P-23');
     await expect(page.locator('main')).not.toContainText(/aprovad[ao]/i);
 
+    // Formulário vazio: TODOS os erros de uma vez, resumo no topo com links e foco no primeiro campo com erro.
     await page.getByRole('button', { name: 'Cadastrar' }).click();
-    await expect(page.getByText('Informe o campo "matrícula".')).toBeVisible();
+    const summary = page.locator('.pf-form-errors');
+    await expect(summary).toContainText('Corrija os 4 campos indicados:');
+    await expect(summary.getByRole('link')).toHaveText([
+      'Informe a matrícula.',
+      'Informe a data de admissão.',
+      'Informe a função.',
+      'Informe o vínculo.',
+    ]);
     await expect(page.getByLabel('Matrícula')).toBeFocused();
-    await expect(page.getByLabel('Matrícula')).toHaveAttribute('aria-invalid', 'true');
+    for (const label of ['Matrícula', 'Admissão', 'Função', 'Vínculo']) {
+      await expect(page.getByLabel(label)).toHaveAttribute('aria-invalid', 'true');
+    }
+
+    await expect(page.locator('#pf-campo-admissao-erro')).toHaveText('Informe a data de admissão.');
+    await summary.getByRole('link', { name: 'Informe o vínculo.' }).click();
+    await expect(page.getByLabel('Vínculo')).toBeFocused(); // o resumo leva ao campo
 
     const registration = newRegistration();
     await page.getByLabel('Matrícula').fill(registration);
-    await expect(page.getByText('Informe o campo "matrícula".')).toBeHidden(); // some ao corrigir (B7)
+    await expect(page.locator('#pf-campo-matricula-erro')).toBeHidden(); // some ao corrigir (B7)
     await page.getByLabel('Admissão').fill('2025-03-10');
     await page.getByLabel('Função').fill('Conferente');
     await page.getByLabel('Vínculo').fill('CLT');
@@ -188,28 +202,79 @@ test.describe('permissões do cadastro (F39, P-51)', () => {
     await page.goto(`/colaboradores/${created.id}`);
     await expect(page.getByText('Você não tem permissão para ver este colaborador.')).toBeVisible();
     await expect(page.locator('main')).not.toContainText(created.registration);
+    // Sem permissão de ver a lista, o caminho de volta é o início (a lista também seria negada).
+    await expect(page.getByRole('link', { name: 'Voltar à lista' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Ir para o início' }).click();
+    await expect(page).toHaveURL(/\/$/);
   });
 });
 
 test.describe('celular 390×844', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('formulário e detalhe sem rolagem horizontal, alvos de 44 px', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/colaboradores/novo');
-    await expect(page.getByRole('button', { name: 'Cadastrar' })).toBeVisible();
-    const check = () =>
-      page.evaluate(() => ({
+  /** Sem rolagem horizontal, alvos de 44 px e uma coluna (todos os blocos alinhados à mesma margem esquerda). */
+  const layout = (page, blocks) =>
+    page.evaluate((selector) => {
+      const targets = [...document.querySelectorAll('main button, main input, main select, main a.pf-button, main .pf-form-errors a')];
+      const lefts = new Set([...document.querySelectorAll(selector)].map((node) => Math.round(node.getBoundingClientRect().left)));
+      return {
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-        small: [...document.querySelectorAll('main button, main input, main select, main a.pf-button')].filter((node) => {
+        small: targets.filter((node) => {
           const box = node.getBoundingClientRect();
           return box.width > 0 && box.height < 44;
         }).length,
-      }));
-    expect(await check()).toEqual({ overflow: false, small: 0 });
-    const created = await createViaApi(page);
+        columns: lefts.size,
+      };
+    }, blocks);
+
+  test('formulário (com erros) e detalhe: uma coluna, 44 px, sem rolagem horizontal', async ({ page }) => {
+    expected.get(page).push('status of 400');
+    await signIn(page);
+    await page.goto('/colaboradores/novo');
+    await expect(page.getByRole('button', { name: 'Cadastrar' })).toBeVisible();
+    expect(await layout(page, '.pf-field')).toEqual({ overflow: false, small: 0, columns: 1 });
+    await page.getByRole('button', { name: 'Cadastrar' }).click();
+    await expect(page.locator('.pf-form-errors')).toBeVisible();
+    expect(await layout(page, '.pf-field')).toEqual({ overflow: false, small: 0, columns: 1 });
+
+    const created = await createViaApi(page, { funcao: 'Coordenadora de Logística e Planejamento Operacional Regional' });
     await page.goto(`/colaboradores/${created.id}`);
     await expect(page.locator('.pf-details')).toBeVisible();
-    expect(await check()).toEqual({ overflow: false, small: 0 });
+    // Detalhe em uma coluna: rótulo e valor um embaixo do outro.
+    expect(await layout(page, '.pf-details dt, .pf-details dd')).toEqual({ overflow: false, small: 0, columns: 1 });
+  });
+});
+
+test.describe('lista a 1140 px com texto longo (QA de 09/10/2026)', () => {
+  test('datas, cabeçalhos e botão não quebram; texto longo só entre palavras; sem rolagem na página; paginação inteira', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1140, height: 900 });
+    await signIn(page);
+    await createViaApi(page, { funcao: 'Coordenadora de Logística e Planejamento Operacional Regional da Unidade', vinculo: 'Terceiro' });
+    await page.goto('/colaboradores?tamanho=10');
+    await expect(page.locator('.pf-grid-table')).toBeVisible();
+    const report = await page.evaluate(() => {
+      const lines = (node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size;
+      };
+      const next = [...document.querySelectorAll('.pf-grid-pages button')].at(-1).getBoundingClientRect();
+      return {
+        pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        headers: [...document.querySelectorAll('.pf-grid-sort')].map((button) => lines(button.firstChild)), // só o texto (o ícone fica em outra altura)
+        dates: [...document.querySelectorAll('.pf-grid-table td.pf-grid-nowrap')].map(lines),
+        actions: [...document.querySelectorAll('.pf-grid-row-action a')].map((link) => lines(link.firstChild)), // texto visível (a matrícula oculta é só para leitor de tela)
+        wrap: getComputedStyle(document.querySelector('.pf-grid-table td')).overflowWrap,
+        nextInside: next.right <= document.documentElement.clientWidth && next.left >= 0,
+      };
+    });
+    expect(report.pageOverflow).toBe(false);
+    expect(new Set(report.headers)).toEqual(new Set([1]));
+    expect(new Set(report.dates)).toEqual(new Set([1]));
+    expect(new Set(report.actions)).toEqual(new Set([1]));
+    expect(report.wrap).toBe('normal');
+    expect(report.nextInside).toBe(true);
   });
 });

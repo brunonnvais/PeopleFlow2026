@@ -556,7 +556,9 @@ body[data-layout='login'] .pf-main {
    cores da identidade, F-10). Celular (≤ 768 px): cartões com rótulo em cada valor, sem rolagem horizontal. */
 .pf-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a grade nunca passa da largura do conteúdo (a tabela rola dentro dela) */
   gap: 1rem;
+  min-width: 0;
 }
 
 .pf-grid-form {
@@ -663,13 +665,22 @@ body[data-layout='login'] .pf-main {
 .pf-grid-table-wrap {
   border: 1px solid var(--pf-shell-border);
   border-radius: var(--pf-radius-card);
-  overflow: hidden;
+  overflow-x: auto; /* se não couber, rola DENTRO do contêiner da tabela, nunca a página */
 }
 
 .pf-grid-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.92rem;
+  overflow-wrap: normal; /* o body usa "anywhere"; na tabela, textos longos quebram só entre palavras */
+  word-break: normal;
+}
+
+.pf-grid-table th,
+.pf-grid-sort,
+.pf-grid-nowrap,
+.pf-grid-row-action {
+  white-space: nowrap;
 }
 
 .pf-grid-table:focus {
@@ -800,6 +811,10 @@ body[data-layout='login'] .pf-main {
     padding: 0.35rem 0;
     border-top: 0;
     text-align: right;
+  }
+
+  .pf-grid-table td {
+    overflow-wrap: anywhere; /* no cartão, valor muito longo quebra para não estourar a tela */
   }
 
   .pf-grid-table td::before {
@@ -999,4 +1014,22 @@ body[data-layout='login'] .pf-main {
   .pf-dialog-actions .pf-button {
     flex: 1 1 auto;
   }
+}
+
+/* F39 — resumo dos erros do formulário no topo, com links para os campos. */
+.pf-form-errors p {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+
+.pf-form-errors ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.pf-form-errors a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--pf-touch); /* alvo de toque de 44 px (P2) */
+  color: var(--pf-danger-text);
 }

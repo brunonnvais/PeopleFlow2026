@@ -52,11 +52,16 @@ export function d10Notice(d10) {
 
 const writesBlocked = (user) => user?.d10?.modo !== 'aplica-direto-desenvolvimento';
 
-function errorState(status, body) {
-  if (status === 403) return stateView('denied', 'Você não tem permissão para ver este colaborador.', [backToList()]);
-  if (status === 404) return stateView('notFound', 'Colaborador não encontrado.', [backToList()]);
+const canViewList = (user) => (user?.permissions ?? []).includes('collaborators:view');
+const toHome = () => el('a', { href: '/', 'data-link': '', class: 'pf-back-link' }, ['Ir para o início']);
+/** Caminho de volta útil: "Voltar à lista" só para quem pode ver a lista; senão "Ir para o início" (QA de 09/10/2026). */
+const wayBack = (user) => (canViewList(user) ? backToList() : toHome());
+
+function errorState(status, body, user) {
+  if (status === 403) return stateView('denied', 'Você não tem permissão para ver este colaborador.', [wayBack(user)]);
+  if (status === 404) return stateView('notFound', 'Colaborador não encontrado.', [wayBack(user)]);
   return stateView('error', body?.error ?? 'Não foi possível carregar o colaborador. Verifique a conexão e tente novamente.', [
-    backToList(),
+    wayBack(user),
   ]);
 }
 
@@ -71,7 +76,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
   async function load() {
     const { status, body: data } = await requestJson('GET', `/api/colaboradores/${encodeURIComponent(id)}`);
     if (status !== 200) {
-      body.replaceChildren(errorState(status, data));
+      body.replaceChildren(errorState(status, data, user));
       return;
     }
 
@@ -149,7 +154,7 @@ export function collaboratorFormPage(id, { user, navigate }) {
   const container = el('div', { class: 'pf-form-page' }, [stateView('loading', 'Carregando…')]);
 
   if (isNew && !(user?.permissions ?? []).includes('collaborators:create')) {
-    container.replaceChildren(stateView('denied', 'Você não tem permissão para cadastrar colaboradores.', [backToList()]));
+    container.replaceChildren(stateView('denied', 'Você não tem permissão para cadastrar colaboradores.', [wayBack(user)]));
     return [title, container];
   }
 
@@ -161,12 +166,12 @@ export function collaboratorFormPage(id, { user, navigate }) {
 
     const { status, body } = await requestJson('GET', `/api/colaboradores/${encodeURIComponent(id)}`);
     if (status !== 200) {
-      container.replaceChildren(errorState(status, body));
+      container.replaceChildren(errorState(status, body, user));
       return;
     }
 
     if (!body.podeEditar) {
-      container.replaceChildren(stateView('denied', 'Você não tem permissão para editar colaboradores.', [backToList()]));
+      container.replaceChildren(stateView('denied', 'Você não tem permissão para editar colaboradores.', [wayBack(user)]));
       return;
     }
 
@@ -254,19 +259,43 @@ export function collaboratorFormPage(id, { user, navigate }) {
       }
     }
 
-    function showError(message, fieldKey) {
-      const input = fieldKey ? inputs[fieldKey] : null;
-      const error = fieldKey ? form.querySelector(`#pf-campo-${fieldKey}-erro`) : null;
-      if (input && error) {
-        input.setAttribute('aria-invalid', 'true');
-        error.textContent = message;
+    /** Mensagem geral (sem campo): no resumo do topo. */
+    function showError(message) {
+      summary.replaceChildren(stateView('error', message));
+      summary.focus();
+    }
+
+    /**
+     * Todos os erros de uma vez (QA de 09/10/2026): cada campo marcado com a sua mensagem, um resumo no topo com links
+     * para os campos e o foco no primeiro campo com erro.
+     */
+    function showFieldErrors(errors, fallback) {
+      const marked = errors.filter((item) => inputs[item.campo]);
+      for (const item of marked) {
+        const error = form.querySelector(`#pf-campo-${item.campo}-erro`);
+        inputs[item.campo].setAttribute('aria-invalid', 'true');
+        error.textContent = item.mensagem;
         error.hidden = false;
-        summary.replaceChildren();
-        input.focus();
-      } else {
-        summary.replaceChildren(stateView('error', message));
-        summary.focus?.();
       }
+
+      if (marked.length === 0) {
+        showError(fallback);
+        return;
+      }
+
+      const links = marked.map((item) => {
+        const link = el('a', { href: `#pf-campo-${item.campo}` }, [item.mensagem]);
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          inputs[item.campo].focus();
+        });
+        return el('li', {}, [link]);
+      });
+      const title = marked.length === 1 ? 'Corrija o campo indicado:' : `Corrija os ${marked.length} campos indicados:`;
+      summary.replaceChildren(
+        el('div', { class: 'pf-state pf-form-errors', 'data-kind': 'error' }, [el('p', {}, [title]), el('ul', {}, links)]),
+      );
+      inputs[marked[0].campo].focus();
     }
 
     form.addEventListener('submit', async (event) => {
@@ -305,7 +334,8 @@ export function collaboratorFormPage(id, { user, navigate }) {
         return;
       }
 
-      showError(body.error ?? 'Não foi possível gravar. Tente novamente.', inputs[body.campo] ? body.campo : null);
+      const fallback = body.error ?? 'Não foi possível gravar. Tente novamente.';
+      showFieldErrors(body.erros ?? (body.campo ? [{ campo: body.campo, mensagem: fallback }] : []), fallback);
     });
 
     summary.setAttribute('tabindex', '-1');

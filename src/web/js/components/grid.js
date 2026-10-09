@@ -19,6 +19,12 @@ function display(column, value) {
   return String(value);
 }
 
+/** Classe da célula: principal (título do cartão) e sem quebra para datas e listas (ex.: "08/02/2016", "Afastado"). */
+const cellClass = (column) =>
+  [column.principal ? 'pf-grid-principal' : '', column.tipo === 'data' || column.tipo === 'lista' ? 'pf-grid-nowrap' : '']
+    .filter(Boolean)
+    .join(' ');
+
 const hasFilters = (params) => [...params.keys()].some((key) => key === 'busca' || key.startsWith('filtro.'));
 
 /**
@@ -277,9 +283,7 @@ export function createGrid({
         body.itens.map((item) =>
           el('tr', {}, [
             ...columns.map((column) =>
-              el('td', { 'data-label': column.rotulo, class: column.principal ? 'pf-grid-principal' : '' }, [
-                display(column, item[column.chave]),
-              ]),
+              el('td', { 'data-label': column.rotulo, class: cellClass(column) }, [display(column, item[column.chave])]),
             ),
             ...(rowAction ? [el('td', { class: 'pf-grid-row-action' }, [rowAction(item)])] : []),
           ]),
