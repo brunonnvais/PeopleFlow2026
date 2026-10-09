@@ -69,6 +69,7 @@ export function composeApp({ prisma, logger, config }) {
       createCollaboratorRoutes({
         listService: createCollaboratorListService({ store: collaboratorStore, authorizer }),
         writeService,
+        authorizer,
         logger,
       }),
     ],

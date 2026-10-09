@@ -104,17 +104,34 @@ function readVersion(body) {
 }
 
 /**
- * @param {{ listService: object, writeService: object|null, logger: object }} deps
+ * @param {{ listService: object, writeService: object|null, authorizer: { ensure: Function }, logger: object }} deps
+ *   authorizer: nas rotas de escrita a permissão é conferida ANTES de ler o corpo — quem não tem permissão recebe 403,
+ *   nunca retorno de validação (QA de 09/10/2026). O caso de uso confere de novo (defesa em profundidade).
  *   writeService: casos de uso de escrita (F39); null quando as políticas obrigatórias (P-24/P-34) não estão definidas
  *   para o ambiente — a escrita fica indisponível (falha fechada).
  */
-export function createCollaboratorRoutes({ listService, writeService = null, logger }) {
+export function createCollaboratorRoutes({ listService, writeService = null, authorizer, logger }) {
+  if (!authorizer) {
+    throw new Error('Rotas de colaboradores: autorizador obrigatório.');
+  }
+
   function handleError(error, response) {
     if (error instanceof UnsupportedMediaError) {
       sendJson(response, 415, { error: 'Envie os dados em JSON.' });
     } else if (error instanceof ValidationError) {
-      const campo = FIELD_BY_LABEL[error.details.field] ?? error.details.field ?? null;
-      sendJson(response, error.code === 'duplicate-key' ? 409 : 400, { error: error.message, campo });
+      // Todos os erros de uma vez (details.errors), cada um com o campo do contrato; "campo" = o primeiro.
+      const toField = (label) => FIELD_BY_LABEL[label] ?? label ?? null;
+      const erros = (error.details.errors ?? [{ field: error.details.field, message: error.message }]).map((item) => ({
+        campo: toField(item.field),
+        mensagem: item.message,
+      }));
+      if (error.code === 'duplicate-key') {
+        // Política de TESTE em dev/test: chave = matrícula (P-24), comparada sem diferenciar maiúsculas (P-62).
+        const mensagem = 'Já existe um colaborador com esta matrícula.';
+        sendJson(response, 409, { error: mensagem, campo: 'matricula', erros: [{ campo: 'matricula', mensagem }] });
+      } else {
+        sendJson(response, 400, { error: error.message, campo: toField(error.details.field), erros });
+      }
     } else if (error instanceof AccessDeniedError) {
       sendJson(response, 403, { error: error.message });
     } else if (error instanceof NotFoundError) {
@@ -247,15 +264,15 @@ export function createCollaboratorRoutes({ listService, writeService = null, log
   /** Rota pelo caminho normalizado (comparação exata) e método. */
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
-    if (path === '/api/colaboradores') return read ? [list] : method === 'POST' ? [create] : null;
+    if (path === '/api/colaboradores') return read ? [list] : method === 'POST' ? [create, null, 'create'] : null;
     if (path === '/api/colaboradores/exportar.csv') return read ? [exportCsv] : null;
     const parts = path.split('/'); // ['', 'api', 'colaboradores', id, 'desligar'?]
     if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'colaboradores' || !ID_PATTERN.test(parts[3])) {
       return null;
     }
 
-    if (parts.length === 5) return parts[4] === 'desligar' && method === 'POST' ? [terminate, parts[3]] : null;
-    return read ? [detail, parts[3]] : method === 'PUT' ? [update, parts[3]] : null;
+    if (parts.length === 5) return parts[4] === 'desligar' && method === 'POST' ? [terminate, parts[3], 'edit'] : null;
+    return read ? [detail, parts[3]] : method === 'PUT' ? [update, parts[3], 'edit'] : null;
   }
 
   return async function collaboratorRoutes(request, response, next) {
@@ -272,7 +289,11 @@ export function createCollaboratorRoutes({ listService, writeService = null, log
     }
 
     try {
-      const [handler, id] = route;
+      const [handler, id, action] = route;
+      if (action) {
+        await authorizer.ensure(identity, 'collaborators', action); // permissão primeiro (403 antes de 415/400/503)
+      }
+
       await handler(request, response, identity, id);
     } catch (error) {
       if (error instanceof PendingDecisionError && error.unavailable) {

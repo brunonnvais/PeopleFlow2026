@@ -69,10 +69,18 @@ test('F38-TC-043 parâmetro inválido → 400 com o campo; coluna inexistente e 
   await withServer(async ({ get }) => {
     const bad = await get('/api/colaboradores?tamanho=50', 'dp');
     assert.equal(bad.status, 400);
-    assert.deepEqual(await bad.json(), { error: 'Tamanho de página inválido (use 5, 10 ou 25).', campo: 'tamanho' });
+    assert.deepEqual(await bad.json(), {
+      error: 'Tamanho de página inválido (use 5, 10 ou 25).',
+      campo: 'tamanho',
+      erros: [{ campo: 'tamanho', mensagem: 'Tamanho de página inválido (use 5, 10 ou 25).' }],
+    });
     const unknown = await get('/api/colaboradores?ordem=salario', 'dp');
     assert.equal(unknown.status, 400);
-    assert.deepEqual(await unknown.json(), { error: 'Coluna desconhecida.', campo: 'ordem' });
+    assert.deepEqual(await unknown.json(), {
+      error: 'Coluna desconhecida.',
+      campo: 'ordem',
+      erros: [{ campo: 'ordem', mensagem: 'Coluna desconhecida.' }],
+    });
     assert.equal((await get('/api/colaboradores?qualquer=1', 'dp')).status, 400);
   });
 });

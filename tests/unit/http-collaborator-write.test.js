@@ -178,3 +178,62 @@ test('F39-TC-058 o log registra a operação, nunca os valores enviados', async 
     { writable: true },
   );
 });
+
+test('F39-TC-059 formulário vazio: TODOS os erros de uma vez, com mensagens simples pelo rótulo do campo', async () => {
+  await withCollaboratorServer(
+    async ({ send }) => {
+      const empty = await send('POST', '/api/colaboradores', 'dp', {
+        matricula: '',
+        admissao: '',
+        funcao: '',
+        vinculo: '',
+        unidade: '',
+        situacao: 'ativo',
+      });
+      assert.equal(empty.status, 400);
+      const body = await empty.json();
+      assert.deepEqual(body.erros, [
+        { campo: 'matricula', mensagem: 'Informe a matrícula.' },
+        { campo: 'admissao', mensagem: 'Informe a data de admissão.' },
+        { campo: 'funcao', mensagem: 'Informe a função.' },
+        { campo: 'vinculo', mensagem: 'Informe o vínculo.' },
+      ]); // unidade é opcional pela POLÍTICA DE TESTE (P-34)
+      assert.equal(body.campo, 'matricula');
+
+      const date = await send('POST', '/api/colaboradores', 'dp', { ...NEW, admissao: '31/02/2025', funcao: 'x'.repeat(201) });
+      assert.deepEqual((await date.json()).erros, [
+        { campo: 'admissao', mensagem: 'A data de admissão não é válida (use dd/mm/aaaa).' },
+        { campo: 'funcao', mensagem: 'A função pode ter no máximo 200 caracteres.' },
+      ]);
+
+      const duplicate = await send('POST', '/api/colaboradores', 'dp', { ...NEW, matricula: 't-001' });
+      assert.equal(duplicate.status, 409);
+      assert.deepEqual((await duplicate.json()).erros, [{ campo: 'matricula', mensagem: 'Já existe um colaborador com esta matrícula.' }]);
+    },
+    { writable: true },
+  );
+});
+
+test('F39-TC-05A sem permissão recebe 403 ANTES de qualquer validação do corpo (nunca 400/415/503)', async () => {
+  for (const writable of [true, false]) {
+    await withCollaboratorServer(
+      async ({ send }) => {
+        for (const key of ['rh', 'admin', 'gestor', 'colaborador']) {
+          assert.equal((await send('POST', '/api/colaboradores', key, {})).status, 403, `${key} POST vazio`);
+          assert.equal((await send('PUT', '/api/colaboradores/c1', key, {})).status, 403, `${key} PUT vazio`);
+          assert.equal((await send('POST', '/api/colaboradores/c1/desligar', key, {})).status, 403, `${key} desligar sem versão`);
+          assert.equal(
+            (await send('PUT', '/api/colaboradores/c1', key, 'x', { 'content-type': 'text/plain' })).status,
+            403,
+            `${key} não JSON`,
+          );
+          assert.equal((await send('PUT', '/api/colaboradores/nao-existe', key, {})).status, 403, `${key} id inexistente`);
+        }
+
+        // O DP (com permissão) recebe a validação normal; sem as políticas, a indisponibilidade (503).
+        assert.equal((await send('POST', '/api/colaboradores/c1/desligar', 'dp', {})).status, writable ? 400 : 503);
+      },
+      { writable },
+    );
+  }
+});

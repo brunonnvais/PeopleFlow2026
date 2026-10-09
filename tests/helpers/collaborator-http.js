@@ -79,6 +79,7 @@ export async function withCollaboratorServer(run, { store: customStore, writable
       createCollaboratorRoutes({
         listService: createCollaboratorListService({ store, authorizer: world.authorizer }),
         writeService,
+        authorizer: world.authorizer,
         logger,
       }),
     ],
