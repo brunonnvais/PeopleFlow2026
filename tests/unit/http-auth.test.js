@@ -11,6 +11,7 @@ import { hashPassword } from '../../src/server/core/auth/password.js';
 import { createAttemptLimiter } from '../../src/server/core/auth/attempt-limiter.js';
 import { createAuthenticationService } from '../../src/server/core/auth/authentication-service.js';
 import { createCurrentUserReader } from '../../src/server/core/auth/current-user.js';
+import { createAuthorizer, unionOfActiveProfiles } from '../../src/server/core/access/authorizer.js';
 import { createMemoryAccessStore } from '../../src/server/adapters/memory/memory-access-store.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 
@@ -42,7 +43,11 @@ async function withAuthServer(run, { clock = () => new Date() } = {}) {
       }),
       sessions,
       sessionState: credentials,
-      describeUser: createCurrentUserReader({ accessStore, credentials }),
+      describeUser: createCurrentUserReader({
+        accessStore,
+        credentials,
+        authorizer: createAuthorizer({ store: accessStore, combineProfiles: unionOfActiveProfiles }),
+      }),
     },
   });
   const server = createServer(app);
@@ -85,7 +90,8 @@ test('HTTP-AUTH-TC-002 /api/usuarios/me: 401 sem sessão; 200 com login e perfis
     const me = await fetch(`${base}/api/usuarios/me`, { headers: { cookie: cookie.split(';')[0] } });
     assert.equal(me.status, 200);
     const body = await me.json();
-    assert.deepEqual(body, { id: 'u-dp', login: 'dp.ficticio', profiles: [{ code: 'DP', name: 'Departamento Pessoal' }] });
+    // permissions: o perfil deste teste não tem permissões gravadas (o seed não é aplicado aqui).
+    assert.deepEqual(body, { id: 'u-dp', login: 'dp.ficticio', profiles: [{ code: 'DP', name: 'Departamento Pessoal' }], permissions: [] });
     assert.ok(!JSON.stringify(body).includes('scrypt'));
   });
 });

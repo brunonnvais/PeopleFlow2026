@@ -33,6 +33,11 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('RH', 'parameters', ['view', 'edit'], 'F36'),
   // F39 [DEF]: "o DP cadastra, edita e desliga o colaborador". Desligar = editar: [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-39.
   ...grants('DP', 'collaborators', ['view', 'create', 'edit'], 'F39; P-39'),
+  // F38/P-51 [DECISÃO PROVISÓRIA até o organograma (1.1)]: ADMIN e RH também veem a lista de colaboradores (o DP já vê, F39).
+  ...grants('ADMIN', 'collaborators', ['view'], 'P-51 (provisória)'),
+  ...grants('RH', 'collaborators', ['view'], 'P-51 (provisória)'),
+  // F-07/P-56 [DECISÃO PROVISÓRIA até decisão do Tadeu/RH]: só o DP exporta o CSV de colaboradores.
+  ...grants('DP', 'collaborators', ['export'], 'F-07; P-56 (provisória)'),
   // F40 [DEF]: "gravação só depois da conferência do DP"; backlog 0.7/0.8 (piloto Meire).
   ...grants('DP', 'imports', ['view', 'create'], 'F40'),
   // F41 [DEF]: o DP carrega os XML e vê as divergências. (Salário do S-1200: regra própria, não permissão — ver catalog.js.)

@@ -81,6 +81,9 @@ for (const { login, profile } of FICTITIOUS_USERS) {
       [profile],
     );
     assert.equal(JSON.stringify(body).includes(password), false, 'a senha nunca volta na resposta');
+    // P-51 (provisória): ADMIN, RH e DP veem a lista de colaboradores; P-56 (provisória): só o DP exporta.
+    assert.equal(body.permissions.includes('collaborators:view'), ['ADMIN', 'RH', 'DP'].includes(profile), 'ver colaboradores');
+    assert.equal(body.permissions.includes('collaborators:export'), profile === 'DP', 'exportar colaboradores');
 
     const logout = await fetch(`${base}/api/logout`, { method: 'POST', headers: { cookie, origin: base } });
     assert.equal(logout.status, 204, 'logout');

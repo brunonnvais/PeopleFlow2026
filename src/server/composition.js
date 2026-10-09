@@ -8,6 +8,7 @@ import { createJwtSessions } from './adapters/auth/jwt-sessions.js';
 import { createAttemptLimiter } from './core/auth/attempt-limiter.js';
 import { createAuthenticationService } from './core/auth/authentication-service.js';
 import { createCurrentUserReader } from './core/auth/current-user.js';
+import { createAuthorizer, unionOfActiveProfiles } from './core/access/authorizer.js';
 
 /**
  * @param {{ prisma: object, logger: object,
@@ -18,6 +19,8 @@ export function composeApp({ prisma, logger, config }) {
   const context = createPrismaContext(prisma);
   const accessStore = createPrismaAccessStore(context);
   const credentials = createPrismaCredentialStore(context);
+  // P-47: união das permissões dos perfis ativos ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA], a mesma do núcleo M0-B0).
+  const authorizer = createAuthorizer({ store: accessStore, combineProfiles: unionOfActiveProfiles });
 
   return createApp({
     logger,
@@ -34,7 +37,7 @@ export function composeApp({ prisma, logger, config }) {
         maxSessionHours: config.auth.maxSessionHours,
       }),
       sessionState: credentials,
-      describeUser: createCurrentUserReader({ accessStore, credentials }),
+      describeUser: createCurrentUserReader({ accessStore, credentials, authorizer }),
       publicOrigin: config.auth.publicOrigin,
     },
   });

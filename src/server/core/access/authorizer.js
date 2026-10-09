@@ -1,7 +1,7 @@
 // F35 — Autorização no servidor (P4). A identidade é só { userId }, resolvida no servidor pelo provedor de identidade
 // [PENDENTE — PADRÃO DA CASA]. Usuário, perfis e permissões são SEMPRE lidos do repositório: nada vindo do navegador é confiado.
 // Falha segura: qualquer dúvida nega. Sem cache: mudanças valem na próxima verificação.
-import { isKnownAction, isKnownModule } from './catalog.js';
+import { ACTIONS, MODULES, isKnownAction, isKnownModule } from './catalog.js';
 import { AccessDeniedError, requirePolicy } from '../shared/errors.js';
 
 /**
@@ -59,8 +59,34 @@ export function createAuthorizer({ store, combineProfiles }) {
     return combineProfiles({ ...resolved, grants, module, action }) === true;
   }
 
+  /**
+   * Todas as permissões ("módulo:ação") da identidade, com a MESMA regra de combinação do `can`, numa leitura só.
+   * Serve à interface (ex.: mostrar o item de menu); a proteção real continua em cada `ensure` no servidor.
+   * @param {Identity} identity
+   * @returns {Promise<string[]>}
+   */
+  async function permissionsOf(identity) {
+    const resolved = await resolve(identity);
+    if (!resolved) {
+      return [];
+    }
+
+    const grants = await store.findGrants(resolved.activeProfiles.map((profile) => profile.id));
+    const granted = [];
+    for (const module of Object.keys(MODULES)) {
+      for (const action of Object.keys(ACTIONS)) {
+        if (combineProfiles({ ...resolved, grants, module, action }) === true) {
+          granted.push(`${module}:${action}`);
+        }
+      }
+    }
+
+    return granted;
+  }
+
   return Object.freeze({
     can,
+    permissionsOf,
 
     /** Lança AccessDeniedError (mensagem única, sem detalhe) se não autorizado. */
     async ensure(identity, module, action) {

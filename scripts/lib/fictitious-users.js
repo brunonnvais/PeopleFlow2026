@@ -1,6 +1,6 @@
 // Usuários FICTÍCIOS de desenvolvimento, um por perfil oficial, e o seed que os grava. Usado pelo `npm run db:seed:dev`
 // (banco de Development) e pelo teste de integração dos 5 usuários (banco descartável pf_test_*). Nenhum dado real.
-import { applyInitialAccessSeed } from '../../src/server/core/access/seed.js';
+import { applyInitialAccessSeed, INITIAL_GRANTS, INITIAL_PROFILES } from '../../src/server/core/access/seed.js';
 import { hashPassword } from '../../src/server/core/auth/password.js';
 
 export const FICTITIOUS_USERS = Object.freeze([
@@ -14,6 +14,9 @@ export const FICTITIOUS_USERS = Object.freeze([
 /**
  * Cria os perfis oficiais (se o banco ainda não tiver perfis) e os 5 usuários fictícios. Idempotente: rodar de novo só
  * redefine a senha e o perfil de cada um. A senha nunca é registrada nem devolvida.
+ * SOMENTE DESENVOLVIMENTO/TESTE: num banco já semeado, acrescenta as permissões iniciais que faltarem (ex.: P-51 e P-56,
+ * criadas depois do primeiro seed). Pode devolver uma permissão retirada à mão do perfil oficial — por isso não é usado
+ * em produção.
  * @param {{ access: object, credentials: object, password: string, newId: () => string, log?: (line: string) => void }} deps
  */
 export async function seedFictitiousUsers({ access, credentials, password, newId, log = () => {} }) {
@@ -24,7 +27,21 @@ export async function seedFictitiousUsers({ access, credentials, password, newId
     log('Perfis oficiais criados (ADMIN, RH, DP, GESTOR, COLABORADOR).');
   }
 
-  const profileIdByCode = new Map((await access.listProfiles()).map((profile) => [profile.code, profile.id]));
+  const profiles = await access.listProfiles();
+  const profileIdByCode = new Map(profiles.map((profile) => [profile.code, profile.id]));
+  // Perfil oficial pela identidade técnica (systemKey), nunca pelo código visível.
+  const officialId = new Map(
+    INITIAL_PROFILES.map(({ code, systemKey }) => [code, profiles.find((profile) => profile.systemKey === systemKey)?.id]),
+  );
+  const existingGrants = new Set((await access.listGrants()).map((grant) => `${grant.profileId}|${grant.module}|${grant.action}`));
+  for (const grant of INITIAL_GRANTS) {
+    const profileId = officialId.get(grant.profile);
+    if (profileId && !existingGrants.has(`${profileId}|${grant.module}|${grant.action}`)) {
+      await access.addGrant({ profileId, module: grant.module, action: grant.action });
+      log(`Permissão inicial acrescentada: ${grant.profile} × ${grant.module} × ${grant.action} (${grant.origin})`);
+    }
+  }
+
   for (const { login, profile } of FICTITIOUS_USERS) {
     const existing = await credentials.findByLogin(login);
     const userId = existing?.userId ?? newId();
