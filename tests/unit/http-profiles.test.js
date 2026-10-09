@@ -205,10 +205,11 @@ test('F35-TC-048 CSV da lista de perfis (F-07): respeita busca e filtro; BOM, ";
 });
 
 test('F35-TC-049 histórico: inativar e ativar aparecem como "Inativação" e "Ativação" (coerente com o "Desligamento")', async () => {
-  await withCollaboratorServer(async ({ get, send }) => {
+  await withCollaboratorServer(async ({ get, send, world }) => {
     const dpId = await profileIdByCode(get, 'DP');
     await send('PUT', `/api/perfis/${dpId}/situacao`, 'admin', { ativo: false, versao: 1 });
     await send('PUT', `/api/perfis/${dpId}/situacao`, 'admin', { ativo: true, versao: 2 });
+    const recorded = structuredClone(await world.auditStore.list({ entityType: 'profile', entityId: dpId }));
     const body = await (await get(`/api/perfis/${dpId}/historico`, 'admin')).json();
     assert.deepEqual(
       body.itens.map((item) => [item.operacao, item.mudancas]),
@@ -217,5 +218,14 @@ test('F35-TC-049 histórico: inativar e ativar aparecem como "Inativação" e "A
         ['Inativação', [{ campo: 'Situação', antes: 'Ativo', depois: 'Inativo' }]],
       ],
     );
+    // O nome é só da EXIBIÇÃO (mapeado na leitura): a trilha gravada continua "update" e não muda ao ser lida (append-only).
+    assert.deepEqual(
+      recorded.map((entry) => [entry.operation, entry.before.active, entry.after.active]),
+      [
+        ['update', true, false],
+        ['update', false, true],
+      ],
+    );
+    assert.deepEqual(await world.auditStore.list({ entityType: 'profile', entityId: dpId }), recorded);
   });
 });

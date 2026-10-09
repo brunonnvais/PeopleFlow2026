@@ -122,6 +122,31 @@ test('F35-TC-052 MySQL produção: D10 recusa a gravação da matriz; nada muda'
   });
 });
 
+test('F35-TC-053 MySQL: "Inativação"/"Ativação" é só o nome exibido; as linhas gravadas da trilha não mudam ao ler', async () => {
+  await withApp('test', async ({ get, put }) => {
+    const gestor = await profileId('GESTOR');
+    const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
+    assert.equal((await put(`/api/perfis/${gestor}/situacao`, 'admin.ficticio', { ativo: false, versao: version })).status, 200);
+    assert.equal((await put(`/api/perfis/${gestor}/situacao`, 'admin.ficticio', { ativo: true, versao: version + 1 })).status, 200);
+    const rows = () =>
+      query(
+        "SELECT `id`, `operation`, CAST(`before` AS CHAR) AS b, CAST(`after` AS CHAR) AS a FROM `audit_entries` WHERE `entity_type` = 'profile' AND `entity_id` = ? ORDER BY `seq`",
+        gestor,
+      );
+    const recorded = await rows();
+    const history = await (await get(`/api/perfis/${gestor}/historico`, 'admin.ficticio')).json();
+    assert.deepEqual(
+      history.itens.slice(0, 2).map((item) => item.operacao),
+      ['Ativação', 'Inativação'],
+    );
+    assert.deepEqual(
+      recorded.slice(-2).map((row) => row.operation),
+      ['update', 'update'],
+    );
+    assert.deepEqual(await rows(), recorded); // a leitura não reescreve a trilha
+  });
+});
+
 // Por último: depois dele, o ADMIN pode ter perdido "editar perfis" (o RH passa a administrar).
 test('F35-TC-051 MySQL: duas gravações simultâneas não removem juntas os dois últimos administradores', async () => {
   await withApp('test', async ({ put }) => {
