@@ -2,7 +2,8 @@
 // Por que não `node --watch`: no Windows ele trata LEITURA de arquivo como alteração (atualização de acesso) — ler um
 // estático, carregar sob demanda um módulo de node_modules ou outro processo abrir um arquivo reiniciava o servidor no meio
 // de requisições. Aqui só reinicia quando a data de MODIFICAÇÃO de um arquivo .js de src/server muda de fato.
-// Arquivos de src/web são lidos a cada requisição: não precisam de reinício (basta recarregar o navegador).
+// Arquivos de src/web são lidos a cada requisição: não precisam de reinício (basta recarregar o navegador). Exceção:
+// src/web/js/routes.js, importado pelo servidor (decide 200/404 das páginas) — também reinicia.
 import { spawn } from 'node:child_process';
 import { readdirSync, statSync, watch } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const watched = join(root, 'src', 'server');
+const sharedRoutes = join(root, 'src', 'web', 'js', 'routes.js');
 const mtimeOf = (file) => {
   try {
     return statSync(file).mtimeMs;
@@ -24,6 +26,7 @@ const modified = new Map(
     .filter((name) => name.endsWith('.js'))
     .map((name) => [join(watched, name), mtimeOf(join(watched, name))]),
 );
+modified.set(sharedRoutes, mtimeOf(sharedRoutes));
 
 let child = null;
 let timer = null;
@@ -38,7 +41,7 @@ function start() {
 }
 
 function restart(name) {
-  console.log(`[dev] alteração em src/server/${name}: reiniciando.`);
+  console.log(`[dev] alteração em ${name}: reiniciando.`);
   const running = child;
   child = null;
   if (running && running.exitCode === null) {
@@ -49,14 +52,19 @@ function restart(name) {
   }
 }
 
-watch(watched, { recursive: true }, (_event, name) => {
-  if (!name || !name.endsWith('.js')) return;
-  const file = join(watched, name);
+function onChange(file, label) {
   const mtime = mtimeOf(file);
   if (modified.get(file) === mtime) return; // só leitura/acesso: ignora
   modified.set(file, mtime);
   clearTimeout(timer);
-  timer = setTimeout(() => restart(name), 150);
+  timer = setTimeout(() => restart(label), 150);
+}
+
+watch(watched, { recursive: true }, (_event, name) => {
+  if (name && name.endsWith('.js')) onChange(join(watched, name), `src/server/${name}`);
+});
+watch(join(root, 'src', 'web', 'js'), (_event, name) => {
+  if (name === 'routes.js') onChange(sharedRoutes, 'src/web/js/routes.js');
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
