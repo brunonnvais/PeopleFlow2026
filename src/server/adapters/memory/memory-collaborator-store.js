@@ -1,5 +1,6 @@
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] Cadastro de colaboradores (F39) em memória (T-07). Removível.
-// A unicidade da chave funcional é garantida aqui também (no banco real: índice único).
+// A unicidade da chave funcional é garantida aqui também (no banco real: índice único com collation utf8mb4_0900_as_ci):
+// comparada SEM diferenciar maiúsculas e minúsculas, acentos diferenciados.
 import { transactional } from './memory-transaction.js';
 import { countMatching, pageOf } from './memory-grid-query.js';
 import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
@@ -8,6 +9,7 @@ export function createMemoryCollaboratorStore() {
   const byId = new Map();
   const idByKey = new Map();
   const copy = (value) => structuredClone(value);
+  const fold = (key) => String(key).normalize('NFC').toUpperCase(); // imita utf8mb4_0900_as_ci
   const duplicate = () => new ValidationError('duplicate-key', 'Já existe colaborador com a mesma chave.', { field: 'chave' });
 
   return Object.freeze({
@@ -17,7 +19,7 @@ export function createMemoryCollaboratorStore() {
     },
 
     async findByKey(key) {
-      return idByKey.has(key) ? copy(byId.get(idByKey.get(key)).record) : null;
+      return idByKey.has(fold(key)) ? copy(byId.get(idByKey.get(fold(key))).record) : null;
     },
 
     async list() {
@@ -39,12 +41,12 @@ export function createMemoryCollaboratorStore() {
     },
 
     async insert(record, key) {
-      if (idByKey.has(key)) {
+      if (idByKey.has(fold(key))) {
         throw duplicate();
       }
 
-      byId.set(record.id, { record: copy(record), key });
-      idByKey.set(key, record.id);
+      byId.set(record.id, { record: copy(record), key: fold(key) });
+      idByKey.set(fold(key), record.id);
     },
 
     async update(record, key, expectedVersion) {
@@ -53,13 +55,13 @@ export function createMemoryCollaboratorStore() {
         throw new ConcurrencyError();
       }
 
-      if (idByKey.has(key) && idByKey.get(key) !== record.id) {
+      if (idByKey.has(fold(key)) && idByKey.get(fold(key)) !== record.id) {
         throw duplicate();
       }
 
       idByKey.delete(current.key);
-      byId.set(record.id, { record: copy(record), key });
-      idByKey.set(key, record.id);
+      byId.set(record.id, { record: copy(record), key: fold(key) });
+      idByKey.set(fold(key), record.id);
     },
   });
 }

@@ -97,3 +97,24 @@ test('F39-TC-061 produção: escrita indisponível (P-24/P-34) e nada é gravado
     assert.equal(await count('collaborators'), before);
   });
 });
+
+test('F39-TC-062 matrícula única SEM diferenciar maiúsculas nem espaços nas pontas, ao cadastrar e ao editar', async () => {
+  await withApp('test', async ({ send }) => {
+    const base = { admissao: '2025-01-15', funcao: 'Conferente', vinculo: 'CLT', situacao: 'ativo' };
+    assert.equal((await send('POST', '/api/colaboradores', { ...base, matricula: 'QA-CASE-01' })).status, 201);
+    const duplicate = await send('POST', '/api/colaboradores', { ...base, matricula: '  qa-case-01 ' });
+    assert.equal(duplicate.status, 409);
+    assert.equal((await duplicate.json()).campo, 'matricula');
+
+    const other = await send('POST', '/api/colaboradores', { ...base, matricula: 'QA-CASE-02' });
+    const { id } = await other.json();
+    const edit = await send('PUT', `/api/colaboradores/${id}`, { matricula: 'Qa-Case-01', versao: 1 });
+    assert.equal(edit.status, 409);
+    assert.equal((await edit.json()).campo, 'matricula');
+
+    // A matrícula aparece como foi digitada; mudar só as maiúsculas da PRÓPRIA matrícula é permitido.
+    const own = await send('PUT', `/api/colaboradores/${id}`, { matricula: 'qa-case-02', versao: 1 });
+    assert.equal(own.status, 200);
+    assert.equal((await own.json()).matricula, 'qa-case-02');
+  });
+});

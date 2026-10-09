@@ -145,4 +145,15 @@ export function defineCollaboratorQueryContracts(label, createStore) {
     assert.deepEqual(narrow.rows, [{ id: 'c1', registration: 'A-001' }]);
     assert.equal(await store.countMatching({ search: null, filters: [{ field: 'status', type: 'list', values: ['active'] }] }), 4);
   });
+
+  withData('F39 chave única SEM diferenciar maiúsculas (cadastrar e editar); busca pela chave idem', async (store) => {
+    const isDuplicate = (error) => error?.code === 'duplicate-key';
+    const extra = { ...RECORDS[0], id: 'c9', registration: 'X-9' };
+    await assert.rejects(store.insert(extra, 'CHAVE-C1'), isDuplicate); // "chave-c1" já existe
+    assert.equal((await store.findByKey('CHAVE-C3'))?.id, 'c3');
+    const c2 = await store.findById('c2');
+    await assert.rejects(store.update({ ...c2, version: 2 }, 'Chave-C1', 1), isDuplicate);
+    await store.update({ ...c2, version: 2 }, 'CHAVE-C2', 1); // a própria chave, só mudando maiúsculas: permitido
+    assert.equal((await store.findByKey('chave-c2'))?.id, 'c2');
+  });
 }

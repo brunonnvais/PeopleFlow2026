@@ -92,6 +92,8 @@ model ParameterValue {
 }
 
 // F39 — cadastro mínimo. functionalKey: chave calculada pela política injetada (P-24/P-32), única.
+// functional_key usa a collation utf8mb4_0900_as_ci (migração 20261009120000): única SEM diferenciar maiúsculas.
+// O Prisma não representa collation de coluna no schema; ela vem da migração.
 model Collaborator {
   id             String   @id @db.VarChar(36)
   functionalKey  String   @unique @map("functional_key") @db.VarChar(255)

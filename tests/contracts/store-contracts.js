@@ -185,7 +185,7 @@ export function defineStoreContractRegressions(label, createStores) {
     });
 
   withStores(
-    'chaves comparadas EXATAMENTE: maiúsculas e espaço no fim contam (como na memória)',
+    'chaves comparadas EXATAMENTE (maiúsculas e espaço no fim contam), exceto a chave do colaborador: sem diferenciar maiúsculas',
     async ({ access, collaborators, esocial }) => {
       const record = {
         id: 'c1',
@@ -197,12 +197,14 @@ export function defineStoreContractRegressions(label, createStores) {
         status: 'active',
         version: 1,
       };
+      // Chave do colaborador: SEM diferenciar maiúsculas (decisão do QA de 09/10/2026; migração 20261009120000).
+      // Espaço no fim continua contando aqui na porta — o núcleo já remove espaços nas pontas antes de gravar.
       await collaborators.insert(record, 'T-0001');
-      assert.equal(await collaborators.findByKey('t-0001'), null);
+      assert.equal((await collaborators.findByKey('t-0001'))?.id, 'c1');
       assert.equal(await collaborators.findByKey('T-0001 '), null);
-      await collaborators.insert({ ...record, id: 'c2', registration: 't-0001' }, 't-0001');
+      await assert.rejects(collaborators.insert({ ...record, id: 'c2', registration: 't-0001' }, 't-0001'), { code: 'duplicate-key' });
       await collaborators.insert({ ...record, id: 'c3', registration: 'T-0001 ' }, 'T-0001 ');
-      assert.equal((await collaborators.list()).length, 3);
+      assert.equal((await collaborators.list()).length, 2);
 
       await access.insertProfile({ id: 'p1', systemKey: null, code: 'DP', name: 'DP', active: true, version: 1 });
       await access.insertProfile({ id: 'p2', systemKey: null, code: 'Dp', name: 'Outro', active: true, version: 1 });
