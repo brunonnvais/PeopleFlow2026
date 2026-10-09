@@ -99,7 +99,17 @@ function render() {
   document.body.dataset.layout = route.page === 'login' ? 'login' : 'app';
   const context = {
     user: currentUser,
-    navigate: (href, { notice } = {}) => {
+    // refreshUser: depois de gravar algo que pode mudar as permissões do próprio usuário (ex.: a matriz de um perfil que
+    // ele tem), relê /api/usuarios/me antes de desenhar a próxima tela: o menu acompanha o que o servidor já aplica.
+    navigate: async (href, { notice, refreshUser = false } = {}) => {
+      if (refreshUser) {
+        try {
+          currentUser = await fetchCurrentUser();
+        } catch {
+          // Sem resposta do servidor: mantém o menu atual; a API continua decidindo (403) a cada ação.
+        }
+      }
+
       flash = notice ?? null;
       navigate(href);
     },

@@ -4,6 +4,7 @@
 // situação — nome e CPF não existem no cadastro (P-17, P-58).
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
+import { createStatusRegion } from '../components/form-status.js';
 import { lastListKey } from '../components/grid.js';
 import { requestJson } from '../api.js';
 import { d10Notice, writesBlocked } from '../components/d10.js';
@@ -55,13 +56,12 @@ function errorState(status, body, user) {
 export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
   const title = el('h1', {}, ['Colaborador']);
   const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando colaborador…')]);
-  const flash = takeFlash();
-  const notice = flash ? el('div', { class: 'pf-flash', role: 'status' }, [flash]) : null;
+  const status = createStatusRegion({ notice: takeFlash() });
 
   async function load() {
-    const { status, body: data } = await requestJson('GET', `/api/colaboradores/${encodeURIComponent(id)}`);
-    if (status !== 200) {
-      body.replaceChildren(errorState(status, data, user));
+    const { status: code, body: data } = await requestJson('GET', `/api/colaboradores/${encodeURIComponent(id)}`);
+    if (code !== 200) {
+      body.replaceChildren(errorState(code, data, user));
       return;
     }
 
@@ -95,7 +95,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
   /** Desligar: confirmação em diálogo (Esc cancela; o foco volta ao botão). Sem data nem motivo (P-38). */
   function terminateButton(data) {
     const open = el('button', { type: 'button', class: 'pf-button pf-button--danger' }, ['Desligar']);
-    const message = el('div', { class: 'pf-dialog-message', role: 'alert' });
+    const message = el('div', { class: 'pf-dialog-message' }); // o erro (stateView) é o único role="alert"
     const confirm = el('button', { type: 'button', class: 'pf-button pf-button--danger' }, ['Desligar']);
     const cancel = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
     const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-desligar-titulo' }, [
@@ -113,12 +113,13 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
     });
     cancel.addEventListener('click', () => dialog.close());
     confirm.addEventListener('click', async () => {
+      status.clear();
       confirm.disabled = true;
       confirm.textContent = 'Desligando…';
-      const { status, body: result } = await requestJson('POST', `/api/colaboradores/${encodeURIComponent(id)}/desligar`, {
+      const { status: code, body: result } = await requestJson('POST', `/api/colaboradores/${encodeURIComponent(id)}/desligar`, {
         versao: data.versao,
       });
-      if (status === 200) {
+      if (code === 200) {
         dialog.close();
         navigate(`/colaboradores/${encodeURIComponent(id)}`, { notice: `Colaborador desligado. ${SAVED}` });
         return;
@@ -132,7 +133,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
   }
 
   load();
-  return [title, ...(notice ? [notice] : []), body];
+  return [title, status.node, body];
 }
 
 // ---------------------------------------------------------------- Cadastro e edição
@@ -169,7 +170,7 @@ export function collaboratorFormPage(id, { user, navigate }) {
   }
 
   function render(values, version) {
-    const summary = el('div', { class: 'pf-form-summary', role: 'alert' });
+    const summary = createStatusRegion();
     const form = el('form', { class: 'pf-form', novalidate: '' }); // validação é do servidor (lição B7)
     const inputs = {};
     for (const field of FIELDS) {
@@ -248,50 +249,11 @@ export function collaboratorFormPage(id, { user, navigate }) {
       }
     }
 
-    /** Mensagem geral (sem campo): no resumo do topo. */
-    function showError(message) {
-      summary.replaceChildren(stateView('error', message));
-      summary.focus();
-    }
-
-    /**
-     * Todos os erros de uma vez (QA de 09/10/2026): cada campo marcado com a sua mensagem, um resumo no topo com links
-     * para os campos e o foco no primeiro campo com erro.
-     */
-    function showFieldErrors(errors, fallback) {
-      const marked = errors.filter((item) => inputs[item.campo]);
-      for (const item of marked) {
-        const error = form.querySelector(`#pf-campo-${item.campo}-erro`);
-        inputs[item.campo].setAttribute('aria-invalid', 'true');
-        error.textContent = item.mensagem;
-        error.hidden = false;
-      }
-
-      if (marked.length === 0) {
-        showError(fallback);
-        return;
-      }
-
-      const links = marked.map((item) => {
-        const link = el('a', { href: `#pf-campo-${item.campo}` }, [item.mensagem]);
-        link.addEventListener('click', (event) => {
-          event.preventDefault();
-          inputs[item.campo].focus();
-        });
-        return el('li', {}, [link]);
-      });
-      const title = marked.length === 1 ? 'Corrija o campo indicado:' : `Corrija os ${marked.length} campos indicados:`;
-      summary.replaceChildren(
-        el('div', { class: 'pf-state pf-form-errors', 'data-kind': 'error' }, [el('p', {}, [title]), el('ul', {}, links)]),
-      );
-      inputs[marked[0].campo].focus();
-    }
-
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (save.disabled) return;
       for (const key of Object.keys(inputs)) clearError(key);
-      summary.replaceChildren();
+      summary.clear();
       const payload = {};
       for (const field of FIELDS) payload[field.key] = inputs[field.key].value;
       payload.situacao = inputs.situacao ? inputs.situacao.value : 'desligado';
@@ -315,21 +277,26 @@ export function collaboratorFormPage(id, { user, navigate }) {
       if (status === 409 && body.codigo === 'conflito') {
         const reload = el('button', { type: 'button', class: 'pf-button' }, ['Recarregar os dados']);
         reload.addEventListener('click', () => start());
-        summary.replaceChildren(stateView('error', body.error, [reload]));
+        summary.error(body.error, [reload]);
         return;
       }
 
       if (status === 0) {
-        showError('Não foi possível conectar ao servidor. Nada foi gravado; tente novamente.');
+        summary.error('Não foi possível conectar ao servidor. Nada foi gravado; tente novamente.');
         return;
       }
 
       const fallback = body.error ?? 'Não foi possível gravar. Tente novamente.';
-      showFieldErrors(body.erros ?? (body.campo ? [{ campo: body.campo, mensagem: fallback }] : []), fallback);
+      // Todos os erros de uma vez (QA de 09/10/2026): campos marcados, resumo com links, foco no primeiro.
+      summary.fieldErrors({
+        errors: body.erros ?? (body.campo ? [{ campo: body.campo, mensagem: fallback }] : []),
+        inputs,
+        idOf: (campo) => `pf-campo-${campo}`,
+        fallback,
+      });
     });
 
-    summary.setAttribute('tabindex', '-1');
-    container.replaceChildren(summary, form);
+    container.replaceChildren(summary.node, form);
   }
 
   start();

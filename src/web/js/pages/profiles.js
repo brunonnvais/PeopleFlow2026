@@ -3,6 +3,7 @@
 // auditoria são do servidor. A matriz vem do servidor (só as ações que o código usa) e é gravada de uma vez.
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
+import { createStatusRegion } from '../components/form-status.js';
 import { createGrid, lastListKey } from '../components/grid.js';
 import { d10Notice, writesBlocked } from '../components/d10.js';
 import { historySection } from '../components/history.js';
@@ -30,44 +31,13 @@ function errorState(status, body, user) {
   return stateView('error', body?.error ?? 'Não foi possível carregar o perfil. Verifique a conexão e tente novamente.', [wayBack(user)]);
 }
 
-/** Resumo de erros no topo, ligado aos campos; cada campo marcado; foco no primeiro (mesmo padrão do F39). */
-function showFieldErrors({ summary, inputs, form }, errors, fallback) {
-  const marked = errors.filter((item) => inputs[item.campo]);
-  for (const item of marked) {
-    inputs[item.campo].setAttribute('aria-invalid', 'true');
-    const error = form.querySelector(`#pf-perfil-${item.campo}-erro`);
-    error.textContent = item.mensagem;
-    error.hidden = false;
-  }
-
-  if (marked.length === 0) {
-    summary.replaceChildren(stateView('error', fallback));
-    summary.focus();
-    return;
-  }
-
-  const links = marked.map((item) => {
-    const link = el('a', { href: `#pf-perfil-${item.campo}` }, [item.mensagem]);
-    link.addEventListener('click', (event) => {
-      event.preventDefault();
-      inputs[item.campo].focus();
-    });
-    return el('li', {}, [link]);
-  });
-  const title = marked.length === 1 ? 'Corrija o campo indicado:' : `Corrija os ${marked.length} campos indicados:`;
-  summary.replaceChildren(
-    el('div', { class: 'pf-state pf-form-errors', 'data-kind': 'error' }, [el('p', {}, [title]), el('ul', {}, links)]),
-  );
-  inputs[marked[0].campo].focus();
-}
-
 // ---------------------------------------------------------------- Lista
 export function profilesPage({ user }) {
   return [
     el('h1', {}, ['Perfis de acesso']),
     createGrid({
       endpoint: '/api/perfis',
-      exportEndpoint: null, // sem CSV: ninguém tem "perfis × exportar"
+      exportEndpoint: '/api/perfis/exportar.csv', // F-07: o botão só aparece com "perfis × exportar" (P-64: ADMIN)
       label: 'perfis',
       singular: 'perfil',
       emptyText: 'Nenhum perfil cadastrado.',
@@ -90,7 +60,7 @@ export function profileFormPage({ user, navigate }) {
     return [title, stateView('denied', 'Você não tem permissão para criar perfis.', [wayBack(user)])];
   }
 
-  const summary = el('div', { class: 'pf-form-summary', role: 'alert', tabindex: '-1' });
+  const status = createStatusRegion();
   const form = el('form', { class: 'pf-form', novalidate: '' });
   const inputs = {};
   for (const [key, label, hint] of [
@@ -135,33 +105,35 @@ export function profileFormPage({ user, navigate }) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (save.disabled) return;
-    summary.replaceChildren();
+    status.clear();
     save.disabled = true;
-    const { status, body } = await requestJson('POST', '/api/perfis', { codigo: inputs.codigo.value, nome: inputs.nome.value });
+    const { status: code, body } = await requestJson('POST', '/api/perfis', { codigo: inputs.codigo.value, nome: inputs.nome.value });
     save.disabled = false;
-    if (status === 201) {
-      navigate(`/perfis/${encodeURIComponent(body.id)}`, { notice: SAVED });
+    if (code === 201) {
+      navigate(`/perfis/${encodeURIComponent(body.id)}`, { notice: SAVED, refreshUser: true });
       return;
     }
 
     const fallback =
-      status === 0 ? 'Não foi possível conectar ao servidor. Nada foi gravado.' : (body.error ?? 'Não foi possível criar o perfil.');
-    showFieldErrors({ summary, inputs, form }, body.erros ?? [], fallback);
+      code === 0 ? 'Não foi possível conectar ao servidor. Nada foi gravado.' : (body.error ?? 'Não foi possível criar o perfil.');
+    status.fieldErrors({ errors: body.erros ?? [], inputs, idOf: (campo) => `pf-perfil-${campo}`, fallback });
   });
-  return [title, summary, form];
+  return [title, status.node, form];
 }
 
 // ---------------------------------------------------------------- Detalhe (dados, situação, matriz, histórico)
 export function profileDetailPage(id, { user, navigate, takeFlash }) {
   const title = el('h1', {}, ['Perfil de acesso']);
-  const flash = takeFlash();
+  // Um só lugar para o aviso de sucesso e para os erros da matriz: cada envio limpa o anterior (QA de 09/10/2026).
+  const status = createStatusRegion({ notice: takeFlash() });
   const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando o perfil…')]);
-  const reload = (notice) => navigate(`/perfis/${encodeURIComponent(id)}`, { notice });
+  // Depois de gravar, recarrega também /api/usuarios/me: se o perfil é do próprio administrador, o menu já se ajusta.
+  const reload = (notice) => navigate(`/perfis/${encodeURIComponent(id)}`, { notice, refreshUser: notice !== null });
 
   async function load() {
-    const { status, body: data } = await requestJson('GET', `/api/perfis/${encodeURIComponent(id)}`);
-    if (status !== 200) {
-      body.replaceChildren(errorState(status, data, user));
+    const { status: code, body: data } = await requestJson('GET', `/api/perfis/${encodeURIComponent(id)}`);
+    if (code !== 200) {
+      body.replaceChildren(errorState(code, data, user));
       return;
     }
 
@@ -199,7 +171,7 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
     const open = el('button', { type: 'button', class: `pf-button ${deactivate ? 'pf-button--danger' : 'pf-button--confirm'}` }, [
       deactivate ? 'Inativar perfil' : 'Ativar perfil',
     ]);
-    const message = el('div', { class: 'pf-dialog-message', role: 'alert' });
+    const message = el('div', { class: 'pf-dialog-message' }); // o erro (stateView) é o único role="alert"
     const confirm = el('button', { type: 'button', class: `pf-button ${deactivate ? 'pf-button--danger' : 'pf-button--confirm'}` }, [
       deactivate ? 'Inativar' : 'Ativar',
     ]);
@@ -208,8 +180,8 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
       el('h2', { id: 'pf-perfil-situacao-titulo' }, [deactivate ? `Inativar o perfil ${data.codigo}?` : `Ativar o perfil ${data.codigo}?`]),
       el('p', {}, [
         deactivate
-          ? 'Quem tem só este perfil perde os acessos dele na próxima ação. Pelo menos um perfil ativo precisa administrar perfis.'
-          : 'Quem tem este perfil volta a ter os acessos dele na próxima ação.',
+          ? 'Quem usa este perfil perde, na próxima ação, as permissões que vêm só dele. Pelo menos um perfil ativo precisa administrar perfis.'
+          : 'Quem usa este perfil volta a ter, na próxima ação, as permissões dele.',
       ]),
       d10Notice(user?.d10),
       message,
@@ -223,13 +195,14 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
     });
     cancel.addEventListener('click', () => dialog.close());
     confirm.addEventListener('click', async () => {
+      status.clear();
       confirm.disabled = true;
-      const { status, body: result } = await requestJson('PUT', `/api/perfis/${encodeURIComponent(id)}/situacao`, {
+      const { status: code, body: result } = await requestJson('PUT', `/api/perfis/${encodeURIComponent(id)}/situacao`, {
         ativo: !deactivate,
         versao: data.versao,
       });
       confirm.disabled = false;
-      if (status === 200) {
+      if (code === 200) {
         dialog.close();
         reload(result.semMudanca ? UNCHANGED : SAVED);
         return;
@@ -242,9 +215,9 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
 
   /** Matriz módulo × ação: um grupo por módulo, caixa com rótulo completo; grava tudo de uma vez ("Salvar alterações"). */
   function matrixForm(data) {
-    const summary = el('div', { class: 'pf-form-summary', role: 'alert', tabindex: '-1' });
     const form = el('form', { class: 'pf-matrix', 'aria-labelledby': 'pf-matriz-titulo', novalidate: '' });
     const boxes = [];
+    const sensitiveSyncs = [];
     for (const entry of data.matriz) {
       const group = el('fieldset', { class: 'pf-matrix-module' }, [
         el('legend', {}, [entry.rotulo, ...(entry.sensivel ? [el('span', { class: 'pf-matrix-sensitive' }, [' (sensível)'])] : [])]),
@@ -263,12 +236,26 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
             item.rotulo,
           ]),
         );
+        if (entry.sensivel) {
+          // Só aviso (QA de 09/10/2026): não cria regra; quem pode ver valores sensíveis está em aberto (P-48).
+          const warning = el('p', { id: `${boxId}-aviso`, class: 'pf-matrix-warning' }, [
+            'Permissão sensível: quem pode ver valores sensíveis ainda não foi definido (P-48).',
+          ]);
+          const sync = () => {
+            warning.hidden = !box.checked;
+          };
+          box.setAttribute('aria-describedby', warning.id);
+          box.addEventListener('change', sync);
+          sensitiveSyncs.push(sync);
+          sync();
+          group.append(warning);
+        }
       }
 
       form.append(group);
     }
 
-    const children = [el('h2', { id: 'pf-matriz-titulo' }, ['O que este perfil pode fazer']), summary, form];
+    const children = [el('h2', { id: 'pf-matriz-titulo' }, ['O que este perfil pode fazer']), form];
     if (!data.podeEditar) {
       return el('section', { class: 'pf-matrix-section' }, children);
     }
@@ -278,38 +265,37 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
     save.disabled = writesBlocked(user);
     undo.addEventListener('click', () => {
       for (const box of boxes) box.checked = box.defaultChecked;
-      summary.replaceChildren();
+      for (const sync of sensitiveSyncs) sync();
+      status.clear();
     });
     form.append(d10Notice(user?.d10), el('div', { class: 'pf-form-actions' }, [undo, save]));
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (save.disabled) return;
-      summary.replaceChildren();
+      status.clear();
       save.disabled = true;
       const permissoes = boxes.filter((box) => box.checked).map((box) => ({ modulo: box.dataset.modulo, acao: box.dataset.acao }));
-      const { status, body: result } = await requestJson('PUT', `/api/perfis/${encodeURIComponent(id)}/permissoes`, {
+      const { status: code, body: result } = await requestJson('PUT', `/api/perfis/${encodeURIComponent(id)}/permissoes`, {
         permissoes,
         versao: data.versao,
       });
       save.disabled = false;
-      if (status === 200) {
+      if (code === 200) {
         reload(result.semMudanca ? UNCHANGED : SAVED);
         return;
       }
 
-      if (status === 409 && result.codigo === 'conflito') {
+      if (code === 409 && result.codigo === 'conflito') {
         const again = el('button', { type: 'button', class: 'pf-button' }, ['Recarregar os dados']);
         again.addEventListener('click', () => reload(null));
-        summary.replaceChildren(stateView('error', result.error, [again]));
+        status.error(result.error, [again]);
       } else {
-        summary.replaceChildren(stateView('error', result?.error ?? 'Não foi possível gravar agora. Nada foi alterado.'));
+        status.error(result?.error ?? 'Não foi possível gravar agora. Nada foi alterado.');
       }
-
-      summary.focus();
     });
     return el('section', { class: 'pf-matrix-section' }, children);
   }
 
   load();
-  return [title, ...(flash ? [el('div', { class: 'pf-flash', role: 'status' }, [flash])] : []), body];
+  return [title, status.node, body];
 }

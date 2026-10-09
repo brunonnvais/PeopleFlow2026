@@ -2,6 +2,7 @@
 // Usuários de teste do setup global: e2e.admin, e2e.dp, e2e.rh e e2e.gestor (senha aleatória da execução). Perfis criados
 // aqui são apagados pelo setup na próxima execução; todo teste que mexe num perfil OFICIAL devolve o estado ao terminar
 // (os outros specs dependem dele). UM clique = UM clique; sem retry.
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 
 const errors = new WeakMap();
@@ -78,9 +79,87 @@ test.describe('ADMIN administra perfis', () => {
     await page.getByRole('button', { name: 'Criar perfil' }).click();
     await expect(page.locator('.pf-flash')).toHaveText('Alteração gravada e registrada na auditoria.');
     await expect(page.locator('.pf-details')).toContainText('Criado na aplicação');
-    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(15);
+    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(16);
     await expect(page.locator('.pf-matrix input:checked')).toHaveCount(0);
     await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro');
+
+    // Permissão sensível: aviso junto da caixa só enquanto marcada (P-48; não cria regra).
+    const sensitive = page.getByLabel('Valores sensíveis da auditoria — ver');
+    const warning = page.getByText('Permissão sensível: quem pode ver valores sensíveis ainda não foi definido (P-48).');
+    await expect(warning).toBeHidden();
+    await sensitive.check();
+    await expect(warning).toBeVisible();
+    await expect(sensitive).toHaveAttribute('aria-describedby', /-aviso$/);
+    await sensitive.uncheck();
+    await expect(warning).toBeHidden();
+  });
+
+  test('sucesso → recusa: some o verde antigo e fica UMA só região de erro', async ({ page }) => {
+    const original = await profileByCode(page, 'ADMIN');
+    try {
+      await page.goto(`/perfis/${original.id}`);
+      await page.getByLabel('Parametrização — ver').check();
+      await page.getByRole('button', { name: 'Salvar alterações' }).click();
+      await expect(page.locator('.pf-flash')).toHaveText('Alteração gravada e registrada na auditoria.');
+
+      expected.get(page).push('status of 400');
+      await page.getByLabel('Perfis de acesso — editar').uncheck();
+      await page.getByRole('button', { name: 'Salvar alterações' }).click();
+      await expect(page.getByText('Pelo menos um perfil ativo precisa administrar perfis.')).toBeVisible();
+      await expect(page.locator('.pf-flash')).toHaveCount(0);
+      await expect(page.locator('main').getByRole('alert')).toHaveCount(1);
+      await expect(page.locator('main').getByText('Pelo menos um perfil ativo precisa administrar perfis.')).toHaveCount(1);
+    } finally {
+      const current = await profileByCode(page, 'ADMIN');
+      await api(page, 'PUT', `/api/perfis/${current.id}/permissoes`, { permissoes: granted(original), versao: current.versao });
+    }
+  });
+
+  test('o menu acompanha a matriz do próprio perfil sem recarregar a página', async ({ page }) => {
+    const original = await profileByCode(page, 'ADMIN');
+    const menuItem = page.getByRole('link', { name: 'Colaboradores', exact: true });
+    try {
+      await page.goto(`/perfis/${original.id}`);
+      await expect(menuItem).toBeVisible();
+      await page.getByLabel('Cadastro de colaboradores — ver').uncheck();
+      await page.getByRole('button', { name: 'Salvar alterações' }).click();
+      await expect(page.locator('.pf-flash')).toBeVisible();
+      await expect(menuItem).toHaveCount(0);
+      await page.getByLabel('Cadastro de colaboradores — ver').check();
+      await page.getByRole('button', { name: 'Salvar alterações' }).click();
+      await expect(menuItem).toBeVisible();
+    } finally {
+      const current = await profileByCode(page, 'ADMIN');
+      await api(page, 'PUT', `/api/perfis/${current.id}/permissoes`, { permissoes: granted(original), versao: current.versao });
+    }
+  });
+
+  test('CSV da lista de perfis (F-07): baixa com BOM e ";"; sem "exportar" o botão some e a API dá 403', async ({ page }) => {
+    const original = await profileByCode(page, 'ADMIN');
+    try {
+      await page.goto('/perfis?busca=pessoal');
+      await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(1);
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()]);
+      expect(download.suggestedFilename()).toMatch(/^peopleflow-perfis-\d{4}-\d{2}-\d{2}\.csv$/);
+      const bytes = await readFile(await download.path());
+      expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      expect(bytes.subarray(3).toString('utf8')).toBe(
+        'Código;Nome;Situação;Tipo\r\nDP;Departamento Pessoal;Ativo;Oficial (da especificação)\r\n',
+      );
+
+      const withoutExport = granted(original).filter((item) => !(item.modulo === 'access-profiles' && item.acao === 'export'));
+      expect(
+        (await api(page, 'PUT', `/api/perfis/${original.id}/permissoes`, { permissoes: withoutExport, versao: original.versao })).status,
+      ).toBe(200);
+      await page.goto('/perfis');
+      await expect(page.locator('.pf-grid-table tbody tr').first()).toBeVisible();
+      await expect(page.getByRole('button', { name: 'CSV' })).toHaveCount(0);
+      expected.get(page).push('status of 403');
+      expect((await api(page, 'GET', '/api/perfis/exportar.csv')).status).toBe(403);
+    } finally {
+      const current = await profileByCode(page, 'ADMIN');
+      await api(page, 'PUT', `/api/perfis/${current.id}/permissoes`, { permissoes: granted(original), versao: current.versao });
+    }
   });
 
   test('efeito imediato: tirar "exportar" do DP → o CSV do e2e.dp dá 403 sem novo login; devolver → 200', async ({ page, browser }) => {
@@ -155,6 +234,7 @@ test.describe('ADMIN administra perfis', () => {
     await page.goto(`/perfis/${created.body.id}`);
     const open = page.getByRole('button', { name: 'Inativar perfil' });
     await open.click();
+    await expect(page.locator('dialog[open]')).toContainText('Quem usa este perfil perde, na próxima ação, as permissões que vêm só dele.');
     await expect(page.locator('dialog[open]')).toContainText('Pelo menos um perfil ativo precisa administrar perfis.');
     await page.keyboard.press('Escape');
     await expect(open).toBeFocused();
@@ -162,6 +242,7 @@ test.describe('ADMIN administra perfis', () => {
     await page.locator('dialog[open]').getByRole('button', { name: 'Inativar' }).click();
     await expect(page.locator('.pf-details')).toContainText('Inativo');
     await expect(page.getByRole('button', { name: 'Ativar perfil' })).toBeVisible();
+    await expect(page.locator('.pf-history-item').first()).toContainText('Inativação');
   });
 });
 

@@ -1166,6 +1166,19 @@ body[data-layout='login'] .pf-main {
   font-weight: 600;
 }
 
+/* Aviso junto da caixa de permissão sensível (P-48): só informação, não bloqueia. */
+.pf-matrix-warning {
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--pf-warning);
+  background: var(--pf-bg-surface);
+  font-size: 0.9rem;
+}
+
+.pf-matrix-warning[hidden] {
+  display: none;
+}
+
 .pf-matrix-option {
   display: flex;
   align-items: center;
