@@ -11,10 +11,16 @@ test('rotas resolvem pela URL; desconhecida vira "não encontrado" sem repetir o
   // F38: lista de colaboradores; o item de menu depende da permissão de ver (P-51).
   assert.equal(resolveRoute('/colaboradores').page, 'collaborators');
   assert.equal(resolveRoute('/colaboradores').permission, 'collaborators:view');
-  const unknown = resolveRoute('/colaboradores/123');
+  // F39: detalhe e edição com o id na URL; o título da aba nunca repete o id.
+  const detail = resolveRoute('/colaboradores/abc-123');
+  assert.deepEqual([detail.page, detail.params.id, documentTitle(detail)], ['collaboratorDetail', 'abc-123', 'Colaborador · PeopleFlow']);
+  assert.equal(resolveRoute('/colaboradores/abc-123/editar').page, 'collaboratorEdit');
+  assert.equal(resolveRoute('/colaboradores/novo').page, 'collaboratorNew');
+  const unknown = resolveRoute('/colaboradores/123/inexistente');
   assert.equal(unknown.page, 'notFound');
   assert.equal(documentTitle(unknown), 'Página não encontrada · PeopleFlow');
   assert.ok(!documentTitle(unknown).includes('123'));
+  assert.equal(resolveRoute('/colaboradores/a.b').page, 'notFound'); // id com caractere fora do padrão
 });
 
 // Os exemplos fictícios são montados em tempo de execução para não existirem literalmente no repositório.

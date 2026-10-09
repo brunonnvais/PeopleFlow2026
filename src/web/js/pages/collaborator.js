@@ -1,0 +1,317 @@
+// F39 — Detalhe, cadastro, edição e desligamento do colaborador (plano docs/planos/f39-cadastro.md). Sem regra de negócio:
+// validação, permissões, portão D10 e auditoria são do servidor. A tela só mostra o que o servidor diz (inclusive o modo
+// da D10) e nunca declara a D10 cumprida. Campos só os da v2.1 (F39): matrícula, admissão, função, vínculo, unidade e
+// situação — nome e CPF não existem no cadastro (P-17, P-58).
+import { el } from '../dom.js';
+import { stateView } from '../components/state.js';
+import { lastListKey } from '../components/grid.js';
+import { requestJson } from '../api.js';
+
+const FIELDS = Object.freeze([
+  { key: 'matricula', label: 'Matrícula', type: 'text', required: true },
+  { key: 'admissao', label: 'Admissão', type: 'date', required: true },
+  { key: 'funcao', label: 'Função', type: 'text', required: true },
+  { key: 'vinculo', label: 'Vínculo', type: 'text', required: true },
+  {
+    key: 'unidade',
+    label: 'Unidade',
+    type: 'text',
+    required: false,
+    hint: 'Pode ficar em branco enquanto a regra da unidade não é definida (P-34).',
+  },
+]);
+const STATUS_LABELS = Object.freeze({ ativo: 'Ativo', afastado: 'Afastado', desligado: 'Desligado' });
+const SAVED = 'Alteração gravada e registrada na auditoria.';
+const formatDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
+
+/** Endereço da lista com os últimos filtros usados (F38), ou a lista limpa. */
+function listHref() {
+  try {
+    return `/colaboradores${window.sessionStorage.getItem(lastListKey('colaboradores')) ?? ''}`;
+  } catch {
+    return '/colaboradores';
+  }
+}
+
+const backToList = () => el('a', { href: listHref(), 'data-link': '', class: 'pf-back-link' }, ['‹ Voltar à lista']);
+
+/**
+ * Aviso da D10 conforme o servidor (/api/usuarios/me). NUNCA diz que a alteração foi aprovada ou conferida.
+ * @param {{ modo: string }|undefined} d10
+ */
+export function d10Notice(d10) {
+  const text =
+    d10?.modo === 'aplica-direto-desenvolvimento'
+      ? 'Ambiente de desenvolvimento: a alteração é gravada direto. A dupla checagem e aprovação (D10) ainda não está implementada — o fluxo está em definição (P-23). Toda alteração fica registrada na auditoria.'
+      : 'Esta alteração exige dupla checagem e aprovação antes de ser aplicada (D10). O fluxo de aprovação ainda não está disponível (P-23): nada será gravado.';
+  return el('div', { class: 'pf-d10', role: 'note', 'data-mode': d10?.modo ?? 'recusa' }, [
+    el('strong', {}, ['Dupla checagem (D10): ']),
+    text,
+  ]);
+}
+
+const writesBlocked = (user) => user?.d10?.modo !== 'aplica-direto-desenvolvimento';
+
+function errorState(status, body) {
+  if (status === 403) return stateView('denied', 'Você não tem permissão para ver este colaborador.', [backToList()]);
+  if (status === 404) return stateView('notFound', 'Colaborador não encontrado.', [backToList()]);
+  return stateView('error', body?.error ?? 'Não foi possível carregar o colaborador. Verifique a conexão e tente novamente.', [
+    backToList(),
+  ]);
+}
+
+// ---------------------------------------------------------------- Detalhe
+/** @param {string} id @param {{ user: object, navigate: Function, takeFlash: () => string|null }} context */
+export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
+  const title = el('h1', {}, ['Colaborador']);
+  const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando colaborador…')]);
+  const flash = takeFlash();
+  const notice = flash ? el('div', { class: 'pf-flash', role: 'status' }, [flash]) : null;
+
+  async function load() {
+    const { status, body: data } = await requestJson('GET', `/api/colaboradores/${encodeURIComponent(id)}`);
+    if (status !== 200) {
+      body.replaceChildren(errorState(status, data));
+      return;
+    }
+
+    title.textContent = `Colaborador ${data.matricula}`;
+    const list = el('dl', { class: 'pf-details' });
+    for (const field of FIELDS) {
+      const value = field.type === 'date' ? formatDate(data[field.key]) : (data[field.key] ?? '—');
+      list.append(el('dt', {}, [field.label]), el('dd', {}, [value === '' ? '—' : value]));
+    }
+
+    list.append(el('dt', {}, ['Situação']), el('dd', {}, [STATUS_LABELS[data.situacao] ?? '—']));
+    const actions = el('div', { class: 'pf-detail-actions' }, [backToList()]);
+    if (data.podeEditar) {
+      actions.append(
+        el('a', { href: `/colaboradores/${encodeURIComponent(id)}/editar`, 'data-link': '', class: 'pf-button pf-button--view' }, [
+          'Editar',
+        ]),
+      );
+      if (data.situacao !== 'desligado') {
+        actions.append(terminateButton(data));
+      }
+    }
+
+    body.replaceChildren(list, ...(data.podeEditar ? [d10Notice(user?.d10)] : []), actions);
+  }
+
+  /** Desligar: confirmação em diálogo (Esc cancela; o foco volta ao botão). Sem data nem motivo (P-38). */
+  function terminateButton(data) {
+    const open = el('button', { type: 'button', class: 'pf-button pf-button--danger' }, ['Desligar']);
+    const message = el('div', { class: 'pf-dialog-message', role: 'alert' });
+    const confirm = el('button', { type: 'button', class: 'pf-button pf-button--danger' }, ['Desligar']);
+    const cancel = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
+    const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-desligar-titulo' }, [
+      el('h2', { id: 'pf-desligar-titulo' }, [`Desligar o colaborador ${data.matricula}?`]),
+      el('p', {}, ['A situação passa a "Desligado". Nesta fase não há data nem motivo do desligamento (P-38).']),
+      d10Notice(user?.d10),
+      message,
+      el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
+    ]);
+    confirm.disabled = writesBlocked(user);
+    open.addEventListener('click', () => {
+      message.replaceChildren();
+      dialog.showModal();
+      cancel.focus();
+    });
+    cancel.addEventListener('click', () => dialog.close());
+    confirm.addEventListener('click', async () => {
+      confirm.disabled = true;
+      confirm.textContent = 'Desligando…';
+      const { status, body: result } = await requestJson('POST', `/api/colaboradores/${encodeURIComponent(id)}/desligar`, {
+        versao: data.versao,
+      });
+      if (status === 200) {
+        dialog.close();
+        navigate(`/colaboradores/${encodeURIComponent(id)}`, { notice: `Colaborador desligado. ${SAVED}` });
+        return;
+      }
+
+      confirm.disabled = false;
+      confirm.textContent = 'Desligar';
+      message.replaceChildren(stateView('error', result?.error ?? 'Não foi possível desligar agora. Tente novamente.'));
+    });
+    return el('span', {}, [open, dialog]);
+  }
+
+  load();
+  return [title, ...(notice ? [notice] : []), body];
+}
+
+// ---------------------------------------------------------------- Cadastro e edição
+/** @param {string|null} id null = novo @param {{ user: object, navigate: Function }} context */
+export function collaboratorFormPage(id, { user, navigate }) {
+  const isNew = id === null;
+  const title = el('h1', {}, [isNew ? 'Novo colaborador' : 'Editar colaborador']);
+  const container = el('div', { class: 'pf-form-page' }, [stateView('loading', 'Carregando…')]);
+
+  if (isNew && !(user?.permissions ?? []).includes('collaborators:create')) {
+    container.replaceChildren(stateView('denied', 'Você não tem permissão para cadastrar colaboradores.', [backToList()]));
+    return [title, container];
+  }
+
+  async function start() {
+    if (isNew) {
+      render({ situacao: 'ativo' }, null);
+      return;
+    }
+
+    const { status, body } = await requestJson('GET', `/api/colaboradores/${encodeURIComponent(id)}`);
+    if (status !== 200) {
+      container.replaceChildren(errorState(status, body));
+      return;
+    }
+
+    if (!body.podeEditar) {
+      container.replaceChildren(stateView('denied', 'Você não tem permissão para editar colaboradores.', [backToList()]));
+      return;
+    }
+
+    title.textContent = `Editar colaborador ${body.matricula}`;
+    render(body, body.versao);
+  }
+
+  function render(values, version) {
+    const summary = el('div', { class: 'pf-form-summary', role: 'alert' });
+    const form = el('form', { class: 'pf-form', novalidate: '' }); // validação é do servidor (lição B7)
+    const inputs = {};
+    for (const field of FIELDS) {
+      const inputId = `pf-campo-${field.key}`;
+      const errorId = `${inputId}-erro`;
+      const hintId = `${inputId}-dica`;
+      const input = el('input', {
+        id: inputId,
+        name: field.key,
+        type: field.type,
+        maxlength: field.type === 'text' ? '200' : '10',
+        value: values[field.key] ?? '',
+        'aria-describedby': [field.hint ? hintId : null, errorId].filter(Boolean).join(' '),
+        ...(field.required ? { 'aria-required': 'true' } : {}),
+      });
+      inputs[field.key] = input;
+      form.append(
+        el('div', { class: 'pf-field' }, [
+          el('label', { for: inputId }, [field.label, field.required ? '' : ' (opcional)']),
+          ...(field.hint ? [el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint])] : []),
+          input,
+          el('p', { id: errorId, class: 'pf-field-error', hidden: '' }),
+        ]),
+      );
+    }
+
+    // Situação: ativo ou afastado (desligar é ação própria). Um desligado mantém a situação (readmissão: P-37).
+    const statusId = 'pf-campo-situacao';
+    let statusControl;
+    if (values.situacao === 'desligado') {
+      statusControl = el('p', { id: statusId, class: 'pf-field-static' }, ['Desligado (a readmissão depende de decisão — P-37)']);
+    } else {
+      statusControl = el('select', { id: statusId, name: 'situacao', 'aria-describedby': `${statusId}-erro` }, [
+        el('option', { value: 'ativo' }, ['Ativo']),
+        el('option', { value: 'afastado' }, ['Afastado']),
+      ]);
+      statusControl.value = values.situacao ?? 'ativo';
+      inputs.situacao = statusControl;
+    }
+
+    form.append(
+      el('div', { class: 'pf-field' }, [
+        el(
+          values.situacao === 'desligado' ? 'span' : 'label',
+          values.situacao === 'desligado' ? { class: 'pf-field-label' } : { for: statusId },
+          ['Situação'],
+        ),
+        statusControl,
+        el('p', { id: `${statusId}-erro`, class: 'pf-field-error', hidden: '' }),
+      ]),
+    );
+
+    const save = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, [isNew ? 'Cadastrar' : 'Salvar alterações']);
+    save.disabled = writesBlocked(user);
+    const cancelHref = isNew ? listHref() : `/colaboradores/${encodeURIComponent(id)}`;
+    form.append(
+      d10Notice(user?.d10),
+      el('div', { class: 'pf-form-actions' }, [
+        el('a', { href: cancelHref, 'data-link': '', class: 'pf-button pf-button--cancel' }, ['Cancelar']),
+        save,
+      ]),
+    );
+
+    // A mensagem do campo some ao corrigir (lição B7).
+    for (const [key, input] of Object.entries(inputs)) {
+      input.addEventListener('input', () => clearError(key));
+    }
+
+    function clearError(key) {
+      const input = inputs[key];
+      const error = form.querySelector(`#pf-campo-${key}-erro`);
+      input?.removeAttribute('aria-invalid');
+      if (error) {
+        error.hidden = true;
+        error.textContent = '';
+      }
+    }
+
+    function showError(message, fieldKey) {
+      const input = fieldKey ? inputs[fieldKey] : null;
+      const error = fieldKey ? form.querySelector(`#pf-campo-${fieldKey}-erro`) : null;
+      if (input && error) {
+        input.setAttribute('aria-invalid', 'true');
+        error.textContent = message;
+        error.hidden = false;
+        summary.replaceChildren();
+        input.focus();
+      } else {
+        summary.replaceChildren(stateView('error', message));
+        summary.focus?.();
+      }
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (save.disabled) return;
+      for (const key of Object.keys(inputs)) clearError(key);
+      summary.replaceChildren();
+      const payload = {};
+      for (const field of FIELDS) payload[field.key] = inputs[field.key].value;
+      payload.situacao = inputs.situacao ? inputs.situacao.value : 'desligado';
+      if (!isNew) payload.versao = version;
+
+      save.disabled = true;
+      const label = save.textContent;
+      save.textContent = 'Salvando…';
+      const { status, body } = isNew
+        ? await requestJson('POST', '/api/colaboradores', payload)
+        : await requestJson('PUT', `/api/colaboradores/${encodeURIComponent(id)}`, payload);
+      save.textContent = label;
+      save.disabled = false;
+
+      if (status === 200 || status === 201) {
+        navigate(`/colaboradores/${encodeURIComponent(body.id)}`, { notice: SAVED });
+        return;
+      }
+
+      if (status === 409 && body.codigo === 'conflito') {
+        const reload = el('button', { type: 'button', class: 'pf-button' }, ['Recarregar os dados']);
+        reload.addEventListener('click', () => start());
+        summary.replaceChildren(stateView('error', body.error, [reload]));
+        return;
+      }
+
+      if (status === 0) {
+        showError('Não foi possível conectar ao servidor. Nada foi gravado; tente novamente.');
+        return;
+      }
+
+      showError(body.error ?? 'Não foi possível gravar. Tente novamente.', inputs[body.campo] ? body.campo : null);
+    });
+
+    summary.setAttribute('tabindex', '-1');
+    container.replaceChildren(summary, form);
+  }
+
+  start();
+  return [title, container];
+}

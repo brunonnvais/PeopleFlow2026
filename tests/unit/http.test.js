@@ -46,13 +46,13 @@ test('health, cabeçalhos de segurança e página por URL', async () => {
 
 test('rota de página inexistente responde 404 com a página amigável, sem detalhe interno', async () => {
   await withServer(async (base) => {
-    const page = await fetch(`${base}/colaboradores/999`);
+    const page = await fetch(`${base}/pagina-inexistente/999`);
     assert.equal(page.status, 404);
     assert.equal(page.headers.get('content-type'), 'text/html; charset=utf-8');
     const html = await page.text();
     assert.match(html, /<html lang="pt-BR">/);
     assert.ok(!/at .+\.js:\d+|Error:|stack/i.test(html));
-    assert.equal((await fetch(`${base}/colaboradores/999`, { method: 'HEAD' })).status, 404);
+    assert.equal((await fetch(`${base}/pagina-inexistente/999`, { method: 'HEAD' })).status, 404);
   });
 });
 

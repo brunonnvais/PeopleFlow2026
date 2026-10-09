@@ -22,9 +22,15 @@ function display(column, value) {
 const hasFilters = (params) => [...params.keys()].some((key) => key === 'busca' || key.startsWith('filtro.'));
 
 /**
- * @param {{ endpoint: string, exportEndpoint: string, label: string, singular: string, emptyText: string, filteredEmptyText?: string }} options
+ * @param {{ endpoint: string, exportEndpoint: string, label: string, singular: string, emptyText: string, filteredEmptyText?: string,
+ *           primaryAction?: Node, rowAction?: (item: object) => Node }} options
  *   label/singular: nome da lista no plural e no singular (ex.: "colaboradores"/"colaborador"), no resumo e no anúncio.
+ *   primaryAction: ação principal na barra (ex.: "Novo colaborador"), já filtrada por permissão pela tela.
+ *   rowAction: ação de cada linha (ex.: "Visualizar"); coluna "Ações" no desktop, botão no fim do cartão no celular.
  */
+/** Chave de sessão com a última consulta da lista, para o "Voltar à lista" das telas internas manter os filtros. */
+export const lastListKey = (label) => `pf:lista:${label}`;
+
 export function createGrid({
   endpoint,
   exportEndpoint,
@@ -32,6 +38,8 @@ export function createGrid({
   singular,
   emptyText,
   filteredEmptyText = 'Nenhum resultado para a busca e os filtros aplicados.',
+  primaryAction = null,
+  rowAction = null,
 }) {
   const root = el('section', { class: 'pf-grid', 'aria-label': `Lista de ${label}` });
   const live = el('p', { class: 'pf-visually-hidden', 'aria-live': 'polite' });
@@ -127,6 +135,10 @@ export function createGrid({
     });
 
     const actions = el('div', { class: 'pf-grid-actions' }, [toggle]);
+    if (primaryAction) {
+      actions.prepend(primaryAction);
+    }
+
     if (canExport) {
       const csv = el('button', { type: 'button', class: 'pf-button' }, ['CSV']);
       csv.addEventListener('click', () => exportCsv(csv));
@@ -254,25 +266,23 @@ export function createGrid({
     const table = el('table', { class: 'pf-grid-table', tabindex: '-1' }, [
       el('caption', { class: 'pf-visually-hidden' }, [`Lista de ${label}, ${summary}. Cabeçalhos ordenam a lista.`]),
       el('thead', {}, [
-        el(
-          'tr',
-          {},
-          columns.map((column) => headerCell(column, body.ordem)),
-        ),
+        el('tr', {}, [
+          ...columns.map((column) => headerCell(column, body.ordem)),
+          ...(rowAction ? [el('th', { scope: 'col', class: 'pf-grid-actions-head' }, ['Ações'])] : []),
+        ]),
       ]),
       el(
         'tbody',
         {},
         body.itens.map((item) =>
-          el(
-            'tr',
-            {},
-            columns.map((column) =>
+          el('tr', {}, [
+            ...columns.map((column) =>
               el('td', { 'data-label': column.rotulo, class: column.principal ? 'pf-grid-principal' : '' }, [
                 display(column, item[column.chave]),
               ]),
             ),
-          ),
+            ...(rowAction ? [el('td', { class: 'pf-grid-row-action' }, [rowAction(item)])] : []),
+          ]),
         ),
       ),
     ]);
@@ -354,6 +364,12 @@ export function createGrid({
         columns = body.colunas;
         toolbar = buildToolbar(body.podeExportar);
         root.insertBefore(toolbar, notice);
+      }
+
+      try {
+        window.sessionStorage.setItem(lastListKey(label), window.location.search);
+      } catch {
+        // armazenamento indisponível (ex.: navegação privada): o "Voltar à lista" abre a lista sem filtros
       }
 
       renderResults(body);

@@ -199,7 +199,7 @@ test.describe('com sessão', () => {
   });
 
   test('rota inexistente: "não encontrado" com caminho de volta, sem repetir o endereço no título', async ({ page }) => {
-    const response = await page.goto('/colaboradores/999');
+    const response = await page.goto('/pagina-inexistente/999');
     expect(response.status()).toBe(404);
     await expect(page).toHaveTitle('Página não encontrada · PeopleFlow');
     await expect(page.getByText('O endereço acessado não existe.')).toBeVisible();

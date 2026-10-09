@@ -830,3 +830,173 @@ body[data-layout='login'] .pf-main {
     text-align: center;
   }
 }
+
+/* F38 × F39 — ações na lista: coluna "Ações" no desktop; no cartão do celular, botão de largura total no fim. */
+.pf-button--small {
+  min-height: var(--pf-touch);
+  padding: 0 0.875rem;
+}
+
+.pf-grid-actions-head {
+  padding: 0 0.75rem;
+}
+
+@media (max-width: 48rem) {
+  .pf-grid-table td.pf-grid-row-action {
+    display: block;
+    padding-top: 0.75rem;
+  }
+
+  .pf-grid-table td.pf-grid-row-action::before {
+    content: none;
+  }
+
+  .pf-grid-table td.pf-grid-row-action .pf-button {
+    width: 100%;
+  }
+}
+
+/* F39 — detalhe, formulário, aviso da D10 e confirmação. */
+.pf-back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--pf-touch);
+  color: var(--pf-accent-text);
+}
+
+.pf-details {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) 1fr;
+  gap: 0.5rem 1.5rem;
+  margin: 0 0 1rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
+.pf-details dt {
+  color: var(--pf-text-secondary);
+}
+
+.pf-details dd {
+  margin: 0;
+}
+
+.pf-detail-actions,
+.pf-form-actions,
+.pf-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pf-d10 {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-left: 4px solid var(--pf-warning);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-surface);
+}
+
+.pf-flash {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-left: 4px solid var(--pf-positive);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-surface);
+}
+
+.pf-form {
+  display: grid;
+  gap: 1rem;
+  max-width: 40rem;
+}
+
+.pf-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.pf-field label,
+.pf-field-label {
+  font-weight: 700;
+}
+
+.pf-field input,
+.pf-field select {
+  min-height: var(--pf-touch);
+  padding: 0 0.75rem;
+  border: 1px solid var(--pf-field-border);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-primary);
+  font: inherit;
+}
+
+.pf-field input[aria-invalid='true'] {
+  border-color: var(--pf-danger);
+  outline: 1px solid var(--pf-danger);
+}
+
+.pf-field-hint {
+  margin: 0;
+  color: var(--pf-text-secondary);
+  font-size: 0.9rem;
+}
+
+.pf-field-error {
+  margin: 0;
+  color: var(--pf-danger-text);
+  font-weight: 600;
+}
+
+.pf-field-static {
+  margin: 0;
+  min-height: var(--pf-touch);
+  display: flex;
+  align-items: center;
+}
+
+.pf-form-summary:empty {
+  display: none;
+}
+
+.pf-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-paper);
+  color: var(--pf-text-primary);
+}
+
+.pf-dialog::backdrop {
+  background: var(--pf-overlay);
+}
+
+.pf-dialog h2 {
+  margin-top: 0;
+  font-family: var(--pf-font-display);
+  font-size: 1.25rem;
+}
+
+@media (max-width: 48rem) {
+  .pf-details {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+
+  .pf-details dd {
+    margin-bottom: 0.5rem;
+  }
+
+  .pf-form-actions .pf-button,
+  .pf-detail-actions .pf-button,
+  .pf-dialog-actions .pf-button {
+    flex: 1 1 auto;
+  }
+}

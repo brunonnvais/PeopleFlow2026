@@ -7,9 +7,11 @@ import { documentTitle, LOGIN_PATH, resolveRoute } from './routes.js';
 import { fetchCurrentUser, logout } from './api.js';
 import { loginPage } from './pages/login.js';
 import { collaboratorsPage } from './pages/collaborators.js';
+import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborator.js';
 
 let currentUser = null;
 let returnTo = '/';
+let flash = null; // aviso de uma tela para a próxima (ex.: "alteração gravada"), consumido uma vez
 
 const pages = {
   home: () => [
@@ -22,7 +24,10 @@ const pages = {
     el('p', {}, ['Baseline vigente: Especificação Funcional v2.1. Planejamento: Backlog da Fase 1 v0.4 (documento derivado).']),
     el('p', {}, ['Padrão técnico da casa: em adoção (aparência e base técnica).']),
   ],
-  collaborators: () => collaboratorsPage(),
+  collaborators: (_route, context) => collaboratorsPage(context),
+  collaboratorNew: (_route, context) => collaboratorFormPage(null, context),
+  collaboratorDetail: (route, context) => collaboratorDetailPage(route.params.id, context),
+  collaboratorEdit: (route, context) => collaboratorFormPage(route.params.id, context),
   login: () => loginPage({ onSuccess: () => start(returnTo, { focus: true }) }),
   notFound: () => [
     el('h1', {}, ['Página não encontrada']),
@@ -85,11 +90,24 @@ function render() {
   }
 
   document.body.dataset.layout = route.page === 'login' ? 'login' : 'app';
-  main.replaceChildren(...pages[route.page]());
+  const context = {
+    user: currentUser,
+    navigate: (href, { notice } = {}) => {
+      flash = notice ?? null;
+      navigate(href);
+    },
+    takeFlash: () => {
+      const message = flash;
+      flash = null;
+      return message;
+    },
+  };
+  main.replaceChildren(...pages[route.page](route, context));
   document.title = documentTitle(route);
   renderUser();
   for (const link of document.querySelectorAll('.pf-nav a')) {
-    if (link.getAttribute('href') === route.path) {
+    // Telas internas de uma seção (ex.: detalhe do colaborador) marcam o item da seção.
+    if (link.getAttribute('href') === route.path || link.getAttribute('href') === route.section) {
       link.setAttribute('aria-current', 'page');
     } else {
       link.removeAttribute('aria-current');

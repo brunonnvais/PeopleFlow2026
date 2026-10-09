@@ -33,6 +33,7 @@
   --pf-success-hover: #1b5e20;
   --pf-danger: #d32f2f; /* excluir / erro */
   --pf-danger-hover: #b71c1c;
+  --pf-danger-text: #ff8a80; /* texto de erro sobre fundo escuro: 7,26:1 sobre Tinta, 6,41:1 sobre card (o vermelho #D32F2F daria 3,33:1) */
   --pf-cancel-border: #64748b;
   --pf-brand-active: #0e7c86; /* Petróleo (F-10): SÓ fundo, sempre com texto branco (4,95:1) */
   --pf-brand-active-hover: #0b666e; /* Petróleo escurecido, texto branco 6,69:1 */

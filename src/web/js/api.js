@@ -43,3 +43,24 @@ export async function logout() {
     return false;
   }
 }
+
+/**
+ * Chamada JSON à API (mesma origem; a sessão vai no cookie). Resolve com { status, body } — inclusive em 4xx/5xx,
+ * para a tela mostrar a mensagem do servidor. Falha de rede → status 0.
+ * @param {string} method
+ * @param {string} path
+ * @param {object} [body]
+ */
+export async function requestJson(method, path, body) {
+  try {
+    const response = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json().catch(() => ({})) };
+  } catch {
+    return { status: 0, body: {} };
+  }
+}
