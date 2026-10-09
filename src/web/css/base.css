@@ -1033,3 +1033,99 @@ body[data-layout='login'] .pf-main {
   min-height: var(--pf-touch); /* alvo de toque de 44 px (P2) */
   color: var(--pf-danger-text);
 }
+
+/* F37 — Histórico de alterações do colaborador (lista semântica; de → para em linha no desktop, empilhado no celular). */
+.pf-history {
+  margin-top: 2rem;
+}
+
+.pf-history h2 {
+  margin: 0 0 0.75rem;
+  font-family: var(--pf-font-display);
+  font-size: 1.25rem;
+}
+
+.pf-history-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-history-item {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
+.pf-history-head,
+.pf-history-d10,
+.pf-history-note {
+  margin: 0 0 0.35rem;
+}
+
+.pf-history-d10 {
+  color: var(--pf-text-secondary);
+  font-size: 0.9rem;
+}
+
+.pf-history-changes {
+  display: grid;
+  grid-template-columns: minmax(6rem, max-content) 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.pf-history-changes dt {
+  color: var(--pf-text-secondary);
+}
+
+.pf-history-changes dd {
+  margin: 0;
+}
+
+/* Desktop: "Ativo → Afastado" (as palavras "de"/"para" ficam só para o leitor de tela). */
+.pf-history-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.pf-history .pf-button {
+  min-height: var(--pf-touch);
+}
+
+@media (max-width: 48rem) {
+  .pf-history-changes {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+
+  .pf-history-changes dd {
+    margin-bottom: 0.5rem;
+  }
+
+  /* Celular: de e para empilhados, com as palavras visíveis. */
+  .pf-history-from,
+  .pf-history-to {
+    display: block;
+  }
+
+  .pf-history-arrow {
+    display: none;
+  }
+
+  .pf-history-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    color: var(--pf-text-secondary);
+  }
+}

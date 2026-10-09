@@ -2,9 +2,15 @@
 // provisório que aplica direto e políticas de TESTE) e o banco de TESTE pf_test_e2e. Os testes só criam e alteram
 // colaboradores próprios (matrícula E2E-...), apagados pelo setup a cada execução. UM clique = UM clique; sem retry.
 import { test, expect } from '@playwright/test';
+import { deleteE2ECollaborators } from './e2e-cleanup.js';
 
 const errors = new WeakMap();
 const expected = new WeakMap();
+
+// Os colaboradores criados aqui (E2E-...) saem no fim: a lista do F38 conta só os 30 do seed, em qualquer ordem de execução.
+test.afterAll(async () => {
+  await deleteE2ECollaborators();
+});
 
 test.beforeEach(async ({ page }) => {
   errors.set(page, []);

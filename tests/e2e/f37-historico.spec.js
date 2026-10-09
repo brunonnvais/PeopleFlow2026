@@ -1,0 +1,140 @@
+// F37 — "Histórico de alterações" no detalhe do colaborador, no navegador real (Edge), servidor real (PF_ENV=test) e banco
+// de TESTE pf_test_e2e. Só colaboradores criados pelo teste (matrícula E2E-..., apagados pelo setup). Sem retry.
+// P-40 (provisória): ADMIN e DP veem o histórico; RH vê o detalhe sem a seção.
+import { test, expect } from '@playwright/test';
+import { deleteE2ECollaborators } from './e2e-cleanup.js';
+
+const errors = new WeakMap();
+
+// Os colaboradores criados aqui (E2E-...) saem no fim: a lista do F38 conta só os 30 do seed, em qualquer ordem de execução.
+test.afterAll(async () => {
+  await deleteE2ECollaborators();
+});
+
+test.beforeEach(async ({ page }) => {
+  errors.set(page, []);
+  page.on('console', (message) => {
+    const where = `${message.text()} ${message.location().url}`;
+    if (message.type() === 'error' && !where.includes('/api/usuarios/me')) errors.get(page).push(where);
+  });
+  page.on('pageerror', (error) => errors.get(page).push(error.message));
+});
+
+test.afterEach(async ({ page }) => {
+  expect(errors.get(page), 'erros de console/página').toEqual([]);
+});
+
+let sequence = 0;
+const newRegistration = () => `E2E-H-${Date.now().toString(36)}-${(sequence += 1)}`;
+
+async function signIn(page, login = process.env.PF_E2E_LOGIN) {
+  await page.goto('/login');
+  await page.getByLabel('Usuário').fill(login);
+  await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
+  await page.getByRole('button', { name: 'Acessar' }).click();
+  await expect(page).toHaveURL(/\/$/);
+}
+
+/** Chamada à API de DENTRO da página (o cookie __Host- Secure só vai pelo navegador em http://127.0.0.1). */
+const api = (page, method, path, body) =>
+  page.evaluate(
+    async ({ method: verb, path: url, body: payload }) => {
+      const response = await fetch(url, { method: verb, headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+      return { status: response.status, body: await response.json() };
+    },
+    { method, path, body },
+  );
+
+async function createCollaborator(page) {
+  const registration = newRegistration();
+  const { status, body } = await api(page, 'POST', '/api/colaboradores', {
+    matricula: registration,
+    admissao: '2025-04-01',
+    funcao: 'Conferente',
+    vinculo: 'CLT',
+    unidade: 'Unidade Teste',
+    situacao: 'ativo',
+  });
+  expect(status).toBe(201);
+  return { ...body, registration };
+}
+
+test('DP edita pela tela e vê o item novo no topo do histórico; RH abre o mesmo detalhe sem a seção', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page);
+  const created = await createCollaborator(page);
+  await page.goto(`/colaboradores/${created.id}`);
+  const history = page.locator('.pf-history');
+  await expect(history.getByRole('heading', { name: 'Histórico de alterações' })).toBeVisible();
+  await expect(history.locator('.pf-history-item')).toHaveCount(1);
+  await expect(history.locator('.pf-history-item').first()).toContainText('Cadastro');
+  await expect(history.locator('.pf-history-item').first()).toContainText('Valores iniciais:');
+
+  await page.getByRole('link', { name: 'Editar' }).click();
+  await page.getByLabel('Situação').selectOption('afastado');
+  await page.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(page.locator('.pf-flash')).toBeVisible();
+  const top = page.locator('.pf-history-item').first();
+  await expect(top).toContainText('Alteração');
+  await expect(top).toContainText(`por ${process.env.PF_E2E_LOGIN}`);
+  await expect(top).toContainText('Aplicada direto (dupla checagem ainda não implementada)');
+  await expect(top.locator('dt')).toHaveText(['Situação']); // só o que mudou
+  await expect(top.locator('dd')).toHaveText('de Ativo → para Afastado');
+  await expect(top.locator('time')).toHaveText(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+  await expect(page.locator('main')).not.toContainText(/aprovad[ao]|#duplicada/i);
+
+  await page.getByRole('button', { name: 'Sair' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(page, 'e2e.rh');
+  await page.goto(`/colaboradores/${created.id}`);
+  await expect(page.locator('.pf-details')).toContainText('Afastado');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.pf-history')).toHaveCount(0);
+});
+
+test('"Carregar mais": 20 por vez, o botão some na última página e o foco vai para o primeiro item novo', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page);
+  const created = await createCollaborator(page);
+  for (let version = 1; version <= 21; version += 1) {
+    const { status } = await api(page, 'PUT', `/api/colaboradores/${created.id}`, { funcao: `Função ${version}`, versao: version });
+    expect(status).toBe(200);
+  }
+
+  await page.goto(`/colaboradores/${created.id}`);
+  const items = page.locator('.pf-history-item');
+  await expect(items).toHaveCount(20);
+  await expect(items.first().locator('dd')).toHaveText('de Função 20 → para Função 21');
+  const more = page.getByRole('button', { name: 'Carregar mais' });
+  await expect(more).toBeVisible();
+  expect((await more.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await more.click();
+  await expect(items).toHaveCount(22);
+  await expect(more).toBeHidden();
+  await expect(items.nth(20)).toBeFocused();
+  await expect(items.last()).toContainText('Cadastro');
+});
+
+test.describe('celular 390×844', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('histórico em uma coluna, de → para empilhado, sem rolagem horizontal', async ({ page }) => {
+    await signIn(page);
+    const created = await createCollaborator(page);
+    expect((await api(page, 'PUT', `/api/colaboradores/${created.id}`, { unidade: 'Unidade Nova', versao: 1 })).status).toBe(200);
+    await page.goto(`/colaboradores/${created.id}`);
+    const change = page.locator('.pf-history-item').first().locator('.pf-history-change');
+    await expect(change).toBeVisible();
+    const layout = await page.evaluate(() => {
+      const from = document.querySelector('.pf-history-from').getBoundingClientRect();
+      const to = document.querySelector('.pf-history-to').getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+        stacked: to.top >= from.bottom - 1 && Math.round(to.left) === Math.round(from.left),
+      };
+    });
+    expect(layout).toEqual({ overflow: false, stacked: true });
+    await expect(change).toContainText('de Unidade Teste');
+    await expect(change).toContainText('para Unidade Nova');
+  });
+});

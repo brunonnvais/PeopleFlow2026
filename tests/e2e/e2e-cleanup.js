@@ -1,0 +1,23 @@
+// Limpeza dos colaboradores criados pelos testes E2E (matrícula E2E-...) no banco de TESTE pf_test_e2e (nunca
+// Development). Usada no fim dos specs que criam dados, para a lista do F38 (contagens fixas dos 30 do seed) não depender
+// da ordem dos arquivos. A trilha de auditoria é append-only e não é apagada.
+import mysql from 'mysql2/promise';
+import { assertDatabaseMatchesEnvironment } from '../../src/server/db-guard.js';
+import { E2E_DATABASE, e2eDatabase } from './e2e-database.js';
+
+export async function deleteE2ECollaborators() {
+  assertDatabaseMatchesEnvironment('test', E2E_DATABASE);
+  const database = e2eDatabase();
+  const connection = await mysql.createConnection({
+    host: database.host,
+    port: database.port,
+    user: database.user,
+    password: database.password,
+    database: database.name,
+  });
+  try {
+    await connection.query("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%'");
+  } finally {
+    await connection.end();
+  }
+}
