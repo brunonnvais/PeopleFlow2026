@@ -15,6 +15,14 @@
   **item 9 da pauta do Tadeu / P-36** (carga "tudo ou nada" × "grava as certas"): a linha repetida entra no relatório
   nos dois casos; o que muda é se as demais linhas são gravadas.
 
+### R2 — Na trilha, a carga aparece como "Carga inicial", nunca como cadastro manual de uma pessoa (Bruno, 09/10/2026)
+- Cada colaborador gravado pela importação registra na auditoria a **origem "Carga inicial"** (ou "Importação"), com o
+  **login de quem executou** e o **nome do arquivo** (e o identificador do lote), para o histórico (F37) mostrar
+  "Carga inicial · arquivo X · por fulano", e **não** "Cadastro por dp.ficticio".
+- O seed fictício de desenvolvimento atribui o "Cadastro" dos 60 fictícios ao dp.ficticio: aceitável só para dados de QA.
+- O motor já passa o identificador do lote ao portão e à trilha (`batchId` no contexto); falta gravar a origem e o nome
+  do arquivo e o histórico apresentá-los.
+
 ### Lacuna a corrigir na implementação do F40 (encontrada em 09/10/2026)
 - **Hoje** o motor compara as chaves **do mesmo arquivo** de forma **exata** (`flagDuplicates` em
   `core/import/import-engine.js`): "QA-1" e "qa-1" no mesmo arquivo **não** aparecem como repetidas na prévia (o banco

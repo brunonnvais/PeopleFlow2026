@@ -49,3 +49,11 @@ COLABORADOR recebem 403 na API e **não veem a seção** no detalhe (o RH contin
 - 20 mais recentes e **"Carregar mais"** (44 px), paginado no servidor.
 - Lista semântica, legível por leitor de tela; a 390×844 uma coluna, sem rolagem horizontal, o de → para empilhado.
 - E2E: DP edita um colaborador fictício e vê o item novo no topo; RH abre o mesmo detalhe e não vê a seção.
+
+## 8. Pendências anotadas no QA (09/10/2026, não bloqueiam)
+- **"quem" na API:** hoje vem a string pronta "dp.ficticio (login atual)". Preferível devolver `login` e um indicador (ex.:
+  `loginGravado: false`) e montar o texto na tela. Fazer quando a rota do histórico for mexida de novo.
+- **Carga inicial (F40):** a trilha da importação deve aparecer como "Carga inicial" com o login de quem executou e o nome
+  do arquivo (`docs/planos/f40-importador.md`, R2).
+- **Salvar sem mudança** (resolvido no QA): não grava, não cria trilha e não muda a versão; a tela diz "Nenhuma alteração
+  para salvar.". "Sem mudança nos campos da tela." fica só para entradas antigas ou mudança interna.
