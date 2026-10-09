@@ -2,6 +2,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defineCredentialContracts, defineStoreContractRegressions, defineStoreContracts } from '../contracts/store-contracts.js';
+import { defineCollaboratorQueryContracts } from '../contracts/collaborator-query-contracts.js';
 import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/prisma-credential-store.js';
 import { ConcurrencyError } from '../../src/server/core/shared/errors.js';
 import { createTestDatabase } from '../helpers/test-database.js';
@@ -150,4 +151,9 @@ test('[prisma/mysql] triggers append-only instalados; TRUNCATE/DROP TRIGGER só 
   } finally {
     await sql.end();
   }
+});
+
+defineCollaboratorQueryContracts('MySQL', async () => {
+  await clean();
+  return { collaborators: createPrismaCollaboratorStore(createPrismaContext(database.prisma)) };
 });

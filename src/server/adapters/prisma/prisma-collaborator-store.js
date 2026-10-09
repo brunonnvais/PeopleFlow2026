@@ -1,6 +1,21 @@
 // Porta do cadastro de colaboradores (F39) sobre Prisma/MySQL. Chave funcional única por índice; concorrência otimista.
 import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
 import { isUniqueViolation } from './prisma-context.js';
+import { createGridSql } from './prisma-grid-sql.js';
+
+// F38: campos do núcleo → colunas do banco (lista permitida da consulta de grid).
+const gridSql = createGridSql({
+  table: 'collaborators',
+  columns: {
+    registration: 'registration',
+    admissionDate: 'admission_date',
+    jobFunction: 'job_function',
+    employmentType: 'employment_type',
+    unit: 'unit',
+    status: 'status',
+  },
+});
+const isoDate = (value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value);
 
 const duplicate = () => new ValidationError('duplicate-key', 'Já existe colaborador com a mesma chave.', { field: 'chave' });
 
@@ -41,6 +56,21 @@ export function createPrismaCollaboratorStore({ db }) {
 
     async list() {
       return (await db().collaborator.findMany({ orderBy: { registration: 'asc' } })).map(toRecord);
+    },
+
+    /** F38: página da listagem (só o id e os campos pedidos) e total, com busca, filtros e ordem do grid. */
+    async queryPage(query) {
+      const [[{ total }], rows] = [await db().$queryRaw(gridSql.count(query)), await db().$queryRaw(gridSql.page(query))];
+      return {
+        total: Number(total),
+        rows: rows.map((row) => ({ ...row, ...('admissionDate' in row ? { admissionDate: isoDate(row.admissionDate) } : {}) })),
+      };
+    },
+
+    /** F38: total que atende à busca e aos filtros (a exportação confere o limite antes de gerar). */
+    async countMatching(query) {
+      const [{ total }] = await db().$queryRaw(gridSql.count(query));
+      return Number(total);
     },
 
     async insert(record, key) {
