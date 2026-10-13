@@ -24,6 +24,8 @@ import { createProfileRoutes } from './http/profile-routes.js';
 import { createImportRoutes } from './http/import-routes.js';
 import { createPrismaImportExecutionStore } from './adapters/prisma/prisma-import-execution-store.js';
 import { createCollaboratorImportPreview } from './collaborator-import-preview.js';
+import { createEsocialRoutes } from './http/esocial-routes.js';
+import { createEsocialCheckPreview } from './esocial-check-preview.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -74,6 +76,11 @@ export function composeApp({ prisma, logger, config }) {
         logger,
       })
     : { previewEngine: null, reportService: null };
+  // F41 fase A: checagem eSocial só na leitura, com o leitor SINTÉTICO (não aprovado para XML real) e políticas de TESTE —
+  // por isso só onde existem as políticas de teste do cadastro (development/test). Nos demais ambientes: 503.
+  const esocialCheck = writeService
+    ? createEsocialCheckPreview({ collaborators: writeService, executions: createPrismaImportExecutionStore(context), authorizer, logger })
+    : null;
   const readUser = createCurrentUserReader({ accessStore, credentials, authorizer });
   // A tela mostra o aviso da D10 conforme o servidor (nunca por suposição do navegador). Nenhum modo cumpre D10.
   const d10 = {
@@ -121,6 +128,7 @@ export function composeApp({ prisma, logger, config }) {
         logger,
       }),
       createImportRoutes({ ...importPreview, authorizer, logger }),
+      createEsocialRoutes({ checkService: esocialCheck, authorizer, logger }),
     ],
     auth: {
       service: createAuthenticationService({

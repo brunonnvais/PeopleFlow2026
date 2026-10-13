@@ -104,7 +104,7 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
 });
 
 test('F40-TC-052 a varredura de segredos lê exemplos-importacao/ (pasta no .gitignore)', () => {
-  assert.deepEqual(IGNORED_DIRS_SCANNED, ['exemplos-importacao']);
+  assert.deepEqual(IGNORED_DIRS_SCANNED, ['exemplos-importacao', 'exemplos-esocial']);
   const root = mkdtempSync(join(tmpdir(), 'pf-scan-'));
   try {
     mkdirSync(join(root, 'sub'));

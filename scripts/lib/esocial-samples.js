@@ -1,0 +1,202 @@
+// F41 fase A — XML FICTÍCIOS de eventos do eSocial gerados pelo projeto (nenhum dado real; estrutura mínima do leiaute S-1.x
+// usada pelo leitor sintético). CPF sempre com dígito INVÁLIDO; empregador e valores inventados; matrículas do seed
+// fictício de desenvolvimento (fictitious-collaborators.js). Um cenário (pasta) por divergência da v2.1, um sem
+// divergência e os de recusa. Os valores do S-1200 existem só para o XML ser completo: o sistema os descarta (P-72).
+import { fictitiousCollaborators } from './fictitious-collaborators.js';
+
+/** CPF fictício com dígito verificador inválido (nunca pertence a ninguém). */
+export const FICTITIOUS_CPF = '12345678900';
+const NS = 'http://www.esocial.gov.br/schema/evt';
+const EMPLOYER = '<ideEmpregador><tpInsc>1</tpInsc><nrInsc>00000000</nrInsc></ideEmpregador>';
+const SIGNATURE = '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>RklDVElDSU8=</SignatureValue></Signature>';
+const seed = Object.fromEntries(fictitiousCollaborators(30).map(({ input }) => [input.registration, input]));
+const shiftDay = (iso) => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+
+function s2200({ id, registration, admissionDate, jobTitle, padding = '' }) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<eSocial xmlns="${NS}/evtAdmissao/v_S_01_03_00">
+  <evtAdmissao Id="${id}">
+    <ideEvento><indRetif>1</indRetif><tpAmb>2</tpAmb></ideEvento>
+    ${EMPLOYER}
+    <trabalhador><cpfTrab>${FICTITIOUS_CPF}</cpfTrab><nmTrab>Pessoa Fictícia</nmTrab></trabalhador>
+    <vinculo>
+      <matricula>${registration}</matricula>
+      <tpRegTrab>1</tpRegTrab>
+      <infoRegimeTrab><infoCeletista><dtAdm>${admissionDate}</dtAdm></infoCeletista></infoRegimeTrab>
+      <infoContrato>
+        <nmCargo>${jobTitle}</nmCargo>
+        <CBOCargo>000000</CBOCargo>
+        <remuneracao><vrSalFx>1234.56</vrSalFx><undSalFixo>5</undSalFixo></remuneracao>
+      </infoContrato>
+    </vinculo>${padding}
+  </evtAdmissao>
+  ${SIGNATURE}
+</eSocial>
+`;
+}
+
+function s2299({ id, registration, terminationDate = '2026-09-30' }) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<eSocial xmlns="${NS}/evtDeslig/v_S_01_03_00">
+  <evtDeslig Id="${id}">
+    <ideEvento><indRetif>1</indRetif><tpAmb>2</tpAmb></ideEvento>
+    ${EMPLOYER}
+    <ideVinculo><cpfTrab>${FICTITIOUS_CPF}</cpfTrab><matricula>${registration}</matricula></ideVinculo>
+    <infoDeslig><mtvDeslig>02</mtvDeslig><dtDeslig>${terminationDate}</dtDeslig></infoDeslig>
+  </evtDeslig>
+  ${SIGNATURE}
+</eSocial>
+`;
+}
+
+function s1200({ id, registration, period = '2026-09' }) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<eSocial xmlns="${NS}/evtRemun/v_S_01_03_00">
+  <evtRemun Id="${id}">
+    <ideEvento><indRetif>1</indRetif><indApuracao>1</indApuracao><perApur>${period}</perApur><tpAmb>2</tpAmb></ideEvento>
+    ${EMPLOYER}
+    <ideTrabalhador><cpfTrab>${FICTITIOUS_CPF}</cpfTrab></ideTrabalhador>
+    <dmDev>
+      <ideDmDev>D1</ideDmDev><codCateg>101</codCateg>
+      <infoPerApur><ideEstabLot><tpInsc>1</tpInsc><nrInsc>00000000000000</nrInsc><codLotacao>L1</codLotacao>
+        <remunPerApur><matricula>${registration}</matricula>
+          <itensRemun><codRubr>1000</codRubr><ideTabRubr>T1</ideTabRubr><vrRubr>2345.67</vrRubr></itensRemun>
+          <itensRemun><codRubr>1100</codRubr><ideTabRubr>T1</ideTabRubr><vrRubr>321.09</vrRubr></itensRemun>
+        </remunPerApur>
+      </ideEstabLot></infoPerApur>
+    </dmDev>
+  </evtRemun>
+  ${SIGNATURE}
+</eSocial>
+`;
+}
+
+/** S-2200 igual ao cadastro do seed (ou com função/data trocadas). */
+const admissionOf = (registration, id, overrides = {}) =>
+  s2200({ id, registration, admissionDate: seed[registration].admissionDate, jobTitle: seed[registration].jobFunction, ...overrides });
+
+const utf8 = (text) => Buffer.from(text, 'utf8');
+const file = (name, text) => ({ name, bytes: utf8(text) });
+
+/** @returns {{ folder: string, description: string, expected: string, files: { name: string, bytes: Buffer }[] }[]} */
+export function esocialSamples() {
+  return [
+    {
+      folder: '01-sem-divergencia',
+      description: 'S-2200 de F-0002 igual ao cadastro; S-2200 e S-2299 de F-0009 (desligado no cadastro).',
+      expected: 'Nenhuma divergência, nenhum aviso.',
+      files: [
+        file('s2200-F-0002.xml', admissionOf('F-0002', 'ID-FIC-01-A')),
+        file('s2200-F-0009.xml', admissionOf('F-0009', 'ID-FIC-01-B')),
+        file('s2299-F-0009.xml', s2299({ id: 'ID-FIC-01-C', registration: 'F-0009' })),
+      ],
+    },
+    {
+      folder: '02-admitido-sem-s2200',
+      description: 'Só o S-1200 de F-0003 (sem o S-2200 dele).',
+      expected: 'Divergência "Admitido sem S-2200" (F-0003) e aviso de salário pendente (P-28).',
+      files: [file('s1200-F-0003.xml', s1200({ id: 'ID-FIC-02-A', registration: 'F-0003' }))],
+    },
+    {
+      folder: '03-desligado-sem-s2299',
+      description: 'S-2200 de F-0018 (desligado no cadastro) sem o S-2299.',
+      expected: 'Divergência "Desligado no cadastro sem S-2299" (F-0018).',
+      files: [file('s2200-F-0018.xml', admissionOf('F-0018', 'ID-FIC-03-A'))],
+    },
+    {
+      folder: '04-funcao-diferente',
+      description: 'S-2200 de F-0004 com outra função.',
+      expected: 'Divergência "Função diferente" (F-0004), sem mostrar as funções.',
+      files: [file('s2200-F-0004.xml', admissionOf('F-0004', 'ID-FIC-04-A', { jobTitle: 'Supervisor Fictício' }))],
+    },
+    {
+      folder: '05-data-admissao-diferente',
+      description: 'S-2200 de F-0005 com a admissão um dia depois.',
+      expected: 'Divergência "Data de admissão diferente" (F-0005), sem mostrar as datas.',
+      files: [file('s2200-F-0005.xml', admissionOf('F-0005', 'ID-FIC-05-A', { admissionDate: shiftDay(seed['F-0005'].admissionDate) }))],
+    },
+    {
+      folder: '06-salario-pendente-p28',
+      description: 'S-2200 de F-0006 igual ao cadastro e o S-1200 dele.',
+      expected: 'Nenhuma divergência; aviso "comparação de salário pendente (P-28)". Nenhum valor aparece.',
+      files: [
+        file('s2200-F-0006.xml', admissionOf('F-0006', 'ID-FIC-06-A')),
+        file('s1200-F-0006.xml', s1200({ id: 'ID-FIC-06-B', registration: 'F-0006' })),
+      ],
+    },
+    {
+      folder: '07-avisos-p46',
+      description: 'S-2200 de FIC-9999 (fora do cadastro); S-2200 e S-2299 de F-0008 (ativo no cadastro).',
+      expected: 'Avisos P-46: evento sem colaborador no cadastro e S-2299 para colaborador ativo.',
+      files: [
+        file(
+          's2200-FIC-9999.xml',
+          s2200({ id: 'ID-FIC-07-A', registration: 'FIC-9999', admissionDate: '2024-01-10', jobTitle: 'Porteiro' }),
+        ),
+        file('s2200-F-0008.xml', admissionOf('F-0008', 'ID-FIC-07-B')),
+        file('s2299-F-0008.xml', s2299({ id: 'ID-FIC-07-C', registration: 'F-0008' })),
+      ],
+    },
+    {
+      folder: '08-recusados-por-arquivo',
+      description:
+        'DOCTYPE com entidade externa (XXE), expansão de entidades, evento não suportado (S-2206), XML malformado, ' +
+        'um evento repetido e um S-2200 válido.',
+      expected: '4 arquivos recusados (Erro), 1 aviso de evento repetido; o S-2200 válido de F-0002 é lido.',
+      files: [
+        file(
+          'xxe-entidade-externa.xml',
+          '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE eSocial [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>\n<eSocial><evtAdmissao Id="X">&xxe;</evtAdmissao></eSocial>\n',
+        ),
+        file(
+          'expansao-de-entidades.xml',
+          '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE r [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]>\n<r>&b;</r>\n',
+        ),
+        file(
+          'evento-nao-suportado-s2206.xml',
+          `<?xml version="1.0" encoding="UTF-8"?>\n<eSocial xmlns="${NS}/evtAltContratual/v_S_01_03_00"><evtAltContratual Id="ID-FIC-08-X">${EMPLOYER}</evtAltContratual></eSocial>\n`,
+        ),
+        file('xml-malformado.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<eSocial><evtAdmissao Id="ID-FIC-08-Y">\n'),
+        file('s2200-F-0002.xml', admissionOf('F-0002', 'ID-FIC-08-A')),
+        file('s2200-F-0002-copia.xml', admissionOf('F-0002', 'ID-FIC-08-A')),
+      ],
+    },
+    {
+      folder: '09-codificacao-iso-8859-1',
+      description: 'XML salvo em ISO-8859-1.',
+      expected: 'Envio recusado: "Salve o XML em UTF-8."',
+      files: [
+        {
+          name: 's2200-iso-8859-1.xml',
+          bytes: Buffer.from(
+            admissionOf('F-0002', 'ID-FIC-09-A', { jobTitle: 'Função Fictícia' }).replace('encoding="UTF-8"', 'encoding="ISO-8859-1"'),
+            'latin1',
+          ),
+        },
+      ],
+    },
+    {
+      folder: '10-acima-de-100kb',
+      description: 'S-2200 com mais de 100 KB.',
+      expected: 'Envio recusado: "passa de 100 KB".',
+      files: [
+        file(
+          's2200-grande.xml',
+          admissionOf('F-0002', 'ID-FIC-10-A', { padding: `\n    <!-- ${'preenchimento fictício '.repeat(5000)} -->` }),
+        ),
+      ],
+    },
+    {
+      folder: '11-mais-de-50-arquivos',
+      description: '51 arquivos S-2200 pequenos.',
+      expected: 'Envio recusado: "Envie de 1 a 50 arquivos XML."',
+      files: Array.from({ length: 51 }, (_, index) =>
+        file(`s2200-${String(index + 1).padStart(2, '0')}.xml`, admissionOf('F-0002', `ID-FIC-11-${index + 1}`)),
+      ),
+    },
+  ];
+}

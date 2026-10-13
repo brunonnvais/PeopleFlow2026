@@ -19,6 +19,7 @@
     "test:e2e": "playwright test",
     "secrets:scan": "node scripts/secret-scan.js",
     "import:exemplos": "node scripts/generate-import-samples.js",
+    "esocial:exemplos": "node scripts/generate-esocial-samples.js",
     "audit": "npm audit --audit-level=high",
     "db:up": "docker compose up -d mysql",
     "db:down": "docker compose down",

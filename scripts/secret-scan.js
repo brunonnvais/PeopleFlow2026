@@ -15,8 +15,8 @@ const PATTERNS = [
 ];
 
 const ALLOWED_FILES = new Set(['scripts/secret-scan.js']);
-// Pastas no .gitignore que a varredura também lê: arquivos FICTÍCIOS gerados pelo projeto (F40, npm run import:exemplos).
-export const IGNORED_DIRS_SCANNED = Object.freeze(['exemplos-importacao']);
+// Pastas no .gitignore que a varredura também lê: arquivos FICTÍCIOS gerados pelo projeto (F40 import:exemplos, F41 esocial:exemplos).
+export const IGNORED_DIRS_SCANNED = Object.freeze(['exemplos-importacao', 'exemplos-esocial']);
 const BINARY = /\.(pdf|png|jpg|jpeg|ico|woff2?|zip)$/i;
 
 export function scanText(text) {

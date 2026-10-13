@@ -22,6 +22,8 @@ dados-reais/
 !tests/**/fixtures/**/*.csv
 # Arquivos FICTÍCIOS gerados por npm run import:exemplos (F40); a varredura de segredos também lê esta pasta
 exemplos-importacao/
+# XML FICTÍCIOS gerados por npm run esocial:exemplos (F41); a varredura de segredos também lê esta pasta
+exemplos-esocial/
 
 # Sistema/editores
 .DS_Store

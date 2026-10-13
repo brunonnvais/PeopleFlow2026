@@ -1,0 +1,210 @@
+// F41 fase A — API da checagem eSocial só na leitura (plano docs/planos/f41-checagem-esocial.md). Nenhuma regra aqui:
+// leitura, sigilo (valores descartados, P-72), comparação e permissões ficam no núcleo (esocial-preview-service).
+// - POST /api/esocial/checagens   JSON { arquivos: [{ nome, conteudo (base64 do XML) }] } — 1 a 50 arquivos de até 100 KB
+// - GET  /api/esocial/checagens/:id                                         resumo da checagem
+// - GET  /api/esocial/checagens/:id/relatorio?(parâmetros do grid F38)      relatório (divergências, avisos, erros)
+// - GET  /api/esocial/checagens/:id/relatorio.csv?(mesmos, sem pagina/tamanho)  exportação (F-07)
+// Permissão conferida ANTES de ler o corpo: POST "Checagem eSocial × criar"; GET "× ver". Só em development/test (503 nos
+// demais: registro LGPD pendente). O conteúdo dos XML NUNCA vai para o log.
+import express from 'express';
+import { AccessDeniedError, NotFoundError, PendingDecisionError, ValidationError } from '../core/shared/errors.js';
+import { ExportTooLargeError } from '../core/grid/grid.js';
+import { safeFileName } from '../core/import/input-contract.js';
+import { MAX_FILES_PER_CHECK } from '../core/esocial/esocial-preview-service.js';
+import { MAX_XML_FILE_BYTES, decodeXmlBytes } from '../adapters/esocial-xml/xml-bytes.js';
+import { sendCsv } from './csv-response.js';
+
+const JSON_TYPE = 'application/json; charset=utf-8';
+const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
+/** Corpo: 50 arquivos de 100 KB em base64 (+ ~37%) e a estrutura JSON. */
+const parseJsonBody = express.json({ limit: '7mb', strict: true, type: 'application/json' });
+const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const UNAVAILABLE_MESSAGE =
+  'A checagem eSocial está indisponível neste ambiente: o registro LGPD ainda não existe (P-25/P-26). Nada foi lido.';
+const EVENT_LABELS = Object.freeze({ 'S-2200': 's2200', 'S-2299': 's2299', 'S-1200': 's1200' });
+
+class UnsupportedMediaError extends Error {}
+class TooLargeError extends Error {}
+
+const toApiColumn = (column) => ({
+  chave: column.key,
+  rotulo: column.label,
+  tipo: { text: 'texto', date: 'data', list: 'lista', number: 'numero' }[column.type],
+  classificavel: column.sortable,
+  filtro: column.filter,
+  pesquisavel: column.searchable,
+  principal: column.principal,
+  ...(column.options ? { opcoes: column.options.map((option) => ({ valor: option.value, rotulo: option.label })) } : {}),
+});
+
+const toApiSummary = ({ id, fileName, totals, pending }) => ({
+  id,
+  arquivo: fileName,
+  totais: {
+    arquivos: totals.files,
+    eventos: Object.fromEntries(Object.entries(totals.events).map(([type, count]) => [EVENT_LABELS[type], count])),
+    divergencias: totals.divergences,
+    avisos: totals.warnings,
+    recusados: totals.rejected,
+  },
+  pendencias: pending.map((item) => ({ tema: item.topic, pergunta: item.question })),
+});
+
+/** @param {{ checkService: object|null, authorizer: { ensure: Function }, logger: object }} deps  checkService null = 503 */
+export function createEsocialRoutes({ checkService, authorizer, logger }) {
+  if (!authorizer) {
+    throw new Error('Rotas da checagem eSocial: autorizador obrigatório.');
+  }
+
+  function handleError(error, response) {
+    if (error instanceof UnsupportedMediaError) {
+      sendJson(response, 415, { error: 'Envie os arquivos em JSON.' });
+    } else if (error instanceof TooLargeError) {
+      sendJson(response, 413, { error: error.message });
+    } else if (error instanceof ExportTooLargeError) {
+      sendJson(response, 413, { error: error.message, total: error.details.total, limite: error.details.limit });
+    } else if (error instanceof ValidationError) {
+      sendJson(response, 400, { error: error.message, codigo: error.code });
+    } else if (error instanceof AccessDeniedError) {
+      sendJson(response, 403, { error: error.message });
+    } else if (error instanceof NotFoundError) {
+      sendJson(response, 404, { error: 'Checagem não encontrada.' });
+    } else if (error instanceof PendingDecisionError) {
+      sendJson(response, 422, { error: error.message, pergunta: error.details.question ?? null });
+    } else {
+      throw error;
+    }
+  }
+
+  async function readFiles(request, response) {
+    if (!request.is('application/json')) throw new UnsupportedMediaError();
+    try {
+      await new Promise((resolve, reject) => parseJsonBody(request, response, (error) => (error ? reject(error) : resolve())));
+    } catch (error) {
+      if (error?.type === 'entity.too.large') throw new TooLargeError('O envio passa do tamanho máximo (50 arquivos de 100 KB).');
+      throw new ValidationError('invalid-body', 'Requisição inválida.', { field: 'arquivos' });
+    }
+
+    const list = request.body?.arquivos;
+    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_FILES_PER_CHECK) {
+      throw new ValidationError('file-count', `Envie de 1 a ${MAX_FILES_PER_CHECK} arquivos XML.`, { field: 'arquivos' });
+    }
+
+    return list.map((item) => {
+      const fileName = safeFileName(item?.nome);
+      const encoded = item?.conteudo;
+      if (fileName === '' || typeof encoded !== 'string' || encoded.length % 4 !== 0 || !BASE64.test(encoded)) {
+        throw new ValidationError('invalid-file', 'Informe o nome e o conteúdo (base64) de cada arquivo.', { field: 'arquivos' });
+      }
+
+      const bytes = Buffer.from(encoded, 'base64');
+      if (bytes.length === 0) {
+        throw new ValidationError('empty-file', `O arquivo "${fileName}" está vazio.`, { field: 'arquivos' });
+      }
+
+      if (bytes.length > MAX_XML_FILE_BYTES) {
+        throw new TooLargeError(`O arquivo "${fileName}" passa de 100 KB.`);
+      }
+
+      return { fileName, content: decodeXmlBytes(bytes, fileName) }; // UTF-8 estrito também no servidor
+    });
+  }
+
+  async function check(request, response, identity) {
+    if (!checkService) {
+      sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
+      return;
+    }
+
+    const result = await checkService.check(identity, await readFiles(request, response));
+    // Log técnico: quem e contagens; nunca o conteúdo, o CPF, valores ou nomes de arquivo.
+    logger.info('Checagem eSocial: enviada.', {
+      userId: identity.userId,
+      arquivos: result.totals.files,
+      divergencias: result.totals.divergences,
+      correlationId: response.locals.correlationId,
+    });
+    sendJson(response, 200, toApiSummary(result));
+  }
+
+  async function summary(_request, response, identity, id) {
+    if (!checkService) {
+      sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
+      return;
+    }
+
+    sendJson(response, 200, toApiSummary(await checkService.summary(identity, id)));
+  }
+
+  const searchParams = (request) => new URL(request.originalUrl, 'http://localhost').searchParams;
+
+  async function report(request, response, identity, id) {
+    if (!checkService) {
+      sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
+      return;
+    }
+
+    const result = await checkService.reportService.list(identity, id, searchParams(request));
+    sendJson(response, 200, {
+      arquivo: result.fileName,
+      colunas: result.columns.map(toApiColumn),
+      itens: result.rows,
+      pagina: result.page,
+      tamanho: result.pageSize,
+      total: result.total,
+      ordem: { coluna: result.sort.key, direcao: result.sort.direction },
+      podeExportar: true, // relatório da própria checagem: quem a enviou (com "Checagem eSocial × ver") baixa o CSV
+    });
+  }
+
+  async function reportCsv(request, response, identity, id) {
+    if (!checkService) {
+      sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
+      return;
+    }
+
+    await sendCsv(response, await checkService.reportService.exportCsv(identity, id, searchParams(request)), {
+      logger,
+      identity,
+      list: 'esocial-checagem',
+    });
+  }
+
+  /** [handler, id, ação] pelo caminho normalizado (comparação exata) e método. */
+  function match(method, path) {
+    const read = method === 'GET' || method === 'HEAD';
+    if (path === '/api/esocial/checagens') return method === 'POST' ? [check, null, 'create'] : null;
+    const parts = path.split('/'); // ['', 'api', 'esocial', 'checagens', id, sub?]
+    if (parts.length < 5 || parts.length > 6 || parts[2] !== 'esocial' || parts[3] !== 'checagens' || !ID_PATTERN.test(parts[4]) || !read) {
+      return null;
+    }
+
+    if (parts.length === 5) return [summary, parts[4], 'view'];
+    if (parts[5] === 'relatorio') return [report, parts[4], 'view'];
+    if (parts[5] === 'relatorio.csv') return [reportCsv, parts[4], 'view'];
+    return null;
+  }
+
+  return async function esocialRoutes(request, response, next) {
+    const route = match(request.method, response.locals.path);
+    if (!route) {
+      next();
+      return;
+    }
+
+    const identity = response.locals.identity;
+    if (!identity) {
+      sendJson(response, 401, { error: 'Sessão expirada ou inexistente. Faça login.' });
+      return;
+    }
+
+    try {
+      const [handler, id, action] = route;
+      await authorizer.ensure(identity, 'esocial', action); // permissão primeiro (403 antes de 503/415/413/400)
+      await handler(request, response, identity, id);
+    } catch (error) {
+      handleError(error, response);
+    }
+  };
+}

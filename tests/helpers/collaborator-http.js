@@ -21,6 +21,8 @@ import { createProfileListService } from '../../src/server/core/access/profile-l
 import { createProfileHistoryService } from '../../src/server/core/access/profile-history.js';
 import { createProfileRoutes } from '../../src/server/http/profile-routes.js';
 import { createImportRoutes } from '../../src/server/http/import-routes.js';
+import { createEsocialRoutes } from '../../src/server/http/esocial-routes.js';
+import { createEsocialCheckPreview } from '../../src/server/esocial-check-preview.js';
 import { createCollaboratorImportPreview } from '../../src/server/collaborator-import-preview.js';
 import { createMemoryImportExecutionStore } from '../../src/server/adapters/memory/memory-import-execution-store.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
@@ -130,6 +132,19 @@ export async function withCollaboratorServer(run, { store: customStore, writable
               logger,
             })
           : { previewEngine: null, reportService: null }),
+        authorizer: world.authorizer,
+        logger,
+      }),
+      // F41 fase A: checagem eSocial só com a escrita montada (políticas de TESTE), como na composição real.
+      createEsocialRoutes({
+        checkService: writeService
+          ? createEsocialCheckPreview({
+              collaborators: writeService,
+              executions: world.track(createMemoryImportExecutionStore()),
+              authorizer: world.authorizer,
+              logger,
+            })
+          : null,
         authorizer: world.authorizer,
         logger,
       }),
