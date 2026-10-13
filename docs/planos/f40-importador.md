@@ -81,6 +81,13 @@ relatório respondem 403. Sem nenhuma das duas: sem menu, tela "sem permissão" 
 2. **P-66:** só **CSV** nesta fase; **Excel fica para depois** (T-06). Pauta do Tadeu, item 24: quem gera o arquivo da
    carga e em que formato (ligado à T-06 e à P-25).
 
+3. **P-67 a P-70 [DECISÕES PROVISÓRIAS, QA de 13/10/2026]:** todas as ocorrências de linha idêntica repetida vão
+   para o relatório (P-67); CSV do relatório com "Importador — criar" (P-68); prévia visível só para quem enviou, 404
+   para os demais (P-69); a prévia exige também "Cadastro de colaboradores — ver" (P-70).
+4. **Mensagens (QA de 13/10/2026):** matrícula repetida no arquivo → "Matrícula repetida em outra linha do arquivo
+   (linhas 2, 3)."; se só mudam maiúsculas ou espaços, "… com outra grafia (linhas 2, 3)."; coluna do relatório
+   "matrícula" (também na outra grafia contra o banco). Coluna obrigatória faltando: a lista aparece uma vez só.
+
 ## 4. Cuidados técnicos (QA do plano, 09/10/2026)
 | # | Cuidado | Como |
 |---|---|---|
