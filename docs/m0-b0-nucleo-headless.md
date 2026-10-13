@@ -134,6 +134,7 @@ Origem: F41 [DEF] / D39: XML S-2200, S-2299 e S-1200 importados pelo DP; diverg�
 | F41-RN-005 | Correspondência XML × cadastro = **política injetada obrigatória** (P-45, depende de P-24) | — |
 | F41-RN-006 | Salário: referência e rubricas que compõem o salário = **políticas injetadas**; sem elas, a comparação salarial fica **pendente** (não gera divergência) | P-28 |
 | F41-RN-007 | Valores do S-1200 e divergências salariais **só** para o perfil oficial DP (F35-RN-009); nunca em erro ou log | F41; D39; P4 |
+> **Correção de 13/10/2026 (P-72):** o F41-RN-007 e o F35-RN-009 liberavam o salário do S-1200 ao perfil oficial DP pela identidade técnica do seed — regra por perfil, **removida**. Nesta fase ninguém vê o valor; quando P-28 e P-48 forem decididas, o acesso virá de uma permissão na matriz.
 | F41-RN-008 | A checagem não altera o cadastro | F41 [DEF] |
 | F41-RN-009 | Assinatura digital do XML **não verificada** (resultado informa `signatureVerified: false`) | P-29 |
 
