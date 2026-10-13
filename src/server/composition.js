@@ -65,6 +65,7 @@ export function composeApp({ prisma, logger, config }) {
     ? createCollaboratorImportPreview({
         collaborators: writeService,
         keyLabel: 'Matrícula', // política de TESTE: chave = matrícula (P-24)
+        keyField: 'registration',
         executions: createPrismaImportExecutionStore(context),
         authorizer,
         gate,

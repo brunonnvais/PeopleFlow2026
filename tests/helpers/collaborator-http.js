@@ -121,6 +121,7 @@ export async function withCollaboratorServer(run, { store: customStore, writable
           ? createCollaboratorImportPreview({
               collaborators: writeService,
               keyLabel: 'Matrícula',
+              keyField: 'registration',
               executions: world.track(createMemoryImportExecutionStore()),
               authorizer: world.authorizer,
               gate: gate ?? world.gate,

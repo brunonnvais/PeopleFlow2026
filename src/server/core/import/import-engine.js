@@ -17,7 +17,7 @@ const ROW_MESSAGES = Object.freeze({
   'invalid-date': 'Data inválida (use dd/mm/aaaa).',
   'invalid-cpf': 'CPF inválido.',
   'repeated-line': 'Linha repetida: idêntica a outra linha do arquivo.',
-  'duplicate-in-file': 'Chave repetida em outra linha do arquivo com dados diferentes.',
+  'duplicate-in-file': 'Chave repetida em outra linha do arquivo.',
   'exists-with-different-data': 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.',
   'key-other-spelling': 'Chave já cadastrada com outra grafia (maiúsculas/minúsculas).',
 });
@@ -69,6 +69,17 @@ export function createImportEngine({
 
   // A chave do arquivo é comparada com a mesma regra do banco (ex.: sem diferenciar maiúsculas); sem regra, exata.
   const comparableKey = typeof target.comparableKey === 'function' ? target.comparableKey : (key) => key;
+  // Coluna do arquivo que forma a chave (ex.: "matrícula"), quando o destino a informa: vai na coluna do relatório e
+  // permite dizer "com outra grafia" (só maiúsculas ou espaços diferentes) — QA de 13/10/2026.
+  const keyColumn = layout.columns.find((column) => column.key === target.keyField) ?? null;
+  const keyLabel = target.keyLabel ?? 'Chave';
+
+  /** "Matrícula repetida em outra linha do arquivo com outra grafia (linhas 2, 3)." */
+  const duplicateKeyMessage = (group) => {
+    const spellings = new Set(group.map((row) => row.rawKey ?? row.key));
+    const lines = group.map((row) => row.line).join(', ');
+    return `${keyLabel} repetida em outra linha do arquivo${spellings.size > 1 ? ' com outra grafia' : ''} (linhas ${lines}).`;
+  };
 
   // "Tudo ou nada" só é verdade com transação: sem ela, uma falha no meio do lote deixaria linhas gravadas (T-04).
   if (commitPolicy === 'all-or-nothing' && typeof transaction !== 'function') {
@@ -187,7 +198,10 @@ export function createImportEngine({
 
     try {
       const { data, key } = target.validate(input);
-      return { line, status: 'valid', data, key, signature: values.join('\u0001'), errors: [] };
+      // rawKey: a chave como veio no arquivo (só para comparar grafias na prévia; não é guardada).
+      const keyIndex = keyColumn ? columns.indexOf(keyColumn) : -1;
+      const rawKey = keyIndex >= 0 ? values[keyIndex] : undefined;
+      return { line, status: 'valid', data, key, rawKey, signature: values.join('\u0001'), errors: [] };
     } catch (error) {
       if (error instanceof DomainError) {
         return { line, status: 'invalid', errors: [rowError(line, error.details.field ?? null, error.code, error.message)] };
@@ -225,10 +239,10 @@ export function createImportEngine({
 
     for (const group of byKey.values()) {
       if (group.length > 1) {
-        const lines = group.map((row) => row.line).join(', ');
+        const message = duplicateKeyMessage(group);
         for (const row of group) {
           row.status = 'invalid';
-          row.errors = [rowError(row.line, null, 'duplicate-in-file', `${ROW_MESSAGES['duplicate-in-file']} (linhas ${lines})`)];
+          row.errors = [rowError(row.line, keyColumn?.header ?? null, 'duplicate-in-file', message)];
         }
       }
     }
@@ -245,7 +259,14 @@ export function createImportEngine({
         row.status = 'new';
       } else if (typeof target.keyOf === 'function' && target.keyOf(existing) !== row.key) {
         row.status = 'invalid';
-        row.errors = [rowError(row.line, null, 'key-other-spelling', target.otherSpellingMessage ?? ROW_MESSAGES['key-other-spelling'])];
+        row.errors = [
+          rowError(
+            row.line,
+            keyColumn?.header ?? null,
+            'key-other-spelling',
+            target.otherSpellingMessage ?? ROW_MESSAGES['key-other-spelling'],
+          ),
+        ];
       } else if (target.isSame(existing, row.data)) {
         row.status = 'unchanged';
       } else {
@@ -300,7 +321,7 @@ export function createImportEngine({
         createdBy: identity.userId,
         createdAt: clock().toISOString(),
         status: 'previewed',
-        rows: rows.map(({ signature: _signature, ...row }) => row),
+        rows: rows.map(({ signature: _signature, rawKey: _rawKey, ...row }) => row),
         // As colunas ignoradas ficam junto dos totais (só nomes de cabeçalho, para o relatório); nunca vão para o log.
         totals: { ...totalsOf(rows, blankLines), ignoredColumns },
       };

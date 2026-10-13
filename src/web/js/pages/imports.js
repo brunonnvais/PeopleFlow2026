@@ -101,11 +101,9 @@ export function importUploadPage({ user, navigate }) {
       return;
     }
 
-    const columns = body.colunas ? ` (${body.colunas.join(', ')})` : '';
+    // A mensagem do servidor já traz a lista de colunas quando falta alguma (QA de 13/10/2026: nada repetido).
     status.error(
-      code === 0
-        ? 'Não foi possível conectar ao servidor. Nada foi enviado.'
-        : `${body.error ?? 'Não foi possível ler o arquivo.'}${columns}`,
+      code === 0 ? 'Não foi possível conectar ao servidor. Nada foi enviado.' : (body.error ?? 'Não foi possível ler o arquivo.'),
     );
   });
 

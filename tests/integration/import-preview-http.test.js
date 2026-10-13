@@ -141,8 +141,8 @@ test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra
       report.itens.map((item) => [item.linha, item.tipo, item.motivo.split(' (')[0]]),
       [
         [2, 'aviso', 'Já cadastrado, igual: não será importado de novo.'],
-        [3, 'erro', 'Chave repetida em outra linha do arquivo com dados diferentes.'],
-        [4, 'erro', 'Chave repetida em outra linha do arquivo com dados diferentes.'],
+        [3, 'erro', 'Matrícula repetida em outra linha do arquivo com outra grafia'],
+        [4, 'erro', 'Matrícula repetida em outra linha do arquivo com outra grafia'],
       ],
     );
     // Contra o banco (busca pela collation real da chave): só a grafia diferente → erro próprio.

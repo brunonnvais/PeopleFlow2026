@@ -11,11 +11,11 @@ import { csvTableReader } from './adapters/csv/csv-table-reader.js';
  *           logger?: object, keyLabel?: string, clock?: () => Date, newId?: () => string }} deps
  *   collaborators — caso de uso do cadastro (F39) já montado com as políticas (só existem em development/test).
  */
-export function createCollaboratorImportPreview({ collaborators, keyLabel, ...deps }) {
+export function createCollaboratorImportPreview({ collaborators, keyLabel, keyField, ...deps }) {
   const previewEngine = createImportEngine({
     ...deps,
     layout: COLLABORATOR_LAYOUT,
-    target: createCollaboratorImportTarget(collaborators, { keyLabel }),
+    target: createCollaboratorImportTarget(collaborators, { keyLabel, keyField }),
     tableReader: csvTableReader,
   });
   return { previewEngine, reportService: createImportReportService({ engine: previewEngine }) };

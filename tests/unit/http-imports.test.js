@@ -86,7 +86,7 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
         report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
         [
           [3, 'aviso', null, 'Já cadastrado, igual: não será importado de novo.'],
-          [4, 'erro', null, 'Matrícula já cadastrada com outra grafia (maiúsculas/minúsculas).'],
+          [4, 'erro', 'matrícula', 'Matrícula já cadastrada com outra grafia (maiúsculas/minúsculas).'],
           [5, 'erro', 'admissão', 'Data inválida (use dd/mm/aaaa).'],
         ],
       );
@@ -186,6 +186,48 @@ test('F40-TC-046 resumo da prévia por endereço (GET /api/importacoes/:id): o m
       await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'imports', action: 'create' });
       assert.equal((await get(`/api/importacoes/${sent.id}`, 'rh')).status, 404); // tem a permissão, mas não gerou a prévia
       assert.equal((await get(`/api/importacoes/${sent.id}/relatorio`, 'rh')).status, 404);
+    },
+    { writable: true },
+  );
+});
+
+test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026): matrícula, "com outra grafia", coluna "matrícula"', async () => {
+  await withCollaboratorServer(
+    async ({ upload, get }) => {
+      const sent = await (
+        await upload(
+          PREVIEW,
+          'dp',
+          file(
+            'FIC-R001;10/01/2024;Conferente;CLT;U;ativo',
+            'fic-r001;10/01/2024;Conferente;CLT;U;ativo',
+            'FIC-R002;11/01/2024;Porteiro;CLT;U;ativo',
+            '"  FIC-R002  ";11/01/2024;Porteiro;CLT;U;ativo',
+            'FIC-R003;12/01/2024;Porteiro;CLT;U;ativo',
+            'FIC-R003;13/01/2024;Porteiro;CLT;U;ativo',
+            'FIC-R004;14/01/2024;Porteiro;CLT;U;ativo',
+            'FIC-R004;14/01/2024;Porteiro;CLT;U;ativo',
+          ),
+        )
+      ).json();
+      const report = await (await get(`/api/importacoes/${sent.id}/relatorio?tamanho=25`, 'dp')).json();
+      assert.deepEqual(
+        report.itens.map((item) => [item.linha, item.coluna, item.motivo]),
+        [
+          [2, 'matrícula', 'Matrícula repetida em outra linha do arquivo com outra grafia (linhas 2, 3).'],
+          [3, 'matrícula', 'Matrícula repetida em outra linha do arquivo com outra grafia (linhas 2, 3).'],
+          [4, 'matrícula', 'Matrícula repetida em outra linha do arquivo com outra grafia (linhas 4, 5).'], // só espaços
+          [5, 'matrícula', 'Matrícula repetida em outra linha do arquivo com outra grafia (linhas 4, 5).'],
+          [6, 'matrícula', 'Matrícula repetida em outra linha do arquivo (linhas 6, 7).'], // mesma grafia, outra admissão
+          [7, 'matrícula', 'Matrícula repetida em outra linha do arquivo (linhas 6, 7).'],
+          [8, null, 'Linha repetida: idêntica a outra linha do arquivo. (linhas 8, 9)'],
+          [9, null, 'Linha repetida: idêntica a outra linha do arquivo. (linhas 8, 9)'],
+        ],
+      );
+
+      // Coluna obrigatória faltando: a lista aparece UMA vez na mensagem.
+      const missing = await (await upload(PREVIEW, 'dp', Buffer.from('matrícula;admissão;unidade\nFIC-1;10/01/2024;U'))).json();
+      assert.equal(missing.error, 'Colunas obrigatórias ausentes: função, vínculo.');
     },
     { writable: true },
   );

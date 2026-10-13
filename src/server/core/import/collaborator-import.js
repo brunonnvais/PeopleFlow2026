@@ -22,12 +22,15 @@ const STATUS_BY_LABEL = new Map(Object.entries(COLLABORATOR_STATUS).map(([key, l
 
 /**
  * @param {ReturnType<typeof import('../collaborators/collaborator-service.js').createCollaboratorService>} collaborators
- * @param {{ keyLabel?: string }} [options] keyLabel: nome da chave na mensagem (ex.: "Matrícula", pela política de TESTE
- *   chave = matrícula — P-24); sem ele, "Chave".
+ * @param {{ keyLabel?: string, keyField?: string }} [options] pela política de TESTE chave = matrícula (P-24):
+ *   keyLabel "Matrícula" (nome da chave nas mensagens; sem ele, "Chave") e keyField "registration" (coluna do leiaute que
+ *   forma a chave: vai na coluna do relatório e permite dizer "com outra grafia").
  */
-export function createCollaboratorImportTarget(collaborators, { keyLabel } = {}) {
+export function createCollaboratorImportTarget(collaborators, { keyLabel, keyField } = {}) {
   return Object.freeze({
     module: 'collaborators',
+    keyLabel,
+    keyField,
 
     /** Chave de um cadastro já gravado (para saber se a do arquivo só difere na grafia). */
     keyOf: (existing) => collaborators.keyOf(existing),
