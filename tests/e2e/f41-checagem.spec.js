@@ -1,0 +1,149 @@
+// F41 fase A — checagem eSocial só na leitura no navegador real (Edge), servidor real (PF_ENV=test) e banco de TESTE
+// pf_test_e2e (com os 30 colaboradores do seed fictício). XML 100% FICTÍCIOS gerados pelo projeto, enviados pela tela.
+// Nada é gravado. UM clique = UM clique; sem retry.
+import { readFile } from 'node:fs/promises';
+import { test, expect } from '@playwright/test';
+import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
+
+const samples = Object.fromEntries(esocialSamples().map((sample) => [sample.folder, sample]));
+const filesOf = (folder) => samples[folder].files.map(({ name, bytes }) => ({ name, mimeType: 'text/xml', buffer: bytes }));
+const errors = new WeakMap();
+const expected = new WeakMap();
+
+test.beforeEach(async ({ page }) => {
+  errors.set(page, []);
+  expected.set(page, ['/api/usuarios/me']);
+  page.on('console', (message) => {
+    const where = `${message.text()} ${message.location().url}`;
+    if (message.type() === 'error' && !expected.get(page).some((fragment) => where.includes(fragment))) errors.get(page).push(where);
+  });
+  page.on('pageerror', (error) => errors.get(page).push(error.message));
+});
+
+test.afterEach(async ({ page }) => {
+  expect(errors.get(page), 'erros de console/página').toEqual([]);
+});
+
+async function signIn(page, login) {
+  await page.goto('/login');
+  await page.getByLabel('Usuário').fill(login);
+  await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
+  await page.getByRole('button', { name: 'Acessar' }).click();
+  await expect(page).toHaveURL(/\/$/);
+}
+
+async function sendFolder(page, folder) {
+  await page.getByLabel('Arquivos XML').setInputFiles(filesOf(folder));
+  await page.getByRole('button', { name: 'Checar' }).click();
+}
+
+const reportRows = (page) => page.locator('section.pf-grid tbody tr');
+
+test.describe('DP checa XML fictícios', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await signIn(page, 'e2e.dp');
+  });
+
+  test('função diferente: resultado com endereço próprio, só leitura, sem valores; CSV; nada gravado', async ({ page }) => {
+    const before = await page.evaluate(async () => (await (await fetch('/api/colaboradores?tamanho=5')).json()).total);
+    await page.getByRole('link', { name: 'Checagem eSocial' }).click();
+    await expect(page).toHaveTitle('Checagem eSocial · PeopleFlow');
+    await expect(page.getByText('Só leitura, somente XML fictícios:')).toBeVisible();
+    await sendFolder(page, '04-funcao-diferente');
+    await expect(page).toHaveURL(/\/esocial\/[A-Za-z0-9-]+$/);
+    await expect(page).toHaveTitle('Resultado da checagem eSocial · PeopleFlow');
+    await expect(page.locator('.pf-details dt:has-text("Divergências") + dd')).toHaveText('1');
+    await expect(reportRows(page)).toHaveCount(1);
+    await expect(reportRows(page).first()).toContainText('F-0004');
+    await expect(reportRows(page).first()).toContainText('Função diferente entre o cadastro e o S-2200');
+    await expect(page.locator('main')).not.toContainText('Supervisor Fictício'); // valor do XML nunca aparece
+    await expect(page.getByText('Comparação de salário (os valores do S-1200 não são lidos) (P-28)')).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()]);
+    expect(download.suggestedFilename()).toMatch(/^peopleflow-esocial-checagem-\d{4}-\d{2}-\d{2}\.csv$/);
+    const csv = (await readFile(await download.path())).subarray(3).toString('utf8');
+    expect(csv).toContain('Divergência;F-0004;Função diferente entre o cadastro e o S-2200');
+    await page.reload();
+    await expect(reportRows(page)).toHaveCount(1);
+    expect(await page.evaluate(async () => (await (await fetch('/api/colaboradores?tamanho=5')).json()).total)).toBe(before);
+  });
+
+  test('salário pendente (P-28) e arquivos recusados (DOCTYPE/XXE, expansão, evento não suportado, malformado)', async ({ page }) => {
+    await page.goto('/esocial');
+    await sendFolder(page, '06-salario-pendente-p28');
+    await expect(reportRows(page)).toHaveCount(1);
+    await expect(reportRows(page).first()).toContainText('comparação de salário pendente (P-28)');
+    await expect(page.locator('main')).not.toContainText('2345');
+
+    await page.goto('/esocial');
+    await sendFolder(page, '08-recusados-por-arquivo');
+    await expect(page.locator('.pf-details dt:has-text("Arquivos recusados") + dd')).toHaveText('4');
+    await expect(page.locator('main')).toContainText('XML com DOCTYPE ou ENTITY não é aceito.');
+    await expect(page.locator('main')).toContainText('Evento do eSocial não suportado (use S-2200, S-2299 ou S-1200).');
+  });
+
+  test('recusas do envio: sem arquivo, ISO-8859-1 (tela e servidor), mais de 50 — uma só mensagem', async ({ page }) => {
+    expected.get(page).push('status of 400');
+    await page.goto('/esocial');
+    await page.getByRole('button', { name: 'Checar' }).click();
+    await expect(page.locator('main').getByRole('alert')).toHaveText('Escolha os arquivos XML.');
+    await sendFolder(page, '09-codificacao-iso-8859-1');
+    await expect(page.locator('main').getByRole('alert')).toHaveText(
+      'O arquivo "s2200-iso-8859-1.xml" não está em UTF-8. Salve o XML em UTF-8.',
+    );
+    await sendFolder(page, '11-mais-de-50-arquivos');
+    await expect(page.locator('main').getByRole('alert')).toHaveText('Envie de 1 a 50 arquivos XML.');
+    await expect(page.locator('main').getByRole('alert')).toHaveCount(1);
+
+    // O servidor confere a codificação mesmo sem a tela.
+    const [iso] = samples['09-codificacao-iso-8859-1'].files;
+    const server = await page.evaluate(async (content) => {
+      const response = await fetch('/api/esocial/checagens', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ arquivos: [{ nome: 'iso.xml', conteudo: content }] }),
+      });
+      return { status: response.status, error: (await response.json()).error };
+    }, iso.bytes.toString('base64'));
+    expect(server).toEqual({ status: 400, error: 'O arquivo "iso.xml" não está em UTF-8. Salve o XML em UTF-8.' });
+  });
+});
+
+test.describe('quem não faz a checagem', () => {
+  for (const login of ['e2e.rh', 'e2e.gestor', 'e2e.admin']) {
+    test(`${login}: sem o item de menu; a tela diz "sem permissão"; API 403`, async ({ page }) => {
+      expected.get(page).push('status of 403');
+      await signIn(page, login);
+      await expect(page.getByRole('link', { name: 'Checagem eSocial' })).toHaveCount(0);
+      await page.goto('/esocial');
+      await expect(page.getByText('Você não tem permissão para a checagem eSocial.')).toBeVisible();
+      const status = await page.evaluate(
+        async () =>
+          (await fetch('/api/esocial/checagens', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status,
+      );
+      expect(status).toBe(403);
+    });
+  }
+});
+
+test.describe('celular 390×844', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('resultado com divergências e avisos: cartões, sem rolagem horizontal, alvos de 44 px', async ({ page }) => {
+    await signIn(page, 'e2e.dp');
+    await page.goto('/esocial');
+    await sendFolder(page, '07-avisos-p46');
+    await expect(page).toHaveURL(/\/esocial\/[A-Za-z0-9-]+$/);
+    await expect(reportRows(page).first()).toBeVisible();
+    const layout = await page.evaluate(() => ({
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      headerHidden: document.querySelector('.pf-grid-table thead').getBoundingClientRect().height <= 1,
+      cards: getComputedStyle(document.querySelector('.pf-grid-table tbody td:nth-child(1)'), '::before').content === '"Tipo"',
+      small: [...document.querySelectorAll('main button, main a.pf-button')].filter((node) => {
+        const box = node.getBoundingClientRect();
+        return box.width > 0 && box.height < 44;
+      }).length,
+    }));
+    expect(layout).toEqual({ overflow: false, headerHidden: true, cards: true, small: 0 });
+  });
+});

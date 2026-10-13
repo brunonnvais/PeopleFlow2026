@@ -10,6 +10,7 @@ import { collaboratorsPage } from './pages/collaborators.js';
 import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborator.js';
 import { profilesPage, profileDetailPage, profileFormPage } from './pages/profiles.js';
 import { importPreviewPage, importUploadPage } from './pages/imports.js';
+import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
 
 let currentUser = null;
 let returnTo = '/';
@@ -38,6 +39,8 @@ const pages = {
   profileDetail: (route, context) => profileDetailPage(route.params.id, context),
   importUpload: (_route, context) => importUploadPage(context),
   importPreview: (route, context) => importPreviewPage(route.params.id, context),
+  esocialUpload: (_route, context) => esocialUploadPage(context),
+  esocialResult: (route, context) => esocialResultPage(route.params.id, context),
   login: () => loginPage({ onSuccess: () => start(returnTo, { focus: true }) }),
   notFound: () => [
     el('h1', {}, ['Página não encontrada']),

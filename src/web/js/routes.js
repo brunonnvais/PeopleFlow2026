@@ -37,6 +37,8 @@ export const ROUTES = Object.freeze([
     page: 'importPreview',
     section: '/importacoes/colaboradores',
   },
+  { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
+  { pattern: new RegExp(`^/esocial/${ID}$`), title: 'Resultado da checagem eSocial', page: 'esocialResult', section: '/esocial' },
   { path: LOGIN_PATH, title: 'Entrar', page: 'login', public: true },
 ]);
 

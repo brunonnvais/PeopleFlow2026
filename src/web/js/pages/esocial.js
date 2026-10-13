@@ -1,0 +1,185 @@
+// F41 fase A — Checagem eSocial só na leitura (plano docs/planos/f41-checagem-esocial.md): o DP envia XML (fictícios nesta
+// fase) e vê as divergências com o cadastro. Nada é gravado; nenhum valor do S-1200 é lido (P-72). Sem regra de negócio:
+// leitura, comparação e permissões são do servidor. A tela confere quantidade, tamanho e UTF-8 só para avisar antes.
+import { el } from '../dom.js';
+import { stateView } from '../components/state.js';
+import { createStatusRegion } from '../components/form-status.js';
+import { createGrid } from '../components/grid.js';
+import { requestJson } from '../api.js';
+
+const MAX_FILES = 50;
+const MAX_BYTES = 100 * 1024;
+const VIEW_ONLY = 'Enviar XML para checagem exige a permissão "Checagem eSocial — criar". Cada checagem é vista só por quem a enviou.';
+const can = (user, permission) => (user?.permissions ?? []).includes(permission);
+const toUpload = () => el('a', { href: '/esocial', 'data-link': '', class: 'pf-back-link' }, ['‹ Fazer outra checagem']);
+
+function rulesNotice() {
+  return el('div', { class: 'pf-d10', role: 'note' }, [
+    el('strong', {}, ['Só leitura, somente XML fictícios: ']),
+    'nada é gravado no cadastro. Até o registro LGPD (P-25/P-26) nenhum XML real pode ser enviado. ',
+    'Eventos S-2200, S-2299 e S-1200, em UTF-8; até 50 arquivos de 100 KB por envio. ',
+    'Os valores do S-1200 não são lidos: a comparação de salário está pendente (P-28). A assinatura digital não é verificada (P-29).',
+  ]);
+}
+
+/** Bytes → base64 (em partes, para não estourar a pilha com arquivos de 100 KB). */
+function toBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  }
+
+  return btoa(binary);
+}
+
+/** Primeiro problema que a tela já consegue apontar (o servidor confere tudo de novo). */
+async function firstProblem(files) {
+  if (files.length === 0) return 'Escolha os arquivos XML.';
+  if (files.length > MAX_FILES) return `Envie de 1 a ${MAX_FILES} arquivos XML.`;
+  for (const file of files) {
+    if (file.size > MAX_BYTES) return `O arquivo "${file.name}" passa de 100 KB.`;
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+    } catch {
+      return `O arquivo "${file.name}" não está em UTF-8. Salve o XML em UTF-8.`;
+    }
+  }
+
+  return null;
+}
+
+// ---------------------------------------------------------------- Enviar
+export function esocialUploadPage({ user, navigate }) {
+  const title = el('h1', {}, ['Checagem eSocial']);
+  if (!can(user, 'esocial:create')) {
+    return can(user, 'esocial:view')
+      ? [title, stateView('empty', VIEW_ONLY)]
+      : [title, stateView('denied', 'Você não tem permissão para a checagem eSocial.')];
+  }
+
+  const status = createStatusRegion();
+  const input = el('input', {
+    id: 'pf-esocial-arquivos',
+    name: 'arquivos',
+    type: 'file',
+    multiple: '',
+    accept: '.xml,text/xml,application/xml',
+    'aria-describedby': 'pf-esocial-arquivos-dica',
+  });
+  const send = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Checar']);
+  const form = el('form', { class: 'pf-form', novalidate: '' }, [
+    el('div', { class: 'pf-field' }, [
+      el('label', { for: input.id }, ['Arquivos XML']),
+      el('p', { id: 'pf-esocial-arquivos-dica', class: 'pf-field-hint' }, [
+        'Gere os XML de exemplo com "npm run esocial:exemplos" (pasta exemplos-esocial; envie juntos os arquivos de uma subpasta).',
+      ]),
+      input,
+    ]),
+    el('div', { class: 'pf-form-actions' }, [send]),
+  ]);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (send.disabled) return;
+    status.clear();
+    const files = [...(input.files ?? [])];
+    const problem = await firstProblem(files);
+    if (problem) {
+      status.error(problem);
+      if (files.length === 0) input.focus();
+      return;
+    }
+
+    send.disabled = true;
+    send.textContent = 'Lendo os arquivos…';
+    const arquivos = await Promise.all(files.map(async (file) => ({ nome: file.name, conteudo: toBase64(await file.arrayBuffer()) })));
+    const { status: code, body } = await requestJson('POST', '/api/esocial/checagens', { arquivos });
+    send.disabled = false;
+    send.textContent = 'Checar';
+    if (code === 200) {
+      navigate(`/esocial/${encodeURIComponent(body.id)}`);
+      return;
+    }
+
+    if (code === 401) {
+      window.location.reload();
+      return;
+    }
+
+    status.error(
+      code === 0 ? 'Não foi possível conectar ao servidor. Nada foi enviado.' : (body.error ?? 'Não foi possível ler os arquivos.'),
+    );
+  });
+
+  return [title, rulesNotice(), status.node, form];
+}
+
+// ---------------------------------------------------------------- Resultado
+export function esocialResultPage(id, { user }) {
+  const title = el('h1', {}, ['Resultado da checagem eSocial']);
+  const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando a checagem…')]);
+  if (!can(user, 'esocial:view')) {
+    body.replaceChildren(stateView('denied', 'Você não tem permissão para ver esta checagem.'));
+    return [title, body];
+  }
+
+  async function load() {
+    const { status, body: data } = await requestJson('GET', `/api/esocial/checagens/${encodeURIComponent(id)}`);
+    if (status !== 200) {
+      const message =
+        status === 404
+          ? 'Checagem não encontrada. Só quem enviou os arquivos vê a checagem.'
+          : status === 403
+            ? 'Você não tem permissão para ver esta checagem.'
+            : (data?.error ?? 'Não foi possível carregar a checagem. Verifique a conexão e tente novamente.');
+      body.replaceChildren(stateView(status === 404 ? 'notFound' : status === 403 ? 'denied' : 'error', message, [toUpload()]));
+      return;
+    }
+
+    const totals = data.totais;
+    const summary = el('dl', { class: 'pf-details' });
+    for (const [label, value] of [
+      ['Arquivos', data.arquivo],
+      ['Arquivos enviados', totals.arquivos],
+      ['S-2200 lidos', totals.eventos.s2200],
+      ['S-2299 lidos', totals.eventos.s2299],
+      ['S-1200 lidos', totals.eventos.s1200],
+      ['Divergências', totals.divergencias],
+      ['Avisos', totals.avisos],
+      ['Arquivos recusados', totals.recusados],
+    ]) {
+      summary.append(el('dt', {}, [label]), el('dd', {}, [String(value)])); // sempre texto (nome do arquivo)
+    }
+
+    const pending = el(
+      'ul',
+      {},
+      data.pendencias.map((item) => el('li', {}, [`${item.tema} (${item.pergunta})`])),
+    );
+    body.replaceChildren(
+      el('div', { class: 'pf-detail-actions' }, [toUpload()]),
+      summary,
+      el('div', { class: 'pf-import-commit-off', role: 'note' }, [
+        el('strong', {}, ['Só leitura: ']),
+        'nada foi gravado no cadastro. Não há "marcar como resolvida" nesta fase.',
+      ]),
+      el('h2', {}, ['Relatório: divergências, avisos e erros']),
+      el('p', { class: 'pf-muted' }, [
+        'O relatório mostra a matrícula do cadastro e o tipo da ocorrência; nunca CPF, valores do XML ou valores do S-1200.',
+      ]),
+      createGrid({
+        endpoint: `/api/esocial/checagens/${encodeURIComponent(id)}/relatorio`,
+        exportEndpoint: `/api/esocial/checagens/${encodeURIComponent(id)}/relatorio.csv`,
+        label: 'ocorrências da checagem',
+        singular: 'ocorrência',
+        emptyText: 'Nenhuma divergência, aviso ou erro.',
+      }),
+      el('h2', {}, ['Pendências desta fase']),
+      pending,
+    );
+  }
+
+  load();
+  return [title, body];
+}

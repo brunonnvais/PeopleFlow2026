@@ -1,0 +1,136 @@
+// F41 fase A sobre a composição REAL (composition.js), Prisma e MySQL 8.4 (banco descartável pf_test_*; nunca Development).
+// Checagem só na leitura: nada gravado no cadastro, nos eventos nem na auditoria; nenhum valor do S-1200 guardado (P-72);
+// fora de dev/teste responde 503. XML e usuários FICTÍCIOS; senha gerada no teste.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createTestDatabase } from '../helpers/test-database.js';
+import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
+import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
+import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/prisma-credential-store.js';
+import { composeApp } from '../../src/server/composition.js';
+import { createLogger } from '../../src/server/logger.js';
+import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
+import { fictitiousCollaborators } from '../../scripts/lib/fictitious-collaborators.js';
+import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+
+let database;
+const password = `Senha-${randomBytes(12).toString('base64url')}`;
+const samples = Object.fromEntries(esocialSamples().map((sample) => [sample.folder, sample]));
+const payload = (folder) => ({
+  arquivos: samples[folder].files.map(({ name, bytes }) => ({ nome: name, conteudo: bytes.toString('base64') })),
+});
+
+before(async () => {
+  database = await createTestDatabase();
+  const context = createPrismaContext(database.prisma);
+  await seedFictitiousUsers({
+    access: createPrismaAccessStore(context),
+    credentials: createPrismaCredentialStore(context),
+    password,
+    newId: randomUUID,
+  });
+});
+
+after(async () => {
+  await database?.drop();
+});
+
+async function withApp(environment, run) {
+  const app = composeApp({
+    prisma: database.prisma,
+    logger: createLogger({ sink: () => {} }),
+    config: {
+      environment,
+      trustProxy: 'loopback',
+      auth: { jwtSecret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10, publicOrigin: null },
+    },
+  });
+  const server = createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const sessions = new Map();
+  const cookieOf = async (login) => {
+    if (!sessions.has(login)) {
+      const response = await fetch(`${base}/api/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: base },
+        body: JSON.stringify({ login, password }),
+      });
+      assert.equal(response.status, 204, login);
+      sessions.set(login, response.headers.getSetCookie()[0].split(';')[0]);
+    }
+
+    return sessions.get(login);
+  };
+  const get = async (path, login) => fetch(`${base}${path}`, { headers: { cookie: await cookieOf(login) } });
+  const send = async (method, path, login, body) =>
+    fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', origin: base, cookie: await cookieOf(login) },
+      body: JSON.stringify(body),
+    });
+  try {
+    await run({ get, send });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+const count = async (table) => Number((await database.prisma.$queryRawUnsafe(`SELECT COUNT(*) AS n FROM \`${table}\``))[0].n);
+const counts = async () => ({
+  collaborators: await count('collaborators'),
+  events: await count('esocial_events'),
+  audit: await count('audit_entries'),
+});
+
+test('F41-TC-060 MySQL: checagem do DP aponta a divergência e NÃO grava cadastro, eventos nem auditoria; sem valores guardados', async () => {
+  await withApp('test', async ({ get, send }) => {
+    const { input } = fictitiousCollaborators(4)[3]; // F-0004, como no seed fictício
+    const created = await send('POST', '/api/colaboradores', 'dp.ficticio', {
+      matricula: input.registration,
+      admissao: input.admissionDate,
+      funcao: input.jobFunction,
+      vinculo: input.employmentType,
+      unidade: input.unit,
+      situacao: 'ativo',
+    });
+    assert.equal(created.status, 201);
+    const before = await counts();
+
+    const response = await send('POST', '/api/esocial/checagens', 'dp.ficticio', payload('04-funcao-diferente'));
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.totais.divergencias, 1);
+    const report = await (await get(`/api/esocial/checagens/${body.id}/relatorio`, 'dp.ficticio')).json();
+    assert.deepEqual(
+      report.itens.map((item) => [item.tipo, item.matricula]),
+      [['divergencia', 'F-0004']],
+    );
+    assert.deepEqual(await counts(), before); // nada gravado
+
+    await send('POST', '/api/esocial/checagens', 'dp.ficticio', payload('06-salario-pendente-p28'));
+    const stored = JSON.stringify(
+      await database.prisma.$queryRawUnsafe(
+        "SELECT CAST(`rows` AS CHAR) AS r, CAST(`totals` AS CHAR) AS t FROM `import_executions` WHERE `layout` = 'esocial-checagem'",
+      ),
+    );
+    for (const forbidden of ['1234.56', '2345.67', '321.09', '12345678900', 'Pessoa Fictícia']) {
+      assert.ok(!stored.includes(forbidden), forbidden);
+    }
+
+    for (const login of ['admin.ficticio', 'rh.ficticio', 'gestor.ficticio', 'colaborador.ficticio']) {
+      assert.equal((await send('POST', '/api/esocial/checagens', login, payload('04-funcao-diferente'))).status, 403, login);
+    }
+  });
+});
+
+test('F41-TC-061 MySQL produção: a checagem responde 503 (registro LGPD pendente) e nada é guardado', async () => {
+  await withApp('production', async ({ send }) => {
+    const checks = await count('import_executions');
+    const response = await send('POST', '/api/esocial/checagens', 'dp.ficticio', payload('04-funcao-diferente'));
+    assert.equal(response.status, 503);
+    assert.equal(await count('import_executions'), checks);
+  });
+});
