@@ -94,19 +94,5 @@ export function createAuthorizer({ store, combineProfiles }) {
         throw new AccessDeniedError();
       }
     },
-
-    /**
-     * O usuário ativo tem um perfil OFICIAL ativo com esta identidade técnica estável (systemKey)?
-     * Uso restrito a regras da baseline que nomeiam um perfil oficial (ex.: F41 "S-1200 só ao perfil DP").
-     * A systemKey só existe nos perfis do seed e não pode ser criada nem alterada pela aplicação.
-     */
-    async hasActiveSystemProfile(identity, systemKey) {
-      if (typeof systemKey !== 'string' || systemKey === '') {
-        return false;
-      }
-
-      const resolved = await resolve(identity);
-      return resolved !== null && resolved.activeProfiles.some((profile) => profile.systemKey === systemKey);
-    },
   });
 }

@@ -38,8 +38,8 @@ export const MODULES = Object.freeze({
   parameters: Object.freeze({ label: 'Parametrização', feature: 'F36', actions: Object.freeze(['view', 'edit']) }),
   imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create']) }),
   esocial: Object.freeze({ label: 'Checagem eSocial', feature: 'F41', actions: Object.freeze(['view', 'create']) }),
-  // O salário do S-1200 NÃO é permissão concedível: a baseline diz "só ao perfil DP" (F41/D39). Regra própria em
-  // core/esocial/s1200-salary-policy.js, pela identidade técnica do perfil oficial (systemKey), nunca pelo texto visível.
+  // Valor do S-1200: nesta fase NINGUÉM vê (descartado após a leitura, P-72). Quando P-28/P-48 forem decididas, o acesso
+  // virá de uma permissão desta matriz — nunca do código do perfil.
 });
 
 /** Matriz da tela de perfis: módulo × ações usadas, na ordem do catálogo. */

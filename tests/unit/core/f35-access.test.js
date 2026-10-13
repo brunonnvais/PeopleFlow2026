@@ -54,7 +54,7 @@ test('F35-TC-003 perfis oficiais têm identidade técnica estável (systemKey), 
 
   // O texto visível do perfil não importa: renomear o DP oficial mantém a identidade técnica.
   await world.store.updateProfile({ ...dp, name: 'Folha de Pagamento', code: 'FOLHA_PGTO', version: 2 }, 1);
-  assert.equal(await world.authorizer.hasActiveSystemProfile(world.identity('dp'), SYSTEM_PROFILE_KEYS.dp), true);
+  assert.equal((await world.store.getProfile(world.profileIds.get('DP'))).systemKey, SYSTEM_PROFILE_KEYS.dp);
 });
 
 test('F35-TC-018 múltiplos perfis: UNIÃO é [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (P-47), injetada e substituível', async () => {

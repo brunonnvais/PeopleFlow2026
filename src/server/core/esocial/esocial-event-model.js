@@ -102,3 +102,25 @@ export function eventReferences(event) {
 
   return [{ cpf: event.cpf, registration: event.registration, employer: event.employer }];
 }
+
+/**
+ * Evento SEM valores salariais (P-72): o salário fixo do S-2200 e o valor de cada rubrica do S-1200 são descartados logo
+ * depois da leitura. Nesta fase ninguém vê esses valores — nem o DP; a comparação de salário fica pendente (P-28).
+ * Quando P-28 e P-48 forem decididas, o acesso virá de uma permissão da matriz, nunca do código do perfil.
+ */
+export function withoutSalaryValues(event) {
+  if (event.type === 'S-2200') {
+    const rest = { ...event };
+    delete rest.fixedSalary;
+    return rest;
+  }
+
+  if (event.type === 'S-1200') {
+    return {
+      ...event,
+      items: event.items.map((item) => ({ registration: item.registration, rubric: item.rubric, rubricTable: item.rubricTable })),
+    };
+  }
+
+  return event;
+}

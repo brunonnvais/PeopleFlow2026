@@ -1,7 +1,7 @@
 // F41 — checagem eSocial com XML SINTÉTICO. Sem portal, sem API, nenhum dado real.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parseXml } from '../../../src/server/adapters/esocial-xml/synthetic-xml-reader.js';
 import {
   APPROVED_FOR_REAL_ESOCIAL_XML,
@@ -94,7 +94,7 @@ const SCENARIO_FILES = [
   ],
 ].map(([fileName, content]) => ({ fileName, content }));
 
-async function setup({ salaryPolicy = SALARY_POLICY } = {}) {
+async function setup() {
   const world = await createAccessWorld();
   const collaboratorStore = createMemoryCollaboratorStore();
   const collaborators = createCollaboratorService({
@@ -134,7 +134,6 @@ async function setup({ salaryPolicy = SALARY_POLICY } = {}) {
     eventReader: syntheticEsocialEventReader,
     environment: 'test',
     matchKey: MATCH_BY_REGISTRATION,
-    salaryPolicy,
     comparisonScope: WHOLE_REGISTRY,
   });
   return { world, service, eventStore, collaboratorStore, collaborators, dp };
@@ -211,7 +210,7 @@ test('F41-TC-003 evento não suportado, elemento obrigatório ausente e data inv
   assert.throws(() => parseEsocialEvent(noId), { code: 'event-incomplete' });
 });
 
-test('F41-TC-004 divergências da baseline: sem S-2200, desligado sem S-2299, função, data e salário diferentes', async () => {
+test('F41-TC-004 divergências da baseline: sem S-2200, desligado sem S-2299, função e data diferentes; salário pendente (P-28)', async () => {
   const { service, dp } = await setup();
   await service.importEventFiles(dp, SCENARIO_FILES, 'corr-xml');
   const result = await service.compare(dp);
@@ -221,18 +220,13 @@ test('F41-TC-004 divergências da baseline: sem S-2200, desligado sem S-2299, fu
     [
       ['T-0002', 'job-function-mismatch'],
       ['T-0002', 'admission-date-mismatch'],
-      ['T-0002', 'salary-mismatch'],
       ['T-0003', 'terminated-without-s2299'],
       ['T-0004', 'admitted-without-s2200'],
     ],
   );
-  const salary = result.divergences.find((d) => d.type === 'salary-mismatch');
-  assert.deepEqual(
-    { period: salary.period, registry: salary.registry, esocial: salary.esocial },
-    { period: '2026-09', registry: 3000, esocial: 3187.55 },
-  );
   const date = result.divergences.find((d) => d.type === 'admission-date-mismatch');
   assert.deepEqual({ registry: date.registry, esocial: date.esocial }, { registry: '2025-02-15', esocial: '2025-02-16' });
+  assert.ok(result.pending.some((item) => item.question === 'P-28')); // salário: pendente, sem divergência
 
   // Sem classificação na baseline (P-46): não vira divergência, mas não é descartado.
   assert.deepEqual(result.unmatchedEvents, [{ type: 'S-2299', eventId: 'ID-D5', question: 'P-46' }]);
@@ -243,16 +237,21 @@ test('F41-TC-004 divergências da baseline: sem S-2200, desligado sem S-2299, fu
   assert.ok(result.pending.some((item) => item.question === 'P-38'));
 });
 
-test('F41-TC-005 políticas em aberto: correspondência obrigatória (P-45); sem política salarial a comparação fica pendente (P-28)', async () => {
+test('F41-TC-005 comparação pura: correspondência obrigatória (P-45); com política salarial de TESTE (P-28) aponta salário diferente', () => {
   assert.throws(
     () => compareRegistryWithEsocial({ collaborators: [], events: [] }),
     (error) => error instanceof PendingDecisionError,
   );
-  const { service, dp } = await setup({ salaryPolicy: null });
-  await service.importEventFiles(dp, SCENARIO_FILES, 'c');
-  const result = await service.compare(dp);
-  assert.ok(!result.divergences.some((d) => d.type === 'salary-mismatch'));
-  assert.ok(result.pending.some((item) => item.question === 'P-28'));
+  // A regra de comparação continua pronta para quando a P-28 for decidida (aqui com eventos montados no teste).
+  const events = SCENARIO_FILES.map(({ content }) => normalizeEsocialEvent(parseEsocialEvent(content)));
+  const collaborators = [
+    { id: 'c1', registration: 'T-0001', admissionDate: '2026-01-10', jobFunction: 'Operador de Empilhadeira', status: 'active' },
+    { id: 'c2', registration: 'T-0002', admissionDate: '2025-02-16', jobFunction: 'Conferente Líder', status: 'active' },
+  ];
+  const result = compareRegistryWithEsocial({ collaborators, events, matchKey: MATCH_BY_REGISTRATION, salaryPolicy: SALARY_POLICY });
+  const salary = result.divergences.find((d) => d.type === 'salary-mismatch');
+  assert.deepEqual({ registration: salary.registration, period: salary.period }, { registration: 'T-0002', period: '2026-09' });
+  assert.ok(!result.pending.some((item) => item.question === 'P-28'));
 });
 
 test('F41-TC-006 reimportar o mesmo XML não duplica; auditoria sem CPF e sem salário', async () => {
@@ -292,60 +291,52 @@ test('F41-TC-007 arquivo inválido é relatado por arquivo, sem valores; os dema
   assert.equal(result.signatureVerified, false);
 });
 
-/** Concede, como DADO, ver a checagem e o cadastro a um perfil (para isolar a regra do salário do S-1200). */
+/** Concede, como DADO, ver a checagem e o cadastro a um perfil. */
 async function grantCheckView(world, profileId) {
   await world.store.addGrant({ profileId, module: 'esocial', action: 'view' });
   await world.store.addGrant({ profileId, module: 'collaborators', action: 'view' });
 }
 
-const SALARY_VALUES = ['3187.55', '2500', 'fixedSalary', 'salary-mismatch'];
+const SALARY_VALUES = ['3187.55', '3187', '2500', '312.4', 'fixedSalary', '"amount"', 'salary-mismatch'];
 const leaksSalary = (value) => SALARY_VALUES.some((needle) => JSON.stringify(value).includes(needle));
 
-test('F41-TC-008 S-1200 só para o perfil oficial DP: DP vê; ADMIN, RH, GESTOR e COLABORADOR não, mesmo vendo a checagem', async () => {
-  const { world, service, dp } = await setup();
+test('F41-TC-008 P-72: valores do S-1200 e salário fixo do S-2200 descartados após a leitura — NINGUÉM vê, nem o DP', async () => {
+  const { world, service, eventStore, dp } = await setup();
   await service.importEventFiles(dp, SCENARIO_FILES, 'c');
-  assert.ok(leaksSalary(await service.compare(dp)) && JSON.stringify(await service.listEvents(dp)).includes('3187.55'));
+  assert.ok(!leaksSalary(await eventStore.list()), 'nada guardado');
+  assert.ok(!leaksSalary(await world.audit.list()), 'nada na auditoria');
+  assert.ok(!leaksSalary(await service.compare(dp)), 'DP: comparação sem salário');
+  assert.ok(!leaksSalary(await service.listEvents(dp)), 'DP: eventos sem salário');
+  assert.ok((await service.listEvents(dp)).filter((e) => e.type === 'S-1200').every((e) => e.amountsHidden === true));
 
   for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
     await grantCheckView(world, world.profileIds.get(USERS[key].profile));
     const viewer = world.identity(key);
-    assert.ok(!leaksSalary(await service.compare(viewer)), `${key}: comparação sem salário`);
-    const events = await service.listEvents(viewer);
-    assert.ok(!leaksSalary(events), `${key}: eventos sem salário`);
-    assert.ok(events.filter((e) => e.type === 'S-1200').every((e) => e.amountsHidden === true));
+    assert.ok(!leaksSalary(await service.compare(viewer)), key);
+    assert.ok(!leaksSalary(await service.listEvents(viewer)), key);
   }
 
   const allEvents = JSON.stringify([...(await service.listEvents(dp)), ...(await service.listEvents(world.identity('rh')))]);
   assert.ok(!allEvents.includes('11111111111'), 'CPF nunca é devolvido');
 });
 
-test('F41-TC-014 perfil personalizado não obtém o salário do S-1200 por permissão, nem com todas as permissões do catálogo', async () => {
+test('F41-TC-014 P-72: não existe regra por perfil — nem o perfil oficial DP nem um perfil com TODAS as permissões vê salário', async () => {
   const { world, service, dp } = await setup();
   await service.importEventFiles(dp, SCENARIO_FILES, 'c');
-  await world.store.insertProfile({ id: 'p-folha', systemKey: null, code: 'FOLHA', name: 'DP', active: true, version: 1 });
+  await world.store.insertProfile({ id: 'p-folha', systemKey: null, code: 'FOLHA', name: 'Folha', active: true, version: 1 });
   for (const module of Object.keys(MODULES)) {
     for (const action of Object.keys(ACTIONS)) {
       await world.store.addGrant({ profileId: 'p-folha', module, action });
     }
   }
 
-  await world.store.saveUser({ id: 'u-folha', active: true, profileIds: ['p-folha'] });
+  await world.store.saveUser({ id: 'u-folha', active: true, profileIds: ['p-folha', world.profileIds.get('DP')] });
   const folha = { userId: 'u-folha' };
   assert.ok(!leaksSalary(await service.compare(folha)));
   assert.ok(!leaksSalary(await service.listEvents(folha)));
-
-  // Não existe permissão concedível de "remuneração do S-1200" no catálogo.
-  assert.ok(!Object.keys(MODULES).some((module) => module.includes('remuneration')));
-});
-
-test('F41-TC-015 DP oficial perde o salário se o perfil DP ou o usuário ficar inativo (falha segura)', async () => {
-  const { world, service, dp } = await setup();
-  await service.importEventFiles(dp, SCENARIO_FILES, 'c');
-  await world.store.saveUser({ id: 'u-dp-rh', active: true, profileIds: [world.profileIds.get('DP'), world.profileIds.get('RH')] });
-  const dpProfile = await world.store.getProfile(world.profileIds.get('DP'));
-  await world.store.updateProfile({ ...dpProfile, active: false, version: 2 }, 1);
-  await grantCheckView(world, world.profileIds.get('RH'));
-  assert.ok(!leaksSalary(await service.listEvents({ userId: 'u-dp-rh' })));
+  // O autorizador não tem mais consulta por perfil oficial, e o núcleo não tem mais a política por systemKey.
+  assert.equal('hasActiveSystemProfile' in world.authorizer, false);
+  assert.equal(existsSync(new URL('../../../src/server/core/esocial/s1200-salary-policy.js', import.meta.url)), false);
 });
 
 test('F41-TC-009 autorização: só quem tem permissão importa e consulta', async () => {
@@ -496,7 +487,7 @@ test('F41-TC-017 o núcleo não confia no leitor: evento normalizado malformado 
   assert.throws(() => normalizeEsocialEvent(null), { code: 'event-invalid' });
 });
 
-test('F41-TC-018 leitor que muda o tipo entre leituras (getter) não faz o salário do S-1200 vazar para quem não é DP', async () => {
+test('F41-TC-018 leitor que muda o tipo entre leituras (getter) não faz valor do S-1200 vazar', async () => {
   const { world, eventStore, collaborators, dp } = await setup();
   let reads = 0;
   const trickyReader = {
@@ -523,10 +514,10 @@ test('F41-TC-018 leitor que muda o tipo entre leituras (getter) não faz o salá
     comparisonScope: WHOLE_REGISTRY,
   });
   await service.importEventFiles(dp, [{ fileName: 'x', content: '' }], 'c');
-  await grantCheckView(world, world.profileIds.get('RH'));
-  const events = await service.listEvents(world.identity('rh'));
+  const events = await service.listEvents(dp);
   assert.ok(!JSON.stringify(events).includes('"amount"'));
   assert.ok(events.every((event) => event.type !== 'S-2200' || (!('items' in event) && !('period' in event))));
+  assert.ok(!JSON.stringify(await eventStore.list()).includes('"amount"'));
 });
 
 test('F41-TC-019 leitor não aprovado para XML real só monta em development/test; aprovado monta em produção', async () => {
