@@ -42,7 +42,7 @@ quantidade) recusa o envio inteiro, citando o arquivo.
 - **Checagem visível só para quem enviou** (404 para outros).
 - **Relatório sem valores do XML:** nem CPF, nem função ou data do XML, nem valores do S-1200. A coluna "Matrícula" traz
   a matrícula **do cadastro** (para localizar o colaborador); as divergências dizem o quê ("Função diferente entre o
-  cadastro e o S-2200"), e o DP confere no cadastro e no XML. [DECISÃO PROVISÓRIA — confirmar] (P-71).
+  cadastro e o S-2200"), e o DP confere no cadastro e no XML. [DECISÃO PROVISÓRIA do Bruno, QA de 13/10/2026] (P-71).
 - CSV do relatório com fórmulas neutralizadas; nome do arquivo tratado como texto não confiável (sem caminho, sem
   controle, até 120 caracteres).
 - Reenviar o mesmo evento (mesmo Id) no mesmo envio: considerado uma vez, com aviso (F41-RN-003).
@@ -62,7 +62,8 @@ Quem tem só "ver": vê a tela com a explicação de que enviar exige "criar" (n
   cadastro, P-62). Depende da P-24 (item 2 da pauta).
 - **Conjunto comparado (P-44):** só os colaboradores **citados nos arquivos do envio**. Assim, "admitido sem S-2200"
   aparece para quem tem S-2299 ou S-1200 no envio mas nenhum S-2200; "desligado sem S-2299", para o desligado do
-  cadastro citado no envio sem S-2299. Comparar o cadastro inteiro depende da P-44.
+  cadastro citado no envio sem S-2299. Comparar o cadastro inteiro depende da P-44. Mantida pelo Bruno no QA de 13/10/2026
+  como decisão provisória.
 
 ## 7. Fluxo, telas e API
 - Menu **"Checagem eSocial"** → `/esocial`: escolha de um ou mais `.xml`, aviso fixo (só fictícios, limites, salário
