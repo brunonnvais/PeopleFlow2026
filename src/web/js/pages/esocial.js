@@ -171,8 +171,9 @@ export function esocialResultPage(id, { user }) {
       createGrid({
         endpoint: `/api/esocial/checagens/${encodeURIComponent(id)}/relatorio`,
         exportEndpoint: `/api/esocial/checagens/${encodeURIComponent(id)}/relatorio.csv`,
-        label: 'ocorrências da checagem',
+        label: 'ocorrências',
         singular: 'ocorrência',
+        gender: 'f',
         emptyText: 'Nenhuma divergência, aviso ou erro.',
       }),
       el('h2', {}, ['Pendências desta fase']),

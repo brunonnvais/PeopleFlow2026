@@ -75,6 +75,8 @@ test.describe('DP envia arquivos fictícios', () => {
     await expect(page.getByText('Linha 1 = cabeçalho; linha 2 = primeira linha de dados (como no Excel).').first()).toBeVisible();
     const rows = page.locator('section.pf-grid').first().locator('tbody tr');
     await expect(rows).toHaveCount(3);
+    await expect(page.locator('section.pf-grid [aria-live]').first()).toHaveText('3 erros e avisos encontrados.');
+    expect(await page.locator('section.pf-grid [id*=" "]').count()).toBe(0); // ids sem espaço (rótulos e foco)
     await expect(rows.nth(1)).toContainText('=1+1'); // exibido como texto
     await expect(rows.nth(2)).toContainText('4'); // a 3ª linha de dados é a linha 4, apesar da quebra dentro de aspas
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).first().click()]);

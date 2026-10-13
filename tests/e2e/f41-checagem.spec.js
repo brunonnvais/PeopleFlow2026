@@ -56,6 +56,7 @@ test.describe('DP checa XML fictícios', () => {
     await expect(page.locator('.pf-details dt:has-text("Divergências") + dd')).toHaveText('1');
     await expect(reportRows(page)).toHaveCount(1);
     await expect(reportRows(page).first()).toContainText('F-0004');
+    await expect(page.locator('section.pf-grid [aria-live]')).toHaveText('1 ocorrência encontrada.'); // concordância
     await expect(reportRows(page).first()).toContainText('Função diferente entre o cadastro e o S-2200');
     await expect(page.locator('main')).not.toContainText('Supervisor Fictício'); // valor do XML nunca aparece
     await expect(page.getByText('Comparação de salário (os valores do S-1200 não são lidos) (P-28)')).toBeVisible();

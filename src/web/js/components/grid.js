@@ -31,6 +31,7 @@ const hasFilters = (params) => [...params.keys()].some((key) => key === 'busca' 
  * @param {{ endpoint: string, exportEndpoint: string, label: string, singular: string, emptyText: string, filteredEmptyText?: string,
  *           primaryAction?: Node, rowAction?: (item: object) => Node }} options
  *   label/singular: nome da lista no plural e no singular (ex.: "colaboradores"/"colaborador"), no resumo e no anúncio.
+ *   gender: 'm' (padrão) ou 'f' — concordância do anúncio ("1 ocorrência encontrada").
  *   primaryAction: ação principal na barra (ex.: "Novo colaborador"), já filtrada por permissão pela tela.
  *   rowAction: ação de cada linha (ex.: "Visualizar"); coluna "Ações" no desktop, botão no fim do cartão no celular.
  */
@@ -46,7 +47,15 @@ export function createGrid({
   filteredEmptyText = 'Nenhum resultado para a busca e os filtros aplicados.',
   primaryAction = null,
   rowAction = null,
+  gender = 'm',
 }) {
+  // Base dos ids dos campos: o nome da lista sem acento e sem espaço (ex.: "erros e avisos" → "erros-e-avisos"); um id com
+  // espaço quebra o "for" dos rótulos e a volta do foco depois de ordenar.
+  const idBase = label
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .toLowerCase();
   const root = el('section', { class: 'pf-grid', 'aria-label': `Lista de ${label}` });
   const live = el('p', { class: 'pf-visually-hidden', 'aria-live': 'polite' });
   const notice = el('div', { class: 'pf-grid-notice' });
@@ -90,7 +99,7 @@ export function createGrid({
   function buildToolbar(canExport) {
     const params = currentParams();
     const form = el('form', { class: 'pf-grid-form', role: 'search' });
-    const searchId = `${label}-busca`;
+    const searchId = `${idBase}-busca`;
     const search = el('div', { class: 'pf-grid-search' }, [
       el('label', { for: searchId, class: 'pf-visually-hidden' }, [`Buscar ${label}`]),
       el('input', {
@@ -104,7 +113,7 @@ export function createGrid({
       el('button', { type: 'submit', class: 'pf-button' }, [searchIcon(), 'Filtrar']),
     ]);
 
-    const panelId = `${label}-filtros`;
+    const panelId = `${idBase}-filtros`;
     const activeFilters = [...params.keys()].filter((key) => key.startsWith('filtro.'));
     const activeCount = new Set(activeFilters.map((key) => key.split('.')[1])).size;
     const toggle = el(
@@ -156,7 +165,7 @@ export function createGrid({
   }
 
   function filterField(column, params, form) {
-    const id = `${label}-filtro-${column.chave}`;
+    const id = `${idBase}-filtro-${column.chave}`;
     const name = `filtro.${column.chave}`;
     if (column.tipo === 'lista') {
       const selected = new Set(params.getAll(name));
@@ -191,25 +200,25 @@ export function createGrid({
   /** Celular: ordenação por seletor (o cabeçalho da tabela não aparece nos cartões). */
   function mobileSort() {
     const params = currentParams();
-    const sortSelect = el('select', { id: `${label}-ordem`, name: 'ordem' });
+    const sortSelect = el('select', { id: `${idBase}-ordem`, name: 'ordem' });
     for (const column of columns.filter((candidate) => candidate.classificavel)) {
       const option = el('option', { value: column.chave }, [column.rotulo]);
       option.selected = column.chave === (params.get('ordem') ?? columns.find((c) => c.classificavel)?.chave);
       sortSelect.append(option);
     }
 
-    const directionSelect = el('select', { id: `${label}-direcao`, name: 'direcao' }, [
+    const directionSelect = el('select', { id: `${idBase}-direcao`, name: 'direcao' }, [
       el('option', { value: 'asc' }, ['Crescente']),
       el('option', { value: 'desc' }, ['Decrescente']),
     ]);
     directionSelect.value = params.get('direcao') ?? 'asc';
     const apply = (focus) => go(withParam({ ordem: sortSelect.value, direcao: directionSelect.value, pagina: null }), { focus });
-    sortSelect.addEventListener('change', () => apply(`#${label}-ordem`));
-    directionSelect.addEventListener('change', () => apply(`#${label}-direcao`));
+    sortSelect.addEventListener('change', () => apply(`#${idBase}-ordem`));
+    directionSelect.addEventListener('change', () => apply(`#${idBase}-direcao`));
     return el('div', { class: 'pf-grid-mobile-sort' }, [
-      el('label', { for: `${label}-ordem` }, ['Ordenar por']),
+      el('label', { for: `${idBase}-ordem` }, ['Ordenar por']),
       sortSelect,
-      el('label', { for: `${label}-direcao`, class: 'pf-visually-hidden' }, ['Direção']),
+      el('label', { for: `${idBase}-direcao`, class: 'pf-visually-hidden' }, ['Direção']),
       directionSelect,
     ]);
   }
@@ -308,7 +317,7 @@ export function createGrid({
   }
 
   function pager(body, summary, lastPage) {
-    const sizeId = `${label}-tamanho`;
+    const sizeId = `${idBase}-tamanho`;
     const size = el('select', { id: sizeId });
     for (const value of PAGE_SIZES) {
       const option = el('option', { value }, [value]);
@@ -377,7 +386,9 @@ export function createGrid({
       }
 
       renderResults(body);
-      live.textContent = body.total === 1 ? `1 ${singular} encontrado.` : `${count(body.total)} ${label} encontrados.`;
+      // Concordância com o gênero do nome da lista (ex.: "1 ocorrência encontrada", "3 colaboradores encontrados").
+      const found = gender === 'f' ? ['encontrada', 'encontradas'] : ['encontrado', 'encontrados'];
+      live.textContent = body.total === 1 ? `1 ${singular} ${found[0]}.` : `${count(body.total)} ${label} ${found[1]}.`;
       restoreFocus();
       return;
     }
