@@ -9,7 +9,7 @@
 |---|---|---|
 | P-01 | Qual o runtime do back-end? **Node.js confirmado** (versão)? Framework HTTP? | D30 / P1 "Node.js [EM ABERTO], tarefa 0.1" |
 | P-02 a P-13 | Padrão técnico do ImobGest: estrutura de pastas, acesso MySQL, migrations, autenticação, autorização, componentes/grids, APIs, erros, logging, testes, CI/CD, segredos (detalhe no doc 04) | v2.1 exige reaproveitar os componentes/padrões do ImobGest; sem acesso nada foi levantado |
-| **P-30** | **Como teremos acesso ao ImobGest** (repositório, documentação, biblioteca de componentes, pessoa de referência)? | Nenhum acesso disponível nesta máquina |
+| **P-30** | **Como teremos acesso ao ImobGest** (repositório, documentação, biblioteca de componentes, pessoa de referência)? | **Respondida em 08/10/2026:** o padrão do ImobGest foi recebido (`padrao-casa/`; T-01 em `decisoes-em-aberto.md`) |
 | P-15 | Novo repositório para a v2.1 ou o mesmo repositório com o protótipo isolado? | Recomendação: novo repositório (doc 04) |
 | P-16 | A adaptação da definição de pronto (Claude Code → testes → revisão por outro agente/modelo → QA → Bruno aprova → piloto homologa → produção) é aceita como equivalente à regra 9.2? | Regra 9.2 é [PROPOSTA]; nosso cenário não tem "outro desenvolvedor" |
 | D36 | Quais desenvolvedores e com que dedicação? | Sem isso não há prazo (v2.1, Seção 11) |
@@ -25,16 +25,16 @@
 ## Funcionais da M0 (F39, F40, F41) — podem ser respondidas durante a 0.1
 | # | Pergunta |
 |---|---|
-| P-17 | Campos mínimos do F39 além de matrícula, admissão, função, vínculo e unidade: nome, CPF, empresa (os 493 estão em dois códigos de empresa)? |
-| P-18 | "Vínculo" no F39 = CLT apenas, ou também PJ/terceiro (que são F18/F19 na 2.2)? |
+| P-17 | Campos mínimos do F39 além de matrícula, admissão, função, vínculo e unidade: nome, CPF, empresa (os 493 estão em dois códigos de empresa)? (Mesma pergunta que a P-17 em `decisoes-em-aberto.md`, seção E, onde está o efeito no código.) |
+| P-18 | "Vínculo" no F39 = CLT apenas, ou também PJ/terceiro (que são F18/F19 na 2.2)? (Ligada à P-60 em `decisoes-em-aberto.md`: vínculo livre ou lista fechada.) |
 | P-19 | "Unidade" = Filial, Local, ou Ceagesp/Anhanguera? Relação com o centro de custo (que só chega na M1)? |
 | P-20 | "Função" é texto como no Alterdata (D24: dado como está) ou ligada a cargo (F02, M1)? |
 | P-21 | Quem vê o cadastro: RH, GESTOR (só a equipe?), COLABORADOR (só o próprio)? |
-| P-23 | **D10 no cadastro**: quem faz a segunda checagem/aprovação de uma alteração do DP e da carga em lote? Enquanto não houver resposta, o portão existe e nenhum fluxo é inventado (DV-R01) |
-| P-24 | Chave de unicidade/idempotência do colaborador: CPF? matrícula + empresa? |
-| P-28 | F41: comparar "salário diferente" com o quê, se o F39 não guarda salário? |
-| P-29 | F41: versão do leiaute do eSocial; validar assinatura do XML? |
-| P-22 | F41: aceitar "salário do S-1200 só ao perfil DP" como permissão específica concedida ao DP via seed (não regra por nome de perfil)? (DV-R09) |
+| P-23 | **D10 no cadastro**: quem faz a segunda checagem/aprovação de uma alteração do DP e da carga em lote? Enquanto não houver resposta, o portão existe e nenhum fluxo é inventado (DV-R01) (Mesma pergunta que a P-23 em `decisoes-em-aberto.md`, seção E, onde está o efeito no código.) |
+| P-24 | Chave de unicidade/idempotência do colaborador: CPF? matrícula + empresa? (Mesma pergunta que a P-24 em `decisoes-em-aberto.md`, seção E, onde está o efeito no código.) |
+| P-28 | F41: comparar "salário diferente" com o quê, se o F39 não guarda salário? (Mesma pergunta que a P-28 em `decisoes-em-aberto.md`, seção E, onde está o efeito no código.) |
+| P-29 | F41: versão do leiaute do eSocial; validar assinatura do XML? (Mesma pergunta que a P-29 em `decisoes-em-aberto.md`, seção E, onde está o efeito no código.) |
+| P-22 | F41: aceitar "salário do S-1200 só ao perfil DP" como permissão específica concedida ao DP via seed (não regra por nome de perfil)? (DV-R09) **Encaminhada pela P-72 (13/10/2026, `decisoes-em-aberto.md`):** a regra por perfil foi removida; nesta fase ninguém vê o valor; quando P-28 e P-48 forem decididas, o acesso virá de uma permissão da matriz (que pode ser concedida ao DP no seed, como dado). |
 | C.1 #6/#22 | Níveis de sigilo (quantos, o que cada um vê) e combinação de vários perfis |
 
 ## Para a M1 (não bloqueiam a M0)

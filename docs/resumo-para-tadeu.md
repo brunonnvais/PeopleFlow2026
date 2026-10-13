@@ -1,8 +1,10 @@
 # PeopleFlow — onde estamos na primeira entrega (M0)
 
 *13/10/2026 · para o Antonio Tadeu · preparado pelo Bruno.* Tudo o que está abaixo já funciona **só com dados fictícios**
-(algumas dezenas de colaboradores inventados). Nenhum dado real entrou no sistema. A pauta completa, com opções e recomendações, está em
-`docs/pauta-tadeu.md`.
+(algumas dezenas de colaboradores inventados). Nenhum dado real entrou no sistema. A pauta completa, com opções e
+recomendações, está com o Bruno.
+
+**Posso mostrar tudo isso funcionando numa conversa de 30 minutos.**
 
 ## O que o sistema já faz (com dados fictícios)
 - **Entrar no sistema** com usuário e senha próprios, inclusive pelo celular.
@@ -32,8 +34,8 @@
 2. **Se a planilha da carga tiver linhas com erro:** grava as certas e devolve as erradas, ou não grava nada até tudo
    estar certo? Matrícula repetida sempre vai para decisão humana. *(pauta 9)*
 3. **Antes de circular o cronograma:** a primeira onda fica só com esta entrega, como combinado em 08/10, ou inclui
-   centros de custo, organograma, cargos e salários? E o teste da Meire em 29/10 é com dados fictícios ou reais? Se
-   reais, as perguntas 1 e 10 precisam estar resolvidas antes. *(pauta 21 e 22)*
+   centros de custo, organograma, cargos e salários? E o teste da Meire em 29/10 é com dados fictícios ou reais? Sem as
+   respostas 1 e 10, o teste da Meire em 29/10 só pode ser com dados fictícios. *(pauta 21 e 22)*
 4. **Quem gera o arquivo dos 493 e em que formato?** Hoje é o Funcionarios.xls (Excel). O Alterdata exporta direto em
    planilha simples (CSV), ou o DP salva assim pelo Excel? Se o Alterdata exportar, dispensa converter PDF com IA.
    *(pauta 24)*
