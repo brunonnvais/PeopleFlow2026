@@ -1,21 +1,21 @@
 ---
 name: peopleflow
-description: Usar em qualquer tarefa funcional ou técnica do PeopleFlow (baseline v2.3; funcionalidades F01 a F47, fundação, telas, integrações, testes). Obriga especificação → backlog → decisões → perguntas → implementação → testes → revisão independente → QA → homologação; para diante de lacunas e não assume a arquitetura .NET do protótipo.
+description: Usar em qualquer tarefa funcional ou técnica do PeopleFlow (baseline v2.4; funcionalidades F01 a F48, fundação, telas, integrações, testes). Obriga especificação → backlog → decisões → perguntas → implementação → testes → revisão independente → QA → homologação; para diante de lacunas e não assume a arquitetura .NET do protótipo.
 ---
 
-# PeopleFlow (baseline v2.3) — fluxo obrigatório
+# PeopleFlow (baseline v2.4) — fluxo obrigatório
 
 Siga as etapas na ordem. Crie apenas o que a especificação e a tarefa exigirem.
 
 ## 1. Especificação (não codificar ainda)
-1. Identificar a funcionalidade (F01–F47), o grupo e a **entrega** na Seção 12 da v2.3 (`docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.3.md`; a v2.1 é histórica). Se não pertence à entrega atual, **pare** (ordem: 1.0 → 1.1 → 1.2 → 1.3 → 2.1 → … → 3.2).
+1. Identificar a funcionalidade (F01–F48), o grupo e a **entrega** na Seção 12 da v2.4 (`docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.4.pdf`; texto em `.md`; a v2.1 e a v2.3 são históricas). Se não pertence à entrega atual, **pare** (ordem: 1.0 → 1.1 → 1.2 → 1.3 → 2.1 → … → 3.2).
 2. Ler a linha da Seção 6 e todas as seções que citam a funcionalidade (4, 5, 5.1, 5.2, 7, 8, 9, 9.1, 9.2, 10, 11, 12, 13).
 
 ## 2. Backlog
-3. Ler a tarefa no backlog v0.4 (derivado) e em `docs/rebaseline-v2.1/06-backlog-M0.md`. Conferir `docs/rebaseline-v2.1/05-divergencias-documentais.md`: **em divergência, prevalece a v2.3**.
+3. Ler a tarefa no backlog v0.4 (derivado) e em `docs/rebaseline-v2.1/06-backlog-M0.md`. Conferir `docs/rebaseline-v2.1/05-divergencias-documentais.md`: **em divergência, prevalece a v2.4**.
 
 ## 3. Decisões
-4. Verificar D1–D50 (v2.3, Seção 10), `docs/decisoes-em-aberto.md`, `docs/decisoes-tecnicas/` e `docs/padrao-imobgest-pendente.md`. Listar separadamente [DEF], [PROPOSTA], [EM ABERTO] e lacunas.
+4. Verificar D1–D58 (v2.4, Seção 10), `docs/decisoes-em-aberto.md`, `docs/decisoes-tecnicas/` e `docs/padrao-imobgest-pendente.md`. Listar separadamente [DEF], [PROPOSTA], [EM ABERTO] e lacunas.
 
 ## 4. Perguntas
 5. Se faltar decisão para seguir, **pare e pergunte**. Não transformar [PROPOSTA] em [DEF], não resolver [EM ABERTO], não inventar campo, status, perfil, fluxo, aprovação, integração ou componente da casa. Registrar a pergunta em `docs/decisoes-em-aberto.md`. Lacuna que não muda comportamento nem dado sensível: modelar de forma reversível, documentar e seguir.

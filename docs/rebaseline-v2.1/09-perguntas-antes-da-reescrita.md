@@ -17,9 +17,9 @@
 ## Bloqueadoras para a carga com dados reais (0.8) e para fechar a M0
 | # | Pergunta |
 |---|---|
-| P-25 | A conversão PDF → CSV será feita por IA (qual ferramenta, contrato/plano, retenção, autorização, base legal, responsável) ou localmente? (doc 07) **Anotação de 09/10/2026:** o cronograma de 09/10 fixa a importação do Alterdata **em CSV, sem PDF**; se confirmado, a conversão PDF → CSV (e a IA) deixa de ser necessária. **Pendente de confirmação** |
-| P-26 | Quem autoriza formalmente o envio de dados reais e quem é o responsável LGPD? |
-| P-27 | Retenção dos arquivos (PDF, CSV, XML, relatório de erros) no PeopleFlow e fora dele |
+| P-25 | A conversão PDF → CSV será feita por IA (qual ferramenta, contrato/plano, retenção, autorização, base legal, responsável) ou localmente? (doc 07) **Anotação de 09/10/2026:** o cronograma de 09/10 fixa a importação do Alterdata **em CSV, sem PDF**; se confirmado, a conversão PDF → CSV (e a IA) deixa de ser necessária. **Pendente de confirmação** **Respondida pela v2.4 (D52, C1):** conversão por IA (Claude), com uso aprovado pelo Antonio Tadeu; o sistema lê Excel. A retenção continua aberta (P-27). |
+| P-26 | Quem autoriza formalmente o envio de dados reais e quem é o responsável LGPD? **Respondida pela v2.4 (D56, C9):** o encarregado da LGPD é o Antonio Tadeu, que aprova o uso da IA. |
+| P-27 | Retenção dos arquivos (PDF, CSV, XML, relatório de erros) no PeopleFlow e fora dele **Continua em aberto na v2.4 (C9):** "retenção [EM ABERTO]". Bloqueia o registro LGPD completo e, por isso, qualquer dado real. |
 | P-31 | Ambiente de homologação com dados reais: onde, com que controle de acesso? (9.2 exige homologar com dados reais) |
 
 ## Funcionais da M0 (F39, F40, F41) — podem ser respondidas durante a 0.1
@@ -34,7 +34,7 @@
 | P-24 | Chave de unicidade/idempotência do colaborador: CPF? matrícula + empresa? (Mesma pergunta que a P-24 em `decisoes-em-aberto.md`, seção E, onde está o efeito no código.) |
 | P-28 | F41: comparar "salário diferente" com o quê, se o F39 não guarda salário? (Mesma pergunta que a P-28 em `decisoes-em-aberto.md`, seção E, onde está o efeito no código.) |
 | P-29 | F41: versão do leiaute do eSocial; validar assinatura do XML? (Mesma pergunta que a P-29 em `decisoes-em-aberto.md`, seção E, onde está o efeito no código.) |
-| P-22 | F41: aceitar "salário do S-1200 só ao perfil DP" como permissão específica concedida ao DP via seed (não regra por nome de perfil)? (DV-R09) **Encaminhada pela P-72 (13/10/2026, `decisoes-em-aberto.md`):** a regra por perfil foi removida; nesta fase ninguém vê o valor; quando P-28 e P-48 forem decididas, o acesso virá de uma permissão da matriz (que pode ser concedida ao DP no seed, como dado). |
+| P-22 | F41: aceitar "salário do S-1200 só ao perfil DP" como permissão específica concedida ao DP via seed (não regra por nome de perfil)? (DV-R09) **Encaminhada pela P-72 (13/10/2026, `decisoes-em-aberto.md`):** a regra por perfil foi removida; nesta fase ninguém vê o valor; quando P-28 e P-48 forem decididas, o acesso virá de uma permissão da matriz (que pode ser concedida ao DP no seed, como dado). **v2.4 (41, D54):** "ver salário" é permissão dada a grupos; estar no DP não dá acesso por si só. |
 | C.1 #6/#22 | Níveis de sigilo (quantos, o que cada um vê) e combinação de vários perfis |
 
 ## Para a M1 (não bloqueiam a M0)

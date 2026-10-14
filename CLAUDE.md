@@ -1,13 +1,13 @@
-# PeopleFlow — guia para agentes (baseline v2.3)
+# PeopleFlow — guia para agentes (baseline v2.4)
 
 ## 1. O que é
-Sistema de Gestão de Pessoas do Grupo Serbom, construído pela equipe interna com apoio de IA (D36). **47 funcionalidades (F01–F47, v2.3)** em 10 entregas: **1.0 (M0)** → 1.1 (M1) → 1.2 (M2) → 1.3 (M3) → 2.1 → 2.2 → 2.3 → 2.4 → 3.1 → 3.2. Fase 1 em 3 ondas (D43): **Onda 1 = entregas 1.0 e 1.1** (inclui F42–F47 e o organograma gráfico, D46), aceites em 12/11, 10/12 e 26/01. Pilotos: Ivonilda (RH) e Meire (DP). Marco só fecha quando o piloto **usa** a entrega (D37).
+Sistema de Gestão de Pessoas do Grupo Serbom, construído pela equipe interna com apoio de IA (D36). **48 funcionalidades (F01–F48, v2.4)** em 10 entregas: **1.0 (M0)** → 1.1 (M1) → 1.2 (M2) → 1.3 (M3) → 2.1 → 2.2 → 2.3 → 2.4 → 3.1 → 3.2. Fase 1 em 3 ondas (D43): **Onda 1 = entregas 1.0 e 1.1** (inclui F42–F48 e o organograma gráfico, D46, D57), aceites em 12/11, 10/12 e 26/01. Pilotos: Ivonilda (RH) e Meire (DP). Marco só fecha quando o piloto **usa** a entrega (D37).
 
-**Fase atual (14/10/2026):** a M0 está construída com dados fictícios e mesclada na `main` (tags `checkpoint/...`): fundação e login próprio, F38 grids, F39 cadastro, F37 histórico, F35 fase A (perfis), F40 fase A (prévia da importação, sem gravar) e F41 fase A (checagem eSocial só leitura). Gravar de verdade, a carga dos 493 e o acesso dos pilotos dependem das respostas do Tadeu (`docs/pauta-tadeu.md`: P-23, item 9, P-74/P-75, registro LGPD). Decisões em aberto: `docs/decisoes-em-aberto.md`. **Não iniciar a 1.1 (inclusive F42–F47), gestão de usuários, dados reais, XML real do eSocial nem a carga dos 493 sem autorização explícita do Bruno.**
+**Fase atual (14/10/2026):** a M0 está construída com dados fictícios e mesclada na `main` (tags `checkpoint/...`): fundação e login próprio, F38 grids, F39 cadastro, F37 histórico, F35 fase A (perfis), F40 fase A (prévia da importação, sem gravar) e F41 fase A (checagem eSocial só leitura). Em 14/10 o Tadeu respondeu a pauta (v2.4, D51 a D58): dupla checagem com quem aprova o quê, carga tudo ou nada com conferência de 20%, gestão de usuários com e-mail, grupos e "ver salário", chave CPF + empresa, mínimo de LGPD na Onda 1 e teste da Meire em 04/11 com dados reais. Estimativa para 16/10: `docs/estimativa-onda1-16-10.md`. Decisões em aberto: `docs/decisoes-em-aberto.md`. **Não iniciar a 1.1 (inclusive F42–F47), gestão de usuários, dados reais, XML real do eSocial nem a carga dos 493 sem autorização explícita do Bruno.**
 
 ## 2. Fontes (hierarquia)
-1. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.3.md` — **BASELINE VIGENTE desde 14/10/2026 e única fonte de requisitos** (recebida em Markdown; PDF pedido, DV-R26). O extrato `..._Extrato_v2.3_Emenda_e_Organograma` só recorta a v2.3 (em divergência, vale a completa). O que mudou: `docs/rebaseline-v2.3/01-mudancas-e-impacto.md`.
-2. `docs/especificacao/PeopleFlow_Backlog_Fase1_v0.4.pdf` — **DERIVADO** (planejamento). Nunca sobrescreve a v2.3; não cobre F42–F47.
+1. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.4.pdf` — **BASELINE VIGENTE desde 14/10/2026 e única fonte de requisitos** (texto para busca: `..._v2.4.md`; em dúvida, prevalece o PDF). Origem das decisões D51–D58: `PeopleFlow_Respostas_Tadeu_2026-10-14.*`. O que mudou: `docs/rebaseline-v2.3/01-mudancas-e-impacto.md` e `docs/rebaseline-v2.4/01-respostas-e-impacto.md`. A v2.3 e o extrato de 14/10 são históricos.
+2. `docs/especificacao/PeopleFlow_Backlog_Fase1_v0.4.pdf` — **DERIVADO** (planejamento). Nunca sobrescreve a v2.4; não cobre F42–F48. O `PeopleFlow_Registro_Responsaveis_e_Pendencias_2026-10-14.md` também é derivado (gestão do projeto).
 3. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.1.pdf` — **HISTÓRICA** desde 14/10/2026 (a v2.2 não foi recebida). `docs/rebaseline-v2.1/` — R0: ordem, divergências (registro único, DV-R01 em diante), backlog M0, LGPD, reuso do protótipo, perguntas.
 4. A v2.0 e o protótipo .NET são **históricos** (outro repositório, tag `prototype/v2.0-dotnet-sprint3-approved`): servem para lições, nunca para requisito nem para copiar código.
 
@@ -26,7 +26,7 @@ Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-
 - **Não inventar** regra, campo, status, fluxo, perfil, aprovação, integração ou comportamento. Lacuna → pergunta em `docs/decisoes-em-aberto.md`.
 - Preservar as marcações funcionais `[AAV]`, `[IVONILDA]`, `[DEF]`, `[PROPOSTA]` (nunca tratar como [DEF], mesmo que o backlog trate), `[EM ABERTO]` (nunca resolver sozinho). Engenharia: `[DECISÃO TÉCNICA]`, `[DECISÃO TÉCNICA DE SEGURANÇA]`, `[PROPOSTA TÉCNICA]`, `[ASSUNÇÃO TÉCNICA TEMPORÁRIA]`, `[ASSUNÇÃO FUNCIONAL TEMPORÁRIA]` (+ pergunta registrada), `[PENDÊNCIA TÉCNICA]`.
 - **D10/F37**: "qualquer alteração exige dupla checagem e aprovação". Não reduzir a "só dado sensível" (DV-R01).
-- **Perfis são dados**: ADMIN, RH, DP, GESTOR, COLABORADOR são seeds, nunca enum; nunca `if (perfil === 'DP')`; mecanismo perfil × módulo × ação dinâmico. Quando a baseline liga uma regra a um perfil (ex.: S-1200 "só ao perfil DP"), a regra vira **permissão da matriz concedida no seed**, nunca código por perfil (P-72; hoje ninguém vê o S-1200). A identidade técnica do seed (`systemKey`) só é usada para a P-63 (ADMIN oficial não pode ser inativado).
+- **Perfis são dados**: ADMIN, RH, DP, GESTOR, COLABORADOR são seeds, nunca enum; nunca `if (perfil === 'DP')`; mecanismo perfil × módulo × ação dinâmico. Quando a baseline liga uma regra a um perfil, a regra vira **permissão da matriz concedida a grupos**, nunca código por perfil. Salário: "ver salário" é permissão própria dada a grupos (v2.4, D54); hoje ninguém vê o S-1200 (P-72). A identidade técnica do seed (`systemKey`) só é usada para a P-63 (ADMIN oficial não pode ser inativado).
 - **Autorização sempre no servidor**; o front-end nunca é barreira. Escopo pela identidade autenticada, nunca por IDs do navegador.
 - Regras de negócio sempre no servidor. Nada de Alterdata por integração (D2). P2P: nunca dado biométrico.
 - Ordem de entrega: nunca antecipar funcionalidade de outra entrega. A Onda 1 junta as entregas 1.0 e 1.1 no calendário (D46), mas cada parte da 1.1 só começa com autorização explícita do Bruno. Decisão em aberto vira política injetada obrigatória ou bloqueio pendente, nunca valor padrão no código.
@@ -36,7 +36,7 @@ Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-
 - Nenhum segredo no Git (`.env` local; `.env.example` sem valores; `npm run secrets:scan`).
 - Teste nunca usa banco de Development/Produção (trava `src/server/db-guard.js` + usuários separados).
 - Logs nunca com dado pessoal, salarial ou segredo (`src/server/logger.js`); nunca query string no log.
-- **Dados reais e IA**: nenhum dado real (Alterdata, eSocial, planilhas) enviado a IA nem carregado sem o registro LGPD (`docs/rebaseline-v2.1/07-riscos-lgpd-dados-ia.md`). Testes só com dados sintéticos.
+- **Dados reais e IA**: nenhum dado real (Alterdata, eSocial, planilhas) enviado a IA nem carregado sem o registro LGPD completo (`docs/rebaseline-v2.1/07-riscos-lgpd-dados-ia.md`). **Nesta sessão de desenvolvimento: nenhum dado real e nenhuma conversão de PDF.** A conversão dos relatórios do Alterdata pelo Claude (v2.4, D52) é tarefa do DP, com uso aprovado pelo Tadeu, depois do registro LGPD completo (a retenção, C9, está em aberto). Testes só com dados sintéticos.
 - Dependências fixadas e auditadas (`npm audit`).
 
 ## 6. Fluxo e QA
@@ -61,7 +61,7 @@ npm run ci                        # gate completo (local)
 | O quê | Onde |
 |---|---|
 | Baseline | `docs/especificacao/` |
-| Rebaseline | `docs/rebaseline-v2.3/` (v2.3, 14/10) · `docs/rebaseline-v2.1/` (R0 e registro de divergências) |
+| Rebaseline | `docs/rebaseline-v2.4/` (respostas de 14/10) · `docs/rebaseline-v2.3/` (v2.1 → v2.3) · `docs/rebaseline-v2.1/` (R0 e registro de divergências) |
 | Decisões técnicas | `docs/decisoes-tecnicas/` |
 | Decisões em aberto e pendências | `docs/decisoes-em-aberto.md` |
 | Padrão ImobGest (fontes e classificação) | `docs/padrao-casa/` · `docs/padrao-imobgest-pendente.md` |

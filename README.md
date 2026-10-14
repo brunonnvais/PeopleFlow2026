@@ -2,7 +2,7 @@
 
 Sistema de Gestão de Pessoas do Grupo Serbom. Entrega 1.0 (M0): fundação (M0-A1) e núcleo headless de F35–F41 (M0-B0) aprovados; aderência ao padrão da casa (M0-A2) em andamento.
 
-- Baseline vigente: `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.3.md` (desde 14/10/2026; a v2.1 é histórica — `docs/especificacao/README.md`)
+- Baseline vigente: `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.4.pdf` (desde 14/10/2026; a v2.1 e a v2.3 são históricas — `docs/especificacao/README.md`)
 - Guia para agentes e regras: `CLAUDE.md`
 - Padrão técnico da casa (ImobGest): `docs/padrao-casa/` e `docs/padrao-imobgest-pendente.md`
 

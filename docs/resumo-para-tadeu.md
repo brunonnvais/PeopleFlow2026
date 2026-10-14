@@ -1,5 +1,7 @@
 # PeopleFlow — onde estamos na primeira entrega (M0)
 
+> **SUPERADO em 14/10/2026 (tarde):** o Tadeu respondeu as perguntas abaixo (Especificação v2.4, D51 a D58). Mantido só como histórico. O que vai ao Tadeu agora é `estimativa-onda1-16-10.md`.
+
 *14/10/2026 · para o Antonio Tadeu · preparado pelo Bruno.* Tudo o que está abaixo já funciona **só com dados fictícios**
 (algumas dezenas de colaboradores inventados). Nenhum dado real entrou no sistema. A pauta completa, com opções e
 recomendações, está com o Bruno.
