@@ -1,6 +1,6 @@
 # PeopleFlow — onde estamos na primeira entrega (M0)
 
-*13/10/2026 · para o Antonio Tadeu · preparado pelo Bruno.* Tudo o que está abaixo já funciona **só com dados fictícios**
+*14/10/2026 · para o Antonio Tadeu · preparado pelo Bruno.* Tudo o que está abaixo já funciona **só com dados fictícios**
 (algumas dezenas de colaboradores inventados). Nenhum dado real entrou no sistema. A pauta completa, com opções e
 recomendações, está com o Bruno.
 
@@ -26,19 +26,19 @@ recomendações, está com o Bruno.
 | **Usar dados reais** (planilha dos 493, arquivos do eSocial) | Registro LGPD (pergunta 10 da lista abaixo) |
 | **A Meire e a Ivonilda entrarem com o próprio login** | Pergunta 5 |
 | **Comparar salário com o eSocial** e casar o eSocial com o cadastro | Pergunta 6 |
-| **Circular o cronograma** | Pergunta 3 |
+| **Confirmar que a Onda 1 com a etapa de estrutura e aprovações cabe até 12/11** (sua decisão de 14/10) | Estimativa de horas do desenvolvimento, em andamento |
 
 ## Perguntas, por prioridade
 1. **Quem confere e aprova as alterações?** A regra é "toda alteração exige dupla checagem e aprovação". Outra pessoa
    do DP, o RH ou o gestor? Na carga: aprovar linha a linha ou o arquivo inteiro? *(pauta 1)*
 2. **Se a planilha da carga tiver linhas com erro:** grava as certas e devolve as erradas, ou não grava nada até tudo
    estar certo? Matrícula repetida sempre vai para decisão humana. *(pauta 9)*
-3. **Antes de circular o cronograma:** a primeira onda fica só com esta entrega, como combinado em 08/10, ou inclui
-   centros de custo, organograma, cargos e salários? E o teste da Meire em 29/10 é com dados fictícios ou reais? Sem as
-   respostas 1 e 10, o teste da Meire em 29/10 só pode ser com dados fictícios. *(pauta 21 e 22)*
+3. **O teste da Meire em 04/11 é com dados fictícios ou reais?** Sem as respostas 1 e 10, o teste da Meire em 04/11 só
+   pode ser com dados fictícios. *(pauta 22)*
 4. **Quem gera o arquivo dos 493 e em que formato?** Hoje é o Funcionarios.xls (Excel). O Alterdata exporta direto em
    planilha simples (CSV), ou o DP salva assim pelo Excel? Se o Alterdata exportar, dispensa converter PDF com IA.
-   *(pauta 24)*
+   Pela versão 2.3, o arquivo também traz empresa, centro de custo, departamento e turno de cada pessoa: esses dados
+   entram já na carga ou só na etapa seguinte? *(pauta 24 e 35)*
 5. **Como cada pessoa recebe o acesso?** Quem cria o login da Meire, como a senha chega até ela, quem ajuda quem
    esquecer a senha? E o login do colaborador fica ligado ao cadastro dele? *(pauta 15 e 16)*
 6. **eSocial:** com que valor do cadastro se compara o salário do eSocial, e quem pode ver salários? E o que liga um
@@ -49,8 +49,10 @@ recomendações, está com o Bruno.
 8. Guardamos o CPF? *(pauta 4)*
 9. O nome entra no cadastro? *(pauta 6)*
 10. Responsável LGPD e ferramenta antes de qualquer dado real. *(pauta 10)*
-11. Lista de vínculos e quais cadastros o RH mantém. *(pauta 7)*
+11. Quais outros cadastros o RH mantém, além de feriados, tipos de efeito e etiquetas de regime. *(pauta 7)*
 12. Como tratar desligamento e readmissão. *(pauta 5)*
+13. Quem é o primeiro aprovador (o gestor do centro de custo ou o superior imediato) e se delegação e procuração são a
+    mesma coisa. *(pauta 36 e 37)*
 
 **Já funcionam do jeito recomendado (só confirmar):** quem baixa planilhas, quem vê o histórico, quem administra
 acessos e os perfis oficiais *(pauta 11 a 14, 17 a 20, 23)*.

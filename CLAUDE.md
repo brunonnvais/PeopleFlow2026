@@ -1,14 +1,14 @@
-# PeopleFlow v2.1 — guia para agentes
+# PeopleFlow — guia para agentes (baseline v2.3)
 
 ## 1. O que é
-Sistema de Gestão de Pessoas do Grupo Serbom, construído pela equipe interna com apoio de IA (D36). 41 funcionalidades (F01–F41) em 10 entregas: **1.0 (M0)** → 1.1 (M1) → 1.2 (M2) → 1.3 (M3) → 2.1 → 2.2 → 2.3 → 2.4 → 3.1 → 3.2. Pilotos: Ivonilda (RH) e Meire (DP). Marco só fecha quando o piloto **usa** a entrega (D37).
+Sistema de Gestão de Pessoas do Grupo Serbom, construído pela equipe interna com apoio de IA (D36). **47 funcionalidades (F01–F47, v2.3)** em 10 entregas: **1.0 (M0)** → 1.1 (M1) → 1.2 (M2) → 1.3 (M3) → 2.1 → 2.2 → 2.3 → 2.4 → 3.1 → 3.2. Fase 1 em 3 ondas (D43): **Onda 1 = entregas 1.0 e 1.1** (inclui F42–F47 e o organograma gráfico, D46), aceites em 12/11, 10/12 e 26/01. Pilotos: Ivonilda (RH) e Meire (DP). Marco só fecha quando o piloto **usa** a entrega (D37).
 
-**Fase atual: M0-A1 aprovada (tag `checkpoint/m0-a1-approved`). M0-B0 APROVADA e mesclada na main (tag `checkpoint/m0-b0-approved` → `6234a61`): núcleo headless de F35, F36, F37, F39, F40 e F41, sem UI, API, autenticação nem banco definitivo (`docs/m0-b0-nucleo-headless.md`). **M0-A2 (aderência ao padrão da casa)** na branch `feature/m0-a2-house-standard`: Express, Prisma com MySQL (migrations e adaptadores das portas) e padrão visual do guia em JavaScript puro (ADR 0007), aguardando aprovação. **M0-A3 (login próprio)** na branch `feature/m0-a3-login`, empilhada sobre a M0-A2: login com JWT em cookie HttpOnly (ADR 0008), aguardando aprovação. Decisões funcionais em aberto: `docs/decisoes-em-aberto.md`, seção E. Definido × provisório × [PENDENTE — PADRÃO DA CASA]: `docs/estado-da-arquitetura.md`. Não iniciar telas de módulo, API funcional, gestão de usuários, M1, dados reais, XML real do eSocial nem a carga dos 493 sem autorização.**
+**Fase atual (14/10/2026):** a M0 está construída com dados fictícios e mesclada na `main` (tags `checkpoint/...`): fundação e login próprio, F38 grids, F39 cadastro, F37 histórico, F35 fase A (perfis), F40 fase A (prévia da importação, sem gravar) e F41 fase A (checagem eSocial só leitura). Gravar de verdade, a carga dos 493 e o acesso dos pilotos dependem das respostas do Tadeu (`docs/pauta-tadeu.md`: P-23, item 9, P-74/P-75, registro LGPD). Decisões em aberto: `docs/decisoes-em-aberto.md`. **Não iniciar a 1.1 (inclusive F42–F47), gestão de usuários, dados reais, XML real do eSocial nem a carga dos 493 sem autorização explícita do Bruno.**
 
 ## 2. Fontes (hierarquia)
-1. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.1.pdf` — **BASELINE VIGENTE e única fonte de requisitos.** Busca de texto: `...v2.1.extracao-texto.txt` (em dúvida, prevalece o PDF).
-2. `docs/especificacao/PeopleFlow_Backlog_Fase1_v0.4.pdf` — **DERIVADO** (planejamento). Nunca sobrescreve a v2.1.
-3. `docs/rebaseline-v2.1/` — R0: mudanças, ordem, divergências, backlog M0, LGPD, reuso do protótipo, perguntas.
+1. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.3.md` — **BASELINE VIGENTE desde 14/10/2026 e única fonte de requisitos** (recebida em Markdown; PDF pedido, DV-R26). O extrato `..._Extrato_v2.3_Emenda_e_Organograma` só recorta a v2.3 (em divergência, vale a completa). O que mudou: `docs/rebaseline-v2.3/01-mudancas-e-impacto.md`.
+2. `docs/especificacao/PeopleFlow_Backlog_Fase1_v0.4.pdf` — **DERIVADO** (planejamento). Nunca sobrescreve a v2.3; não cobre F42–F47.
+3. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.1.pdf` — **HISTÓRICA** desde 14/10/2026 (a v2.2 não foi recebida). `docs/rebaseline-v2.1/` — R0: ordem, divergências (registro único, DV-R01 em diante), backlog M0, LGPD, reuso do protótipo, perguntas.
 4. A v2.0 e o protótipo .NET são **históricos** (outro repositório, tag `prototype/v2.0-dotnet-sprint3-approved`): servem para lições, nunca para requisito nem para copiar código.
 
 Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-v2.1/05-divergencias-documentais.md` e avisar. Nunca escolher em silêncio.
@@ -26,10 +26,10 @@ Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-
 - **Não inventar** regra, campo, status, fluxo, perfil, aprovação, integração ou comportamento. Lacuna → pergunta em `docs/decisoes-em-aberto.md`.
 - Preservar as marcações funcionais `[AAV]`, `[IVONILDA]`, `[DEF]`, `[PROPOSTA]` (nunca tratar como [DEF], mesmo que o backlog trate), `[EM ABERTO]` (nunca resolver sozinho). Engenharia: `[DECISÃO TÉCNICA]`, `[DECISÃO TÉCNICA DE SEGURANÇA]`, `[PROPOSTA TÉCNICA]`, `[ASSUNÇÃO TÉCNICA TEMPORÁRIA]`, `[ASSUNÇÃO FUNCIONAL TEMPORÁRIA]` (+ pergunta registrada), `[PENDÊNCIA TÉCNICA]`.
 - **D10/F37**: "qualquer alteração exige dupla checagem e aprovação". Não reduzir a "só dado sensível" (DV-R01).
-- **Perfis são dados**: ADMIN, RH, DP, GESTOR, COLABORADOR são seeds, nunca enum; nunca `if (perfil === 'DP')`; mecanismo perfil × módulo × ação dinâmico. Única forma de uma regra reconhecer um perfil oficial (quando a baseline o nomeia, ex.: S-1200 "só ao perfil DP"): a identidade técnica imutável do seed (`systemKey`), nunca o texto visível.
+- **Perfis são dados**: ADMIN, RH, DP, GESTOR, COLABORADOR são seeds, nunca enum; nunca `if (perfil === 'DP')`; mecanismo perfil × módulo × ação dinâmico. Quando a baseline liga uma regra a um perfil (ex.: S-1200 "só ao perfil DP"), a regra vira **permissão da matriz concedida no seed**, nunca código por perfil (P-72; hoje ninguém vê o S-1200). A identidade técnica do seed (`systemKey`) só é usada para a P-63 (ADMIN oficial não pode ser inativado).
 - **Autorização sempre no servidor**; o front-end nunca é barreira. Escopo pela identidade autenticada, nunca por IDs do navegador.
 - Regras de negócio sempre no servidor. Nada de Alterdata por integração (D2). P2P: nunca dado biométrico.
-- Ordem de entrega: nunca antecipar funcionalidade de outra entrega. **Na M0-B0 só o núcleo headless de F35, F36, F37, F39, F40 e F41 existe; F38 e qualquer tela/API não foram iniciados.** Decisão em aberto vira política injetada obrigatória ou bloqueio pendente, nunca valor padrão no código.
+- Ordem de entrega: nunca antecipar funcionalidade de outra entrega. A Onda 1 junta as entregas 1.0 e 1.1 no calendário (D46), mas cada parte da 1.1 só começa com autorização explícita do Bruno. Decisão em aberto vira política injetada obrigatória ou bloqueio pendente, nunca valor padrão no código.
 - Celular desde a 1.0 (P2): telas mobile-first, 390×844 no QA, alvos de 44px.
 
 ## 5. Segurança
@@ -61,7 +61,7 @@ npm run ci                        # gate completo (local)
 | O quê | Onde |
 |---|---|
 | Baseline | `docs/especificacao/` |
-| Rebaseline (R0) | `docs/rebaseline-v2.1/` |
+| Rebaseline | `docs/rebaseline-v2.3/` (v2.3, 14/10) · `docs/rebaseline-v2.1/` (R0 e registro de divergências) |
 | Decisões técnicas | `docs/decisoes-tecnicas/` |
 | Decisões em aberto e pendências | `docs/decisoes-em-aberto.md` |
 | Padrão ImobGest (fontes e classificação) | `docs/padrao-casa/` · `docs/padrao-imobgest-pendente.md` |
