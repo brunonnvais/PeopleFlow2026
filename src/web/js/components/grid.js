@@ -5,6 +5,7 @@
 // Desktop: tabela com cabeçalho classificável. Celular (≤ 768 px, CSS): cartões com rótulo em cada valor.
 import { el } from '../dom.js';
 import { stateView } from './state.js';
+import { handleSessionSignal } from '../api.js';
 
 const PAGE_SIZES = ['5', '10', '25'];
 const LIST_PARAMS = new Set(['pagina', 'tamanho', 'ordem', 'direcao']);
@@ -396,10 +397,8 @@ export function createGrid({
       return;
     }
 
-    if (response?.status === 401) {
-      window.location.reload(); // sessão expirou: o app leva ao login e volta a esta lista (com os filtros) depois
-      return;
-    }
+    // Sessão expirou (o app leva ao login e volta a esta lista, com os filtros) ou a senha precisa ser trocada (b5).
+    if (response && handleSessionSignal(endpoint, response.status, body)) return;
 
     if (response?.status === 403) {
       toolbar?.remove();

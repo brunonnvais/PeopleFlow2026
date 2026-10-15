@@ -35,6 +35,10 @@ import { createPrismaApprovalStore } from './adapters/prisma/prisma-approval-sto
 import { createPrismaCostCenterManagerStore } from './adapters/prisma/prisma-cost-center-manager-store.js';
 import { createApprovalRoutes } from './http/approval-routes.js';
 import { createUserDirectory } from './user-directory.js';
+import { createAccountService } from './core/auth/account-service.js';
+import { createUserAdminService, userAdminExecutor } from './core/users/user-admin-service.js';
+import { createPrismaOutbox, createPrismaResetTokenStore } from './adapters/prisma/prisma-account-stores.js';
+import { createUserRoutes } from './http/user-routes.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -124,9 +128,43 @@ export function composeApp({ prisma, logger, config }) {
   approvals.registerExecutor('access-profiles', accessAdminExecutor(adminService));
   approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(costCenterManagers));
   if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
+  // b5: relógio das regras de senha (90 dias, validade da provisória e do link). Em desenvolvimento/teste o ADMIN pode
+  // avançar a data ("Ferramentas de teste"); nos demais ambientes é sempre o relógio real. A trilha usa o relógio real.
+  const devMode = DIRECT_GATE_ENVIRONMENTS.includes(config.environment);
+  let offsetDays = 0;
+  const passwordClock = devMode ? () => new Date(Date.now() + offsetDays * 86_400_000) : () => new Date();
+  // D53: o envio de e-mail do TI entra depois; em desenvolvimento/teste, a caixa de saída no banco faz o papel dele.
+  const outbox = devMode ? createPrismaOutbox(context) : null;
+  const appOrigin = config.auth.publicOrigin ?? `http://localhost:${config.port ?? 5080}`;
+  const accountService = createAccountService({
+    credentials,
+    resetTokens: createPrismaResetTokenStore(context),
+    emailSender: outbox,
+    clock: passwordClock,
+    appOrigin,
+    requestLimiter: createAttemptLimiter({ maxAttempts: 5 }), // "esqueci a senha": por origem e por e-mail
+    resetLimiter: createAttemptLimiter({ maxAttempts: 10 }), // redefinir pelo link: por origem
+    logger,
+  });
+  const userService = createUserAdminService({
+    accessStore,
+    credentials,
+    collaborators: collaboratorStore,
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+    emailSender: outbox,
+    appOrigin,
+    clock: passwordClock,
+  });
+  approvals.registerExecutor('users', userAdminExecutor(userService));
   const describeUser = async (userId) => {
     const user = await readUser(userId);
-    return user ? { ...user, d10 } : null;
+    if (!user) return null;
+    // Fora de desenvolvimento/teste as "Ferramentas de teste" não existem (/api/dev/* = 404): o menu não as mostra.
+    const permissions = devMode ? user.permissions : user.permissions.filter((permission) => !permission.startsWith('dev-tools:'));
+    return { ...user, permissions, d10 };
   };
 
   return createApp({
@@ -168,12 +206,27 @@ export function composeApp({ prisma, logger, config }) {
         authorizer,
         logger,
       }),
+      createUserRoutes({
+        userService,
+        authorizer,
+        logger,
+        devTools: devMode
+          ? {
+              outbox,
+              getOffsetDays: () => offsetDays,
+              setOffsetDays: (days) => {
+                offsetDays = days;
+              },
+            }
+          : null,
+      }),
     ],
     auth: {
       service: createAuthenticationService({
         credentials,
         accountLimiter: createAttemptLimiter({ maxAttempts: 5 }), // por origem + login
         originLimiter: createAttemptLimiter({ maxAttempts: 30 }), // por origem, qualquer login
+        clock: passwordClock,
       }),
       sessions: createJwtSessions({
         secret: config.auth.jwtSecret,
@@ -183,6 +236,8 @@ export function composeApp({ prisma, logger, config }) {
       sessionState: credentials,
       describeUser,
       publicOrigin: config.auth.publicOrigin,
+      accountService,
+      passwordClock,
     },
   });
 }

@@ -49,7 +49,16 @@ export const ROUTES = Object.freeze([
   },
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
   { pattern: new RegExp(`^/esocial/${ID}$`), title: 'Resultado da checagem eSocial', page: 'esocialResult', section: '/esocial' },
+  // b5: usuários (TI/ADMIN), senha da própria pessoa e ferramentas de teste (só dev/teste; a API não existe fora deles).
+  { path: '/usuarios', title: 'Usuários', page: 'users', permission: 'users:view' },
+  { path: '/usuarios/novo', title: 'Novo usuário', page: 'userNew', section: '/usuarios' },
+  { pattern: new RegExp(`^/usuarios/${ID}$`), title: 'Usuário', page: 'userDetail', section: '/usuarios' },
+  { path: '/trocar-senha', title: 'Trocar a senha', page: 'changePassword' },
+  { path: '/ferramentas-de-teste', title: 'Ferramentas de teste', page: 'devTools', permission: 'dev-tools:view' },
   { path: LOGIN_PATH, title: 'Entrar', page: 'login', public: true },
+  // public + publicOnly: telas da porta de entrada; com sessão, levam ao início.
+  { path: '/esqueci-senha', title: 'Esqueci a senha', page: 'forgotPassword', public: true },
+  { path: '/redefinir-senha', title: 'Criar uma nova senha', page: 'resetPassword', public: true },
 ]);
 
 /** Endereços antigos que levam ao novo (b6: "perfis de acesso" viraram "grupos de usuários"). Só o começo muda. */

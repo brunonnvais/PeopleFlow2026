@@ -1,11 +1,11 @@
 // Tela de login (guia da casa, seção 7): card escuro, campos com borda #444, botão "Acessar" vermelho de identidade.
 // JavaScript puro (opção A — F-02). A senha nunca é guardada nem registrada; o erro é sempre genérico (vem do servidor).
-// "Recuperar senha" não existe ainda (fluxo não definido): não aparece.
+// b5: login pelo e-mail corporativo (L3); "Esqueci a senha" (L5) leva ao pedido do link.
 import { el } from '../dom.js';
 import { login } from '../api.js';
 
-/** @param {{ onSuccess: () => void }} options */
-export function loginPage({ onSuccess }) {
+/** @param {{ onSuccess: () => void, notice?: string|null }} options */
+export function loginPage({ onSuccess, notice = null }) {
   const loginInput = el('input', { id: 'pf-login', name: 'login', type: 'text', autocomplete: 'username', required: '', maxlength: '100' });
   const passwordInput = el('input', {
     id: 'pf-password',
@@ -19,7 +19,7 @@ export function loginPage({ onSuccess }) {
   const submit = el('button', { type: 'submit', class: 'pf-button pf-button--login' }, ['Acessar']);
 
   const form = el('form', { class: 'pf-login-form', novalidate: '' }, [
-    el('label', { for: 'pf-login' }, ['Usuário']),
+    el('label', { for: 'pf-login' }, ['Usuário (e-mail corporativo)']),
     loginInput,
     el('label', { for: 'pf-password' }, ['Senha']),
     passwordInput,
@@ -78,7 +78,9 @@ export function loginPage({ onSuccess }) {
         }),
       ]),
       el('h1', { id: 'pf-login-title' }, ['Entrar']),
+      ...(notice ? [el('p', { class: 'pf-login-info', role: 'status' }, [notice])] : []),
       form,
+      el('p', { class: 'pf-login-links' }, [el('a', { href: '/esqueci-senha', 'data-link': '' }, ['Esqueci a senha'])]),
     ]),
   ];
 }

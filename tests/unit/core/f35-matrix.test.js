@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 22 caixas (só ações usadas); "aprovar" só nas aprovações (b1); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 26 caixas (só ações usadas); "aprovar" só nas aprovações (b1); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    22,
+    26,
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(

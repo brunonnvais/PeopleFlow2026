@@ -1,26 +1,56 @@
-// Credenciais do login próprio (F-01) sobre Prisma/MySQL: colunas login (único) e password_hash da tabela users.
-// Mesmo contrato do repositório em memória (adapters/memory/memory-credential-store.js).
+// Credenciais do login próprio (F-01) sobre Prisma/MySQL: colunas da tabela users. Mesmo contrato do repositório em
+// memória (adapters/memory/memory-credential-store.js). b5: senha provisória, data da última troca (90 dias), validade da
+// provisória, hashes das últimas senhas e o vínculo ao colaborador (índice único: um usuário por colaborador).
 import { ValidationError } from '../../core/shared/errors.js';
 import { isUniqueViolation } from './prisma-context.js';
+
+const iso = (date) => (date ? date.toISOString() : null);
+const toAccount = (user) => ({
+  userId: user.id,
+  login: user.login,
+  passwordHash: user.passwordHash,
+  active: user.active,
+  sessionVersion: user.sessionVersion,
+  mustChangePassword: user.mustChangePassword === true,
+  passwordChangedAt: iso(user.passwordChangedAt),
+  temporaryPasswordExpiresAt: iso(user.temporaryPasswordExpiresAt),
+  passwordHistory: Array.isArray(user.passwordHistory) ? user.passwordHistory : [],
+  collaboratorId: user.collaboratorId ?? null,
+});
 
 /** @param {{ db: () => import('@prisma/client').PrismaClient }} context */
 export function createPrismaCredentialStore({ db }) {
   return Object.freeze({
     async findByLogin(login) {
       const user = await db().user.findUnique({ where: { login } });
-      return user && user.passwordHash
-        ? { userId: user.id, login: user.login, passwordHash: user.passwordHash, active: user.active, sessionVersion: user.sessionVersion }
-        : null;
+      return user && user.passwordHash ? toAccount(user) : null;
+    },
+
+    /** Conta completa de um usuário (para troca de senha e telas de usuários); null se não tem login. */
+    async findAccount(userId) {
+      const user = await db().user.findUnique({ where: { id: userId } });
+      return user && user.login ? toAccount(user) : null;
     },
 
     async findLoginByUserId(userId) {
       return (await db().user.findUnique({ where: { id: userId }, select: { login: true } }))?.login ?? null;
     },
 
-    /** Situação para validar a sessão a cada requisição: ativo e versão de sessão atual; null se o usuário não existe. */
+    /** Situação para validar a sessão a cada requisição; null se o usuário não existe. */
     async getSessionState(userId) {
-      const user = await db().user.findUnique({ where: { id: userId }, select: { active: true, sessionVersion: true, login: true } });
-      return user ? { active: user.active, sessionVersion: user.sessionVersion, login: user.login ?? null } : null;
+      const user = await db().user.findUnique({
+        where: { id: userId },
+        select: { active: true, sessionVersion: true, login: true, mustChangePassword: true, passwordChangedAt: true },
+      });
+      return user
+        ? {
+            active: user.active,
+            sessionVersion: user.sessionVersion,
+            login: user.login ?? null,
+            mustChangePassword: user.mustChangePassword === true,
+            passwordChangedAt: iso(user.passwordChangedAt),
+          }
+        : null;
     },
 
     /** Invalida todas as sessões do usuário (ex.: "Sair"): incremento atômico no banco. */
@@ -28,9 +58,13 @@ export function createPrismaCredentialStore({ db }) {
       await db().user.updateMany({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
     },
 
+    /** Define login e senha (hash) de um usuário existente (seed): senha definitiva, trocada agora. */
     async setCredentials(userId, login, passwordHash) {
       try {
-        const { count } = await db().user.updateMany({ where: { id: userId }, data: { login, passwordHash } });
+        const { count } = await db().user.updateMany({
+          where: { id: userId },
+          data: { login, passwordHash, mustChangePassword: false, passwordChangedAt: new Date(), temporaryPasswordExpiresAt: null },
+        });
         if (count === 0) {
           throw new TypeError('Usuário inexistente.');
         }
@@ -43,6 +77,41 @@ export function createPrismaCredentialStore({ db }) {
 
         throw error;
       }
+    },
+
+    /** Grava a senha nova (troca, redefinição ou provisória), com histórico e situação da troca. */
+    async setPassword(userId, { passwordHash, passwordHistory, passwordChangedAt, mustChangePassword, temporaryPasswordExpiresAt }) {
+      const { count } = await db().user.updateMany({
+        where: { id: userId },
+        data: {
+          passwordHash,
+          passwordHistory: passwordHistory ?? [],
+          passwordChangedAt: passwordChangedAt ? new Date(passwordChangedAt) : null,
+          mustChangePassword: mustChangePassword === true,
+          temporaryPasswordExpiresAt: temporaryPasswordExpiresAt ? new Date(temporaryPasswordExpiresAt) : null,
+        },
+      });
+      if (count === 0) throw new TypeError('Usuário sem login.');
+    },
+
+    /** Vincula (ou desvincula, null) o usuário ao colaborador. Um usuário por colaborador (índice único). */
+    async setCollaborator(userId, collaboratorId) {
+      try {
+        await db().user.updateMany({ where: { id: userId }, data: { collaboratorId: collaboratorId ?? null } });
+      } catch (error) {
+        if (isUniqueViolation(error, 'collaborator_id')) {
+          throw Object.assign(
+            new ValidationError('collaborator-linked', 'Este colaborador já está vinculado a outro usuário.', { field: 'colaborador' }),
+            { cause: error },
+          );
+        }
+
+        throw error;
+      }
+    },
+
+    async findByCollaborator(collaboratorId) {
+      return (await db().user.findUnique({ where: { collaboratorId }, select: { id: true } }))?.id ?? null;
     },
   });
 }

@@ -3,6 +3,7 @@
 // Sessão: login próprio (F-01). Sem sessão, telas protegidas levam ao login; a proteção real dos dados é no servidor.
 import { el } from './dom.js';
 import { stateView } from './components/state.js';
+import { createStatusRegion } from './components/form-status.js';
 import { documentTitle, legacyRedirect, LOGIN_PATH, resolveRoute } from './routes.js';
 import { fetchCurrentUser, logout } from './api.js';
 import { loginPage } from './pages/login.js';
@@ -13,6 +14,9 @@ import { importPreviewPage, importUploadPage } from './pages/imports.js';
 import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
 import { approvalDetailPage, approvalsPage } from './pages/approvals.js';
 import { costCenterManagersPage } from './pages/cost-center-managers.js';
+import { changePasswordPage, forgotPasswordPage, resetPasswordPage } from './pages/account.js';
+import { userDetailPage, userNewPage, usersPage } from './pages/users.js';
+import { devToolsPage } from './pages/dev-tools.js';
 
 let currentUser = null;
 let returnTo = '/';
@@ -22,8 +26,9 @@ let sessionChecked = false;
 let flash = null; // aviso de uma tela para a próxima (ex.: "alteração gravada"), consumido uma vez
 
 const pages = {
-  home: () => [
+  home: (_route, context) => [
     el('h1', {}, ['PeopleFlow']),
+    createStatusRegion({ notice: context.takeFlash() }).node,
     el('p', {}, ['Sistema de Gestão de Pessoas do Grupo Serbom.']),
     el('p', { class: 'pf-muted' }, ['Fundação técnica do PeopleFlow v2.1. Nenhum módulo funcional está disponível ainda.']),
   ],
@@ -47,7 +52,14 @@ const pages = {
   costCenterManagers: (_route, context) => costCenterManagersPage(context),
   esocialUpload: (_route, context) => esocialUploadPage(context),
   esocialResult: (route, context) => esocialResultPage(route.params.id, context),
-  login: () => loginPage({ onSuccess: () => start(returnTo, { focus: true }) }),
+  users: (_route, context) => usersPage(context),
+  userNew: (_route, context) => userNewPage(context),
+  userDetail: (route, context) => userDetailPage(route.params.id, context),
+  changePassword: (_route, context) => changePasswordPage(context),
+  devTools: (_route, context) => devToolsPage(context),
+  forgotPassword: () => forgotPasswordPage(),
+  resetPassword: (_route, context) => resetPasswordPage(context),
+  login: (_route, context) => loginPage({ onSuccess: () => start(returnTo, { focus: true }), notice: context.takeFlash() }),
   notFound: () => [
     el('h1', {}, ['Página não encontrada']),
     stateView('notFound', 'O endereço acessado não existe.', [el('a', { href: '/', 'data-link': '' }, ['Voltar ao início'])]),
@@ -64,6 +76,13 @@ function renderUser() {
   const permissions = new Set(currentUser?.permissions ?? []);
   for (const link of document.querySelectorAll('.pf-nav a[data-permission]')) {
     link.hidden = !link.dataset.permission.split('|').some((permission) => permissions.has(permission));
+  }
+
+  // b5: troca de senha obrigatória (provisória ou 90 dias): o servidor recusa o resto (403); o menu some.
+  const locked = Boolean(currentUser?.trocaDeSenha);
+  for (const link of document.querySelectorAll('.pf-nav a')) {
+    if (locked) link.hidden = true;
+    else if (!link.dataset.permission) link.hidden = false;
   }
 
   if (!currentUser) {
@@ -106,12 +125,18 @@ function render() {
     return render();
   }
 
-  if (currentUser && route.page === 'login') {
+  if (currentUser && route.public) {
     window.history.replaceState({}, '', '/');
     return render();
   }
 
-  document.body.dataset.layout = route.page === 'login' ? 'login' : 'app';
+  // b5: com troca de senha obrigatória, toda tela leva à troca (o servidor já recusa as outras chamadas).
+  if (currentUser?.trocaDeSenha && route.page !== 'changePassword') {
+    window.history.replaceState({}, '', '/trocar-senha');
+    return render();
+  }
+
+  document.body.dataset.layout = route.public ? 'login' : 'app';
   const context = {
     user: currentUser,
     // refreshUser: depois de gravar algo que pode mudar as permissões do próprio usuário (ex.: a matriz de um perfil que

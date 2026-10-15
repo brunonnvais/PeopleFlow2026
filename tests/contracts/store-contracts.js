@@ -296,17 +296,29 @@ export function defineCredentialContracts(label, createStores) {
 
       await credentials.setCredentials('u1', 'dp.ficticio', 'hash-1');
       await credentials.setCredentials('u2', 'inativo.ficticio', 'hash-2');
-      assert.deepEqual(await credentials.findByLogin('dp.ficticio'), {
+      const pick = ({ userId, login, passwordHash, active, sessionVersion, mustChangePassword }) => ({
+        userId,
+        login,
+        passwordHash,
+        active,
+        sessionVersion,
+        mustChangePassword,
+      });
+      assert.deepEqual(pick(await credentials.findByLogin('dp.ficticio')), {
         userId: 'u1',
         login: 'dp.ficticio',
         passwordHash: 'hash-1',
         active: true,
         sessionVersion: 0,
+        mustChangePassword: false, // b5: senha definida pelo seed é definitiva
       });
+      assert.ok((await credentials.findByLogin('dp.ficticio')).passwordChangedAt); // b5: a contagem dos 90 dias começa
       // Versão de sessão: "Sair" incrementa e invalida os tokens anteriores do usuário.
-      assert.deepEqual(await credentials.getSessionState('u1'), { active: true, sessionVersion: 0, login: 'dp.ficticio' });
+      const session = async (id) =>
+        (({ active, sessionVersion, login }) => ({ active, sessionVersion, login }))(await credentials.getSessionState(id));
+      assert.deepEqual(await session('u1'), { active: true, sessionVersion: 0, login: 'dp.ficticio' });
       await credentials.bumpSessionVersion('u1');
-      assert.deepEqual(await credentials.getSessionState('u1'), { active: true, sessionVersion: 1, login: 'dp.ficticio' });
+      assert.deepEqual(await session('u1'), { active: true, sessionVersion: 1, login: 'dp.ficticio' });
       assert.equal((await credentials.findByLogin('dp.ficticio')).sessionVersion, 1);
       assert.equal(await credentials.getSessionState('nao-existe'), null);
       assert.equal((await credentials.findByLogin('inativo.ficticio')).active, false);
@@ -318,6 +330,53 @@ export function defineCredentialContracts(label, createStores) {
       assert.equal(await credentials.findByLogin('dp.ficticio'), null);
       assert.equal(await credentials.findLoginByUserId('u1'), 'dp.novo');
       await assert.rejects(credentials.setCredentials('nao-existe', 'x', 'h'), /inexistente/);
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  test(`[${label}] credenciais (b5): senha provisória, histórico, data da troca e vínculo único ao colaborador`, async () => {
+    const { access, credentials, cleanup } = await createStores();
+    try {
+      await access.insertProfile({ id: 'p1', systemKey: null, code: 'A', name: 'A', active: true, version: 1 });
+      await access.saveUser({ id: 'u1', active: true, profileIds: ['p1'] });
+      await access.saveUser({ id: 'u2', active: true, profileIds: ['p1'] });
+      await credentials.setCredentials('u1', 'nova@empresa.example', 'hash-provisorio');
+      await credentials.setCredentials('u2', 'outra@empresa.example', 'hash-2');
+      await credentials.setPassword('u1', {
+        passwordHash: 'hash-provisorio',
+        passwordHistory: [],
+        passwordChangedAt: null,
+        mustChangePassword: true,
+        temporaryPasswordExpiresAt: '2026-10-16T12:00:00.000Z',
+      });
+      const provisional = await credentials.findAccount('u1');
+      assert.deepEqual(
+        [provisional.mustChangePassword, provisional.passwordChangedAt, provisional.temporaryPasswordExpiresAt],
+        [true, null, '2026-10-16T12:00:00.000Z'],
+      );
+      assert.equal((await credentials.getSessionState('u1')).mustChangePassword, true);
+
+      await credentials.setPassword('u1', {
+        passwordHash: 'hash-novo',
+        passwordHistory: ['hash-provisorio'],
+        passwordChangedAt: '2026-10-15T12:00:00.000Z',
+        mustChangePassword: false,
+        temporaryPasswordExpiresAt: null,
+      });
+      const changed = await credentials.findByLogin('nova@empresa.example');
+      assert.deepEqual(
+        [changed.passwordHash, changed.passwordHistory, changed.passwordChangedAt, changed.mustChangePassword],
+        ['hash-novo', ['hash-provisorio'], '2026-10-15T12:00:00.000Z', false],
+      );
+
+      await credentials.setCollaborator('u1', 'colab-1');
+      assert.equal(await credentials.findByCollaborator('colab-1'), 'u1');
+      await assert.rejects(credentials.setCollaborator('u2', 'colab-1'), { code: 'collaborator-linked' });
+      await credentials.setCollaborator('u1', null);
+      assert.equal(await credentials.findByCollaborator('colab-1'), null);
+      await credentials.setCollaborator('u2', 'colab-1');
+      assert.equal((await credentials.findAccount('u2')).collaboratorId, 'colab-1');
     } finally {
       await cleanup?.();
     }

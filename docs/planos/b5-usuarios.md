@@ -45,3 +45,15 @@ Unidade: política de senha, histórico, provisória e expiração (relógio inj
 senha" (mensagem única, uso único, validade, limite), criação pela fila (quem criou não aprova; senha só na aprovação),
 inativação derruba a sessão, vínculo sem CPF para o ADMIN. HTTP e integração em MySQL. E2E: primeiro acesso, troca
 obrigatória, esqueci a senha pela caixa de saída, expiração com data simulada.
+
+## O que mudou na execução (15/10/2026)
+- **Histórico de senhas** = a senha atual + as 4 anteriores (as 5 últimas, P-96). A senha provisória entra no histórico.
+- **Fora de desenvolvimento/teste** as rotas `/api/dev/*` não existem (404; escrita: 405) e o item "Ferramentas de teste"
+  some do menu mesmo para o ADMIN; criar usuário responde 503 até o serviço de e-mail do TI (D53).
+- **A tela reage à sessão encerrada e à troca obrigatória no meio do uso**: qualquer resposta 401 leva ao login, e 403
+  "troca-de-senha" (provisória ou 90 dias) leva à tela de troca. O menu some enquanto a troca está pendente.
+- **Login**: rótulo "Usuário (e-mail corporativo)" e link "Esqueci a senha"; avisos de "senha criada" e de provisória
+  vencida aparecem na própria tela de login. O menu ganhou "Trocar senha" (no cabeçalho, apertava o nome no celular).
+- **Usuários sem exportação** (não pedida em L1); a lista segue o grid padrão (F38) e vira cartões no celular.
+- **Testes**: unidade (b5-users, http-users), integração em MySQL (`users-http`: fluxo completo e produção sem
+  `/api/dev`), E2E no Edge (`b5-usuarios.spec.js`, os 6 pontos do roteiro de QA).

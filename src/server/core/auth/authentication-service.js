@@ -13,6 +13,13 @@ export class AuthenticationError extends DomainError {
   }
 }
 
+/** b5 (L3, P-95): senha certa, mas provisória e vencida (24 h). Só aparece depois da senha certa: não revela contas. */
+export class ProvisionalPasswordExpiredError extends DomainError {
+  constructor() {
+    super('provisional-expired', 'A senha provisória venceu. Use "Esqueci a senha" para receber um link e criar a sua senha.');
+  }
+}
+
 /** Tentativas demais em pouco tempo. */
 export class TooManyAttemptsError extends DomainError {
   /** @param {number} retryAfterSeconds segundos até liberar (vai no cabeçalho Retry-After) */
@@ -37,11 +44,12 @@ const getDummyHash = () => (dummyHash ??= hashPassword(randomBytes(32).toString(
  * - origem + login (protege uma conta contra tentativas de uma origem);
  * - só a origem (protege contra tentar muitos logins diferentes a partir da mesma origem).
  * O limite NÃO é só pelo login: senão qualquer pessoa bloquearia a conta de outra (negação de serviço).
+ *   clock — relógio das regras de senha (b5; data simulada só em desenvolvimento/teste).
  * @param {{ credentials: { findByLogin(login: string): Promise<{ userId: string, passwordHash: string, active: boolean, sessionVersion?: number }|null> },
  *           accountLimiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter>,
  *           originLimiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter> }} deps
  */
-export function createAuthenticationService({ credentials, accountLimiter, originLimiter }) {
+export function createAuthenticationService({ credentials, accountLimiter, originLimiter, clock = () => new Date() }) {
   return Object.freeze({
     /**
      * @param {{ login: unknown, password: unknown, clientKey: string }} input clientKey = origem da requisição (IP do cliente)
@@ -73,6 +81,11 @@ export function createAuthenticationService({ credentials, accountLimiter, origi
 
       accountLimiter.reset(accountKey);
       originLimiter.release(clientKey); // login certo não consome o limite da origem
+      // b5: provisória vencida não entra (a troca no 1º acesso exige uma provisória válida).
+      if (record.mustChangePassword && record.temporaryPasswordExpiresAt && new Date(record.temporaryPasswordExpiresAt) < clock()) {
+        throw new ProvisionalPasswordExpiredError();
+      }
+
       return { userId: record.userId, sessionVersion: record.sessionVersion ?? 0 };
     },
   });

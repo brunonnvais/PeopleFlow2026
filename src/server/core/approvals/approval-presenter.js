@@ -69,6 +69,24 @@ export function presentChanges(request, viewer = {}) {
     ].filter((change) => change.antes !== change.depois || change.campo === 'Gestor');
   }
 
+  if (request.module === 'users') {
+    // b5: e-mail, grupos, situação e colaborador (nome e matrícula; nunca o CPF nem a senha).
+    const fields = [
+      ['login', 'E-mail', text],
+      ['groups', 'Grupos', (value) => (Array.isArray(value) && value.length > 0 ? value.join(', ') : EMPTY)],
+      ['active', 'Situação', yesNo],
+      ['collaborator', 'Colaborador vinculado', text],
+    ];
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    return fields
+      .filter(([field]) => before === null || !same(before[field], after?.[field]))
+      .map(([field, label, format]) => ({
+        campo: label,
+        antes: before === null ? null : format(before[field]),
+        depois: format(after?.[field]),
+      }));
+  }
+
   if (request.module === 'parameters') {
     const changes = [];
     if ((before?.value ?? null) !== (after?.value ?? null))

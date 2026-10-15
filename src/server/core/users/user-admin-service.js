@@ -1,0 +1,394 @@
+// b5 — Usuários (v2.4 6.6): o TI cria o login (L1) pelo e-mail corporativo (L2), com os grupos (6.7) e o vínculo ao
+// cadastro do colaborador (L8). Criar, inativar/reativar e trocar o vínculo passam pela fila do b1 (P-97): quem criou não
+// aprova; grupo com salário ou Gestor de área → acesso sensível (S5, S9; P-93); o resto → RH (P-94).
+// A senha provisória só nasce na APROVAÇÃO (nunca fica no pedido nem na trilha) e vai por e-mail (L3; D53: interface).
+// Vínculo pelo colaborador escolhido na lista, nunca pelo CPF digitado (P-98): o ADMIN não vê o CPF (P-83).
+import { randomInt as cryptoRandomInt, randomUUID } from 'node:crypto';
+import { applyChange } from '../shared/apply-change.js';
+import { NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
+import { SYSTEM_PROFILE_KEYS } from '../access/seed.js';
+import { CPF_PERMISSION } from '../collaborators/collaborator-grid.js';
+import { formatCpf, maskCpf } from '../shared/values.js';
+import { defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
+import { countMatching, pageOf } from '../grid/in-memory.js';
+import { LOGIN_MAX_LENGTH, normalizeLogin } from '../auth/authentication-service.js';
+import { hashPassword } from '../auth/password.js';
+import { TEMPORARY_PASSWORD_HOURS, generateTemporaryPassword } from '../auth/password-policy.js';
+
+const MODULE = 'users';
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ACCESS_ROUTING = Object.freeze({ steps: [Object.freeze({ kind: 'access' })] });
+const HR_ROUTING = Object.freeze({ steps: [Object.freeze({ kind: 'hr' })] });
+
+export const USER_GRID = defineGrid({
+  id: 'usuarios',
+  columns: [
+    { key: 'email', label: 'E-mail', type: 'text', field: 'login', filter: true, searchable: true, principal: true },
+    { key: 'grupos', label: 'Grupos', type: 'text', field: 'groups', filter: true, searchable: true },
+    { key: 'colaborador', label: 'Colaborador', type: 'text', field: 'collaborator', filter: true, searchable: true },
+    {
+      key: 'senha',
+      label: 'Senha',
+      type: 'list',
+      field: 'password',
+      filter: true,
+      options: [
+        { value: 'definitiva', stored: 'final', label: 'Definitiva' },
+        { value: 'provisoria', stored: 'temporary', label: 'Provisória (1º acesso pendente)' },
+      ],
+    },
+    {
+      key: 'situacao',
+      label: 'Situação',
+      type: 'list',
+      field: 'status',
+      filter: true,
+      options: [
+        { value: 'ativo', stored: 'active', label: 'Ativo' },
+        { value: 'inativo', stored: 'inactive', label: 'Inativo' },
+      ],
+    },
+  ],
+  defaultSort: { key: 'email', direction: 'asc' },
+});
+
+/**
+ * @param {{ accessStore: object, credentials: object, collaborators: { findById(id: string): Promise<object|null> },
+ *           authorizer: object, gate: object, audit: object, transaction?: Function,
+ *           emailSender: { send(message: object): Promise<void> }|null, appOrigin: string, clock?: () => Date,
+ *           newId?: () => string, randomInt?: (max: number) => number }} deps
+ *   clock — relógio das regras de senha (validade da provisória); a trilha usa o relógio real.
+ */
+export function createUserAdminService({
+  accessStore,
+  credentials,
+  collaborators,
+  authorizer,
+  gate,
+  audit,
+  transaction,
+  emailSender,
+  appOrigin,
+  clock = () => new Date(),
+  newId = randomUUID,
+  randomInt = cryptoRandomInt,
+}) {
+  const write = (identity, change, persist) =>
+    applyChange(
+      { gate, audit, transaction },
+      { actorUserId: identity.userId, actorLogin: identity.login, module: MODULE, entityType: 'user', ...change },
+      persist,
+    );
+
+  async function groupsOf(profileIds) {
+    const profiles = await accessStore.getProfiles(profileIds);
+    return profiles.sort((a, b) => a.code.localeCompare(b.code));
+  }
+
+  /** Grupo com "Salário × ver" ou o Gestor de área → acesso sensível; o resto → RH. */
+  async function routingFor(profileIds) {
+    const profiles = await accessStore.getProfiles(profileIds);
+    const grants = await accessStore.findGrants(profileIds);
+    const sensitive =
+      profiles.some((profile) => profile.systemKey === SYSTEM_PROFILE_KEYS.gestorArea) ||
+      grants.some((grant) => grant.module === 'salary' && grant.action === 'view');
+    return sensitive ? ACCESS_ROUTING : HR_ROUTING;
+  }
+
+  /** Colaborador como aparece no pedido e na trilha: nome, matrícula e empresa — sem CPF. */
+  const collaboratorLabel = (collaborator) =>
+    collaborator
+      ? `${collaborator.name ?? collaborator.registration} (matrícula ${collaborator.registration}, ${collaborator.companyCode ?? '—'})`
+      : null;
+
+  async function requireCollaboratorToLink(collaboratorId, userId) {
+    if (collaboratorId === null || collaboratorId === undefined || collaboratorId === '') return null;
+    const collaborator = typeof collaboratorId === 'string' ? await collaborators.findById(collaboratorId) : null;
+    if (!collaborator) throw new ValidationError('invalid-collaborator', 'Escolha um colaborador da lista.', { field: 'colaborador' });
+    const owner = await credentials.findByCollaborator(collaboratorId);
+    if (owner && owner !== userId) {
+      throw new ValidationError('collaborator-linked', 'Este colaborador já está vinculado a outro usuário.', { field: 'colaborador' });
+    }
+
+    return collaborator;
+  }
+
+  async function snapshotOf(user, account) {
+    const collaborator = account?.collaboratorId ? await collaborators.findById(account.collaboratorId) : null;
+    return {
+      login: account?.login ?? null,
+      groups: (await groupsOf(user.profileIds)).map((profile) => profile.code),
+      active: user.active === true,
+      collaborator: collaboratorLabel(collaborator),
+    };
+  }
+
+  /** Sempre fica alguém ativo administrando os grupos (F35-RN-007), também ao inativar um usuário. */
+  async function assertAdministratorRemains(userId) {
+    const [users, profiles, grants] = await Promise.all([accessStore.listUsers(), accessStore.listProfiles(), accessStore.listGrants()]);
+    const adminProfiles = new Set(
+      profiles
+        .filter((profile) => profile.active === true)
+        .filter((profile) =>
+          ['view', 'edit'].every((action) =>
+            grants.some((g) => g.profileId === profile.id && g.module === 'access-profiles' && g.action === action),
+          ),
+        )
+        .map((profile) => profile.id),
+    );
+    if (!users.some((user) => user.id !== userId && user.active === true && user.profileIds.some((id) => adminProfiles.has(id)))) {
+      throw new ValidationError('last-administrator', 'Pelo menos um usuário ativo precisa administrar os grupos.');
+    }
+  }
+
+  function requireEmailSender() {
+    if (!emailSender) {
+      throw new PendingDecisionError(
+        'email-unavailable',
+        'Criar usuário está indisponível neste ambiente: o envio de e-mail do TI ainda não foi ligado (D53), e o acesso vai por e-mail.',
+        'D53',
+      );
+    }
+  }
+
+  async function requireUser(userId) {
+    const user = typeof userId === 'string' ? await accessStore.getUser(userId) : null;
+    if (!user) throw new NotFoundError();
+    return user;
+  }
+
+  return Object.freeze({
+    /** Lista no grid padrão (F38), em memória (até 25 usuários, D53). */
+    async list(identity, entries) {
+      await authorizer.ensure(identity, MODULE, 'view');
+      const users = await accessStore.listUsers();
+      const rows = [];
+      for (const user of users) {
+        const account = await credentials.findAccount(user.id);
+        if (!account) continue;
+        const collaborator = account.collaboratorId ? await collaborators.findById(account.collaboratorId) : null;
+        rows.push({
+          id: user.id,
+          login: account.login,
+          groups: (await groupsOf(user.profileIds)).map((profile) => profile.code).join(', '),
+          collaborator: collaboratorLabel(collaborator),
+          password: account.mustChangePassword ? 'temporary' : 'final',
+          status: user.active ? 'active' : 'inactive',
+        });
+      }
+
+      const columns = USER_GRID.columns;
+      const query = parseGridQuery(entries, columns, { defaultSort: USER_GRID.defaultSort });
+      return {
+        columns,
+        rows: pageOf(rows, { ...query, fields: columns.map((column) => column.field) }).map((row) => projectRow(row, columns)),
+        page: query.page,
+        pageSize: query.pageSize,
+        total: countMatching(rows, query),
+        sort: { key: query.sort.key, direction: query.sort.direction },
+        canCreate: await authorizer.can(identity, MODULE, 'create'),
+      };
+    },
+
+    /** Detalhe; o CPF do colaborador vinculado sai mascarado para quem não tem "CPF do colaborador × ver" (P-83). */
+    async get(identity, userId) {
+      await authorizer.ensure(identity, MODULE, 'view');
+      const user = await requireUser(userId);
+      const account = await credentials.findAccount(userId);
+      if (!account) throw new NotFoundError();
+      const collaborator = account.collaboratorId ? await collaborators.findById(account.collaboratorId) : null;
+      const seesCpf = await authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action);
+      return {
+        user,
+        login: account.login,
+        groups: await groupsOf(user.profileIds),
+        temporaryPassword: account.mustChangePassword === true,
+        collaborator: collaborator
+          ? {
+              id: collaborator.id,
+              name: collaborator.name ?? null,
+              registration: collaborator.registration,
+              companyCode: collaborator.companyCode ?? null,
+              cpf: collaborator.cpf ? (seesCpf ? formatCpf(collaborator.cpf) : maskCpf(collaborator.cpf)) : null,
+            }
+          : null,
+        canEdit: await authorizer.can(identity, MODULE, 'edit'),
+      };
+    },
+
+    /** Grupos ativos que podem ser escolhidos ao criar o usuário. */
+    async groupOptions(identity) {
+      await authorizer.ensure(identity, MODULE, 'create');
+      return (await accessStore.listProfiles()).filter((profile) => profile.active === true).sort((a, b) => a.code.localeCompare(b.code));
+    },
+
+    /** Criar usuário (L1): vira pedido; aprovado, nasce com senha provisória enviada por e-mail (L3). */
+    async create(identity, { email, profileIds, collaboratorId }, correlationId, { approval } = {}) {
+      await authorizer.ensure(identity, MODULE, 'create');
+      requireEmailSender();
+      const login = normalizeLogin(email);
+      const errors = [];
+      if (login === '') errors.push({ field: 'email', code: 'required', message: 'Informe o e-mail corporativo.' });
+      else if (login.length > LOGIN_MAX_LENGTH || !EMAIL.test(login)) {
+        errors.push({ field: 'email', code: 'invalid-email', message: 'Informe um e-mail válido (ex.: nome@empresa.com.br).' });
+      } else if (await credentials.findByLogin(login)) {
+        errors.push({ field: 'email', code: 'duplicate-login', message: 'Já existe um usuário com este e-mail.' });
+      }
+
+      const ids = Array.isArray(profileIds) ? [...new Set(profileIds.filter((id) => typeof id === 'string'))] : [];
+      const groups = ids.length > 0 ? (await accessStore.getProfiles(ids)).filter((profile) => profile.active === true) : [];
+      if (ids.length === 0 || groups.length !== ids.length) {
+        errors.push({ field: 'grupos', code: 'invalid-groups', message: 'Escolha pelo menos um grupo ativo.' });
+      }
+
+      let collaborator = null;
+      try {
+        collaborator = await requireCollaboratorToLink(collaboratorId, null);
+      } catch (error) {
+        if (!(error instanceof ValidationError)) throw error;
+        errors.push({ field: 'colaborador', code: error.code, message: error.message });
+      }
+
+      if (errors.length > 0) throw new ValidationError(errors[0].code, errors[0].message, { field: errors[0].field, errors });
+
+      const after = {
+        login,
+        groups: groups.map((profile) => profile.code).sort(),
+        active: true,
+        collaborator: collaboratorLabel(collaborator),
+      };
+      const id = newId();
+      return write(
+        identity,
+        {
+          operation: 'create',
+          entityId: approval ? id : null,
+          correlationId,
+          approval,
+          proposal: {
+            label: `Novo usuário ${login}`,
+            lockKey: `user-login:${login}`,
+            before: null,
+            after,
+            routing: await routingFor(ids),
+            replay: { action: 'create', args: { email: login, profileIds: ids, collaboratorId: collaborator?.id ?? null } },
+          },
+        },
+        async () => {
+          const temporary = generateTemporaryPassword(randomInt);
+          const hash = await hashPassword(temporary);
+          await accessStore.saveUser({ id, active: true, profileIds: ids });
+          await credentials.setCredentials(id, login, hash);
+          await credentials.setPassword(id, {
+            passwordHash: hash,
+            passwordHistory: [],
+            passwordChangedAt: null,
+            mustChangePassword: true,
+            temporaryPasswordExpiresAt: new Date(clock().getTime() + TEMPORARY_PASSWORD_HOURS * 3_600_000).toISOString(),
+          });
+          if (collaborator) await credentials.setCollaborator(id, collaborator.id);
+          await emailSender.send({
+            to: login,
+            kind: 'acesso',
+            subject: 'Seu acesso ao PeopleFlow',
+            text: [
+              'Olá.',
+              '',
+              'Foi criado um acesso ao PeopleFlow para este e-mail.',
+              `Endereço: ${appOrigin}/login`,
+              `Usuário: ${login}`,
+              `Senha provisória: ${temporary}`,
+              '',
+              `A senha provisória vale ${TEMPORARY_PASSWORD_HOURS} horas e precisa ser trocada no primeiro acesso.`,
+              'Se você não esperava este e-mail, avise o TI.',
+            ].join('\n'),
+          });
+          return { before: null, after, result: { id } };
+        },
+      );
+    },
+
+    /** Inativar/reativar. Inativar derruba a sessão na próxima requisição; nunca deixa o sistema sem administrador. */
+    async setActive(identity, userId, active, correlationId, { approval } = {}) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      const user = await requireUser(userId);
+      if (user.active === (active === true)) return { unchanged: true };
+      if (active !== true) {
+        if (userId === identity.userId) throw new ValidationError('self-deactivate', 'Você não pode inativar o seu próprio usuário.');
+        await assertAdministratorRemains(userId);
+      }
+
+      const account = await credentials.findAccount(userId);
+      const before = await snapshotOf(user, account);
+      const after = { ...before, active: active === true };
+      return write(
+        identity,
+        {
+          operation: 'update',
+          entityId: userId,
+          correlationId,
+          approval,
+          proposal: {
+            label: `${active === true ? 'Reativar' : 'Inativar'} o usuário ${account?.login ?? ''}`.trim(),
+            lockKey: `user:${userId}`,
+            before,
+            after,
+            routing: await routingFor(user.profileIds),
+            replay: { action: 'setActive', args: { userId, active: active === true } },
+          },
+        },
+        async () => {
+          if (active !== true) await assertAdministratorRemains(userId); // refeita na transação (concorrência)
+          await accessStore.saveUser({ ...user, active: active === true });
+          await credentials.bumpSessionVersion(userId); // inativo: a sessão cai na próxima requisição
+          return { before, after, result: { id: userId } };
+        },
+      );
+    },
+
+    /** Trocar (ou tirar, null) o vínculo ao colaborador (L8). */
+    async setCollaborator(identity, userId, collaboratorId, correlationId, { approval } = {}) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      const user = await requireUser(userId);
+      const account = await credentials.findAccount(userId);
+      if (!account) throw new NotFoundError();
+      const collaborator = await requireCollaboratorToLink(collaboratorId, userId);
+      if ((account.collaboratorId ?? null) === (collaborator?.id ?? null)) return { unchanged: true };
+      const before = await snapshotOf(user, account);
+      const after = { ...before, collaborator: collaboratorLabel(collaborator) };
+      return write(
+        identity,
+        {
+          operation: 'update',
+          entityId: userId,
+          correlationId,
+          approval,
+          proposal: {
+            label: `Vínculo do usuário ${account.login}`,
+            lockKey: `user:${userId}`,
+            before,
+            after,
+            routing: await routingFor(user.profileIds),
+            replay: { action: 'setCollaborator', args: { userId, collaboratorId: collaborator?.id ?? null } },
+          },
+        },
+        async () => {
+          await credentials.setCollaborator(userId, collaborator?.id ?? null);
+          return { before, after, result: { id: userId } };
+        },
+      );
+    },
+  });
+}
+
+/** Executor da fila (b1): reaplica a ação aprovada como quem gerou. */
+export const userAdminExecutor = (service) => (request, approval) => {
+  const identity = { userId: request.requestedBy, login: request.requestedByLogin };
+  const { action, args } = request.replay;
+  const options = { approval };
+  if (action === 'create') return service.create(identity, args, request.correlationId, options);
+  if (action === 'setActive') return service.setActive(identity, args.userId, args.active, request.correlationId, options);
+  if (action === 'setCollaborator')
+    return service.setCollaborator(identity, args.userId, args.collaboratorId, request.correlationId, options);
+  throw new TypeError(`Ação desconhecida na fila: ${action}`);
+};

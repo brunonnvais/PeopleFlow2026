@@ -1,5 +1,21 @@
 // Chamadas à API do próprio servidor (mesma origem). A sessão vai no cookie HttpOnly: o JavaScript nunca vê o token.
 
+/**
+ * b5: a sessão acabou (401: inativado, senha trocada em outro lugar, expirou) ou a senha precisa ser trocada (403
+ * "troca-de-senha": provisória ou 90 dias, inclusive no meio do uso). Recarrega: o app relê a sessão e leva ao login ou
+ * à troca de senha. As rotas da porta de entrada respondem por conta própria (a tela mostra a mensagem).
+ * @returns {boolean} true quando a tela vai recarregar (quem chamou não precisa mostrar nada)
+ */
+export function handleSessionSignal(path, status, body) {
+  if (/^\/api\/(login|senha\b)/.test(path)) return false;
+  if (status === 401 || (status === 403 && body?.codigo === 'troca-de-senha')) {
+    window.location.reload();
+    return true;
+  }
+
+  return false;
+}
+
 /** Usuário logado, ou null sem sessão. */
 export async function fetchCurrentUser() {
   const response = await fetch('/api/usuarios/me', { credentials: 'same-origin', headers: { accept: 'application/json' } });
@@ -59,7 +75,9 @@ export async function requestJson(method, path, body) {
       headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: response.status, body: await response.json().catch(() => ({})) };
+    const result = { status: response.status, body: await response.json().catch(() => ({})) };
+    handleSessionSignal(path, result.status, result.body);
+    return result;
   } catch {
     return { status: 0, body: {} };
   }

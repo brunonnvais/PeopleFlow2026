@@ -75,6 +75,10 @@ export const INITIAL_GRANTS = Object.freeze([
   // P-89 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b1): o ADMIN mantém o registro de gestores de centro de custo; o RH consulta.
   ...grants('ADMIN', 'cost-center-managers', ['view', 'edit'], 'P-89 (assunção)'),
   ...grants('RH', 'cost-center-managers', ['view'], 'P-89 (assunção)'),
+  // b5 (L1 [DEF]: "O TI cria o login"): o ADMIN (TI) mantém os usuários; o RH e o DP não criam login.
+  ...grants('ADMIN', 'users', ['view', 'create', 'edit'], 'L1'),
+  // b5 (D53): caixa de saída de e-mails e data simulada, só desenvolvimento/teste, visíveis só ao ADMIN.
+  ...grants('ADMIN', 'dev-tools', ['view'], 'D53 (dev/teste)'),
   // "Salário × ver" (S1): nenhum grupo no seed — os membros iniciais são definidos pelo Tadeu antes de 04/11 (S6).
 ]);
 

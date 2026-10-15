@@ -3,7 +3,15 @@
 // requisição que altera estado precisa vir da mesma origem (proteção CSRF). Nenhuma senha em log ou resposta.
 // A sessão é revalidada no banco a cada requisição (usuário ativo + versão de sessão): "Sair" e inativação valem na hora.
 import express from 'express';
-import { AuthenticationError, TooManyAttemptsError } from '../core/auth/authentication-service.js';
+import { AuthenticationError, ProvisionalPasswordExpiredError, TooManyAttemptsError } from '../core/auth/authentication-service.js';
+import { passwordChangeReason } from '../core/auth/password-policy.js';
+import { ValidationError } from '../core/shared/errors.js';
+
+/**
+ * b5 (L4, L7): enquanto a senha precisa ser trocada, só estas chamadas passam (o resto responde 403). A data simulada
+ * (só existe em desenvolvimento/teste, ADMIN) também passa: avançar 90 dias vence a senha do próprio ADMIN.
+ */
+const ALLOWED_DURING_PASSWORD_CHANGE = new Set(['/api/usuarios/me', '/api/logout', '/api/senha', '/api/dev/relogio']);
 
 /** Prefixo __Host-: só aceito com Secure, Path=/ e sem Domain — outro subdomínio não consegue gravar nem trocar o cookie. */
 export const SESSION_COOKIE = '__Host-pf_session';
@@ -57,9 +65,20 @@ function isSameOrigin(request, publicOrigin) {
  *           sessions: ReturnType<typeof import('../adapters/auth/jwt-sessions.js').createJwtSessions>,
  *           sessionState: { getSessionState(userId: string): Promise<{ active: boolean, sessionVersion: number }|null>,
  *                           bumpSessionVersion(userId: string): Promise<void> },
- *           describeUser: (userId: string) => Promise<object|null>, logger: object, publicOrigin?: string|null }} deps
+ *           describeUser: (userId: string) => Promise<object|null>, logger: object, publicOrigin?: string|null,
+ *           accountService?: object|null, passwordClock?: () => Date }} deps
+ *   accountService (b5): troca de senha, "esqueci a senha" e redefinição. passwordClock: relógio das regras de senha.
  */
-export function createAuthMiddleware({ service, sessions, sessionState, describeUser, logger, publicOrigin = null }) {
+export function createAuthMiddleware({
+  service,
+  sessions,
+  sessionState,
+  describeUser,
+  logger,
+  publicOrigin = null,
+  accountService = null,
+  passwordClock = () => new Date(),
+}) {
   const setSession = (response, session) => response.append('Set-Cookie', sessionCookie(sessions.issue(session), sessions.ttlSeconds));
   const clearSession = (response) => response.append('Set-Cookie', sessionCookie('', 0));
 
@@ -80,7 +99,12 @@ export function createAuthMiddleware({ service, sessions, sessionState, describe
     }
 
     // login lido do banco junto com a sessão (nunca do navegador): a trilha grava quem alterou (F37).
-    response.locals.identity = { userId: session.userId, login: state.login ?? null };
+    // b5: a pessoa precisa trocar a senha (provisória ou 90 dias)? Vem do banco a cada requisição.
+    response.locals.identity = {
+      userId: session.userId,
+      login: state.login ?? null,
+      passwordChange: passwordChangeReason(state, passwordClock()),
+    };
     if (response.locals.path.startsWith('/api/') && sessions.shouldRenew(session)) {
       setSession(response, session);
     }
@@ -111,6 +135,9 @@ export function createAuthMiddleware({ service, sessions, sessionState, describe
         logger.warn('Login bloqueado por excesso de tentativas.', { correlationId: response.locals.correlationId });
         response.set('Retry-After', String(error.retryAfterSeconds ?? 60)); // segundos até liberar
         sendJson(response, 429, { error: error.message });
+      } else if (error instanceof ProvisionalPasswordExpiredError) {
+        logger.info('Login recusado: senha provisória vencida.', { correlationId: response.locals.correlationId });
+        sendJson(response, 401, { error: error.message, codigo: 'provisoria-vencida' });
       } else if (error instanceof AuthenticationError) {
         logger.info('Login recusado.', { correlationId: response.locals.correlationId });
         sendJson(response, 401, { error: error.message });
@@ -128,7 +155,95 @@ export function createAuthMiddleware({ service, sessions, sessionState, describe
       return;
     }
 
-    sendJson(response, 200, user);
+    sendJson(response, 200, { ...user, trocaDeSenha: identity.passwordChange ?? null });
+  }
+
+  /** Corpo JSON das rotas de senha (null = já respondeu com erro). */
+  async function readJson(request, response) {
+    if (!request.is('application/json')) {
+      sendJson(response, 415, { error: 'Envie os dados em JSON.' });
+      return null;
+    }
+
+    try {
+      await new Promise((resolve, reject) => parseJsonBody(request, response, (error) => (error ? reject(error) : resolve())));
+    } catch {
+      sendJson(response, 400, { error: 'Requisição inválida.' });
+      return null;
+    }
+
+    const body = request.body;
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      sendJson(response, 400, { error: 'Requisição inválida.' });
+      return null;
+    }
+
+    return body;
+  }
+
+  /** Erros das rotas de senha: validação (todos de uma vez, sem eco da senha) e limite de tentativas. */
+  function passwordError(error, response) {
+    if (error instanceof ValidationError) {
+      const erros = (error.details.errors ?? [{ field: error.details.field, message: error.message }]).map((item) => ({
+        campo: item.field ?? null,
+        mensagem: item.message,
+      }));
+      sendJson(response, 400, { error: error.message, campo: error.details.field ?? null, codigo: error.code, erros });
+    } else if (error instanceof TooManyAttemptsError) {
+      response.set('Retry-After', String(error.retryAfterSeconds ?? 60));
+      sendJson(response, 429, { error: error.message });
+    } else {
+      throw error;
+    }
+  }
+
+  /** POST /api/senha — troca pela própria pessoa (exige a senha atual); reemite a sessão com a versão nova. */
+  async function changePassword(request, response) {
+    const identity = response.locals.identity;
+    if (!identity) {
+      sendJson(response, 401, { error: 'Sessão expirada ou inexistente. Faça login.' });
+      return;
+    }
+
+    const body = await readJson(request, response);
+    if (!body) return;
+    try {
+      await accountService.changePassword(identity, { current: body.senhaAtual, next: body.novaSenha });
+    } catch (error) {
+      passwordError(error, response);
+      return;
+    }
+
+    const state = await sessionState.getSessionState(identity.userId);
+    setSession(response, { userId: identity.userId, sessionVersion: state.sessionVersion });
+    logger.info('Senha trocada.', { userId: identity.userId, correlationId: response.locals.correlationId });
+    response.status(204).end();
+  }
+
+  /** POST /api/senha/esqueci — sempre a mesma resposta (202), exista ou não o e-mail. */
+  async function forgotPassword(request, response) {
+    const body = await readJson(request, response);
+    if (!body) return;
+    try {
+      const { message } = accountService.requestReset({ email: body.email, clientKey: request.ip ?? 'desconhecido' });
+      logger.info('Esqueci a senha: pedido recebido.', { correlationId: response.locals.correlationId });
+      sendJson(response, 202, { mensagem: message });
+    } catch (error) {
+      passwordError(error, response);
+    }
+  }
+
+  /** POST /api/senha/redefinir — pelo link do e-mail; depois, a pessoa entra com a senha nova. */
+  async function resetPassword(request, response) {
+    const body = await readJson(request, response);
+    if (!body) return;
+    try {
+      await accountService.resetPassword({ token: body.token, next: body.novaSenha, clientKey: request.ip ?? 'desconhecido' });
+      logger.info('Senha redefinida pelo link.', { correlationId: response.locals.correlationId });
+      response.status(204).end();
+    } catch (error) {
+      passwordError(error, response);
+    }
   }
 
   return async function authMiddleware(request, response, next) {
@@ -138,6 +253,13 @@ export function createAuthMiddleware({ service, sessions, sessionState, describe
 
     if (unsafe && !isSameOrigin(request, publicOrigin)) {
       sendJson(response, 403, { error: 'Origem da requisição não permitida.' });
+      return;
+    }
+
+    // b5: senha provisória ou vencida — nada além de trocar a senha, ver /me e sair (não dá para navegar antes de trocar).
+    const reason = response.locals.identity?.passwordChange;
+    if (reason && path.startsWith('/api/') && !ALLOWED_DURING_PASSWORD_CHANGE.has(path)) {
+      sendJson(response, 403, { error: 'Troque a sua senha para continuar.', codigo: 'troca-de-senha', motivo: reason });
       return;
     }
 
@@ -153,6 +275,12 @@ export function createAuthMiddleware({ service, sessions, sessionState, describe
       response.status(204).end();
     } else if (path === '/api/usuarios/me' && (request.method === 'GET' || request.method === 'HEAD')) {
       await me(response);
+    } else if (accountService && path === '/api/senha' && request.method === 'POST') {
+      await changePassword(request, response);
+    } else if (accountService && path === '/api/senha/esqueci' && request.method === 'POST') {
+      await forgotPassword(request, response);
+    } else if (accountService && path === '/api/senha/redefinir' && request.method === 'POST') {
+      await resetPassword(request, response);
     } else {
       next();
     }

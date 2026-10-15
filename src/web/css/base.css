@@ -1272,3 +1272,84 @@ body[data-layout='login'] .pf-main {
   padding-top: 1.5rem;
   border-top: 1px solid var(--pf-shell-border);
 }
+
+/* b5 — Porta de entrada: aviso informativo, link "Esqueci a senha" e regras da senha. */
+.pf-login-info {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--pf-success);
+  border-radius: 4px;
+  background: #e8f5e9;
+  color: #1b5e20;
+  font-weight: 600;
+}
+
+.pf-login-links {
+  margin: 1.25rem 0 0;
+  text-align: center;
+}
+
+.pf-login-card a {
+  display: inline-block;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  color: var(--pf-text-primary);
+}
+
+.pf-password-rules {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.25rem;
+  color: var(--pf-text-secondary);
+  font-size: 0.9rem;
+}
+
+/* b5 — Escolha de colaborador e de grupos (listas de opções com alvo de toque de 44px). */
+.pf-picker-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pf-picker-search input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.pf-picker-results {
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: 8px;
+}
+
+.pf-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.pf-picker-option input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+
+/* b5 — Caixa de saída (só dev/teste). */
+.pf-mail {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: 8px;
+}
+
+.pf-mail h3 {
+  margin: 0 0 0.25rem;
+}
+
+.pf-mail-body {
+  margin: 0.5rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+}

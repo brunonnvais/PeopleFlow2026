@@ -11,10 +11,16 @@ import { createMemoryApprovalStore } from '../../src/server/adapters/memory/memo
 import { createMemoryCostCenterManagerStore } from '../../src/server/adapters/memory/memory-cost-center-manager-store.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
 import { sequentialIds } from './synthetic.js';
+import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
+import { createMemoryOutbox } from '../../src/server/adapters/memory/memory-account-stores.js';
+import { createUserAdminService, userAdminExecutor } from '../../src/server/core/users/user-admin-service.js';
 
 const loginOfKey = Object.fromEntries(Object.entries(USERS).map(([key, user]) => [user.id, `${key}.ficticio`]));
 
-export async function createApprovalWorld() {
+/**
+ * @param {{ now?: () => Date }} [options] now: relógio das regras de senha (b5), para testar validade e expiração.
+ */
+export async function createApprovalWorld({ now = () => new Date('2026-10-15T12:00:00.000Z') } = {}) {
   const world = await createAccessWorld();
   const approvalStore = world.track(createMemoryApprovalStore());
   const managerStore = world.track(createMemoryCostCenterManagerStore());
@@ -47,8 +53,37 @@ export async function createApprovalWorld() {
   approvals.registerExecutor('collaborators', collaboratorExecutor(collaborators));
   approvals.registerExecutor('access-profiles', accessAdminExecutor(access));
   approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(managers));
+  // b5: usuários (credenciais em memória, caixa de saída como envio de e-mail).
+  const credentials = world.track(createMemoryCredentialStore({ accessStore: world.store, clock: now }));
+  const outbox = world.track(createMemoryOutbox({ clock: now }));
+  const usersService = createUserAdminService({
+    ...deps,
+    accessStore: world.store,
+    credentials,
+    collaborators: collaboratorStore,
+    emailSender: outbox,
+    appOrigin: 'http://peopleflow.test',
+    clock: now,
+    newId: sequentialIds('usuario'),
+  });
+  approvals.registerExecutor('users', userAdminExecutor(usersService));
 
   /** Identidade com o login (como a sessão real). */
   const as = (key) => ({ userId: USERS[key].id, login: `${key}.ficticio` });
-  return { world, approvals, approvalStore, managerStore, collaboratorStore, collaborators, access, managers, gate, users, as };
+  return {
+    world,
+    approvals,
+    approvalStore,
+    managerStore,
+    collaboratorStore,
+    collaborators,
+    access,
+    managers,
+    gate,
+    users,
+    as,
+    credentials,
+    outbox,
+    usersService,
+  };
 }

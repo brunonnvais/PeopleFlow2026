@@ -40,11 +40,19 @@ import { createApprovalRoutes } from '../../src/server/http/approval-routes.js';
 import { createMemoryApprovalStore } from '../../src/server/adapters/memory/memory-approval-store.js';
 import { createMemoryCostCenterManagerStore } from '../../src/server/adapters/memory/memory-cost-center-manager-store.js';
 import { createUserDirectory } from '../../src/server/user-directory.js';
+import { createAccountService } from '../../src/server/core/auth/account-service.js';
+import { createUserAdminService, userAdminExecutor } from '../../src/server/core/users/user-admin-service.js';
+import { createUserRoutes } from '../../src/server/http/user-routes.js';
+import { createMemoryOutbox, createMemoryResetTokenStore } from '../../src/server/adapters/memory/memory-account-stores.js';
 import { payrollFields } from './collaborator-fixtures.js';
 
 export async function withCollaboratorServer(run, { store: customStore, writable = false, gate: customGate, queue = false } = {}) {
   const world = await createAccessWorld();
-  const credentials = createMemoryCredentialStore({ accessStore: world.store });
+  // b5: relógio das regras de senha com a data simulada (como em desenvolvimento/teste) e a caixa de saída de e-mails.
+  let offsetDays = 0;
+  const passwordClock = () => new Date(Date.now() + offsetDays * 86_400_000);
+  const credentials = world.track(createMemoryCredentialStore({ accessStore: world.store }));
+  const outbox = world.track(createMemoryOutbox());
   const password = `Senha-${randomBytes(9).toString('base64url')}`;
   const hash = await hashPassword(password);
   for (const [key, user] of Object.entries(USERS)) {
@@ -98,6 +106,27 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         unitRequired: false, // POLÍTICA DE TESTE (P-34)
       })
     : null;
+  const userService = createUserAdminService({
+    accessStore: world.store,
+    credentials,
+    collaborators: store,
+    authorizer: world.authorizer,
+    gate: gate ?? world.gate,
+    audit: world.audit,
+    transaction: world.transaction,
+    emailSender: outbox,
+    appOrigin: 'http://peopleflow.test',
+    clock: passwordClock,
+  });
+  const accountService = createAccountService({
+    credentials,
+    resetTokens: world.track(createMemoryResetTokenStore()),
+    emailSender: outbox,
+    clock: passwordClock,
+    appOrigin: 'http://peopleflow.test',
+    requestLimiter: createAttemptLimiter({ maxAttempts: 5 }),
+    resetLimiter: createAttemptLimiter({ maxAttempts: 10 }),
+  });
   const adminService = createAccessAdminService({
     store: world.store,
     authorizer: world.authorizer,
@@ -117,6 +146,7 @@ export async function withCollaboratorServer(run, { store: customStore, writable
   if (approvals) {
     approvals.registerExecutor('access-profiles', accessAdminExecutor(adminService));
     approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(managers));
+    approvals.registerExecutor('users', userAdminExecutor(userService));
     if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
   }
 
@@ -129,10 +159,13 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         credentials,
         accountLimiter: createAttemptLimiter({ maxAttempts: 50 }),
         originLimiter: createAttemptLimiter({ maxAttempts: 100 }),
+        clock: passwordClock,
       }),
       sessions: createJwtSessions({ secret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10 }),
       sessionState: credentials,
       describeUser: createCurrentUserReader({ accessStore: world.store, credentials, authorizer: world.authorizer }),
+      accountService,
+      passwordClock,
     },
     apiRoutes: [
       createCollaboratorRoutes({
@@ -191,6 +224,18 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         authorizer: world.authorizer,
         logger,
       }),
+      createUserRoutes({
+        userService,
+        authorizer: world.authorizer,
+        logger,
+        devTools: {
+          outbox,
+          getOffsetDays: () => offsetDays,
+          setOffsetDays: (days) => {
+            offsetDays = days;
+          },
+        },
+      }),
       ...(approvals
         ? [
             createApprovalRoutes({
@@ -244,7 +289,7 @@ export async function withCollaboratorServer(run, { store: customStore, writable
       body: bytes,
     });
   try {
-    await run({ get, send, upload, lines, store, world, base, approvals, managerStore });
+    await run({ get, send, upload, lines, store, world, base, approvals, managerStore, credentials, outbox, password });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

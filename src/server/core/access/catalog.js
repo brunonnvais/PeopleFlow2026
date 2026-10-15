@@ -23,6 +23,10 @@ export const MODULES = Object.freeze({
     feature: 'F35',
     actions: Object.freeze(['view', 'create', 'edit', 'export']),
   }),
+  // b5 (L1 [DEF]): o TI cria os logins; criar/inativar/vincular passam pela fila (P-97).
+  users: Object.freeze({ label: 'Usuários', feature: 'F35', actions: Object.freeze(['view', 'create', 'edit']) }),
+  // b5: caixa de saída de e-mails e data simulada — SÓ desenvolvimento e teste (a rota nem existe nos demais ambientes).
+  'dev-tools': Object.freeze({ label: 'Ferramentas de teste (só desenvolvimento)', feature: 'F35', actions: Object.freeze(['view']) }),
   collaborators: Object.freeze({
     label: 'Cadastro de colaboradores',
     feature: 'F39',

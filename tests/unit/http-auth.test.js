@@ -91,7 +91,13 @@ test('HTTP-AUTH-TC-002 /api/usuarios/me: 401 sem sessão; 200 com login e perfis
     assert.equal(me.status, 200);
     const body = await me.json();
     // permissions: o perfil deste teste não tem permissões gravadas (o seed não é aplicado aqui).
-    assert.deepEqual(body, { id: 'u-dp', login: 'dp.ficticio', profiles: [{ code: 'DP', name: 'Departamento Pessoal' }], permissions: [] });
+    assert.deepEqual(body, {
+      id: 'u-dp',
+      login: 'dp.ficticio',
+      profiles: [{ code: 'DP', name: 'Departamento Pessoal' }],
+      permissions: [],
+      trocaDeSenha: null, // b5: nada a trocar
+    });
     assert.ok(!JSON.stringify(body).includes('scrypt'));
   });
 });

@@ -127,9 +127,11 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
       children.push(el('p', { class: 'pf-d10', role: 'note' }, ['Você gerou este pedido: outra pessoa precisa decidi-lo (D51).']));
     }
 
-    const target = { collaborators: ['/colaboradores', 'Abrir o colaborador'], 'access-profiles': ['/grupos', 'Abrir o grupo'] }[
-      data.modulo
-    ];
+    const target = {
+      collaborators: ['/colaboradores', 'Abrir o colaborador'],
+      'access-profiles': ['/grupos', 'Abrir o grupo'],
+      users: ['/usuarios', 'Abrir o usuário'],
+    }[data.modulo];
     if (target && data.registro && data.situacao === 'aprovada') {
       children.push(el('p', {}, [el('a', { href: `${target[0]}/${encodeURIComponent(data.registro)}`, 'data-link': '' }, [target[1]])]));
     }
