@@ -32,7 +32,7 @@ const csvLines = async (response) => {
 test('F40-TC-040 permissões com os 5 perfis: só o DP envia; os demais 403 ANTES de ler o corpo; sem sessão 401', async () => {
   await withCollaboratorServer(
     async ({ get, upload }) => {
-      for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
+      for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
         assert.equal((await upload(PREVIEW, key, Buffer.from('x'), { type: 'text/plain', fileName: null })).status, 403, key);
         assert.equal((await get('/api/importacoes/qualquer/relatorio', key)).status, 403, key);
         assert.equal((await get('/api/importacoes/qualquer/relatorio.csv', key)).status, 403, key);

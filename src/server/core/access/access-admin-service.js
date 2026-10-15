@@ -1,7 +1,7 @@
 // F35 — Administração de perfis e permissões (dados, sem código novo). Toda escrita: autorização + portão D10 + auditoria.
 // Gestão de USUÁRIOS (criar login, senha, vínculo com o colaborador) é a fase B do F35 (perguntas da pauta, itens 15-16).
 import { randomUUID } from 'node:crypto';
-import { MODULES, PERMISSION_MATRIX, isKnownAction, isKnownModule, isMatrixPermission } from './catalog.js';
+import { ACTIONS, MODULES, PERMISSION_MATRIX, isKnownAction, isKnownModule, isMatrixPermission, segregationViolation } from './catalog.js';
 import { SYSTEM_PROFILE_KEYS } from './seed.js';
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
@@ -11,7 +11,12 @@ const MODULE = 'access-profiles';
 const PROFILE_CODE = /^[A-Z][A-Z0-9_]{1,29}$/;
 /** "Administrar perfis" = ver E editar perfis (sem "ver" a pessoa não chega à tela). */
 const ADMIN_ACTIONS = Object.freeze(['view', 'edit']);
-export const LAST_ADMIN_MESSAGE = 'Pelo menos um perfil ativo precisa administrar perfis.';
+const permissionLabel = ({ module, action }) => `${MODULES[module].label} — ${ACTIONS[action].toLocaleLowerCase('pt-BR')}`;
+/** "Salário — ver" e "Grupos de usuários — editar" não podem ficar no mesmo grupo… */
+export const segregationMessage = (rule) =>
+  `"${permissionLabel(rule)}" e "${permissionLabel(rule.conflict)}" não podem ficar no mesmo grupo: quem administra os grupos não vê salário (P-87).`;
+
+export const LAST_ADMIN_MESSAGE = 'Pelo menos um grupo ativo precisa administrar os grupos.';
 
 const grantKey = (grant) => `${grant.module}|${grant.action}`;
 const foldName = (name) => String(name).normalize('NFC').toUpperCase();
@@ -111,7 +116,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       const errors = [];
       const normalizedCode = String(normalizeText(typeof code === 'string' ? code : '')).toUpperCase();
       if (normalizedCode === '') {
-        errors.push({ field: 'código', code: 'required', message: 'Informe o código do perfil.' });
+        errors.push({ field: 'código', code: 'required', message: 'Informe o código do grupo.' });
       } else if (!PROFILE_CODE.test(normalizedCode)) {
         errors.push({
           field: 'código',
@@ -122,7 +127,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
 
       const normalizedName = String(normalizeText(typeof name === 'string' ? name : ''));
       if (normalizedName === '') {
-        errors.push({ field: 'nome', code: 'required', message: 'Informe o nome do perfil.' });
+        errors.push({ field: 'nome', code: 'required', message: 'Informe o nome do grupo.' });
       } else if (normalizedName.length > 200) {
         errors.push({ field: 'nome', code: 'too-long', message: 'O nome pode ter no máximo 200 caracteres.' });
       }
@@ -130,11 +135,11 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       if (errors.length === 0) {
         const existing = await store.listProfiles();
         if (existing.some((profile) => profile.code === normalizedCode)) {
-          errors.push({ field: 'código', code: 'duplicate-code', message: 'Já existe um perfil com este código.' });
+          errors.push({ field: 'código', code: 'duplicate-code', message: 'Já existe um grupo com este código.' });
         }
 
         if (existing.some((profile) => foldName(profile.name) === foldName(normalizedName))) {
-          errors.push({ field: 'nome', code: 'duplicate-name', message: 'Já existe um perfil com este nome.' });
+          errors.push({ field: 'nome', code: 'duplicate-name', message: 'Já existe um grupo com este nome.' });
         }
       }
 
@@ -163,7 +168,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       }
 
       if (active !== true && before.systemKey === SYSTEM_PROFILE_KEYS.admin) {
-        throw new ValidationError('protected-profile', 'O perfil Administrador oficial não pode ser inativado (decisão provisória P-63).');
+        throw new ValidationError('protected-profile', 'O grupo Administrador oficial não pode ser inativado (decisão provisória P-63).');
       }
 
       if (active !== true) {
@@ -207,6 +212,12 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         }
 
         wanted.set(grantKey(item), { profileId, module: item.module, action: item.action });
+      }
+
+      // Segregação (P-87): o mesmo grupo não fica com as duas permissões (ex.: administrar grupos e ver salário).
+      const violation = segregationViolation([...wanted.values()].map((grant) => `${grant.module}:${grant.action}`));
+      if (violation) {
+        throw new ValidationError('segregation', segregationMessage(violation), { field: 'permissoes' });
       }
 
       const current = new Map((await matrixGrantsOf(profileId)).map((grant) => [grantKey(grant), grant]));

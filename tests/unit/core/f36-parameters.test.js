@@ -101,7 +101,7 @@ test('F36-TC-006 histórico pela auditoria: canônico com antes/depois reais; va
 
 test('F36-TC-007 só quem tem permissão consulta e altera; chave inexistente não existe', async () => {
   const { world, service, rh } = await setup();
-  await assert.rejects(service.list(world.identity('colaborador')), AccessDeniedError);
+  await assert.rejects(service.list(world.identity('diretoria')), AccessDeniedError);
   await assert.rejects(service.update(world.identity('dp'), 'teste.dias-limite', { value: 10 }, 0, 'c'), AccessDeniedError);
   await assert.rejects(service.get(rh, 'nao.existe'), NotFoundError);
   assert.equal((await service.list(rh)).length, SYNTHETIC_CATALOG.length);

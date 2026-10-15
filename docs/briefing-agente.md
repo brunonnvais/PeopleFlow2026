@@ -77,7 +77,7 @@ Testes na branch M0-A3: 157 unitários, 21 de integração e 12 E2E, todos verde
 npm install
 npm run db:up            # MySQL 8.4 (porta 3310)
 npm run db:migrate       # migrations do Prisma no banco do PF_ENV
-npm run db:seed:dev      # perfis oficiais + usuários fictícios (admin/rh/dp/gestor/colaborador.ficticio)
+npm run db:seed:dev      # grupos oficiais + usuários fictícios (admin, rh, dp, gestor, diretoria, gestor-area .ficticio)
 npm run dev              # http://localhost:5080 (senha: PF_DEV_USERS_PASSWORD do .env)
 npm run ci               # gate completo: lint, formatação, segredos, unitários, MySQL, E2E, auditoria
 ```

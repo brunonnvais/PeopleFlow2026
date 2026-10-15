@@ -1,5 +1,5 @@
 // F39 — detalhe, cadastrar, editar e desligar sobre HTTP (sessão real, seed de F35, repositórios em memória).
-// Só o DP escreve (F39); ADMIN e RH só leem (P-51); GESTOR e COLABORADOR → 403. Dados FICTÍCIOS. Chave CPF + empresa
+// Só o DP escreve (F39); ADMIN e RH só leem (P-51); GESTOR e DIRETORIA → 403. Dados FICTÍCIOS. Chave CPF + empresa
 // (v2.4, D55); unidade opcional = política de TESTE (P-34). CPF sem máscara só para DP e RH (P-83, assunção).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,7 +51,8 @@ test('F39-TC-050 detalhe: ADMIN, RH e DP veem (só o DP pode editar); GESTOR 403
     }
 
     assert.equal((await get('/api/colaboradores/c2', 'gestor')).status, 403);
-    assert.equal((await get('/api/colaboradores/c2', 'colaborador')).status, 403);
+    const diretoria = await (await get('/api/colaboradores/c2', 'diretoria')).json(); // P-85: só leitura, CPF mascarado
+    assert.deepEqual([diretoria.podeEditar, diretoria.podeVerCpf, diretoria.cpf], [false, false, '***.000.002-**']);
     assert.equal((await get('/api/colaboradores/nao-existe', 'dp')).status, 404);
     assert.equal((await get('/api/colaboradores/c2')).status, 401);
   });
@@ -97,7 +98,7 @@ test('F39-TC-052 validação no servidor: campo obrigatório, data, campo fora d
 test('F39-TC-053 só o DP escreve; sem sessão 401; outra origem 403 (CSRF); corpo não JSON 415', async () => {
   await withCollaboratorServer(
     async ({ send }) => {
-      for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
+      for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
         assert.equal((await send('POST', '/api/colaboradores', key, NEW)).status, 403, key);
         assert.equal((await send('PUT', '/api/colaboradores/c1', key, { funcao: 'X', versao: 1 })).status, 403, key);
         assert.equal((await send('POST', '/api/colaboradores/c1/desligar', key, { versao: 1 })).status, 403, key);
@@ -251,7 +252,7 @@ test('F39-TC-05A sem permissão recebe 403 ANTES de qualquer validação do corp
   for (const writable of [true, false]) {
     await withCollaboratorServer(
       async ({ send }) => {
-        for (const key of ['rh', 'admin', 'gestor', 'colaborador']) {
+        for (const key of ['rh', 'admin', 'gestor', 'diretoria']) {
           assert.equal((await send('POST', '/api/colaboradores', key, {})).status, 403, `${key} POST vazio`);
           assert.equal((await send('PUT', '/api/colaboradores/c1', key, {})).status, 403, `${key} PUT vazio`);
           assert.equal((await send('POST', '/api/colaboradores/c1/desligar', key, {})).status, 403, `${key} desligar sem versão`);

@@ -1,6 +1,6 @@
-// Usuários FICTÍCIOS de desenvolvimento, um por perfil oficial, e o seed que os grava. Usado pelo `npm run db:seed:dev`
+// Usuários FICTÍCIOS de desenvolvimento, um por grupo oficial, e o seed que os grava. Usado pelo `npm run db:seed:dev`
 // (banco de Development) e pelo teste de integração dos 5 usuários (banco descartável pf_test_*). Nenhum dado real.
-import { applyInitialAccessSeed, INITIAL_GRANTS, INITIAL_PROFILES } from '../../src/server/core/access/seed.js';
+import { applyInitialAccessSeed, INITIAL_GRANTS, INITIAL_PROFILES, RETIRED_PROFILE_KEYS } from '../../src/server/core/access/seed.js';
 import { hashPassword } from '../../src/server/core/auth/password.js';
 
 export const FICTITIOUS_USERS = Object.freeze([
@@ -8,8 +8,12 @@ export const FICTITIOUS_USERS = Object.freeze([
   Object.freeze({ login: 'rh.ficticio', profile: 'RH' }),
   Object.freeze({ login: 'dp.ficticio', profile: 'DP' }),
   Object.freeze({ login: 'gestor.ficticio', profile: 'GESTOR' }),
-  Object.freeze({ login: 'colaborador.ficticio', profile: 'COLABORADOR' }),
+  Object.freeze({ login: 'diretoria.ficticio', profile: 'DIRETORIA' }),
+  Object.freeze({ login: 'gestor-area.ficticio', profile: 'GESTOR_AREA' }),
 ]);
+
+/** Usuários fictícios retirados (o grupo deles saiu, P-88): inativados, nunca apagados. */
+export const RETIRED_FICTITIOUS_LOGINS = Object.freeze(['colaborador.ficticio']);
 
 /**
  * Cria os perfis oficiais (se o banco ainda não tiver perfis) e os 5 usuários fictícios. Idempotente: rodar de novo só
@@ -24,7 +28,22 @@ export async function seedFictitiousUsers({ access, credentials, password, newId
 
   if ((await access.listProfiles()).length === 0) {
     await applyInitialAccessSeed(access, newId);
-    log('Perfis oficiais criados (ADMIN, RH, DP, GESTOR, COLABORADOR).');
+    log(`Grupos oficiais criados (${INITIAL_PROFILES.map((profile) => profile.code).join(', ')}).`);
+  }
+
+  // Banco já semeado: cria os grupos oficiais novos (ex.: DIRETORIA e GESTOR DE ÁREA, b6) e inativa os retirados (P-88).
+  for (const official of INITIAL_PROFILES) {
+    if (!(await access.listProfiles()).some((profile) => profile.systemKey === official.systemKey)) {
+      await access.insertProfile({ id: newId(), ...official, active: true, version: 1 });
+      log(`Grupo oficial criado: ${official.code} (${official.name}).`);
+    }
+  }
+
+  for (const retired of (await access.listProfiles()).filter((profile) => RETIRED_PROFILE_KEYS.includes(profile.systemKey))) {
+    if (retired.active) {
+      await access.updateProfile({ ...retired, active: false, version: retired.version + 1 }, retired.version);
+      log(`Grupo retirado inativado (não apagado): ${retired.code}.`);
+    }
   }
 
   const profiles = await access.listProfiles();
@@ -48,5 +67,14 @@ export async function seedFictitiousUsers({ access, credentials, password, newId
     await access.saveUser({ id: userId, active: true, profileIds: [profileIdByCode.get(profile)] });
     await credentials.setCredentials(userId, login, passwordHash);
     log(`${existing ? 'Atualizado' : 'Criado'}: ${login} (${profile})`);
+  }
+
+  for (const login of RETIRED_FICTITIOUS_LOGINS) {
+    const existing = await credentials.findByLogin(login);
+    const user = existing ? await access.getUser(existing.userId) : null;
+    if (user?.active) {
+      await access.saveUser({ ...user, active: false });
+      log(`Usuário fictício inativado (grupo retirado): ${login}`);
+    }
   }
 }

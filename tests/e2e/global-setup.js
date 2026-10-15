@@ -1,5 +1,5 @@
 // Prepara o banco do E2E (pf_test_e2e — banco de TESTE descartável, nunca Development): migrations do Prisma,
-// perfis oficiais, usuários FICTÍCIOS (DP, RH, GESTOR e ADMIN) com senha aleatória gerada a cada execução (nada no Git) e
+// grupos oficiais, usuários FICTÍCIOS (DP, RH, GESTOR e ADMIN) com senha aleatória gerada a cada execução (nada no Git) e
 // colaboradores FICTÍCIOS para a lista do F38 (pelo caso de uso real; idempotente).
 // O servidor do Playwright conecta só na primeira consulta, então a ordem entre este setup e o servidor não importa.
 import { execFileSync } from 'node:child_process';

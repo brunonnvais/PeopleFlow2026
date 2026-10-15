@@ -1,5 +1,5 @@
 // F37 sobre a composição REAL (composition.js), Prisma e MySQL 8.4 (banco descartável pf_test_*; nunca Development).
-// Os 5 perfis do seed: ADMIN e DP veem o histórico (P-40 provisória); RH, GESTOR e COLABORADOR → 403.
+// Os 5 perfis do seed: ADMIN e DP veem o histórico (P-40 provisória); RH, GESTOR e DIRETORIA → 403.
 // O login de quem alterou é o gravado no momento da alteração. Usuários e dados FICTÍCIOS; senha gerada no teste.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -94,7 +94,7 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
     assert.ok(!JSON.stringify(body).includes(id.slice(0, 8))); // nenhum id técnico na resposta
   }
 
-  for (const login of ['rh.ficticio', 'gestor.ficticio', 'colaborador.ficticio']) {
+  for (const login of ['rh.ficticio', 'gestor.ficticio', 'diretoria.ficticio']) {
     const response = await fetch(`${base}/api/colaboradores/${id}/historico`, { headers: { cookie: await sessionOf(login) } });
     assert.equal(response.status, 403, login);
   }

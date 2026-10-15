@@ -45,9 +45,9 @@ test('CSV-TC-002 colaboradores (F38): função "=1+1" e unidade "@SOMA" saem neu
 
 test('CSV-TC-003 perfis (F35): nome "=1+1" e "@SOMA" saem neutralizados no CSV do ADMIN', async () => {
   await withCollaboratorServer(async ({ send, get }) => {
-    assert.equal((await send('POST', '/api/perfis', 'admin', { codigo: 'FORMULA_A', nome: '=1+1' })).status, 201);
-    assert.equal((await send('POST', '/api/perfis', 'admin', { codigo: 'FORMULA_B', nome: '@SOMA' })).status, 201);
-    const response = await get('/api/perfis/exportar.csv?busca=FORMULA', 'admin');
+    assert.equal((await send('POST', '/api/grupos', 'admin', { codigo: 'FORMULA_A', nome: '=1+1' })).status, 201);
+    assert.equal((await send('POST', '/api/grupos', 'admin', { codigo: 'FORMULA_B', nome: '@SOMA' })).status, 201);
+    const response = await get('/api/grupos/exportar.csv?busca=FORMULA', 'admin');
     const lines = Buffer.from(await response.arrayBuffer())
       .subarray(3)
       .toString('utf8')

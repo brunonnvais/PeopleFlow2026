@@ -22,9 +22,9 @@ export const ROUTES = Object.freeze([
     page: 'collaboratorEdit',
     section: '/colaboradores',
   },
-  { path: '/perfis', title: 'Perfis de acesso', page: 'profiles', permission: 'access-profiles:view' },
-  { path: '/perfis/novo', title: 'Novo perfil', page: 'profileNew', section: '/perfis' },
-  { pattern: new RegExp(`^/perfis/${ID}$`), title: 'Perfil de acesso', page: 'profileDetail', section: '/perfis' },
+  { path: '/grupos', title: 'Grupos de usuários', page: 'profiles', permission: 'access-profiles:view' },
+  { path: '/grupos/novo', title: 'Novo grupo', page: 'profileNew', section: '/grupos' },
+  { pattern: new RegExp(`^/grupos/${ID}$`), title: 'Grupo de usuários', page: 'profileDetail', section: '/grupos' },
   {
     path: '/importacoes/colaboradores',
     title: 'Importar colaboradores',
@@ -41,6 +41,18 @@ export const ROUTES = Object.freeze([
   { pattern: new RegExp(`^/esocial/${ID}$`), title: 'Resultado da checagem eSocial', page: 'esocialResult', section: '/esocial' },
   { path: LOGIN_PATH, title: 'Entrar', page: 'login', public: true },
 ]);
+
+/** Endereços antigos que levam ao novo (b6: "perfis de acesso" viraram "grupos de usuários"). Só o começo muda. */
+const LEGACY_PREFIXES = Object.freeze([['/perfis', '/grupos']]);
+
+/** Caminho novo de um endereço antigo, ou null. Sempre interno (o prefixo novo é fixo). */
+export function legacyRedirect(pathname) {
+  for (const [from, to] of LEGACY_PREFIXES) {
+    if (pathname === from || pathname.startsWith(`${from}/`)) return to + pathname.slice(from.length);
+  }
+
+  return null;
+}
 
 /** Resolve o caminho; rota desconhecida vira "não encontrado" (sem repetir o caminho no título). */
 export function resolveRoute(pathname) {

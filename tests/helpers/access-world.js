@@ -1,4 +1,4 @@
-// Ambiente de teste com o seed de F35, usuários FICTÍCIOS (um por perfil inicial), portão D10 provisório e auditoria em memória.
+// Ambiente de teste com o seed de F35, usuários FICTÍCIOS (um por grupo inicial), portão D10 provisório e auditoria em memória.
 // A identidade fake é só { userId }: perfis e permissões vêm sempre do repositório (como fará a autenticação da casa).
 import { createAuthorizer, unionOfActiveProfiles } from '../../src/server/core/access/authorizer.js';
 import { applyInitialAccessSeed } from '../../src/server/core/access/seed.js';
@@ -14,7 +14,8 @@ export const USERS = Object.freeze({
   rh: { id: 'u-rh', profile: 'RH' },
   dp: { id: 'u-dp', profile: 'DP' },
   gestor: { id: 'u-gestor', profile: 'GESTOR' },
-  colaborador: { id: 'u-colaborador', profile: 'COLABORADOR' },
+  diretoria: { id: 'u-diretoria', profile: 'DIRETORIA' },
+  gestorArea: { id: 'u-gestor-area', profile: 'GESTOR_AREA' },
 });
 
 export async function createAccessWorld() {

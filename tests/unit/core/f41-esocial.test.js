@@ -319,7 +319,7 @@ test('F41-TC-008 P-72: valores do S-1200 e salário fixo do S-2200 descartados a
   assert.ok(!leaksSalary(await service.listEvents(dp)), 'DP: eventos sem salário');
   assert.ok((await service.listEvents(dp)).filter((e) => e.type === 'S-1200').every((e) => e.amountsHidden === true));
 
-  for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
+  for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
     await grantCheckView(world, world.profileIds.get(USERS[key].profile));
     const viewer = world.identity(key);
     assert.ok(!leaksSalary(await service.compare(viewer)), key);
@@ -351,7 +351,7 @@ test('F41-TC-014 P-72: não existe regra por perfil — nem o perfil oficial DP 
 
 test('F41-TC-009 autorização: só quem tem permissão importa e consulta', async () => {
   const { world, service } = await setup();
-  for (const key of ['gestor', 'colaborador', 'rh', 'admin']) {
+  for (const key of ['gestor', 'diretoria', 'rh', 'admin']) {
     await assert.rejects(service.importEventFiles(world.identity(key), SCENARIO_FILES, 'c'), AccessDeniedError);
     await assert.rejects(service.compare(world.identity(key)), AccessDeniedError);
   }

@@ -1,12 +1,12 @@
-// F35 fase A — API de perfis de acesso (padrão da casa: /api/). Nenhuma regra aqui: autorização, último administrador,
+// F35 — API de grupos de usuários (v2.4: antes "perfis de acesso"; padrão da casa: /api/). Nenhuma regra aqui: autorização, último administrador,
 // portão D10 e auditoria ficam no núcleo (access-admin-service). Contrato: docs/planos/f35-perfis.md (seções 4 e 7).
-// - GET  /api/perfis?(parâmetros do grid F38)                    lista
-// - GET  /api/perfis/exportar.csv?(mesmos, sem pagina/tamanho)   exportação (F-07; "perfis × exportar")
-// - POST /api/perfis                { codigo, nome }              novo perfil
-// - GET  /api/perfis/:id                                          detalhe + matriz
-// - PUT  /api/perfis/:id/situacao   { ativo, versao }             ativar/inativar
-// - PUT  /api/perfis/:id/permissoes { permissoes: [{ modulo, acao }], versao }   grava a matriz de uma vez
-// - GET  /api/perfis/:id/historico?pagina=N                       histórico (F37)
+// - GET  /api/grupos?(parâmetros do grid F38)                    lista
+// - GET  /api/grupos/exportar.csv?(mesmos, sem pagina/tamanho)   exportação (F-07; "perfis × exportar")
+// - POST /api/grupos                { codigo, nome }              novo grupo
+// - GET  /api/grupos/:id                                          detalhe + matriz
+// - PUT  /api/grupos/:id/situacao   { ativo, versao }             ativar/inativar
+// - PUT  /api/grupos/:id/permissoes { permissoes: [{ modulo, acao }], versao }   grava a matriz de uma vez
+// - GET  /api/grupos/:id/historico?pagina=N                       histórico (F37)
 // Nas escritas, a permissão é conferida ANTES de ler o corpo (sem permissão: 403, nunca retorno de validação).
 import express from 'express';
 import { AccessDeniedError, ChangeNotApprovedError, ConcurrencyError, NotFoundError, ValidationError } from '../core/shared/errors.js';
@@ -73,7 +73,7 @@ export function createProfileRoutes({ adminService, listService, historyService,
     } else if (error instanceof AccessDeniedError) {
       sendJson(response, 403, { error: error.message });
     } else if (error instanceof NotFoundError) {
-      sendJson(response, 404, { error: 'Perfil não encontrado.' });
+      sendJson(response, 404, { error: 'Grupo não encontrado.' });
     } else if (error instanceof ConcurrencyError) {
       sendJson(response, 409, { error: error.message, codigo: 'conflito' });
     } else if (error instanceof ExportTooLargeError) {
@@ -106,7 +106,7 @@ export function createProfileRoutes({ adminService, listService, historyService,
 
   function readVersion(body) {
     if (!Number.isInteger(body.versao) || body.versao < 1) {
-      throw new ValidationError('invalid-version', 'Versão do perfil ausente ou inválida. Recarregue e tente novamente.', {
+      throw new ValidationError('invalid-version', 'Versão do grupo ausente ou inválida. Recarregue e tente novamente.', {
         field: 'versao',
       });
     }
@@ -115,7 +115,7 @@ export function createProfileRoutes({ adminService, listService, historyService,
   }
 
   const logWrite = (operation, identity, id, response) =>
-    logger.info('Perfil de acesso alterado.', {
+    logger.info('Grupo de usuários alterado.', {
       operacao: operation,
       userId: identity.userId,
       profileId: id,
@@ -138,7 +138,7 @@ export function createProfileRoutes({ adminService, listService, historyService,
 
   async function exportCsv(request, response, identity) {
     const params = new URL(request.originalUrl, 'http://localhost').searchParams;
-    await sendCsv(response, await listService.exportCsv(identity, params), { logger, identity, list: 'perfis' });
+    await sendCsv(response, await listService.exportCsv(identity, params), { logger, identity, list: 'grupos' });
   }
 
   async function detail(_request, response, identity, id) {
@@ -148,7 +148,7 @@ export function createProfileRoutes({ adminService, listService, historyService,
   async function create(request, response, identity) {
     const body = await readBody(request, response);
     for (const key of Object.keys(body)) {
-      if (key !== 'codigo' && key !== 'nome') throw new ValidationError('unknown-field', 'Campo não pertence ao perfil.', { field: key });
+      if (key !== 'codigo' && key !== 'nome') throw new ValidationError('unknown-field', 'Campo não pertence ao grupo.', { field: key });
     }
 
     const profile = await adminService.createProfile(identity, { code: body.codigo, name: body.nome }, response.locals.correlationId);
@@ -158,7 +158,7 @@ export function createProfileRoutes({ adminService, listService, historyService,
 
   async function setActive(request, response, identity, id) {
     const body = await readBody(request, response);
-    if (typeof body.ativo !== 'boolean') throw new ValidationError('invalid-active', 'Informe se o perfil fica ativo.', { field: 'ativo' });
+    if (typeof body.ativo !== 'boolean') throw new ValidationError('invalid-active', 'Informe se o grupo fica ativo.', { field: 'ativo' });
     const version = readVersion(body);
     const profile = await adminService.setProfileActive(identity, id, body.ativo, version, response.locals.correlationId);
     const unchanged = profile.version === version;
@@ -193,10 +193,10 @@ export function createProfileRoutes({ adminService, listService, historyService,
   /** [handler, id, ação a conferir antes de ler o corpo] pelo caminho normalizado (comparação exata) e método. */
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
-    if (path === '/api/perfis') return read ? [list] : method === 'POST' ? [create, null, 'create'] : null;
-    if (path === '/api/perfis/exportar.csv') return read ? [exportCsv] : null;
-    const parts = path.split('/'); // ['', 'api', 'perfis', id, sub?]
-    if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'perfis' || !ID_PATTERN.test(parts[3])) {
+    if (path === '/api/grupos') return read ? [list] : method === 'POST' ? [create, null, 'create'] : null;
+    if (path === '/api/grupos/exportar.csv') return read ? [exportCsv] : null;
+    const parts = path.split('/'); // ['', 'api', 'grupos', id, sub?]
+    if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'grupos' || !ID_PATTERN.test(parts[3])) {
       return null;
     }
 

@@ -41,6 +41,9 @@ test('núcleo não importa I/O, adaptadores, HTTP, front-end nem o logger', () =
 test('nenhuma regra decide pelo nome do perfil (perfis são dados)', () => {
   for (const file of listJs(join(root, 'src/server'))) {
     const text = readFileSync(file, 'utf8');
-    assert.ok(!/(code|name|profile)\s*===?\s*['"](ADMIN|RH|DP|GESTOR|COLABORADOR)['"]/.test(text), relative(root, file));
+    assert.ok(
+      !/(code|name|profile)\s*===?\s*['"](ADMIN|RH|DP|GESTOR|COLABORADOR|DIRETORIA|GESTOR_AREA)['"]/.test(text),
+      relative(root, file),
+    );
   }
 });

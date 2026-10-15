@@ -126,7 +126,7 @@ test('F41-TC-060 MySQL: checagem do DP aponta a divergência e NÃO grava cadast
       assert.ok(!stored.includes(forbidden), forbidden);
     }
 
-    for (const login of ['admin.ficticio', 'rh.ficticio', 'gestor.ficticio', 'colaborador.ficticio']) {
+    for (const login of ['admin.ficticio', 'rh.ficticio', 'gestor.ficticio', 'diretoria.ficticio']) {
       assert.equal((await send('POST', '/api/esocial/checagens', login, payload('04-funcao-diferente'))).status, 403, login);
     }
   });

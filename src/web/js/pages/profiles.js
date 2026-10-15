@@ -1,5 +1,5 @@
-// F35 fase A — Perfis de acesso: lista (grid F38), novo perfil e detalhe com a matriz módulo × ação (plano
-// docs/planos/f35-perfis.md). Sem regra de negócio: permissões, último administrador, perfis oficiais (P-63), D10 e
+// F35 fase A — Grupos de usuários: lista (grid F38), novo grupo e detalhe com a matriz módulo × ação (plano
+// docs/planos/f35-perfis.md; b6: grupos). Sem regra de negócio: permissões, último administrador, grupos oficiais (P-63), D10 e
 // auditoria são do servidor. A matriz vem do servidor (só as ações que o código usa) e é gravada de uma vez.
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
@@ -15,9 +15,9 @@ const can = (user, permission) => (user?.permissions ?? []).includes(permission)
 
 function listHref() {
   try {
-    return `/perfis${window.sessionStorage.getItem(lastListKey('perfis')) ?? ''}`;
+    return `/grupos${window.sessionStorage.getItem(lastListKey('grupos')) ?? ''}`;
   } catch {
-    return '/perfis';
+    return '/grupos';
   }
 }
 
@@ -26,26 +26,26 @@ const toHome = () => el('a', { href: '/', 'data-link': '', class: 'pf-back-link'
 const wayBack = (user) => (can(user, 'access-profiles:view') ? backToList() : toHome());
 
 function errorState(status, body, user) {
-  if (status === 403) return stateView('denied', 'Você não tem permissão para administrar perfis de acesso.', [wayBack(user)]);
-  if (status === 404) return stateView('notFound', 'Perfil não encontrado.', [wayBack(user)]);
-  return stateView('error', body?.error ?? 'Não foi possível carregar o perfil. Verifique a conexão e tente novamente.', [wayBack(user)]);
+  if (status === 403) return stateView('denied', 'Você não tem permissão para administrar grupos de usuários.', [wayBack(user)]);
+  if (status === 404) return stateView('notFound', 'Grupo não encontrado.', [wayBack(user)]);
+  return stateView('error', body?.error ?? 'Não foi possível carregar o grupo. Verifique a conexão e tente novamente.', [wayBack(user)]);
 }
 
 // ---------------------------------------------------------------- Lista
 export function profilesPage({ user }) {
   return [
-    el('h1', {}, ['Perfis de acesso']),
+    el('h1', {}, ['Grupos de usuários']),
     createGrid({
-      endpoint: '/api/perfis',
-      exportEndpoint: '/api/perfis/exportar.csv', // F-07: o botão só aparece com "perfis × exportar" (P-64: ADMIN)
-      label: 'perfis',
-      singular: 'perfil',
-      emptyText: 'Nenhum perfil cadastrado.',
+      endpoint: '/api/grupos',
+      exportEndpoint: '/api/grupos/exportar.csv', // F-07: o botão só aparece com "grupos × exportar" (P-64: ADMIN)
+      label: 'grupos',
+      singular: 'grupo',
+      emptyText: 'Nenhum grupo cadastrado.',
       primaryAction: can(user, 'access-profiles:create')
-        ? el('a', { href: '/perfis/novo', 'data-link': '', class: 'pf-button pf-button--confirm' }, ['Novo perfil'])
+        ? el('a', { href: '/grupos/novo', 'data-link': '', class: 'pf-button pf-button--confirm' }, ['Novo grupo'])
         : null,
       rowAction: (item) =>
-        el('a', { href: `/perfis/${encodeURIComponent(item.id)}`, 'data-link': '', class: 'pf-button pf-button--view pf-button--small' }, [
+        el('a', { href: `/grupos/${encodeURIComponent(item.id)}`, 'data-link': '', class: 'pf-button pf-button--view pf-button--small' }, [
           'Visualizar',
           el('span', { class: 'pf-visually-hidden' }, [` ${item.codigo}`]),
         ]),
@@ -53,11 +53,11 @@ export function profilesPage({ user }) {
   ];
 }
 
-// ---------------------------------------------------------------- Novo perfil
+// ---------------------------------------------------------------- Novo grupo
 export function profileFormPage({ user, navigate }) {
-  const title = el('h1', {}, ['Novo perfil']);
+  const title = el('h1', {}, ['Novo grupo']);
   if (!can(user, 'access-profiles:create')) {
-    return [title, stateView('denied', 'Você não tem permissão para criar perfis.', [wayBack(user)])];
+    return [title, stateView('denied', 'Você não tem permissão para criar grupos.', [wayBack(user)])];
   }
 
   const status = createStatusRegion();
@@ -67,7 +67,7 @@ export function profileFormPage({ user, navigate }) {
     ['codigo', 'Código', 'Letras maiúsculas, números e "_", começando por letra (ex.: AUDITORIA_INTERNA).'],
     ['nome', 'Nome', null],
   ]) {
-    const id = `pf-perfil-${key}`;
+    const id = `pf-grupo-${key}`;
     const input = el('input', {
       id,
       name: key,
@@ -93,7 +93,7 @@ export function profileFormPage({ user, navigate }) {
     );
   }
 
-  const save = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Criar perfil']);
+  const save = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Criar grupo']);
   save.disabled = writesBlocked(user);
   form.append(
     d10Notice(user?.d10),
@@ -107,37 +107,37 @@ export function profileFormPage({ user, navigate }) {
     if (save.disabled) return;
     status.clear();
     save.disabled = true;
-    const { status: code, body } = await requestJson('POST', '/api/perfis', { codigo: inputs.codigo.value, nome: inputs.nome.value });
+    const { status: code, body } = await requestJson('POST', '/api/grupos', { codigo: inputs.codigo.value, nome: inputs.nome.value });
     save.disabled = false;
     if (code === 201) {
-      navigate(`/perfis/${encodeURIComponent(body.id)}`, { notice: SAVED, refreshUser: true });
+      navigate(`/grupos/${encodeURIComponent(body.id)}`, { notice: SAVED, refreshUser: true });
       return;
     }
 
     const fallback =
-      code === 0 ? 'Não foi possível conectar ao servidor. Nada foi gravado.' : (body.error ?? 'Não foi possível criar o perfil.');
-    status.fieldErrors({ errors: body.erros ?? [], inputs, idOf: (campo) => `pf-perfil-${campo}`, fallback });
+      code === 0 ? 'Não foi possível conectar ao servidor. Nada foi gravado.' : (body.error ?? 'Não foi possível criar o grupo.');
+    status.fieldErrors({ errors: body.erros ?? [], inputs, idOf: (campo) => `pf-grupo-${campo}`, fallback });
   });
   return [title, status.node, form];
 }
 
 // ---------------------------------------------------------------- Detalhe (dados, situação, matriz, histórico)
 export function profileDetailPage(id, { user, navigate, takeFlash }) {
-  const title = el('h1', {}, ['Perfil de acesso']);
+  const title = el('h1', {}, ['Grupo de usuários']);
   // Um só lugar para o aviso de sucesso e para os erros da matriz: cada envio limpa o anterior (QA de 09/10/2026).
   const status = createStatusRegion({ notice: takeFlash() });
-  const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando o perfil…')]);
-  // Depois de gravar, recarrega também /api/usuarios/me: se o perfil é do próprio administrador, o menu já se ajusta.
-  const reload = (notice) => navigate(`/perfis/${encodeURIComponent(id)}`, { notice, refreshUser: notice !== null });
+  const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando o grupo…')]);
+  // Depois de gravar, recarrega também /api/usuarios/me: se o grupo é do próprio administrador, o menu já se ajusta.
+  const reload = (notice) => navigate(`/grupos/${encodeURIComponent(id)}`, { notice, refreshUser: notice !== null });
 
   async function load() {
-    const { status: code, body: data } = await requestJson('GET', `/api/perfis/${encodeURIComponent(id)}`);
+    const { status: code, body: data } = await requestJson('GET', `/api/grupos/${encodeURIComponent(id)}`);
     if (code !== 200) {
       body.replaceChildren(errorState(code, data, user));
       return;
     }
 
-    title.textContent = `Perfil ${data.codigo}`;
+    title.textContent = `Grupo ${data.codigo}`;
     const details = el('dl', { class: 'pf-details' }, [
       el('dt', {}, ['Código']),
       el('dd', {}, [data.codigo]),
@@ -151,9 +151,7 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
     const actions = el('div', { class: 'pf-detail-actions' }, [backToList()]);
     if (data.podeEditar) {
       if (data.ativo && !data.podeInativar) {
-        actions.append(
-          el('p', { class: 'pf-muted' }, ['O perfil Administrador oficial não pode ser inativado (decisão provisória P-63).']),
-        );
+        actions.append(el('p', { class: 'pf-muted' }, ['O grupo Administrador oficial não pode ser inativado (decisão provisória P-63).']));
       } else {
         actions.append(statusButton(data));
       }
@@ -161,7 +159,7 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
 
     body.replaceChildren(details, actions, matrixForm(data));
     if (can(user, 'audit:view')) {
-      body.append(historySection(`/api/perfis/${encodeURIComponent(id)}/historico`));
+      body.append(historySection(`/api/grupos/${encodeURIComponent(id)}/historico`));
     }
   }
 
@@ -169,19 +167,19 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
   function statusButton(data) {
     const deactivate = data.ativo;
     const open = el('button', { type: 'button', class: `pf-button ${deactivate ? 'pf-button--danger' : 'pf-button--confirm'}` }, [
-      deactivate ? 'Inativar perfil' : 'Ativar perfil',
+      deactivate ? 'Inativar grupo' : 'Ativar grupo',
     ]);
     const message = el('div', { class: 'pf-dialog-message' }); // o erro (stateView) é o único role="alert"
     const confirm = el('button', { type: 'button', class: `pf-button ${deactivate ? 'pf-button--danger' : 'pf-button--confirm'}` }, [
       deactivate ? 'Inativar' : 'Ativar',
     ]);
     const cancel = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
-    const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-perfil-situacao-titulo' }, [
-      el('h2', { id: 'pf-perfil-situacao-titulo' }, [deactivate ? `Inativar o perfil ${data.codigo}?` : `Ativar o perfil ${data.codigo}?`]),
+    const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-grupo-situacao-titulo' }, [
+      el('h2', { id: 'pf-grupo-situacao-titulo' }, [deactivate ? `Inativar o grupo ${data.codigo}?` : `Ativar o grupo ${data.codigo}?`]),
       el('p', {}, [
         deactivate
-          ? 'Quem usa este perfil perde, na próxima ação, as permissões que vêm só dele. Pelo menos um perfil ativo precisa administrar perfis.'
-          : 'Quem usa este perfil volta a ter, na próxima ação, as permissões dele.',
+          ? 'Quem está neste grupo perde, na próxima ação, as permissões que vêm só dele. Pelo menos um grupo ativo precisa administrar os grupos.'
+          : 'Quem está neste grupo volta a ter, na próxima ação, as permissões dele.',
       ]),
       d10Notice(user?.d10),
       message,
@@ -197,7 +195,7 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
     confirm.addEventListener('click', async () => {
       status.clear();
       confirm.disabled = true;
-      const { status: code, body: result } = await requestJson('PUT', `/api/perfis/${encodeURIComponent(id)}/situacao`, {
+      const { status: code, body: result } = await requestJson('PUT', `/api/grupos/${encodeURIComponent(id)}/situacao`, {
         ativo: !deactivate,
         versao: data.versao,
       });
@@ -253,7 +251,7 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
       form.append(group);
     }
 
-    const children = [el('h2', { id: 'pf-matriz-titulo' }, ['O que este perfil pode fazer']), form];
+    const children = [el('h2', { id: 'pf-matriz-titulo' }, ['O que este grupo pode fazer']), form];
     if (!data.podeEditar) {
       return el('section', { class: 'pf-matrix-section' }, children);
     }
@@ -273,7 +271,7 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
       status.clear();
       save.disabled = true;
       const permissoes = boxes.filter((box) => box.checked).map((box) => ({ modulo: box.dataset.modulo, acao: box.dataset.acao }));
-      const { status: code, body: result } = await requestJson('PUT', `/api/perfis/${encodeURIComponent(id)}/permissoes`, {
+      const { status: code, body: result } = await requestJson('PUT', `/api/grupos/${encodeURIComponent(id)}/permissoes`, {
         permissoes,
         versao: data.versao,
       });

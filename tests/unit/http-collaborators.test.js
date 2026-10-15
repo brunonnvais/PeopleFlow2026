@@ -1,5 +1,5 @@
 // F38 × F39 — API da lista de colaboradores sobre HTTP, com sessão real (login próprio) e o seed de F35 em memória.
-// P-51 (provisória): ADMIN, RH e DP veem; GESTOR e COLABORADOR → 403. P-56 (provisória): só o DP exporta. Dados FICTÍCIOS.
+// P-51 (provisória): ADMIN, RH e DP veem; GESTOR e DIRETORIA → 403. P-56 (provisória): só o DP exporta. Dados FICTÍCIOS.
 // P-83 (assunção): DP e RH veem o CPF; ADMIN o vê mascarado e sem ordenar/filtrar por ele.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,13 +14,14 @@ test('F38-TC-040 sem sessão → 401 na lista e na exportação', async () => {
   });
 });
 
-test('F38-TC-041 GESTOR e COLABORADOR → 403 sem nenhum dado (nunca lista vazia)', async () => {
+test('F38-TC-041 GESTOR → 403 sem nenhum dado (nunca lista vazia); DIRETORIA vê a lista sem exportar (P-85)', async () => {
   await withServer(async ({ get }) => {
-    for (const key of ['gestor', 'colaborador']) {
-      const response = await get('/api/colaboradores', key);
-      assert.equal(response.status, 403, key);
-      assert.deepEqual(await response.json(), { error: 'Você não tem permissão para esta ação.' });
-    }
+    const response = await get('/api/colaboradores', 'gestor');
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: 'Você não tem permissão para esta ação.' });
+    const diretoria = await (await get('/api/colaboradores', 'diretoria')).json();
+    assert.deepEqual([diretoria.total, diretoria.podeExportar], [3, false]);
+    assert.equal((await get('/api/colaboradores/exportar.csv', 'diretoria')).status, 403);
   });
 });
 
@@ -96,7 +97,7 @@ test('F38-TC-043 parâmetro inválido → 400 com o campo; coluna inexistente e 
 
 test('F38-TC-044 CSV: só o DP; anexo UTF-8 com BOM, sem cache; log sem os valores digitados', async () => {
   await withServer(async ({ get, lines }) => {
-    for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
+    for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
       assert.equal((await get('/api/colaboradores/exportar.csv', key)).status, 403, key);
     }
 

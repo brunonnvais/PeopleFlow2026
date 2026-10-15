@@ -1,5 +1,5 @@
 // F38 × F39 — lista de colaboradores e exportação CSV no núcleo, com o seed de F35. Dados FICTÍCIOS.
-// P-51 (provisória): ADMIN, RH e DP veem; GESTOR e COLABORADOR negados. P-56 (provisória): só o DP exporta.
+// P-51 (provisória): ADMIN, RH e DP veem; GESTOR e DIRETORIA negados. P-56 (provisória): só o DP exporta.
 // P-83 (assunção): DP e RH veem o CPF; os demais o veem mascarado, sem ordenar, filtrar ou pesquisar por ele.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -72,15 +72,16 @@ const COLUMN_KEYS = [
 ];
 const CSV_HEADER = 'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Vínculo;Unidade;Situação';
 
-test('F38-TC-030 ADMIN, RH e DP veem a lista (P-51); GESTOR e COLABORADOR recebem negação, não lista vazia', async () => {
+test('F38-TC-030 ADMIN, RH, DP, DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) veem a lista; GESTOR recebe negação, não lista vazia', async () => {
   const { world, service } = await setup();
-  for (const key of ['admin', 'rh', 'dp']) {
+  for (const key of ['admin', 'rh', 'dp', 'diretoria', 'gestorArea']) {
     assert.equal((await service.list(world.identity(key), params())).total, 3, key);
   }
 
-  for (const key of ['gestor', 'colaborador']) {
-    await assert.rejects(service.list(world.identity(key), params()), AccessDeniedError, key);
-  }
+  await assert.rejects(service.list(world.identity('gestor'), params()), AccessDeniedError);
+  // A DIRETORIA vê o CPF mascarado (sem "CPF do colaborador × ver"); o GESTOR DE ÁREA vê o CPF (S7, P-86).
+  assert.equal((await service.list(world.identity('diretoria'), params())).rows[0].cpf, '***.000.001-**');
+  assert.equal((await service.list(world.identity('gestorArea'), params())).rows[0].cpf, '000.000.001-91');
 
   await assert.rejects(service.list({ userId: 'u-gestor', profiles: ['DP'] }, params()), AccessDeniedError); // forjado
 });
@@ -167,7 +168,7 @@ test('F38-TC-038 registro antigo sem nome, empresa e CPF fica no FIM em qualquer
 
 test('F38-TC-032 exportação: só o DP (P-56); CSV com as colunas visíveis, filtros e ordem; injeção neutralizada', async () => {
   const { world, service } = await setup();
-  for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
+  for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
     await assert.rejects(service.exportCsv(world.identity(key), params()), AccessDeniedError, key);
   }
 
@@ -240,7 +241,7 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
   const rh = await world.authorizer.permissionsOf(world.identity('rh'));
   assert.ok(rh.includes('collaborators:view') && !rh.includes('collaborators:export'));
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('gestor')), []);
-  assert.deepEqual(await world.authorizer.permissionsOf(world.identity('colaborador')), []);
+  assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), ['collaborators:view']);
   await world.store.saveUser({ id: 'u-dp', active: false, profileIds: [world.profileIds.get('DP')] });
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('dp')), []);
   assert.deepEqual(await world.authorizer.permissionsOf({ userId: 'nao-existe' }), []);

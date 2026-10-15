@@ -162,7 +162,7 @@ test('F41-TC-042 recusas do envio: codificação, tamanho, quantidade, base64 in
 test('F41-TC-043 permissões com os 5 perfis: só o DP envia e vê; 403 ANTES de ler o corpo; sem sessão 401', async () => {
   await withCollaboratorServer(
     async ({ send, get }) => {
-      for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
+      for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
         assert.equal((await send('POST', CHECKS, key, 'x', { 'content-type': 'text/plain' })).status, 403, key);
         assert.equal((await get(`${CHECKS}/qualquer`, key)).status, 403, key);
         assert.equal((await get(`${CHECKS}/qualquer/relatorio`, key)).status, 403, key);

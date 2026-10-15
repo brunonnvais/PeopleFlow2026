@@ -174,7 +174,7 @@ test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra
     assert.equal(spellingReport.itens[0].motivo, 'Chave (CPF + empresa) já cadastrada com outra grafia (maiúsculas/minúsculas).');
     assert.equal(await count('collaborators'), collaborators); // nada gravado
     assert.equal(await count('audit_entries'), audit); // prévia não é alteração de dado
-    for (const login of ['admin.ficticio', 'rh.ficticio', 'gestor.ficticio', 'colaborador.ficticio']) {
+    for (const login of ['admin.ficticio', 'rh.ficticio', 'gestor.ficticio', 'diretoria.ficticio']) {
       assert.equal((await upload(login, file('FIC-X;10/01/2024;Porteiro;CLT;;ativo'))).status, 403, login);
     }
   });

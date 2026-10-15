@@ -1,4 +1,5 @@
-// F35 — Catálogo de ações e módulos protegidos. Perfis NÃO estão aqui: perfis são dados (seed + cadastro).
+// F35 — Catálogo de ações e módulos protegidos. Grupos de usuários (v2.4; antes "perfis") NÃO estão aqui: grupos são
+// dados (seed + cadastro). Por dentro, o módulo dos grupos continua "access-profiles" (a trilha de auditoria não muda).
 // Nova funcionalidade protegida = novo módulo aqui + authorizer.ensure no caso de uso.
 
 /** Ações oficiais da matriz (F35 [DEF]). */
@@ -18,7 +19,7 @@ export const ACTIONS = Object.freeze({
  */
 export const MODULES = Object.freeze({
   'access-profiles': Object.freeze({
-    label: 'Perfis de acesso',
+    label: 'Grupos de usuários',
     feature: 'F35',
     actions: Object.freeze(['view', 'create', 'edit', 'export']),
   }),
@@ -47,8 +48,18 @@ export const MODULES = Object.freeze({
   parameters: Object.freeze({ label: 'Parametrização', feature: 'F36', actions: Object.freeze(['view', 'edit']) }),
   imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create']) }),
   esocial: Object.freeze({ label: 'Checagem eSocial', feature: 'F41', actions: Object.freeze(['view', 'create']) }),
-  // Valor do S-1200: nesta fase NINGUÉM vê (descartado após a leitura, P-72). Quando P-28/P-48 forem decididas, o acesso
-  // virá de uma permissão desta matriz — nunca do código do perfil.
+  // "Ver salário" (v2.4 35/6.7, S1 [DEF]; D54): permissão própria, dada a grupos; nenhum grupo a recebe no seed (S6: o
+  // Tadeu define os membros antes de 04/11). Hoje nenhuma tela mostra salário (o S-1200 é descartado após a leitura, P-72);
+  // passa a valer quando o salário aparecer (b8, 1.1/48). Segregação (P-87, S4): quem administra grupos não vê salário.
+  salary: Object.freeze({
+    label: 'Salário',
+    feature: 'F35',
+    sensitive: true,
+    sensitiveNote:
+      'Permissão sensível: ver salário. Quem administra grupos não pode tê-la (P-87); os membros são definidos pelo Tadeu (S6).',
+    actions: Object.freeze(['view']),
+    segregatedFrom: Object.freeze([Object.freeze({ module: 'access-profiles', action: 'edit' })]),
+  }),
 });
 
 /** Matriz da tela de perfis: módulo × ações usadas, na ordem do catálogo. */
@@ -63,6 +74,27 @@ export const PERMISSION_MATRIX = Object.freeze(
     }),
   ),
 );
+
+/**
+ * Segregação de funções (P-87): permissões que não podem ficar com a mesma pessoa (nem no mesmo grupo, nem somando
+ * grupos). Ex.: "Salário × ver" com "Grupos de usuários × editar". Regra do catálogo, nunca por nome de grupo.
+ * @returns {{ module: string, action: string, conflict: { module: string, action: string } }[]}
+ */
+export const SEGREGATION_RULES = Object.freeze(
+  Object.entries(MODULES).flatMap(([module, entry]) =>
+    (entry.segregatedFrom ?? []).flatMap((conflict) => entry.actions.map((action) => Object.freeze({ module, action, conflict }))),
+  ),
+);
+
+/** Segregação violada num conjunto de permissões ("módulo:ação")? Devolve a primeira regra violada ou null. */
+export function segregationViolation(permissions) {
+  const has = new Set(permissions);
+  return (
+    SEGREGATION_RULES.find(
+      (rule) => has.has(`${rule.module}:${rule.action}`) && has.has(`${rule.conflict.module}:${rule.conflict.action}`),
+    ) ?? null
+  );
+}
 
 /** A combinação está na matriz (módulo conhecido e ação usada por ele)? */
 export function isMatrixPermission(module, action) {

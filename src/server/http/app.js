@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { serveStatic } from './static-files.js';
 import { createAuthMiddleware } from './auth-routes.js';
+import { legacyRedirect } from '../../web/js/routes.js';
 
 const PUBLIC_ROOT = fileURLToPath(new URL('../../web/', import.meta.url));
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -73,13 +74,17 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy =
 
   // Roteamento pelo MESMO caminho normalizado que vai para o log, com comparação exata (maiúsculas e barra final contam),
   // como no handler anterior. O roteador do Express ignoraria maiúsculas/barra final e veria o caminho sem normalizar.
-  app.use((_request, response, next) => {
+  app.use((request, response, next) => {
     const { path } = response.locals;
     if (path === '/health/live') {
       sendJson(response, 200, { status: 'ok' });
     } else if (path.startsWith('/api/')) {
       // Recurso de API inexistente (padrão da casa: prefixo /api/).
       sendJson(response, 404, { error: 'Recurso não encontrado.' });
+    } else if (legacyRedirect(path)) {
+      // Endereço antigo (ex.: /perfis → /grupos, b6): 301 para o novo, com a mesma query (filtros de lista copiados).
+      const query = request.originalUrl.includes('?') ? request.originalUrl.slice(request.originalUrl.indexOf('?')) : '';
+      response.redirect(301, legacyRedirect(path) + query);
     } else {
       next();
     }

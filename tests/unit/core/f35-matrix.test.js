@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 17 caixas (só ações usadas); "aprovar" e "excluir" não aparecem', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 18 caixas (só ações usadas); "aprovar" e "excluir" não aparecem', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    17,
+    18,
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('approve') && !entry.actions.includes('delete')));
   assert.deepEqual(PERMISSION_MATRIX.find((entry) => entry.module === 'collaborators').actions, ['view', 'create', 'edit', 'export']);
@@ -50,7 +50,7 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
   ]);
   assert.deepEqual([dp.official, dp.canDeactivate, dp.canEdit], [true, true, true]);
   assert.equal((await service(world).getProfile(admin, world.profileIds.get('ADMIN'))).canDeactivate, false);
-  for (const key of ['rh', 'dp', 'gestor', 'colaborador']) {
+  for (const key of ['rh', 'dp', 'gestor', 'diretoria']) {
     await assert.rejects(service(world).getProfile(world.identity(key), world.profileIds.get('DP')), { code: 'access-denied' });
   }
 });
@@ -120,7 +120,7 @@ test('F35-TC-034 matriz: o último administrador não perde "ver" nem "editar" p
         1,
         'c',
       ),
-      { code: 'last-administrator', message: 'Pelo menos um perfil ativo precisa administrar perfis.' },
+      { code: 'last-administrator', message: 'Pelo menos um grupo ativo precisa administrar os grupos.' },
     );
   }
 
@@ -153,7 +153,7 @@ test('F35-TC-036 novo perfil: todos os erros de uma vez; nome único sem diferen
   await assert.rejects(service(world).createProfile(admin, { code: '', name: '' }, 'c'), (error) => {
     assert.deepEqual(
       error.details.errors.map((item) => item.message),
-      ['Informe o código do perfil.', 'Informe o nome do perfil.'],
+      ['Informe o código do grupo.', 'Informe o nome do grupo.'],
     );
     return true;
   });
@@ -174,4 +174,41 @@ test('F35-TC-037 ativar/inativar sem mudança não grava; perfil inativo perde o
   assert.equal((await world.audit.list()).length, before);
   await service(world).setProfileActive(admin, dp, false, 1, 'c2');
   assert.equal(await world.authorizer.can({ userId: 'u-dp' }, 'collaborators', 'view'), false);
+});
+
+test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × ver" e "Grupos de usuários × editar"; nada é gravado', async () => {
+  const world = await createAccessWorld();
+  const admin = world.identity('admin');
+  const adminProfile = world.profileIds.get('ADMIN');
+  const keep = [
+    { module: 'access-profiles', action: 'view' },
+    { module: 'access-profiles', action: 'create' },
+    { module: 'access-profiles', action: 'edit' },
+    { module: 'access-profiles', action: 'export' },
+    { module: 'collaborators', action: 'view' },
+    { module: 'audit', action: 'view' },
+  ];
+  const before = (await world.audit.list()).length;
+  await assert.rejects(service(world).saveMatrix(admin, adminProfile, [...keep, { module: 'salary', action: 'view' }], 1, 'c'), {
+    code: 'segregation',
+    message:
+      '"Salário — ver" e "Grupos de usuários — editar" não podem ficar no mesmo grupo: quem administra os grupos não vê salário (P-87).',
+  });
+  assert.equal((await world.store.getProfile(adminProfile)).version, 1);
+  assert.equal((await world.audit.list()).length, before);
+
+  // Em um grupo que não administra grupos, o salário pode ser dado (quem recebe é decisão do Tadeu, S6).
+  const dp = world.profileIds.get('DP');
+  const dpGrants = [
+    ...['view', 'create', 'edit', 'export'].map((action) => ({ module: 'collaborators', action })),
+    { module: 'collaborator-cpf', action: 'view' },
+    { module: 'audit', action: 'view' },
+    { module: 'imports', action: 'view' },
+    { module: 'imports', action: 'create' },
+    { module: 'esocial', action: 'view' },
+    { module: 'esocial', action: 'create' },
+    { module: 'salary', action: 'view' },
+  ];
+  const result = await service(world).saveMatrix(admin, dp, dpGrants, 1, 'c2');
+  assert.deepEqual([result.granted, result.revoked], [1, 0]);
 });

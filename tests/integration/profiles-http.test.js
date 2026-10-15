@@ -84,22 +84,22 @@ const matrixOf = async (code) =>
 
 test('F35-TC-050 MySQL: os 5 perfis; tirar "exportar" do DP vale na próxima requisição (mesma sessão); matriz + trilha juntas', async () => {
   await withApp('test', async ({ get, put }) => {
-    assert.equal((await get('/api/perfis', 'admin.ficticio')).status, 200);
-    for (const login of ['rh.ficticio', 'dp.ficticio', 'gestor.ficticio', 'colaborador.ficticio']) {
-      assert.equal((await get('/api/perfis', login)).status, 403, login);
+    assert.equal((await get('/api/grupos', 'admin.ficticio')).status, 200);
+    for (const login of ['rh.ficticio', 'dp.ficticio', 'gestor.ficticio', 'diretoria.ficticio']) {
+      assert.equal((await get('/api/grupos', login)).status, 403, login);
     }
 
     assert.equal((await get('/api/colaboradores/exportar.csv', 'dp.ficticio')).status, 200);
     const dp = await profileId('DP');
     const auditBefore = Number((await query('SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_id` = ?', dp))[0].n);
     const withoutExport = (await matrixOf('DP')).filter((item) => !(item.modulo === 'collaborators' && item.acao === 'export'));
-    const saved = await put(`/api/perfis/${dp}/permissoes`, 'admin.ficticio', { permissoes: withoutExport, versao: 1 });
+    const saved = await put(`/api/grupos/${dp}/permissoes`, 'admin.ficticio', { permissoes: withoutExport, versao: 1 });
     assert.equal(saved.status, 200);
     assert.equal((await get('/api/colaboradores/exportar.csv', 'dp.ficticio')).status, 403); // sem novo login
     assert.equal(Number((await query('SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_id` = ?', dp))[0].n), auditBefore + 1);
     assert.equal(Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', dp))[0].v), 2);
 
-    const restored = await put(`/api/perfis/${dp}/permissoes`, 'admin.ficticio', {
+    const restored = await put(`/api/grupos/${dp}/permissoes`, 'admin.ficticio', {
       permissoes: [...withoutExport, { modulo: 'collaborators', acao: 'export' }],
       versao: 2,
     });
@@ -112,7 +112,7 @@ test('F35-TC-052 MySQL produção: D10 recusa a gravação da matriz; nada muda'
   await withApp('production', async ({ put }) => {
     const gestor = await profileId('GESTOR');
     const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
-    const response = await put(`/api/perfis/${gestor}/permissoes`, 'admin.ficticio', {
+    const response = await put(`/api/grupos/${gestor}/permissoes`, 'admin.ficticio', {
       permissoes: [{ modulo: 'audit', acao: 'view' }],
       versao: version,
     });
@@ -126,15 +126,15 @@ test('F35-TC-053 MySQL: "Inativação"/"Ativação" é só o nome exibido; as li
   await withApp('test', async ({ get, put }) => {
     const gestor = await profileId('GESTOR');
     const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
-    assert.equal((await put(`/api/perfis/${gestor}/situacao`, 'admin.ficticio', { ativo: false, versao: version })).status, 200);
-    assert.equal((await put(`/api/perfis/${gestor}/situacao`, 'admin.ficticio', { ativo: true, versao: version + 1 })).status, 200);
+    assert.equal((await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: false, versao: version })).status, 200);
+    assert.equal((await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: true, versao: version + 1 })).status, 200);
     const rows = () =>
       query(
         "SELECT `id`, `operation`, CAST(`before` AS CHAR) AS b, CAST(`after` AS CHAR) AS a FROM `audit_entries` WHERE `entity_type` = 'profile' AND `entity_id` = ? ORDER BY `seq`",
         gestor,
       );
     const recorded = await rows();
-    const history = await (await get(`/api/perfis/${gestor}/historico`, 'admin.ficticio')).json();
+    const history = await (await get(`/api/grupos/${gestor}/historico`, 'admin.ficticio')).json();
     assert.deepEqual(
       history.itens.slice(0, 2).map((item) => item.operacao),
       ['Ativação', 'Inativação'],
@@ -156,13 +156,13 @@ test('F35-TC-051 MySQL: duas gravações simultâneas não removem juntas os doi
     const rhVersion = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', rh))[0].v);
     const rhMatrix = await matrixOf('RH');
     const rhAdmin = [...rhMatrix, { modulo: 'access-profiles', acao: 'view' }, { modulo: 'access-profiles', acao: 'edit' }];
-    assert.equal((await put(`/api/perfis/${rh}/permissoes`, 'admin.ficticio', { permissoes: rhAdmin, versao: rhVersion })).status, 200);
+    assert.equal((await put(`/api/grupos/${rh}/permissoes`, 'admin.ficticio', { permissoes: rhAdmin, versao: rhVersion })).status, 200);
 
     const adminVersion = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', admin))[0].v);
     const adminWithoutEdit = (await matrixOf('ADMIN')).filter((item) => !(item.modulo === 'access-profiles' && item.acao === 'edit'));
     const [first, second] = await Promise.all([
-      put(`/api/perfis/${admin}/permissoes`, 'admin.ficticio', { permissoes: adminWithoutEdit, versao: adminVersion }),
-      put(`/api/perfis/${rh}/permissoes`, 'rh.ficticio', { permissoes: rhMatrix, versao: rhVersion + 1 }),
+      put(`/api/grupos/${admin}/permissoes`, 'admin.ficticio', { permissoes: adminWithoutEdit, versao: adminVersion }),
+      put(`/api/grupos/${rh}/permissoes`, 'rh.ficticio', { permissoes: rhMatrix, versao: rhVersion + 1 }),
     ]);
     const statuses = [first.status, second.status].sort();
     assert.equal(statuses[0], 200);

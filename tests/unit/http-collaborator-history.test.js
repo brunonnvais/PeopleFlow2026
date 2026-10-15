@@ -1,5 +1,5 @@
 // F37 — GET /api/colaboradores/:id/historico sobre HTTP (sessão real, seed de F35, repositórios em memória).
-// P-40 (provisória): ADMIN e DP veem; RH, GESTOR e COLABORADOR → 403. Dados FICTÍCIOS.
+// P-40 (provisória): ADMIN e DP veem; RH, GESTOR e DIRETORIA → 403. Dados FICTÍCIOS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withCollaboratorServer } from '../helpers/collaborator-http.js';
@@ -16,10 +16,10 @@ const NEW = {
 };
 const DATE_TIME = /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/;
 
-test('F37-TC-030 os 5 perfis: ADMIN e DP veem o histórico; RH, GESTOR e COLABORADOR recebem 403; sem sessão 401', async () => {
+test('F37-TC-030 os 5 perfis: ADMIN e DP veem o histórico; RH, GESTOR e DIRETORIA recebem 403; sem sessão 401', async () => {
   await withCollaboratorServer(async ({ get }) => {
     for (const key of ['admin', 'dp']) assert.equal((await get('/api/colaboradores/c1/historico', key)).status, 200, key);
-    for (const key of ['rh', 'gestor', 'colaborador']) assert.equal((await get('/api/colaboradores/c1/historico', key)).status, 403, key);
+    for (const key of ['rh', 'gestor', 'diretoria']) assert.equal((await get('/api/colaboradores/c1/historico', key)).status, 403, key);
     assert.equal((await get('/api/colaboradores/c1/historico')).status, 401);
     // Sem trilha (registro gravado sem auditoria, como um seed antigo): lista vazia, sem erro.
     assert.deepEqual(await (await get('/api/colaboradores/c1/historico', 'dp')).json(), { itens: [], total: 0, temMais: false, pagina: 1 });
@@ -92,7 +92,7 @@ test('F37-TC-033 /api/usuarios/me informa "audit:view" só para quem vê o hist�
       ['dp', true],
       ['rh', false],
       ['gestor', false],
-      ['colaborador', false],
+      ['diretoria', false],
     ]) {
       const me = await (await get('/api/usuarios/me', key)).json();
       assert.equal(me.permissions.includes('audit:view'), sees, key);

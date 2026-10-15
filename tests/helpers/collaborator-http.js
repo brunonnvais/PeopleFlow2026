@@ -168,7 +168,8 @@ export async function withCollaboratorServer(run, { store: customStore, writable
 
     return sessions.get(key);
   };
-  const get = async (path, key) => fetch(`${base}${path}`, { headers: key ? { cookie: await sessionOf(key) } : {} });
+  const get = async (path, key, options = {}) =>
+    fetch(`${base}${path}`, { ...options, headers: key ? { cookie: await sessionOf(key) } : {} });
   /** Escrita com sessão, mesma origem e JSON (como a tela). */
   const send = async (method, path, key, body, headers = {}) =>
     fetch(`${base}${path}`, {

@@ -189,7 +189,7 @@ test('F37-TC-008 nenhuma implementação do portão declara cumprir D10', () => 
 test('F37-TC-009 consulta da trilha só com a permissão "auditoria × ver" (P-40 provisória: ADMIN e DP)', async () => {
   const world = await createAccessWorld();
   const query = createAuditQueryService({ audit: world.audit, authorizer: world.authorizer });
-  for (const key of ['rh', 'gestor', 'colaborador']) {
+  for (const key of ['rh', 'gestor', 'diretoria']) {
     await assert.rejects(query.list(world.identity(key)), AccessDeniedError);
   }
 

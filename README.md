@@ -17,7 +17,7 @@ Copy-Item .env.example .env       # preencha as senhas no .env (nunca versionar)
 npm install
 npm run db:up                     # MySQL na porta 3310; aguarde "healthy" em: docker compose ps
 npm run db:migrate                # migrations do Prisma no banco de desenvolvimento
-npm run db:seed:dev               # perfis oficiais + usuários fictícios (admin/rh/dp/gestor/colaborador.ficticio)
+npm run db:seed:dev               # grupos oficiais + usuários fictícios (admin, rh, dp, gestor, diretoria, gestor-area .ficticio)
 npm run dev                       # http://localhost:5080 com recarga automática (login: senha PF_DEV_USERS_PASSWORD do .env)
 npm run ci                        # lint, formatação, segredos, testes rápidos, MySQL, E2E e auditoria
 ```

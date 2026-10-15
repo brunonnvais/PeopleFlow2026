@@ -6,7 +6,7 @@ import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow, visibleCol
 import { countMatching, pageOf } from '../grid/in-memory.js';
 
 export const PROFILE_GRID = defineGrid({
-  id: 'perfis',
+  id: 'grupos',
   columns: [
     { key: 'codigo', label: 'Código', type: 'text', field: 'code', filter: true, searchable: true, principal: true },
     { key: 'nome', label: 'Nome', type: 'text', field: 'name', filter: true, searchable: true },

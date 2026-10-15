@@ -215,20 +215,18 @@ test('F39-TC-008 readmissão e cadastro já desligado ficam pendentes de decisã
   });
 });
 
-test('F39-TC-009 autorização no servidor: só o DP altera; ADMIN e RH só veem (P-51); GESTOR e COLABORADOR nada', async () => {
+test('F39-TC-009 autorização no servidor: só o DP altera; ADMIN, RH, DIRETORIA e GESTOR DE ÁREA só veem; GESTOR nada', async () => {
   const { world, service, dp } = await setup();
   const created = await service.register(dp, SYNTHETIC, 'c1');
-  for (const key of ['gestor', 'colaborador', 'rh', 'admin']) {
+  for (const key of ['gestor', 'diretoria', 'gestorArea', 'rh', 'admin']) {
     await assert.rejects(service.register(world.identity(key), { ...SYNTHETIC, registration: `X-${key}` }, 'c'), AccessDeniedError);
     await assert.rejects(service.terminate(world.identity(key), created.id, 1, 'c'), AccessDeniedError);
   }
 
-  for (const key of ['gestor', 'colaborador']) {
-    await assert.rejects(service.get(world.identity(key), created.id), AccessDeniedError);
-  }
+  await assert.rejects(service.get(world.identity('gestor'), created.id), AccessDeniedError);
 
-  // P-51 [DECISÃO PROVISÓRIA]: ADMIN e RH veem a lista de colaboradores.
-  for (const key of ['rh', 'admin']) {
+  // P-51 [DECISÃO PROVISÓRIA]: ADMIN e RH veem a lista de colaboradores; DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) também.
+  for (const key of ['rh', 'admin', 'diretoria', 'gestorArea']) {
     assert.equal((await service.get(world.identity(key), created.id)).id, created.id);
   }
 

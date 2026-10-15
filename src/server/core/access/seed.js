@@ -1,4 +1,5 @@
-// F35 — Dados iniciais (seed). Perfis e permissões são DADOS: podem ser alterados sem mudar código.
+// F35 — Dados iniciais (seed). Grupos de usuários (v2.4; antes "perfis") e permissões são DADOS: podem ser alterados
+// sem mudar código. Por dentro, os nomes técnicos continuam "profile" (a trilha de auditoria não muda).
 // Cada permissão cita a origem. O que não tem texto na baseline não recebe seed (P-21, P-40).
 
 /**
@@ -11,16 +12,23 @@ export const SYSTEM_PROFILE_KEYS = Object.freeze({
   rh: 'system:rh',
   dp: 'system:dp',
   gestor: 'system:gestor',
+  diretoria: 'system:diretoria',
+  gestorArea: 'system:gestor-area',
+  /** Grupo oficial retirado (P-88): não é mais criado; num banco que já o tem, é inativado, nunca apagado. */
   colaborador: 'system:colaborador',
 });
 
-/** Perfis iniciais citados em F35 [DEF]. */
+/** Identidades técnicas de grupos oficiais retirados (P-88). */
+export const RETIRED_PROFILE_KEYS = Object.freeze([SYSTEM_PROFILE_KEYS.colaborador]);
+
+/** Grupos iniciais (v2.4 35: ADMIN, RH, DP, GESTOR e DIRETORIA [PROPOSTA]; GESTOR DE ÁREA: S7 [DEF], D58). */
 export const INITIAL_PROFILES = Object.freeze([
   { systemKey: SYSTEM_PROFILE_KEYS.admin, code: 'ADMIN', name: 'Administrador' },
   { systemKey: SYSTEM_PROFILE_KEYS.rh, code: 'RH', name: 'Recursos Humanos' },
   { systemKey: SYSTEM_PROFILE_KEYS.dp, code: 'DP', name: 'Departamento Pessoal' },
   { systemKey: SYSTEM_PROFILE_KEYS.gestor, code: 'GESTOR', name: 'Gestor' },
-  { systemKey: SYSTEM_PROFILE_KEYS.colaborador, code: 'COLABORADOR', name: 'Colaborador' },
+  { systemKey: SYSTEM_PROFILE_KEYS.diretoria, code: 'DIRETORIA', name: 'Diretoria' },
+  { systemKey: SYSTEM_PROFILE_KEYS.gestorArea, code: 'GESTOR_AREA', name: 'Gestor de área' },
 ]);
 
 const grants = (profile, module, actions, origin) => actions.map((action) => ({ profile, module, action, origin }));
@@ -50,6 +58,17 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DP', 'imports', ['view', 'create'], 'F40'),
   // F41 [DEF]: o DP carrega os XML e vê as divergências. (Salário do S-1200: regra própria, não permissão — ver catalog.js.)
   ...grants('DP', 'esocial', ['view', 'create'], 'F41'),
+  // P-85 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b6): a DIRETORIA vê a lista de colaboradores (CPF mascarado), sem exportar.
+  ...grants('DIRETORIA', 'collaborators', ['view'], 'P-85 (assunção)'),
+  // S7/S8 [DEF], mapeamento P-86 (assunção, b6): GESTOR DE ÁREA vê os dados do DP e, temporariamente, os do RH. Não
+  // administra grupos. Salário só por inclusão explícita num grupo com "Salário × ver" (S7).
+  ...grants('GESTOR_AREA', 'collaborators', ['view'], 'S7; P-86'),
+  ...grants('GESTOR_AREA', 'collaborator-cpf', ['view'], 'S7; P-86'),
+  ...grants('GESTOR_AREA', 'audit', ['view'], 'S7; P-86'),
+  ...grants('GESTOR_AREA', 'imports', ['view'], 'S7; P-86'),
+  ...grants('GESTOR_AREA', 'esocial', ['view'], 'S7; P-86'),
+  ...grants('GESTOR_AREA', 'parameters', ['view'], 'S8 (temporário); P-86'),
+  // "Salário × ver" (S1): nenhum grupo no seed — os membros iniciais são definidos pelo Tadeu antes de 04/11 (S6).
 ]);
 
 /**

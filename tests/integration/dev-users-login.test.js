@@ -1,4 +1,5 @@
-// Os 5 usuários fictícios do seed de desenvolvimento entram, recebem o perfil certo em /api/usuarios/me e saem —
+// Os 6 usuários fictícios do seed de desenvolvimento (um por grupo oficial, b6) entram, recebem o grupo certo em
+// /api/usuarios/me e saem —
 // sobre a MESMA composição do servidor (composition.js), Prisma e MySQL 8.4 real. Banco descartável pf_test_*
 // (nunca Development); senha gerada no teste (o PF_DEV_USERS_PASSWORD do .env não é usado).
 import { after, before, test } from 'node:test';
@@ -54,11 +55,11 @@ const sessionCookie = (response) =>
     .find((cookie) => cookie.startsWith('__Host-pf_session='))
     ?.split(';')[0];
 
-test('DEV-USERS-TC-001 o seed é idempotente: 5 perfis oficiais e 5 usuários, cada um com um perfil', async () => {
+test('DEV-USERS-TC-001 o seed é idempotente: 6 grupos oficiais e 6 usuários, cada um com um grupo', async () => {
   const [profiles] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM profiles');
   const [users] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM users');
   const [links] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM user_profiles');
-  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [5, 5, 5]);
+  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [6, 6, 6]);
 });
 
 for (const { login, profile } of FICTITIOUS_USERS) {
@@ -81,8 +82,10 @@ for (const { login, profile } of FICTITIOUS_USERS) {
       [profile],
     );
     assert.equal(JSON.stringify(body).includes(password), false, 'a senha nunca volta na resposta');
-    // P-51 (provisória): ADMIN, RH e DP veem a lista de colaboradores; P-56 (provisória): só o DP exporta.
-    assert.equal(body.permissions.includes('collaborators:view'), ['ADMIN', 'RH', 'DP'].includes(profile), 'ver colaboradores');
+    // P-51 (provisória): ADMIN, RH e DP veem a lista; DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) também. P-56: só o DP exporta.
+    const viewers = ['ADMIN', 'RH', 'DP', 'DIRETORIA', 'GESTOR_AREA'];
+    assert.equal(body.permissions.includes('collaborators:view'), viewers.includes(profile), 'ver colaboradores');
+    assert.equal(body.permissions.includes('salary:view'), false, 'ninguém vê salário no seed (S6)');
     assert.equal(body.permissions.includes('collaborators:export'), profile === 'DP', 'exportar colaboradores');
 
     const logout = await fetch(`${base}/api/logout`, { method: 'POST', headers: { cookie, origin: base } });
@@ -92,3 +95,40 @@ for (const { login, profile } of FICTITIOUS_USERS) {
     assert.equal(afterLogout.status, 401);
   });
 }
+
+test('DEV-USERS-TC-003 banco anterior ao b6: o seed cria DIRETORIA e GESTOR DE ÁREA e inativa (sem apagar) o COLABORADOR e o usuário dele', async () => {
+  const old = await createTestDatabase();
+  try {
+    const context = createPrismaContext(old.prisma);
+    const access = createPrismaAccessStore(context);
+    const credentials = createPrismaCredentialStore(context);
+    // Estado da fase A: os 5 grupos de antes, com o COLABORADOR e o colaborador.ficticio.
+    const ids = {};
+    for (const [key, code, name] of [
+      ['system:admin', 'ADMIN', 'Administrador'],
+      ['system:rh', 'RH', 'Recursos Humanos'],
+      ['system:dp', 'DP', 'Departamento Pessoal'],
+      ['system:gestor', 'GESTOR', 'Gestor'],
+      ['system:colaborador', 'COLABORADOR', 'Colaborador'],
+    ]) {
+      ids[code] = randomUUID();
+      await access.insertProfile({ id: ids[code], systemKey: key, code, name, active: true, version: 1 });
+    }
+
+    const oldUser = randomUUID();
+    await access.saveUser({ id: oldUser, active: true, profileIds: [ids.COLABORADOR] });
+    await credentials.setCredentials(oldUser, 'colaborador.ficticio', 'hash-ficticio-irrelevante');
+
+    await seedFictitiousUsers({ access, credentials, password, newId: randomUUID });
+
+    const profiles = await access.listProfiles();
+    const byCode = Object.fromEntries(profiles.map((profile) => [profile.code, profile]));
+    assert.deepEqual(Object.keys(byCode).sort(), ['ADMIN', 'COLABORADOR', 'DIRETORIA', 'DP', 'GESTOR', 'GESTOR_AREA', 'RH']);
+    assert.deepEqual([byCode.COLABORADOR.active, byCode.COLABORADOR.id], [false, ids.COLABORADOR]); // inativado, não apagado
+    assert.equal((await access.getUser(oldUser)).active, false);
+    assert.equal(byCode.DIRETORIA.active, true);
+    assert.equal(byCode.GESTOR_AREA.name, 'Gestor de área');
+  } finally {
+    await old.drop();
+  }
+});

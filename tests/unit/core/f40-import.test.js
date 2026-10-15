@@ -420,7 +420,7 @@ test('F40-TC-014 portão recusando o lote: nenhuma linha gravada', async () => {
 
 test('F40-TC-015 autorização: só quem tem permissão de importar faz prévia e confirma', async () => {
   const { world, engine, dp } = await setup();
-  for (const key of ['gestor', 'colaborador', 'rh', 'admin']) {
+  for (const key of ['gestor', 'diretoria', 'rh', 'admin']) {
     await assert.rejects(engine.preview(world.identity(key), source(FIXTURE)), AccessDeniedError);
   }
 

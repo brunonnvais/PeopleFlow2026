@@ -2,7 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS, MODULES } from '../../../src/server/core/access/catalog.js';
-import { INITIAL_PROFILES, SYSTEM_PROFILE_KEYS, applyInitialAccessSeed } from '../../../src/server/core/access/seed.js';
+import {
+  INITIAL_PROFILES,
+  RETIRED_PROFILE_KEYS,
+  SYSTEM_PROFILE_KEYS,
+  applyInitialAccessSeed,
+} from '../../../src/server/core/access/seed.js';
 import { createAuthorizer, unionOfActiveProfiles } from '../../../src/server/core/access/authorizer.js';
 import { createAccessAdminService } from '../../../src/server/core/access/access-admin-service.js';
 import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
@@ -10,15 +15,16 @@ import { AccessDeniedError, ChangeNotApprovedError, ConcurrencyError } from '../
 import { createAccessWorld, USERS } from '../../helpers/access-world.js';
 import { sequentialIds } from '../../helpers/synthetic.js';
 
-test('F35-TC-001 ações oficiais e perfis iniciais como dados (seed), não enum', async () => {
+test('F35-TC-001 ações oficiais e grupos iniciais como dados (seed), não enum; COLABORADOR saiu (P-88)', async () => {
   assert.deepEqual(Object.keys(ACTIONS), ['view', 'create', 'edit', 'approve', 'delete', 'export']);
   assert.deepEqual(
     INITIAL_PROFILES.map((p) => p.code),
-    ['ADMIN', 'RH', 'DP', 'GESTOR', 'COLABORADOR'],
+    ['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA'],
   );
+  assert.equal(INITIAL_PROFILES.find((p) => p.code === 'GESTOR_AREA').name, 'Gestor de área');
   const world = await createAccessWorld();
   const stored = await world.store.listProfiles();
-  assert.equal(stored.length, 5);
+  assert.equal(stored.length, 6);
   assert.ok(stored.every((profile) => typeof profile.id === 'string' && profile.active === true));
 });
 
@@ -27,7 +33,8 @@ test('F35-TC-002 autorizado passa; sem permissão é negado', async () => {
   assert.equal(await authorizer.can(identity('dp'), 'collaborators', 'create'), true);
   assert.equal(await authorizer.can(identity('gestor'), 'collaborators', 'create'), false);
   assert.equal(await authorizer.can(identity('dp'), 'collaborators', 'delete'), false);
-  await assert.rejects(authorizer.ensure(identity('colaborador'), 'collaborators', 'view'), AccessDeniedError);
+  await assert.rejects(authorizer.ensure(identity('gestor'), 'collaborators', 'view'), AccessDeniedError);
+  await assert.rejects(authorizer.ensure(identity('diretoria'), 'collaborators', 'export'), AccessDeniedError);
 });
 
 test('F35-TC-003 perfis oficiais têm identidade técnica estável (systemKey), imutável e exclusiva do seed', async () => {
@@ -35,8 +42,9 @@ test('F35-TC-003 perfis oficiais têm identidade técnica estável (systemKey), 
   const official = await world.store.listProfiles();
   assert.deepEqual(
     official.map((profile) => profile.systemKey),
-    Object.values(SYSTEM_PROFILE_KEYS),
+    INITIAL_PROFILES.map((profile) => profile.systemKey),
   );
+  assert.ok(!official.some((profile) => RETIRED_PROFILE_KEYS.includes(profile.systemKey))); // retirado não é criado
 
   // Perfil criado pela aplicação nunca recebe systemKey, mesmo que a entrada tente enviar uma.
   const service = adminService(world);
@@ -137,7 +145,7 @@ test('F35-TC-007 falha no repositório vira erro, nunca permissão', async () =>
 test('F35-TC-008 a identidade não carrega permissões: perfis enviados pelo cliente são ignorados', async () => {
   const { authorizer, identity } = await createAccessWorld();
   const forged = {
-    ...identity('colaborador'),
+    ...identity('diretoria'),
     profileIds: ['qualquer'],
     profiles: ['DP'],
     permissions: [{ module: 'collaborators', action: 'create' }],
@@ -235,7 +243,7 @@ test('F35-TC-012 nunca fica sem administrador (ver + editar perfis); o ADMIN ofi
     // O próprio ADMIN tirando de si "editar" ou "ver" perfis, sendo o último: recusado, com a mensagem combinada.
     await assert.rejects(service.revoke(admin, adminProfileId, 'access-profiles', action, 'c'), {
       code: 'last-administrator',
-      message: 'Pelo menos um perfil ativo precisa administrar perfis.',
+      message: 'Pelo menos um grupo ativo precisa administrar os grupos.',
     });
   }
 
@@ -259,7 +267,7 @@ test('F35-TC-014 portão D10 recusando: perfil não é criado nem auditado', asy
   const world = await createAccessWorld();
   const service = adminService(world, { gate: createApprovalRequiredGate() });
   await assert.rejects(service.createProfile(world.identity('admin'), { code: 'NOVO', name: 'Novo' }, 'c'), ChangeNotApprovedError);
-  assert.equal((await world.store.listProfiles()).length, 5);
+  assert.equal((await world.store.listProfiles()).length, 6);
   assert.equal((await world.audit.list()).length, 0);
 });
 
@@ -278,4 +286,39 @@ test('F35-TC-019 seed só em repositório vazio; identidade técnica (systemKey)
   );
   const official = (await world.store.listProfiles()).filter((profile) => profile.systemKey === SYSTEM_PROFILE_KEYS.dp);
   assert.equal(official.length, 1);
+});
+
+test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE ÁREA vê os dados do DP e a parametrização (S7/S8, P-86)', async () => {
+  const { authorizer, identity } = await createAccessWorld();
+  assert.deepEqual(await authorizer.permissionsOf(identity('diretoria')), ['collaborators:view']);
+  assert.deepEqual((await authorizer.permissionsOf(identity('gestorArea'))).sort(), [
+    'audit:view',
+    'collaborator-cpf:view',
+    'collaborators:view',
+    'esocial:view',
+    'imports:view',
+    'parameters:view',
+  ]);
+  // Gestor de área não administra o sistema nem vê salário por hierarquia (S7).
+  assert.equal(await authorizer.can(identity('gestorArea'), 'access-profiles', 'view'), false);
+  assert.equal(await authorizer.can(identity('gestorArea'), 'salary', 'view'), false);
+});
+
+test('F35-TC-021 "Salário × ver" (S1): ninguém tem no seed (S6); quem administra grupos não vê salário, mesmo somando grupos (P-87)', async () => {
+  const world = await createAccessWorld();
+  for (const key of Object.keys(USERS)) assert.equal(await world.authorizer.can(world.identity(key), 'salary', 'view'), false, key);
+
+  // Grupo de salário (fictício) com o DP e com o ADMIN.
+  const salaryGroup = 'profile-salario';
+  await world.store.insertProfile({ id: salaryGroup, systemKey: null, code: 'SALARIO', name: 'Salário', active: true, version: 1 });
+  await world.store.addGrant({ profileId: salaryGroup, module: 'salary', action: 'view' });
+  await world.store.saveUser({ id: 'u-dp', active: true, profileIds: [world.profileIds.get('DP'), salaryGroup] });
+  await world.store.saveUser({ id: 'u-admin', active: true, profileIds: [world.profileIds.get('ADMIN'), salaryGroup] });
+
+  assert.equal(await world.authorizer.can(world.identity('dp'), 'salary', 'view'), true);
+  assert.ok((await world.authorizer.permissionsOf(world.identity('dp'))).includes('salary:view'));
+  // O ADMIN administra grupos: o salário é negado, mesmo vindo de outro grupo; o resto do ADMIN continua.
+  assert.equal(await world.authorizer.can(world.identity('admin'), 'salary', 'view'), false);
+  assert.ok(!(await world.authorizer.permissionsOf(world.identity('admin'))).includes('salary:view'));
+  assert.equal(await world.authorizer.can(world.identity('admin'), 'access-profiles', 'edit'), true);
 });

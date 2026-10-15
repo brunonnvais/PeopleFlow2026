@@ -1,7 +1,7 @@
 // F35 — Autorização no servidor (P4). A identidade é só { userId }, resolvida no servidor pelo provedor de identidade
 // [PENDENTE — PADRÃO DA CASA]. Usuário, perfis e permissões são SEMPRE lidos do repositório: nada vindo do navegador é confiado.
 // Falha segura: qualquer dúvida nega. Sem cache: mudanças valem na próxima verificação.
-import { ACTIONS, MODULES, isKnownAction, isKnownModule } from './catalog.js';
+import { ACTIONS, MODULES, SEGREGATION_RULES, isKnownAction, isKnownModule } from './catalog.js';
 import { AccessDeniedError, requirePolicy } from '../shared/errors.js';
 
 /**
@@ -23,6 +23,16 @@ import { AccessDeniedError, requirePolicy } from '../shared/errors.js';
 export function unionOfActiveProfiles({ activeProfiles, grants, module, action }) {
   const activeIds = new Set(activeProfiles.map((profile) => profile.id));
   return grants.some((grant) => activeIds.has(grant.profileId) && grant.module === module && grant.action === action);
+}
+
+/**
+ * Segregação de funções (P-87): a permissão protegida (ex.: "Salário × ver") é NEGADA a quem também tem a permissão em
+ * conflito (ex.: "Grupos de usuários × editar"), mesmo que venham de grupos diferentes. Falha segura: nega o dado sensível.
+ */
+function segregated(check, module, action) {
+  return SEGREGATION_RULES.some(
+    (rule) => rule.module === module && rule.action === action && check(rule.conflict.module, rule.conflict.action),
+  );
 }
 
 /** @param {{ store: AccessReader, combineProfiles: ProfileCombination }} deps */
@@ -56,7 +66,8 @@ export function createAuthorizer({ store, combineProfiles }) {
     }
 
     const grants = await store.findGrants(resolved.activeProfiles.map((profile) => profile.id));
-    return combineProfiles({ ...resolved, grants, module, action }) === true;
+    const has = (m, a) => combineProfiles({ ...resolved, grants, module: m, action: a }) === true;
+    return has(module, action) && !segregated(has, module, action);
   }
 
   /**
@@ -75,7 +86,8 @@ export function createAuthorizer({ store, combineProfiles }) {
     const granted = [];
     for (const module of Object.keys(MODULES)) {
       for (const action of Object.keys(ACTIONS)) {
-        if (combineProfiles({ ...resolved, grants, module, action }) === true) {
+        const has = (m, a) => combineProfiles({ ...resolved, grants, module: m, action: a }) === true;
+        if (has(module, action) && !segregated(has, module, action)) {
           granted.push(`${module}:${action}`);
         }
       }

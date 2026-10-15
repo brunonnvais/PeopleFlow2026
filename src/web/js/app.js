@@ -3,7 +3,7 @@
 // Sessão: login próprio (F-01). Sem sessão, telas protegidas levam ao login; a proteção real dos dados é no servidor.
 import { el } from './dom.js';
 import { stateView } from './components/state.js';
-import { documentTitle, LOGIN_PATH, resolveRoute } from './routes.js';
+import { documentTitle, legacyRedirect, LOGIN_PATH, resolveRoute } from './routes.js';
 import { fetchCurrentUser, logout } from './api.js';
 import { loginPage } from './pages/login.js';
 import { collaboratorsPage } from './pages/collaborators.js';
@@ -86,6 +86,9 @@ function renderUser() {
 }
 
 function render() {
+  // Endereço antigo (ex.: /perfis, b6): troca pelo novo sem criar item no histórico do navegador.
+  const moved = legacyRedirect(window.location.pathname);
+  if (moved) window.history.replaceState(null, '', moved + window.location.search);
   const route = resolveRoute(window.location.pathname);
 
   // Sem sessão, só telas públicas; com sessão, a tela de login leva ao início.
