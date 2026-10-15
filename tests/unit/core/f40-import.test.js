@@ -4,16 +4,20 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { acceptImportSource, safeFileName } from '../../../src/server/core/import/input-contract.js';
 import { csvTableReader, decodeCsvBytes, parseCsv } from '../../../src/server/adapters/csv/csv-table-reader.js';
-import { createImportEngine, headerKey } from '../../../src/server/core/import/import-engine.js';
+import { xlsxTableReader } from '../../../src/server/adapters/xlsx/xlsx-table-reader.js';
+import { buildXlsx, dateCell, formula } from '../../helpers/xlsx-fixtures.js';
+import { createImportEngine, headerKey, initialLoadExecutor } from '../../../src/server/core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT, createCollaboratorImportTarget } from '../../../src/server/core/import/collaborator-import.js';
-import { createCollaboratorService } from '../../../src/server/core/collaborators/collaborator-service.js';
+import { collaboratorExecutor, createCollaboratorService } from '../../../src/server/core/collaborators/collaborator-service.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
-import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
-import { AccessDeniedError, ChangeNotApprovedError, PendingDecisionError } from '../../../src/server/core/shared/errors.js';
+import { AccessDeniedError, ChangeNotApprovedError, NotFoundError, PendingApprovalError } from '../../../src/server/core/shared/errors.js';
 import { createLogger } from '../../../src/server/logger.js';
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createMemoryImportExecutionStore } from '../../../src/server/adapters/memory/memory-import-execution-store.js';
 import { createAccessWorld } from '../../helpers/access-world.js';
+import { createApprovalWorld } from '../../helpers/approval-world.js';
+import { createApprovalQueueGate } from '../../../src/server/core/approvals/approval-queue-gate.js';
+import { historyItemBase } from '../../../src/server/core/audit/entity-history.js';
 import { fixedClock, sequentialIds } from '../../helpers/synthetic.js';
 import { fictitiousCpf } from '../../helpers/collaborator-fixtures.js';
 
@@ -33,17 +37,37 @@ const withPayroll = (line, companyCode = 'FIC-01') =>
 const csv = (...lines) => [HEADER, ...lines.map((line) => withPayroll(line))].join('\n');
 const source = (content, overrides = {}) => ({ fileName: 'colaboradores.csv', format: 'csv', origin: 'synthetic', content, ...overrides });
 
+/**
+ * Motor sobre a FILA de aprovação (b4: a carga só grava conferida e aprovada por outra pessoa, 6.8 C5–C7).
+ * options: commitPolicy (undefined = sem política, P-36), refuseNthWrite (portão que recusa a N-ésima gravação aprovada
+ * de colaborador: simula falha no meio do lote), pickIndex (sorteio da amostra).
+ */
 async function setup(options = {}) {
-  const { gate } = options;
-  const commitPolicy = 'commitPolicy' in options ? options.commitPolicy : 'all-or-nothing'; // undefined = sem política (P-36)
-  const world = await createAccessWorld();
+  const commitPolicy = 'commitPolicy' in options ? options.commitPolicy : 'all-or-nothing';
+  const approvalWorld = await createApprovalWorld();
+  const { world, approvals, as } = approvalWorld;
+  const queueGate = createApprovalQueueGate({ approvals });
+  const gateRequests = [];
+  let approvedWrites = 0;
+  const gate = {
+    kind: queueGate.kind,
+    d10Compliant: true,
+    async ensureCanApplyNow(request) {
+      gateRequests.push(request);
+      if (request.approval && request.module === 'collaborators' && (approvedWrites += 1) === options.refuseNthWrite) {
+        throw new ChangeNotApprovedError();
+      }
+
+      return queueGate.ensureCanApplyNow(request);
+    },
+  };
   const store = world.track(createMemoryCollaboratorStore());
   const executions = world.track(createMemoryImportExecutionStore());
   const logLines = [];
   const collaborators = createCollaboratorService({
     store,
     authorizer: world.authorizer,
-    gate: gate ?? world.gate,
+    gate,
     audit: world.audit,
     transaction: world.transaction,
     newId: sequentialIds('colab'),
@@ -55,44 +79,65 @@ async function setup(options = {}) {
     target: createCollaboratorImportTarget(collaborators),
     commitPolicy,
     executions,
-    tableReader: csvTableReader,
+    tableReaders: [csvTableReader, xlsxTableReader],
     authorizer: world.authorizer,
-    gate: gate ?? world.gate,
+    gate,
     audit: world.audit,
     transaction: world.transaction,
     clock: fixedClock,
     newId: sequentialIds('exec'),
     logger: createLogger({ sink: (line) => logLines.push(line), now: fixedClock }),
+    ...(options.pickIndex ? { pickIndex: options.pickIndex } : {}),
   });
-  return { world, store, executions, collaborators, engine, logLines, dp: world.identity('dp') };
+  const load = initialLoadExecutor(engine);
+  approvals.registerExecutor('imports', load.execute, load.hooks);
+  approvals.registerExecutor('collaborators', collaboratorExecutor(collaborators));
+  const ctx = { world, approvals, store, executions, collaborators, engine, logLines, gateRequests, as, dp: as('dp'), rh: as('rh') };
+  return ctx;
 }
 
-/** Portão de TESTE que recusa a N-ésima escrita de um módulo (simula falha no meio do lote). */
-function gateRefusingNth(module, n) {
-  let count = 0;
-  return {
-    kind: 'test-refusing-nth',
-    d10Compliant: false,
-    async ensureCanApplyNow(request) {
-      if (request.module === module && (count += 1) === n) {
-        throw new ChangeNotApprovedError();
-      }
+/** Envia a carga para conferência; devolve o número do pedido (a fila responde "pendente"). */
+async function submit(ctx, executionId, who = ctx.dp) {
+  try {
+    await ctx.engine.submitForReview(who, executionId, 'corr-envio');
+  } catch (error) {
+    if (error instanceof PendingApprovalError) return error.details.requestId;
+    throw error;
+  }
 
-      return { approvalRef: null };
-    },
-  };
+  throw new Error('A carga deveria virar pedido.');
 }
 
-test('F40-TC-018 "tudo ou nada" é atômico: falha no meio do lote desfaz linhas, auditoria e situação da execução', async () => {
-  const { world, store, executions, engine, dp } = await setup({
-    commitPolicy: 'all-or-nothing',
-    gate: gateRefusingNth('collaborators', 3),
-  });
-  const { executionId } = await engine.preview(dp, source(FIXTURE));
-  await assert.rejects(engine.confirm(dp, executionId, { declaredCount: 5, sampleReviewed: true }, 'c'), ChangeNotApprovedError);
-  assert.equal((await store.list()).length, 0);
-  assert.equal((await world.audit.list()).length, 0);
-  assert.equal((await executions.get(executionId)).status, 'previewed');
+/** Confere todas as linhas exigidas (a amostra, ou todas depois de uma errada). */
+async function checkAll(ctx, executionId, checker = ctx.rh, correct = true) {
+  for (const { line } of (await ctx.engine.reviewView(checker, executionId)).lines) {
+    await ctx.engine.checkLine(checker, executionId, line, { correct });
+  }
+}
+
+async function decide(ctx, requestId, who = ctx.rh, decision = 'approve', reason) {
+  const { request } = await ctx.approvals.get(who, requestId);
+  return ctx.approvals.decide(who, requestId, { decision, reason, expectedVersion: request.version }, 'corr-decisao');
+}
+
+/** Carga completa: o DP envia, o RH confere a amostra e aprova. */
+async function commitLoad(ctx, executionId) {
+  const requestId = await submit(ctx, executionId);
+  await checkAll(ctx, executionId);
+  await decide(ctx, requestId);
+  return requestId;
+}
+
+test('F40-TC-018 "tudo ou nada" é atômico: falha no meio da carga aprovada desfaz linhas e auditoria; a carga segue em conferência', async () => {
+  const ctx = await setup({ refuseNthWrite: 3 });
+  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const requestId = await submit(ctx, executionId);
+  await checkAll(ctx, executionId);
+  await assert.rejects(decide(ctx, requestId), ChangeNotApprovedError);
+  assert.equal((await ctx.store.list()).length, 0);
+  assert.equal((await ctx.world.audit.list({ entityType: 'collaborator' })).length, 0);
+  assert.equal((await ctx.executions.get(executionId)).status, 'in-review');
+  assert.equal((await ctx.approvals.get(ctx.rh, requestId)).request.status, 'pending');
 });
 
 test('F40-TC-019 "tudo ou nada" sem transação não monta (T-04)', async () => {
@@ -109,45 +154,38 @@ test('F40-TC-019 "tudo ou nada" sem transação não monta (T-04)', async () => 
   assert.throws(() => createImportEngine({ ...deps, commitPolicy: 'all-or-nothing' }), { code: 'transaction-required' });
 });
 
-test('F40-TC-020 duas confirmações simultâneas da mesma prévia: só uma grava; relatório e auditoria não duplicam', async () => {
-  const { world, store, engine, dp } = await setup({ commitPolicy: 'valid-rows-only' });
-  const { executionId } = await engine.preview(dp, source(FIXTURE));
-  const confirmation = { declaredCount: 5, sampleReviewed: true };
-  const results = await Promise.allSettled([
-    engine.confirm(dp, executionId, confirmation, 'c1'),
-    engine.confirm(dp, executionId, confirmation, 'c2'),
-  ]);
-  const fulfilled = results.filter((result) => result.status === 'fulfilled');
-  const rejected = results.filter((result) => result.status === 'rejected');
-  assert.equal(fulfilled.length, 1);
-  assert.equal(rejected.length, 1);
-  assert.equal(rejected[0].reason.code, 'already-committed');
-  assert.deepEqual(fulfilled[0].value.failed, []);
-  assert.equal((await store.list()).length, 5);
-  assert.equal((await world.audit.list({ entityType: 'import-execution' })).length, 1);
+test('F40-TC-020 dois envios simultâneos da mesma prévia: um só pedido; a carga fica em conferência uma vez', async () => {
+  const ctx = await setup();
+  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const results = await Promise.allSettled([submit(ctx, executionId), submit(ctx, executionId)]);
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
+  assert.equal((await ctx.approvals.listForDecision(ctx.rh)).length, 1);
+  assert.equal((await ctx.executions.get(executionId)).status, 'in-review');
 });
 
-test('F40-TC-021 confirmação revalida também as linhas "sem mudança" da prévia', async () => {
-  const { store, engine, collaborators, dp } = await setup({ commitPolicy: 'all-or-nothing' });
-  const first = await engine.preview(dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
-  await engine.confirm(dp, first.executionId, { declaredCount: 1, sampleReviewed: true }, 'c1');
-  const again = await engine.preview(dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
+test('F40-TC-021 o envio revalida também as linhas "sem mudança" da prévia', async () => {
+  const ctx = await setup();
+  const first = await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
+  await commitLoad(ctx, first.executionId);
+  const again = await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
   assert.equal(again.totals.unchanged, 1);
 
-  const [stored] = await store.list();
-  await collaborators.update(dp, stored.id, { jobFunction: 'Supervisor' }, stored.version, 'c2');
-  await assert.rejects(engine.confirm(dp, again.executionId, { declaredCount: 1, sampleReviewed: true }, 'c3'), {
-    code: 'batch-has-errors',
-  });
-  assert.equal((await store.list())[0].jobFunction, 'Supervisor');
+  const [stored] = await ctx.store.list();
+  await assert.rejects(
+    ctx.collaborators.update(ctx.dp, stored.id, { jobFunction: 'Supervisor' }, stored.version, 'c2'),
+    PendingApprovalError,
+  );
+  const [pending] = await ctx.approvals.listForDecision(ctx.rh);
+  await decide(ctx, pending.id);
+  await assert.rejects(submit(ctx, again.executionId), { code: 'batch-has-errors' });
+  assert.equal((await ctx.store.list())[0].jobFunction, 'Supervisor');
 });
 
-test('F40-TC-001 contrato de entrada: só CSV estruturado e sintético; Excel e dados reais pendentes', () => {
+test('F40-TC-001 contrato de entrada: CSV (texto) ou Excel .xlsx (bytes, b3), só sintético; dados reais pendentes', () => {
   assert.equal(acceptImportSource(source('a;b\n1;2')).origin, 'synthetic');
-  assert.throws(
-    () => acceptImportSource(source('x', { format: 'xlsx' })),
-    (error) => error instanceof PendingDecisionError && error.code === 'excel-pending',
-  );
+  assert.equal(acceptImportSource(source(new Uint8Array([1]), { format: 'xlsx' })).format, 'xlsx');
+  assert.throws(() => acceptImportSource(source('x', { format: 'xlsx' })), { code: 'empty-file' }); // planilha vem em bytes
   assert.throws(() => acceptImportSource(source('x', { format: 'pdf' })), { code: 'unsupported-format' });
   for (const origin of ['alterdata-ai-conversion', 'dp-spreadsheet']) {
     assert.throws(() => acceptImportSource(source('x', { origin })), { code: 'real-data-lgpd-pending' });
@@ -274,23 +312,23 @@ test('F40-TC-005 datas inválidas e obrigatórios vazios: erro por linha e colun
 });
 
 test('F40-TC-006 CPF (v2.4): inválido apontado sem o valor; válido, com ou sem pontuação, gravado só com os dígitos', async () => {
-  const { store, engine, dp } = await setup({ commitPolicy: 'valid-rows-only' });
+  const ctx = await setup();
   const rest = 'FIC-01;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno';
-  const content = [
-    HEADER,
-    `000.000.001-91;${rest};S-1;10/01/2026;Conferente;CLT;U`,
-    `123.456.789-00;${rest};S-2;10/01/2026;Conferente;CLT;U`,
-    `00000000272;${rest};S-3;10/01/2026;Conferente;CLT;U`,
-  ].join('\n');
-  const preview = await engine.preview(dp, source(content));
-
+  const invalid = [HEADER, `123.456.789-00;${rest};S-2;10/01/2026;Conferente;CLT;U`].join('\n');
+  const preview = await ctx.engine.preview(ctx.dp, source(invalid));
   assert.deepEqual(
     preview.errors.map(({ line, column, code }) => [line, column, code]),
-    [[3, 'cpf', 'invalid-cpf']],
+    [[2, 'cpf', 'invalid-cpf']],
   );
   assert.ok(!JSON.stringify(preview.errors).includes('123.456.789-00'));
-  await engine.confirm(dp, preview.executionId, { declaredCount: 3, sampleReviewed: true }, 'corr-cpf');
-  assert.deepEqual((await store.list()).map((stored) => stored.cpf).sort(), ['00000000191', '00000000272']);
+
+  const valid = [
+    HEADER,
+    `000.000.001-91;${rest};S-1;10/01/2026;Conferente;CLT;U`,
+    `00000000272;${rest};S-3;10/01/2026;Conferente;CLT;U`,
+  ].join('\n');
+  await commitLoad(ctx, (await ctx.engine.preview(ctx.dp, source(valid))).executionId);
+  assert.deepEqual((await ctx.store.list()).map((stored) => stored.cpf).sort(), ['00000000191', '00000000272']);
 });
 
 test('F40-TC-007 duplicidade no arquivo e linhas repetidas apontadas com as linhas envolvidas', async () => {
@@ -317,140 +355,105 @@ test('F40-TC-007 duplicidade no arquivo e linhas repetidas apontadas com as linh
   assert.deepEqual(preview.totals, { lines: 4, toCreate: 0, unchanged: 0, invalid: 4, blankLines: 0 });
 });
 
-test('F40-TC-008 conferência obrigatória: contagem declarada e amostra revisada; sem elas nada é gravado', async () => {
-  const { store, engine, dp } = await setup();
-  const { executionId } = await engine.preview(dp, source(FIXTURE));
-  await assert.rejects(engine.confirm(dp, executionId, { declaredCount: 4, sampleReviewed: true }, 'c'), { code: 'count-mismatch' });
-  await assert.rejects(engine.confirm(dp, executionId, { declaredCount: 5 }, 'c'), { code: 'sample-not-reviewed' });
-  assert.equal((await store.list()).length, 0);
-
-  const result = await engine.confirm(dp, executionId, { declaredCount: 5, sampleReviewed: true }, 'c');
-  assert.equal(result.created, 5);
-  assert.equal((await store.list()).length, 5);
-});
-
-test('F40-TC-009 política do lote: "tudo ou nada" não grava com erro; "só válidas" grava as válidas e relata as demais', async () => {
+test('F40-TC-009 tudo ou nada (6.8 C3): com qualquer linha errada, a carga não segue e nada é gravado', async () => {
+  const ctx = await setup();
   const content = csv('S-1;10/01/2026;Conferente;CLT;U', 'S-2;99/99/2026;Porteiro;CLT;U', 'S-3;10/01/2026;Porteiro;CLT;U');
-
-  const strict = await setup({ commitPolicy: 'all-or-nothing' });
-  const strictPreview = await strict.engine.preview(strict.dp, source(content));
-  await assert.rejects(strict.engine.confirm(strict.dp, strictPreview.executionId, { declaredCount: 3, sampleReviewed: true }, 'c'), {
-    code: 'batch-has-errors',
-  });
-  assert.equal((await strict.store.list()).length, 0);
-
-  const lenient = await setup({ commitPolicy: 'valid-rows-only' });
-  const lenientPreview = await lenient.engine.preview(lenient.dp, source(content));
-  const result = await lenient.engine.confirm(lenient.dp, lenientPreview.executionId, { declaredCount: 3, sampleReviewed: true }, 'c');
-  assert.deepEqual({ created: result.created, invalid: result.invalid }, { created: 2, invalid: 1 });
-  assert.deepEqual(
-    (await lenient.store.list()).map((c) => c.registration),
-    ['S-1', 'S-3'],
-  );
+  const preview = await ctx.engine.preview(ctx.dp, source(content));
+  await assert.rejects(submit(ctx, preview.executionId), { code: 'batch-has-errors' });
+  assert.equal((await ctx.store.list()).length, 0);
+  assert.equal((await ctx.approvals.listForDecision(ctx.rh)).length, 0);
 });
 
-test('F40-TC-010 reexecução idempotente: o mesmo arquivo de novo não duplica; a mesma prévia não grava duas vezes', async () => {
-  const { store, engine, dp } = await setup();
-  const first = await engine.preview(dp, source(FIXTURE));
-  await engine.confirm(dp, first.executionId, { declaredCount: 5, sampleReviewed: true }, 'c1');
-  await assert.rejects(engine.confirm(dp, first.executionId, { declaredCount: 5, sampleReviewed: true }, 'c2'), {
-    code: 'already-committed',
-  });
+test('F40-TC-010 reenviar o mesmo arquivo depois de gravado não duplica: "nada novo para gravar"; a carga gravada não é reenviada', async () => {
+  const ctx = await setup();
+  const first = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  await commitLoad(ctx, first.executionId);
+  await assert.rejects(submit(ctx, first.executionId), { code: 'already-committed' });
 
-  const again = await engine.preview(dp, source(FIXTURE));
+  const again = await ctx.engine.preview(ctx.dp, source(FIXTURE));
   assert.equal(again.alreadyCommittedExecutionId, first.executionId);
   assert.deepEqual(again.totals, { lines: 5, toCreate: 0, unchanged: 5, invalid: 0, blankLines: 0 });
-  const result = await engine.confirm(dp, again.executionId, { declaredCount: 5, sampleReviewed: true }, 'c3');
-  assert.equal(result.created, 0);
-  assert.equal((await store.list()).length, 5);
+  await assert.rejects(submit(ctx, again.executionId), { code: 'nothing-to-create' });
+  assert.equal((await ctx.store.list()).length, 5);
 });
 
 test('F40-TC-011 registro já existente com dados diferentes: erro; nada é alterado em silêncio', async () => {
-  const { store, engine, dp } = await setup();
-  const first = await engine.preview(dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
-  await engine.confirm(dp, first.executionId, { declaredCount: 1, sampleReviewed: true }, 'c1');
-  const changed = await engine.preview(dp, source(csv('S-1;10/01/2026;Supervisor;CLT;U')));
+  const ctx = await setup();
+  await commitLoad(ctx, (await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')))).executionId);
+  const changed = await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Supervisor;CLT;U')));
   assert.equal(changed.errors[0].code, 'exists-with-different-data');
-  assert.equal((await store.list())[0].jobFunction, 'Conferente');
+  assert.equal((await ctx.store.list())[0].jobFunction, 'Conferente');
 });
 
-test('F40-TC-012 estado mudou entre prévia e confirmação: revalida e não duplica', async () => {
-  const { store, engine, dp } = await setup({ commitPolicy: 'valid-rows-only' });
-  const a = await engine.preview(dp, source(FIXTURE));
-  const b = await engine.preview(dp, source(FIXTURE));
-  await engine.confirm(dp, a.executionId, { declaredCount: 5, sampleReviewed: true }, 'c1');
-  const result = await engine.confirm(dp, b.executionId, { declaredCount: 5, sampleReviewed: true }, 'c2');
-  assert.equal(result.created, 0);
-  assert.equal(result.unchanged, 5);
-  assert.equal((await store.list()).length, 5);
+test('F40-TC-012 estado mudou entre a prévia e o envio: revalida e não duplica', async () => {
+  const ctx = await setup();
+  const a = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const b = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  await commitLoad(ctx, a.executionId);
+  await assert.rejects(submit(ctx, b.executionId), { code: 'nothing-to-create' });
+  assert.equal((await ctx.store.list()).length, 5);
 });
 
-test('F40-TC-013 portão D10: o lote e cada registro passam pelo portão com o id do lote; auditoria do lote só com contagens', async () => {
-  const { world, engine, dp } = await setup();
-  const { executionId } = await engine.preview(dp, source(FIXTURE));
-  await engine.confirm(dp, executionId, { declaredCount: 5, sampleReviewed: true }, 'corr-lote');
+test('F40-TC-013 trilha: o lote e cada registro passam pelo portão com o id do lote; cada colaborador como "Carga inicial", arquivo e quem aprovou', async () => {
+  const ctx = await setup();
+  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const requestId = await commitLoad(ctx, executionId);
 
-  assert.equal(world.gateRequests.length, 6);
-  assert.ok(world.gateRequests.every((request) => request.batchId === executionId));
+  assert.ok(ctx.gateRequests.every((request) => request.batchId === executionId));
   assert.deepEqual(
-    world.gateRequests.map((request) => request.module),
-    ['imports', 'collaborators', 'collaborators', 'collaborators', 'collaborators', 'collaborators'],
+    ctx.gateRequests.map((request) => request.module),
+    ['imports', 'imports', 'collaborators', 'collaborators', 'collaborators', 'collaborators', 'collaborators'],
   );
-  const [batch] = await world.audit.list({ entityType: 'import-execution' });
-  assert.deepEqual(batch.after, {
-    status: 'committed',
-    layout: COLLABORATOR_LAYOUT.name,
-    lines: 5,
-    created: 5,
-    unchanged: 0,
-    invalid: 0,
-    failed: 0,
-  });
-  const rows = await world.audit.list({ entityType: 'collaborator' });
+  const [batch] = await ctx.world.audit.list({ entityType: 'import-execution' });
+  const { companies, sampleSize, checkedBy, fullReview, fileName, fingerprint, ...counts } = batch.after;
+  assert.deepEqual(counts, { status: 'committed', layout: COLLABORATOR_LAYOUT.name, lines: 5, created: 5, unchanged: 0, invalid: 0 });
+  assert.deepEqual([fileName, fullReview, checkedBy, sampleSize], ['colaboradores.csv', false, ['rh.ficticio'], 2]);
+  assert.deepEqual(companies, [
+    { company: 'FIC-01', total: 3, sample: 1 },
+    { company: 'FIC-02', total: 2, sample: 1 },
+  ]);
+  assert.match(fingerprint, /^[0-9a-f]{64}$/);
+  const rows = await ctx.world.audit.list({ entityType: 'collaborator' });
   assert.equal(rows.length, 5);
-  assert.ok(rows.every((entry) => entry.context.batchId === executionId && entry.correlationId === 'corr-lote'));
+  for (const entry of rows) {
+    assert.equal(entry.context.batchId, executionId);
+    assert.deepEqual(
+      [entry.context.origin, entry.context.fileName, entry.context.approvalRef, entry.context.approvedBy, entry.context.actorLogin],
+      ['initial-load', 'colaboradores.csv', requestId, 'rh.ficticio', 'dp.ficticio'],
+    );
+    assert.deepEqual(historyItemBase(entry, 'dp.ficticio').cargaInicial, { arquivo: 'colaboradores.csv' });
+  }
 });
 
-test('F40-TC-014 portão recusando o lote: nenhuma linha gravada', async () => {
-  const { store, engine, dp } = await setup({ gate: createApprovalRequiredGate() });
-  const { executionId } = await engine.preview(dp, source(FIXTURE));
-  await assert.rejects(engine.confirm(dp, executionId, { declaredCount: 5, sampleReviewed: true }, 'c'), ChangeNotApprovedError);
-  assert.equal((await store.list()).length, 0);
-});
-
-test('F40-TC-015 autorização: só quem tem permissão de importar faz prévia e confirma', async () => {
-  const { world, engine, dp } = await setup();
-  for (const key of ['gestor', 'diretoria', 'rh', 'admin']) {
-    await assert.rejects(engine.preview(world.identity(key), source(FIXTURE)), AccessDeniedError);
+test('F40-TC-015 autorização: DP e RH geram (6.8 C7); os demais não; a prévia é só de quem a gerou', async () => {
+  const ctx = await setup();
+  for (const key of ['gestor', 'diretoria', 'admin']) {
+    await assert.rejects(ctx.engine.preview(ctx.as(key), source(FIXTURE)), AccessDeniedError);
   }
 
-  const { executionId } = await engine.preview(dp, source(FIXTURE));
-  await assert.rejects(
-    engine.confirm(world.identity('rh'), executionId, { declaredCount: 5, sampleReviewed: true }, 'c'),
-    AccessDeniedError,
-  );
+  await ctx.engine.preview(ctx.rh, source(FIXTURE)); // a Ivonilda também gera
+  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  await assert.rejects(submit(ctx, executionId, ctx.rh), NotFoundError);
 });
 
 test('F40-TC-016 log técnico só com contagens: sem matrícula, função, CPF ou nome', async () => {
-  const { engine, dp, logLines } = await setup();
-  const { executionId } = await engine.preview(dp, source(FIXTURE));
-  await engine.confirm(dp, executionId, { declaredCount: 5, sampleReviewed: true }, 'c');
-  const log = logLines.join('\n');
-  assert.equal(logLines.length, 2);
+  const ctx = await setup();
+  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  await commitLoad(ctx, executionId);
+  const log = ctx.logLines.join('\n');
+  assert.equal(ctx.logLines.length, 3); // prévia, envio para conferência, gravação
   for (const forbidden of ['S-0001', 'Conferente', 'Pessoa Fictícia', 'Unidade Sintética', '900184', 'FIC.01']) {
     assert.ok(!log.includes(forbidden), forbidden);
   }
 });
 
 test('F40-TC-017 política do lote (P-36) só é exigida na GRAVAÇÃO; situação desconhecida e colunas a mais são erros', async () => {
-  // Sem política: a prévia funciona (F40 fase A) e a confirmação recusa por falta de decisão, sem gravar nada.
-  const { store, engine: withoutPolicy, dp: dpUser } = await setup({ commitPolicy: undefined });
-  const draft = await withoutPolicy.preview(dpUser, source(FIXTURE));
+  // Sem política: a prévia funciona e o envio recusa por falta de decisão, sem gravar nada.
+  const bare = await setup({ commitPolicy: undefined });
+  const draft = await bare.engine.preview(bare.dp, source(FIXTURE));
   assert.equal(draft.totals.toCreate, 5);
-  await assert.rejects(withoutPolicy.confirm(dpUser, draft.executionId, { declaredCount: 5, sampleReviewed: true }, 'c'), {
-    code: 'policy-required',
-  });
-  assert.equal((await store.list()).length, 0);
+  await assert.rejects(submit(bare, draft.executionId), { code: 'policy-required' });
+  assert.equal((await bare.store.list()).length, 0);
 
   const { engine, dp } = await setup();
   const preview = await engine.preview(
@@ -496,7 +499,6 @@ test('F40-TC-023 fronteira: o núcleo recebe tabela pelo leitor injetado e não 
     authorizer: world.authorizer,
     gate: world.gate,
     audit: world.audit,
-    commitPolicy: 'valid-rows-only',
   };
   assert.throws(() => createImportEngine(base), /Leitor de tabela/);
 
@@ -522,7 +524,6 @@ test('F40-TC-024 tabela do leitor: buracos, linhas inválidas/repetidas e linhas
       authorizer: world.authorizer,
       gate: world.gate,
       audit: world.audit,
-      commitPolicy: 'valid-rows-only',
       tableReader: { format: 'csv', read: () => table },
     });
   const header = ['matrícula', 'admissão', 'função', 'vínculo', 'unidade'];
@@ -595,9 +596,10 @@ test('F40-TC-029 R1: chave CPF + empresa repetida no arquivo, inclusive só por 
 });
 
 test('F40-TC-030 contra o banco: igual → AVISO (P-65); só maiúsculas diferentes → erro próprio; coluna ignorada → aviso', async () => {
-  const { engine, dp } = await setup();
+  const ctx = await setup();
+  const { engine, dp } = ctx;
   const first = await engine.preview(dp, source(csv('FIC-1;10/01/2026;Conferente;CLT;U', 'FIC-2;10/01/2026;Porteiro;CLT;U')));
-  await engine.confirm(dp, first.executionId, { declaredCount: 2, sampleReviewed: true }, 'c1');
+  await commitLoad(ctx, first.executionId);
 
   const again = await engine.preview(
     dp,
@@ -632,7 +634,8 @@ test('F40-TC-031 relatório: só quem gerou a prévia consulta (outra pessoa com
   assert.equal(report.items.length, 2); // as duas linhas idênticas (R1)
   await world.store.saveUser({ id: 'u-dp-2', active: true, profileIds: [world.profileIds.get('DP')] });
   await assert.rejects(engine.report({ userId: 'u-dp-2' }, preview.executionId), { code: 'not-found' });
-  await assert.rejects(engine.report(world.identity('rh'), preview.executionId), (error) => error instanceof AccessDeniedError);
+  await assert.rejects(engine.report(world.identity('rh'), preview.executionId), { code: 'not-found' }); // o RH também gera (C7)
+  await assert.rejects(engine.report(world.identity('gestor'), preview.executionId), (error) => error instanceof AccessDeniedError);
   await assert.rejects(engine.report(dp, 'nao-existe'), { code: 'not-found' });
 });
 
@@ -646,4 +649,154 @@ test('F40-TC-032 nome de coluna: sem maiúsculas e acentos; "_", espaço, ponto 
   same(' Matricula ', 'matrícula');
   assert.notEqual(headerKey('empresa'), headerKey('código da empresa')); // nomes diferentes continuam diferentes (são aliases)
   assert.notEqual(headerKey('centro'), headerKey('centro de custo'));
+});
+
+test('B3-TC-010 Excel com as regras do CSV: número do Excel na data, CPF numérico, fórmula pelo valor; mesclagem e fórmula sem valor = erro', async () => {
+  const { engine, dp } = await setup();
+  const header = [
+    'cpf',
+    'código da empresa',
+    'nome',
+    'centro de custo',
+    'departamento',
+    'turno',
+    'matrícula',
+    'admissão',
+    'função',
+    'vínculo',
+  ];
+  const cpf = (n) => fictitiousCpf(n);
+  const row = (n, overrides = {}) => {
+    const base = [cpf(n), 'FIC-01', `Pessoa ${n}`, 'FIC.01.001', 'Armazenagem', '1º turno', `X-${n}`, dateCell(45383), 'Conferente', 'CLT'];
+    for (const [index, value] of Object.entries(overrides)) base[index] = value;
+    return base;
+  };
+  const numericCpf = Number(cpf(3)); // CPF fictício com zeros à esquerda digitado como número
+  const bytes = buildXlsx(
+    [
+      header,
+      row(1, { 7: 45383 }), // número do Excel sem formato de data
+      row(2, { 2: formula('CONCATENATE("Pessoa ","Dois")', 'Pessoa Dois') }),
+      row(3, { 0: numericCpf }),
+      row(4, { 2: formula('A1&"x"') }), // fórmula sem valor salvo
+      row(5, { 1: 'FIC-01' }),
+      row(6, { 1: '' }),
+    ],
+    { merges: ['B6:B7'] },
+  );
+  const preview = await engine.preview(dp, source(new Uint8Array(bytes), { format: 'xlsx', fileName: 'colaboradores.xlsx' }));
+  assert.equal(preview.totals.toCreate, 3);
+  assert.deepEqual(
+    preview.report.map((item) => [item.line, item.column, item.code]),
+    [
+      [5, 'nome', 'formula-error'],
+      [6, 'empresa', 'merged-cell'],
+      [7, 'empresa', 'merged-cell'],
+    ],
+  );
+  const created = preview.previewRows.map((item) => [item.line, item.data.admissionDate, item.data.name, item.data.cpf]);
+  assert.deepEqual(created, [
+    [2, '2024-04-01', 'Pessoa 1', cpf(1).replace(/\D/g, '')],
+    [3, '2024-04-01', 'Pessoa Dois', cpf(2).replace(/\D/g, '')],
+    [4, '2024-04-01', 'Pessoa 3', cpf(3).replace(/\D/g, '')],
+  ]);
+});
+
+const twoCompanies = () =>
+  [
+    HEADER,
+    ...[1, 2, 3, 4, 5, 6, 7].map(
+      (n) => `${fictitiousCpf(100 + n)};FIC-01;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;A-${n};10/01/2026;Conferente;CLT;U`,
+    ),
+    ...[1, 2, 3].map(
+      (n) => `${fictitiousCpf(200 + n)};FIC-02;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;B-${n};10/01/2026;Conferente;CLT;U`,
+    ),
+  ].join('\n');
+
+test('B4-TC-001 amostra (C5; P-100): 20% das linhas novas EM CADA EMPRESA, arredondado para cima, sorteada no envio', async () => {
+  const ctx = await setup({ pickIndex: () => 0 }); // sorteio determinístico: sempre o primeiro que sobra
+  const { executionId } = await ctx.engine.preview(ctx.dp, source(twoCompanies()));
+  await submit(ctx, executionId);
+  const view = await ctx.engine.reviewView(ctx.rh, executionId);
+  assert.deepEqual(view.companies, [
+    { company: 'FIC-01', total: 7, sample: 2 },
+    { company: 'FIC-02', total: 3, sample: 1 },
+  ]);
+  assert.deepEqual(
+    view.lines.map((item) => [item.line, item.data.companyCode]),
+    [
+      [2, 'FIC-01'],
+      [3, 'FIC-01'],
+      [9, 'FIC-02'],
+    ],
+  );
+  assert.deepEqual(view.totals, { toCreate: 10, required: 3, checked: 0, wrong: 0 });
+  assert.equal(view.canCheck, true);
+});
+
+test('B4-TC-002 quem gerou não confere nem aprova (C7; D51): acompanha a conferência; quem não tem "Importador × aprovar" não vê', async () => {
+  const ctx = await setup();
+  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const requestId = await submit(ctx, executionId);
+  const own = await ctx.engine.reviewView(ctx.dp, executionId);
+  assert.deepEqual([own.isGenerator, own.canCheck], [true, false]);
+  await assert.rejects(ctx.engine.checkLine(ctx.dp, executionId, own.lines[0].line, { correct: true }), AccessDeniedError);
+  await assert.rejects(ctx.approvals.decide(ctx.dp, requestId, { decision: 'approve', expectedVersion: 1 }, 'c'), AccessDeniedError);
+  await assert.rejects(ctx.engine.reviewView(ctx.as('gestor'), executionId), NotFoundError);
+  await assert.rejects(ctx.engine.checkLine(ctx.as('gestor'), executionId, own.lines[0].line, { correct: true }), AccessDeniedError);
+});
+
+test('B4-TC-003 aprovar antes de conferir a amostra inteira é recusado; nada é gravado e o pedido continua pendente', async () => {
+  const ctx = await setup({ pickIndex: () => 0 });
+  const { executionId } = await ctx.engine.preview(ctx.dp, source(twoCompanies()));
+  const requestId = await submit(ctx, executionId);
+  await ctx.engine.checkLine(ctx.rh, executionId, 2, { correct: true });
+  await assert.rejects(decide(ctx, requestId), {
+    code: 'review-incomplete',
+    message: 'Falta conferir 2 linhas da amostra antes de aprovar.',
+  });
+  await assert.rejects(ctx.engine.checkLine(ctx.rh, executionId, 4, { correct: true }), { code: 'line-not-required' });
+  assert.equal((await ctx.store.list()).length, 0);
+  assert.equal((await ctx.approvals.get(ctx.rh, requestId)).request.status, 'pending');
+  const view = await ctx.engine.reviewView(ctx.rh, executionId);
+  assert.deepEqual(view.lines[0].check, {
+    line: 2,
+    correct: true,
+    by: ctx.rh.userId,
+    byLogin: 'rh.ficticio',
+    at: fixedClock().toISOString(),
+  });
+});
+
+test('B4-TC-004 linha errada na amostra obriga a conferir todas; "errada" não volta; com erro não aprova; reprovar libera reenviar', async () => {
+  const ctx = await setup({ pickIndex: () => 0 });
+  const { executionId } = await ctx.engine.preview(ctx.dp, source(twoCompanies()));
+  const requestId = await submit(ctx, executionId);
+  await ctx.engine.checkLine(ctx.rh, executionId, 3, { correct: false });
+  const view = await ctx.engine.reviewView(ctx.rh, executionId);
+  assert.equal(view.full, true);
+  assert.deepEqual(view.totals, { toCreate: 10, required: 10, checked: 1, wrong: 1 });
+  await assert.rejects(ctx.engine.checkLine(ctx.rh, executionId, 3, { correct: true }), { code: 'wrong-is-final' });
+  await checkAll(ctx, executionId, ctx.rh, true).catch(() => {}); // a linha 3 continua errada (as demais ficam corretas)
+  await assert.rejects(decide(ctx, requestId), { code: 'review-has-wrong-lines' });
+  assert.equal((await ctx.store.list()).length, 0);
+
+  await decide(ctx, requestId, ctx.rh, 'reject', 'Linha 3 diferente do PDF.');
+  assert.equal((await ctx.executions.get(executionId)).status, 'rejected');
+  const again = await ctx.engine.preview(ctx.dp, source(twoCompanies()));
+  assert.ok(await submit(ctx, again.executionId)); // o mesmo arquivo pode ser enviado de novo (outra carga)
+});
+
+test('B4-TC-005 e o contrário (C7): o RH gera e o DP confere e aprova; gravado como "Carga inicial" aprovada pelo DP', async () => {
+  const ctx = await setup();
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(FIXTURE));
+  const requestId = await submit(ctx, executionId, ctx.rh);
+  await assert.rejects(ctx.engine.checkLine(ctx.rh, executionId, 2, { correct: true }), AccessDeniedError);
+  await checkAll(ctx, executionId, ctx.dp);
+  await decide(ctx, requestId, ctx.dp);
+  assert.equal((await ctx.store.list()).length, 5);
+  const view = await ctx.engine.reviewView(ctx.dp, executionId);
+  assert.deepEqual([view.status, view.result.created, view.result.approvedBy], ['committed', 5, 'dp.ficticio']);
+  const rows = await ctx.world.audit.list({ entityType: 'collaborator' });
+  assert.ok(rows.every((entry) => entry.context.actorLogin === 'rh.ficticio' && entry.context.approvedBy === 'dp.ficticio'));
 });

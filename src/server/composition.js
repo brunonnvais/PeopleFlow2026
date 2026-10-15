@@ -25,6 +25,7 @@ import { createProfileRoutes } from './http/profile-routes.js';
 import { createImportRoutes } from './http/import-routes.js';
 import { createPrismaImportExecutionStore } from './adapters/prisma/prisma-import-execution-store.js';
 import { createCollaboratorImportPreview } from './collaborator-import-preview.js';
+import { initialLoadExecutor } from './core/import/import-engine.js';
 import { createEsocialRoutes } from './http/esocial-routes.js';
 import { createEsocialCheckPreview } from './esocial-check-preview.js';
 import { createApprovalService } from './core/approvals/approval-service.js';
@@ -128,6 +129,11 @@ export function composeApp({ prisma, logger, config }) {
   approvals.registerExecutor('access-profiles', accessAdminExecutor(adminService));
   approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(costCenterManagers));
   if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
+  // b4: a carga inicial conferida e aprovada (6.8 C5–C7).
+  if (importPreview.previewEngine) {
+    const load = initialLoadExecutor(importPreview.previewEngine);
+    approvals.registerExecutor('imports', load.execute, load.hooks);
+  }
   // b5: relógio das regras de senha (90 dias, validade da provisória e do link). Em desenvolvimento/teste o ADMIN pode
   // avançar a data ("Ferramentas de teste"); nos demais ambientes é sempre o relógio real. A trilha usa o relógio real.
   const devMode = DIRECT_GATE_ENVIRONMENTS.includes(config.environment);

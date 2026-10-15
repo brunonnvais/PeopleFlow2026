@@ -43,6 +43,7 @@ test('F37-TC-021 cadastro mostra os valores iniciais com os rótulos e formatos 
     operacao: 'Cadastro',
     aplicadaDireto: true,
     aprovadoPor: null,
+    cargaInicial: null,
     mudancas: [
       { campo: 'Nome', antes: null, depois: 'Pessoa Fictícia 001' },
       { campo: 'CPF', antes: null, depois: '***.000.001-**' },

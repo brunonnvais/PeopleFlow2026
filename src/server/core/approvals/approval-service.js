@@ -9,6 +9,7 @@
 //     inativo ou gestor = quem gerou → a etapa vai para o RH (A3 [PROPOSTA], provisória).
 //   - hr: quem tem "Aprovações (RH) × aprovar" (A2: "o resto").
 //   - access: quem tem "Aprovações de acesso sensível × aprovar" (S5, S9; P-93).
+//   - load: quem tem "Importador × aprovar" (b4: carga inicial, C6/C7 — Meire gera e Ivonilda aprova, e o contrário).
 // Quem gerou NUNCA aprova (D51), nem pela API. Uma pendência por registro (P-92): a segunda espera a decisão da primeira.
 import { randomUUID } from 'node:crypto';
 import { AccessDeniedError, NotFoundError, PendingChangeExistsError, ValidationError } from '../shared/errors.js';
@@ -18,9 +19,10 @@ import { caseInsensitiveKey, normalizeText } from '../shared/values.js';
 export const STEP_PERMISSIONS = Object.freeze({
   hr: Object.freeze({ module: 'approvals-hr', action: 'approve' }),
   access: Object.freeze({ module: 'approvals-access', action: 'approve' }),
+  load: Object.freeze({ module: 'imports', action: 'approve' }),
 });
 
-export const STEP_LABELS = Object.freeze({ hr: 'RH', access: 'Aprovação de acesso sensível' });
+export const STEP_LABELS = Object.freeze({ hr: 'RH', access: 'Aprovação de acesso sensível', load: 'Conferência e aprovação da carga' });
 export const STATUS_LABELS = Object.freeze({ pending: 'Pendente', approved: 'Aprovada', rejected: 'Reprovada' });
 export const MAX_REASON_LENGTH = 500;
 
@@ -45,6 +47,8 @@ export function createApprovalService({
 }) {
   /** Executores por módulo: reexecutam o caso de uso aprovado. Registrados na composição (evita dependência circular). */
   const executors = new Map();
+  /** Ganchos por módulo (b4): conferir antes de aprovar (ex.: conferência da carga completa) e efeito da reprovação. */
+  const hooks = new Map();
   /** Pedidos sendo aplicados agora (o portão só aceita `approval` de um pedido que esta fila está executando). */
   const executing = new Set();
 
@@ -143,8 +147,9 @@ export function createApprovalService({
      * Executor de um módulo: `(request, approval) => Promise<any>` — reexecuta o caso de uso como quem gerou, passando
      * `approval` (o portão confere que o pedido está sendo executado por esta fila).
      */
-    registerExecutor(module, execute) {
+    registerExecutor(module, execute, { beforeApprove, onReject } = {}) {
       executors.set(module, execute);
+      hooks.set(module, { beforeApprove, onReject });
     },
 
     /** O portão só deixa passar `approval` de um pedido que esta fila está aplicando agora. */
@@ -300,6 +305,10 @@ export function createApprovalService({
       };
 
       return transaction(async () => {
+        const hook = hooks.get(request.module) ?? {};
+        // b4: aprovação que depende de um trabalho anterior (ex.: a conferência da carga) — recusada, nada muda.
+        if (decision === 'approve' && hook.beforeApprove) await hook.beforeApprove(request, identity);
+        if (status === 'rejected' && hook.onReject) await hook.onReject(request, identity);
         if (status === 'approved') {
           const approvedBy = [...new Set(steps.map((step) => step.decidedByLogin).filter(Boolean))].join(', ');
           executing.add(request.id);

@@ -100,8 +100,16 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
     },
 
     /** Cadastrar (admissão registrada pelo DP até a 2.1 — F12). */
-    async register(identity, input, correlationId, { batchId, approval } = {}) {
-      await authorizer.ensure(identity, MODULE, 'create');
+    async register(identity, input, correlationId, { batchId, approval, origin } = {}) {
+      // b4: na carga inicial aprovada (6.8 C7), quem gerou responde pelo "Importador × criar" (a Ivonilda, do RH, também
+      // gera); o cadastro manual continua exigindo "Cadastro de colaboradores × criar".
+      if (origin?.kind === 'initial-load') {
+        if (!approval) throw new TypeError('A carga inicial só grava com o pedido aprovado.');
+        await authorizer.ensure(identity, 'imports', 'create');
+      } else {
+        await authorizer.ensure(identity, MODULE, 'create');
+      }
+
       const { data, key } = validate(input);
       await assertKeyAvailable(key);
       const record = { id: newId(), ...data, version: 1 };
@@ -116,7 +124,7 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
 
       return write(
         identity,
-        { operation: 'create', entityId: approval ? record.id : null, correlationId, batchId, proposal, approval },
+        { operation: 'create', entityId: approval ? record.id : null, correlationId, batchId, proposal, approval, origin },
         async () => {
           await store.insert(record, key);
           return { before: null, after: snapshot(record), result: record };

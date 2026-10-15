@@ -29,10 +29,10 @@ const csvLines = async (response) => {
   return bytes.subarray(3).toString('utf8').split('\r\n');
 };
 
-test('F40-TC-040 permissões com os 5 perfis: só o DP envia; os demais 403 ANTES de ler o corpo; sem sessão 401', async () => {
+test('F40-TC-040 permissões com os 5 perfis: DP e RH enviam (6.8 C7); os demais 403 ANTES de ler o corpo; sem sessão 401', async () => {
   await withCollaboratorServer(
     async ({ get, upload }) => {
-      for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
+      for (const key of ['admin', 'gestor', 'diretoria']) {
         assert.equal((await upload(PREVIEW, key, Buffer.from('x'), { type: 'text/plain', fileName: null })).status, 403, key);
         assert.equal((await get('/api/importacoes/qualquer/relatorio', key)).status, 403, key);
         assert.equal((await get('/api/importacoes/qualquer/relatorio.csv', key)).status, 403, key);
@@ -40,8 +40,10 @@ test('F40-TC-040 permissões com os 5 perfis: só o DP envia; os demais 403 ANTE
         assert.equal(me.permissions.includes('imports:create'), false, key); // sem o item de menu
       }
 
-      const dp = await (await get('/api/usuarios/me', 'dp')).json();
-      assert.ok(dp.permissions.includes('imports:create'));
+      for (const key of ['dp', 'rh']) {
+        const me = await (await get('/api/usuarios/me', key)).json();
+        assert.ok(me.permissions.includes('imports:create') && me.permissions.includes('imports:approve'), key);
+      }
       assert.equal((await upload(PREVIEW, null, file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 401);
     },
     { writable: true },
@@ -51,11 +53,11 @@ test('F40-TC-040 permissões com os 5 perfis: só o DP envia; os demais 403 ANTE
 test('F40-TC-041 só "Importador × ver": vê o item de menu, mas prévia e relatório dão 403', async () => {
   await withCollaboratorServer(
     async ({ get, upload, world }) => {
-      await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'imports', action: 'view' });
-      const me = await (await get('/api/usuarios/me', 'rh')).json();
+      await world.store.addGrant({ profileId: world.profileIds.get('GESTOR'), module: 'imports', action: 'view' });
+      const me = await (await get('/api/usuarios/me', 'gestor')).json();
       assert.ok(me.permissions.includes('imports:view') && !me.permissions.includes('imports:create'));
-      assert.equal((await upload(PREVIEW, 'rh', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 403);
-      assert.equal((await get('/api/importacoes/qualquer/relatorio', 'rh')).status, 403);
+      assert.equal((await upload(PREVIEW, 'gestor', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 403);
+      assert.equal((await get('/api/importacoes/qualquer/relatorio', 'gestor')).status, 403);
     },
     { writable: true },
   );
@@ -99,11 +101,12 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
       });
       assert.ok(!JSON.stringify(body).includes(cpf), 'CPF completo fora da resposta');
       assert.equal(body.gravacao.disponivel, false);
+      // b4 (6.8 C3): com erro no arquivo, a carga não segue (tudo ou nada).
       assert.equal(
         body.gravacao.motivo,
-        'A gravação da carga está desligada. Falta decidir o que fazer com as linhas com erro (pauta do Tadeu, item 9 / P-36) ' +
-          'e quem confere e aprova a carga (P-23/P-35). Nada foi gravado.',
+        'O arquivo tem linhas com erro: corrija e envie de novo. Com erro, nada é gravado (tudo ou nada).',
       );
+      assert.equal(body.situacao, 'previa');
 
       const report = await (await get(`/api/importacoes/${body.id}/relatorio`, 'dp')).json();
       assert.deepEqual(
@@ -143,7 +146,7 @@ test('F40-TC-043 recusas do arquivo: tipo, tamanho, codificação, separador, va
         if (error) assert.match(body.error, error);
       };
       const valid = file('FIC-1;10/01/2026;Conferente;CLT;U;ativo');
-      await expectRefusal(valid, { type: 'application/json' }, 415, /Envie o arquivo CSV/);
+      await expectRefusal(valid, { type: 'application/json' }, 415, /Envie a planilha \(\.xlsx\) ou o arquivo CSV/);
       await expectRefusal(Buffer.alloc(1024 * 1024 + 1, 0x41), {}, 413, /passa de 1 MB/);
       await expectRefusal(
         Buffer.from(`${HEADER}\r\nFIC-1;10/01/2026;Função;CLT;U;ativo`, 'latin1'),
@@ -185,7 +188,7 @@ test('F40-TC-044 fora de development/test (sem as políticas de teste): 503 para
     assert.equal(response.status, 503);
     assert.match((await response.json()).error, /registro LGPD da carga ainda não existe \(P-25\/P-26\)/);
     assert.equal((await get('/api/importacoes/x/relatorio', 'dp')).status, 503);
-    assert.equal((await upload(PREVIEW, 'rh', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 403);
+    assert.equal((await upload(PREVIEW, 'gestor', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 403);
   });
 });
 

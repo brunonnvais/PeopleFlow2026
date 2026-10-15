@@ -1,20 +1,25 @@
-// F40 fase A — API do importador de colaboradores: só PRÉVIA e RELATÓRIO. A gravação da carga NÃO existe nesta fase
-// (item 9 da pauta / P-36; P-23/P-35). Nenhuma regra aqui: leitura, validação, permissões e repetições ficam no núcleo.
+// F40 — API do importador de colaboradores: prévia, relatório e (b4) a carga conferida e aprovada por outra pessoa
+// (6.8 C3–C7). Nenhuma regra aqui: leitura, validação, permissões, amostra e conferência ficam no núcleo.
 // Contrato (docs/planos/f40-importador.md, seção 2):
-// - POST /api/importacoes/colaboradores/previa   corpo = bytes do CSV (text/csv ou application/octet-stream, até 1 MB);
+// - POST /api/importacoes/colaboradores/previa   corpo = bytes do CSV ou da planilha .xlsx (b3), até 1 MB;
 //                                                nome do arquivo no cabeçalho X-Nome-Arquivo (encodeURIComponent)
 // - GET  /api/importacoes/:id                                         resumo de uma prévia (totais, primeiras linhas)
 // - GET  /api/importacoes/:id/relatorio?(parâmetros do grid F38)      relatório (erros e avisos) da prévia
 // - GET  /api/importacoes/:id/relatorio.csv?(mesmos, sem pagina/tamanho) exportação do relatório (F-07)
-// Em todas, "Importador × criar" é conferida ANTES de ler o corpo (403 antes de 503/415/413/400). Só em development/test:
+// - POST /api/importacoes/:id/enviar            b4: envia a carga para conferência e aprovação (202 + número do pedido)
+// - GET  /api/importacoes/:id/conferencia       b4: amostra (ou todas as novas) com quem conferiu cada linha
+// - PUT  /api/importacoes/:id/conferencia/:linha { correta: true|false }   b4: marca a linha (quem gerou não confere)
+// "Importador × criar" é conferida ANTES de ler o corpo (403 antes de 503/415/413/400); a conferência exige "Importador ×
+// aprovar" (ou ter gerado a carga, só para acompanhar), decidido no núcleo. Só em development/test:
 // nos demais ambientes a prévia responde 503 (registro LGPD da carga pendente). O conteúdo NUNCA vai para o log.
 import express from 'express';
 import { AccessDeniedError, NotFoundError, PendingDecisionError, ValidationError } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { safeFileName } from '../core/import/input-contract.js';
 import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
-import { maskCpf } from '../core/shared/values.js';
+import { formatCpf, maskCpf } from '../core/shared/values.js';
 import { decodeCsvBytes } from '../adapters/csv/csv-table-reader.js';
+import { sendApprovalOutcome } from './approval-responses.js';
 import { sendCsv } from './csv-response.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -22,12 +27,17 @@ const sendJson = (response, status, body) => response.status(status).type(JSON_T
 /** [DECISÃO TÉCNICA DE SEGURANÇA] 1 MB por envio (os 493 colaboradores dão cerca de 50 KB). */
 export const MAX_UPLOAD_BYTES = 1024 * 1024;
 const readRawBody = express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
+const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'application/json' });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
-const ACCEPTED_TYPES = ['text/csv', 'application/octet-stream'];
+const ACCEPTED_TYPES = ['text/csv', 'application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
-export const COMMIT_DISABLED_MESSAGE =
-  'A gravação da carga está desligada. Falta decidir o que fazer com as linhas com erro (pauta do Tadeu, item 9 / P-36) ' +
-  'e quem confere e aprova a carga (P-23/P-35). Nada foi gravado.';
+/** b3: planilha do Excel (zip "PK" ou o .xls antigo, recusado com mensagem própria pelo leitor) ou CSV. Pelos bytes, nunca pelo nome. */
+const formatOf = (bytes) =>
+  bytes.length >= 4 && (bytes.readUInt32LE(0) === 0x04034b50 || bytes.readUInt32BE(0) === 0xd0cf11e0) ? 'xlsx' : 'csv';
+
+/** b4: por que a carga não pode ser enviada (tudo ou nada, 6.8 C3; reenvio sem nada novo). */
+export const COMMIT_BLOCKED_ERRORS = 'O arquivo tem linhas com erro: corrija e envie de novo. Com erro, nada é gravado (tudo ou nada).';
+export const COMMIT_BLOCKED_NOTHING_NEW = 'Nada novo para gravar: todas as linhas já estão cadastradas, iguais.';
 const UNAVAILABLE_MESSAGE =
   'A importação está indisponível neste ambiente: o registro LGPD da carga ainda não existe (P-25/P-26). Nada foi lido.';
 
@@ -45,12 +55,9 @@ const toApiColumn = (column) => ({
   ...(column.options ? { opcoes: column.options.map((option) => ({ valor: option.value, rotulo: option.label })) } : {}),
 });
 
-/** Linha da prévia com os nomes do contrato (pt-BR); os campos são os do cadastro mínimo (F39). */
-const toApiPreviewRow = ({ line, status, data }) => ({
-  linha: line,
-  situacaoNaImportacao: status === 'new' ? 'nova' : 'ja-cadastrada',
-  // CPF sempre mascarado na amostra da prévia (a conferência linha a linha contra o PDF entra no item b4).
-  cpf: maskCpf(data.cpf),
+/** Campos do cadastro lidos da linha (pt-BR). CPF: mascarado, salvo quando a tela da conferência pode mostrá-lo. */
+const toApiData = (data, { showCpf = false } = {}) => ({
+  cpf: showCpf ? formatCpf(data.cpf) : maskCpf(data.cpf),
   empresa: data.companyCode ?? null,
   nome: data.name ?? null,
   matricula: data.registration,
@@ -62,6 +69,42 @@ const toApiPreviewRow = ({ line, status, data }) => ({
   turno: data.shift ?? null,
   unidade: data.unit ?? null,
   situacao: COLLABORATOR_STATUS[data.status] ?? null,
+});
+
+/** Linha da prévia com os nomes do contrato (pt-BR); CPF sempre mascarado na prévia (a conferência é outra tela). */
+const toApiPreviewRow = ({ line, status, data }) => ({
+  linha: line,
+  situacaoNaImportacao: status === 'new' ? 'nova' : 'ja-cadastrada',
+  ...toApiData(data),
+});
+
+const REVIEW_STATUS = { 'in-review': 'em-conferencia', committing: 'gravando', committed: 'gravada', rejected: 'reprovada' };
+const LOAD_STATUS = { previewed: 'previa', ...REVIEW_STATUS };
+
+/** Conferência da carga no contrato (pt-BR). */
+const toApiReview = (view, { showCpf }) => ({
+  id: view.executionId,
+  arquivo: view.fileName,
+  situacao: REVIEW_STATUS[view.status],
+  geradaPor: view.generatedByLogin,
+  enviadaEm: view.submittedAt,
+  aprovacao: view.requestId,
+  empresas: view.companies.map((company) => ({ empresa: company.company, linhasNovas: company.total, amostra: company.sample })),
+  conferirTodas: view.full,
+  totais: {
+    novas: view.totals.toCreate,
+    exigidas: view.totals.required,
+    conferidas: view.totals.checked,
+    erradas: view.totals.wrong,
+  },
+  podeConferir: view.canCheck,
+  souQuemGerou: view.isGenerator,
+  linhas: view.lines.map(({ line, data, check }) => ({
+    linha: line,
+    ...(data ? toApiData(data, { showCpf }) : {}),
+    conferencia: check ? { correta: check.correct, por: check.byLogin, em: check.at } : null,
+  })),
+  resultado: view.result ? { gravados: view.result.created, aprovadaPor: view.result.approvedBy ?? null } : null,
 });
 
 /** Resumo da prévia no contrato (pt-BR): totais, primeiras linhas e a gravação desligada. */
@@ -78,7 +121,15 @@ const toApiSummary = (id, result) => ({
   },
   colunasIgnoradas: result.ignoredColumns,
   previa: result.previewRows.map(toApiPreviewRow),
-  gravacao: { disponivel: false, motivo: COMMIT_DISABLED_MESSAGE },
+  // b4: a carga só segue sem erro e com algo novo (tudo ou nada, 6.8 C3); depois de enviada, a situação e o pedido.
+  situacao: LOAD_STATUS[result.status ?? 'previewed'],
+  aprovacao: result.requestId ?? null,
+  gravacao:
+    result.totals.invalid > 0
+      ? { disponivel: false, motivo: COMMIT_BLOCKED_ERRORS }
+      : result.totals.toCreate === 0
+        ? { disponivel: false, motivo: COMMIT_BLOCKED_NOTHING_NEW }
+        : { disponivel: (result.status ?? 'previewed') === 'previewed', motivo: null },
 });
 
 /**
@@ -91,8 +142,10 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
   }
 
   function handleError(error, response) {
-    if (error instanceof UnsupportedMediaError) {
-      sendJson(response, 415, { error: 'Envie o arquivo CSV.' });
+    if (sendApprovalOutcome(error, response)) {
+      return;
+    } else if (error instanceof UnsupportedMediaError) {
+      sendJson(response, 415, { error: 'Envie a planilha (.xlsx) ou o arquivo CSV.' });
     } else if (error instanceof TooLargeError) {
       sendJson(response, 413, { error: 'O arquivo passa de 1 MB.' });
     } else if (error instanceof ExportTooLargeError) {
@@ -106,7 +159,7 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
     } else if (error instanceof AccessDeniedError) {
       sendJson(response, 403, { error: error.message });
     } else if (error instanceof NotFoundError) {
-      sendJson(response, 404, { error: 'Prévia não encontrada.' });
+      sendJson(response, 404, { error: 'Importação não encontrada.' });
     } else if (error instanceof PendingDecisionError) {
       sendJson(response, 422, { error: error.message, pergunta: error.details.question ?? null });
     } else {
@@ -149,8 +202,10 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
     }
 
     const bytes = await readUpload(request, response);
-    const content = decodeCsvBytes(bytes); // UTF-8 estrito também no servidor (nunca confia só na tela)
-    const result = await previewEngine.preview(identity, { fileName: readFileName(request), format: 'csv', origin: 'synthetic', content });
+    const format = formatOf(bytes);
+    // CSV: UTF-8 estrito também no servidor (nunca confia só na tela). Excel: os bytes vão ao leitor de planilha.
+    const content = format === 'csv' ? decodeCsvBytes(bytes) : new Uint8Array(bytes);
+    const result = await previewEngine.preview(identity, { fileName: readFileName(request), format, origin: 'synthetic', content });
     // Log técnico: quem, nome do arquivo JÁ TRATADO e contagens; nunca o conteúdo nem nomes de colunas do arquivo.
     logger.info('Importação de colaboradores: prévia.', {
       userId: identity.userId,
@@ -205,18 +260,71 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
     });
   }
 
-  /** [handler, id] pelo caminho normalizado (comparação exata) e método; todas exigem "Importador × criar". */
+  async function readJson(request, response) {
+    try {
+      await new Promise((resolve, reject) => parseJsonBody(request, response, (error) => (error ? reject(error) : resolve())));
+    } catch {
+      throw new ValidationError('invalid-body', 'Requisição inválida.');
+    }
+
+    return request.body && typeof request.body === 'object' ? request.body : {};
+  }
+
+  /** b4: envia a carga para conferência e aprovação (a resposta é o 202 da fila, com o número do pedido). */
+  async function submit(_request, response, identity, id) {
+    if (!previewEngine) {
+      sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
+      return;
+    }
+
+    await previewEngine.submitForReview(identity, id, response.locals.correlationId);
+  }
+
+  async function review(_request, response, identity, id) {
+    if (!previewEngine) {
+      sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
+      return;
+    }
+
+    const view = await previewEngine.reviewView(identity, id);
+    // CPF por inteiro só para quem pode vê-lo (P-83); quem confere compara com o PDF de origem.
+    const showCpf = await authorizer.can(identity, 'collaborator-cpf', 'view');
+    sendJson(response, 200, toApiReview(view, { showCpf }));
+  }
+
+  async function check(request, response, identity, id, line) {
+    if (!previewEngine) {
+      sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
+      return;
+    }
+
+    const body = await readJson(request, response);
+    const saved = await previewEngine.checkLine(identity, id, line, { correct: body.correta });
+    sendJson(response, 200, { linha: saved.line, correta: saved.correct, por: saved.byLogin, em: saved.at });
+  }
+
+  /**
+   * [handler, id, linha, exigeCriar] pelo caminho normalizado (comparação exata) e método. A prévia, o relatório e o envio
+   * exigem "Importador × criar" antes de ler o corpo; a conferência é decidida no núcleo (aprovar, ou quem gerou).
+   */
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
-    if (path === '/api/importacoes/colaboradores/previa') return method === 'POST' ? [preview] : null;
-    const parts = path.split('/'); // ['', 'api', 'importacoes', id, 'relatorio' | 'relatorio.csv' | (nada)]
-    if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'importacoes' || !ID_PATTERN.test(parts[3]) || !read) {
+    if (path === '/api/importacoes/colaboradores/previa') return method === 'POST' ? [preview, null, null, true] : null;
+    const parts = path.split('/'); // ['', 'api', 'importacoes', id, ...]
+    if (parts.length < 4 || parts.length > 6 || parts[1] !== 'api' || parts[2] !== 'importacoes' || !ID_PATTERN.test(parts[3])) {
       return null;
     }
 
-    if (parts.length === 4) return [summary, parts[3]];
-    if (parts[4] === 'relatorio') return [report, parts[3]];
-    if (parts[4] === 'relatorio.csv') return [reportCsv, parts[3]];
+    const id = parts[3];
+    if (parts.length === 4) return read ? [summary, id, null, true] : null;
+    if (parts.length === 5 && parts[4] === 'relatorio') return read ? [report, id, null, true] : null;
+    if (parts.length === 5 && parts[4] === 'relatorio.csv') return read ? [reportCsv, id, null, true] : null;
+    if (parts.length === 5 && parts[4] === 'enviar') return method === 'POST' ? [submit, id, null, true] : null;
+    if (parts.length === 5 && parts[4] === 'conferencia') return read ? [review, id, null, false] : null;
+    if (parts.length === 6 && parts[4] === 'conferencia' && /^[1-9]\d{0,5}$/.test(parts[5])) {
+      return method === 'PUT' ? [check, id, Number(parts[5]), false] : null;
+    }
+
     return null;
   }
 
@@ -234,9 +342,9 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
     }
 
     try {
-      await authorizer.ensure(identity, 'imports', 'create'); // permissão primeiro (403 antes de 503/415/413/400)
-      const [handler, id] = route;
-      await handler(request, response, identity, id);
+      const [handler, id, line, requiresCreate] = route;
+      if (requiresCreate) await authorizer.ensure(identity, 'imports', 'create'); // permissão primeiro (403 antes de 503/415/413/400)
+      await handler(request, response, identity, id, line);
     } catch (error) {
       handleError(error, response);
     }

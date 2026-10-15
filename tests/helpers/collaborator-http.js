@@ -26,6 +26,7 @@ import { createImportRoutes } from '../../src/server/http/import-routes.js';
 import { createEsocialRoutes } from '../../src/server/http/esocial-routes.js';
 import { createEsocialCheckPreview } from '../../src/server/esocial-check-preview.js';
 import { createCollaboratorImportPreview } from '../../src/server/collaborator-import-preview.js';
+import { initialLoadExecutor } from '../../src/server/core/import/import-engine.js';
 import { createMemoryImportExecutionStore } from '../../src/server/adapters/memory/memory-import-execution-store.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
@@ -46,7 +47,10 @@ import { createUserRoutes } from '../../src/server/http/user-routes.js';
 import { createMemoryOutbox, createMemoryResetTokenStore } from '../../src/server/adapters/memory/memory-account-stores.js';
 import { payrollFields } from './collaborator-fixtures.js';
 
-export async function withCollaboratorServer(run, { store: customStore, writable = false, gate: customGate, queue = false } = {}) {
+export async function withCollaboratorServer(
+  run,
+  { store: customStore, writable = false, gate: customGate, queue = false, pickIndex = null } = {},
+) {
   const world = await createAccessWorld();
   // b5: relógio das regras de senha com a data simulada (como em desenvolvimento/teste) e a caixa de saída de e-mails.
   let offsetDays = 0;
@@ -143,15 +147,34 @@ export async function withCollaboratorServer(run, { store: customStore, writable
     audit: world.audit,
     transaction: world.transaction,
   });
+  const lines = [];
+  const logger = createLogger({ sink: (line) => lines.push(line) });
+  // F40: importador só com a escrita montada (políticas de TESTE), como na composição real.
+  const importPreview = writeService
+    ? createCollaboratorImportPreview({
+        collaborators: writeService,
+        keyLabel: 'Chave (CPF + empresa)', // v2.4, D55
+        keyField: 'cpf',
+        executions: world.track(createMemoryImportExecutionStore()),
+        authorizer: world.authorizer,
+        gate: gate ?? world.gate,
+        audit: world.audit,
+        transaction: world.transaction,
+        logger,
+        ...(pickIndex ? { pickIndex } : {}),
+      })
+    : { previewEngine: null, reportService: null };
   if (approvals) {
     approvals.registerExecutor('access-profiles', accessAdminExecutor(adminService));
     approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(managers));
     approvals.registerExecutor('users', userAdminExecutor(userService));
     if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
+    if (importPreview.previewEngine) {
+      const load = initialLoadExecutor(importPreview.previewEngine);
+      approvals.registerExecutor('imports', load.execute, load.hooks);
+    }
   }
 
-  const lines = [];
-  const logger = createLogger({ sink: (line) => lines.push(line) });
   const app = createApp({
     logger,
     auth: {
@@ -193,21 +216,8 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         authorizer: world.authorizer,
         logger,
       }),
-      // F40 fase A: prévia da importação só com a escrita montada (políticas de TESTE), como na composição real.
       createImportRoutes({
-        ...(writeService
-          ? createCollaboratorImportPreview({
-              collaborators: writeService,
-              keyLabel: 'Chave (CPF + empresa)', // v2.4, D55
-              keyField: 'cpf',
-              executions: world.track(createMemoryImportExecutionStore()),
-              authorizer: world.authorizer,
-              gate: gate ?? world.gate,
-              audit: world.audit,
-              transaction: world.transaction,
-              logger,
-            })
-          : { previewEngine: null, reportService: null }),
+        ...importPreview,
         authorizer: world.authorizer,
         logger,
       }),

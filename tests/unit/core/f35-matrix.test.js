@@ -22,15 +22,15 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 26 caixas (só ações usadas); "aprovar" só nas aprovações (b1); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 27 caixas (só ações usadas); "aprovar" nas aprovações (b1) e no importador (b4); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    26,
+    27,
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
     PERMISSION_MATRIX.filter((entry) => entry.actions.includes('approve')).map((entry) => entry.module),
-    ['approvals-hr', 'approvals-access'],
+    ['approvals-hr', 'approvals-access', 'imports'],
   );
   assert.deepEqual(PERMISSION_MATRIX.find((entry) => entry.module === 'collaborators').actions, ['view', 'create', 'edit', 'export']);
   assert.equal(PERMISSION_MATRIX.find((entry) => entry.module === 'audit-sensitive').sensitive, true);
@@ -49,6 +49,7 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'collaborators:view',
     'esocial:create',
     'esocial:view',
+    'imports:approve',
     'imports:create',
     'imports:view',
   ]);
@@ -73,6 +74,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'collaborator-cpf', action: 'view' }, // já tinha (P-83)
       { module: 'approvals-hr', action: 'approve' }, // já tinha (b1, D51)
       { module: 'cost-center-managers', action: 'view' }, // já tinha (b1, P-89)
+      ...['view', 'create', 'approve'].map((action) => ({ module: 'imports', action })), // já tinha (b4, 6.8 C7)
       { module: 'collaborators', action: 'export' }, // nova
       { module: 'audit', action: 'view' }, // nova
     ], // "parâmetros × editar" foi desmarcada → retirada
@@ -211,6 +213,7 @@ test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × 
     { module: 'audit', action: 'view' },
     { module: 'imports', action: 'view' },
     { module: 'imports', action: 'create' },
+    { module: 'imports', action: 'approve' },
     { module: 'esocial', action: 'view' },
     { module: 'esocial', action: 'create' },
     { module: 'salary', action: 'view' },

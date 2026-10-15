@@ -60,7 +60,7 @@ export const MODULES = Object.freeze({
     actions: Object.freeze(['view', 'edit']),
   }),
   parameters: Object.freeze({ label: 'Parametrização', feature: 'F36', actions: Object.freeze(['view', 'edit']) }),
-  imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create']) }),
+  imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create', 'approve']) }),
   esocial: Object.freeze({ label: 'Checagem eSocial', feature: 'F41', actions: Object.freeze(['view', 'create']) }),
   // "Ver salário" (v2.4 35/6.7, S1 [DEF]; D54): permissão própria, dada a grupos; nenhum grupo a recebe no seed (S6: o
   // Tadeu define os membros antes de 04/11). Hoje nenhuma tela mostra salário (o S-1200 é descartado após a leitura, P-72);

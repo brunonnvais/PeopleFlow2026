@@ -1,10 +1,11 @@
-// F40 fase A — Montagem da PRÉVIA da importação de colaboradores (motor + relatório), fora do núcleo porque liga o leitor
-// CSV (adaptador) ao motor. Usada pela composição real e pelos testes. SEM política de gravação do lote (P-36, item 9 da pauta): a prévia funciona; a gravação recusaria por falta de
-// decisão — e nem é exposta pela API nesta fase. Leitor: CSV (UTF-8, ";"); Excel fica para depois (T-06, P-66).
+// F40 — Montagem do importador de colaboradores (motor + relatório), fora do núcleo porque liga os leitores (adaptadores)
+// ao motor. Usada pela composição real e pelos testes. Leitores: CSV (UTF-8, ";") e Excel .xlsx (b3, T-06). Gravação: tudo
+// ou nada (6.8 C3 [DEF]), só pela carga conferida e aprovada por outra pessoa (b4, C5–C7).
 import { createImportEngine } from './core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT, createCollaboratorImportTarget } from './core/import/collaborator-import.js';
 import { createImportReportService } from './core/import/import-report.js';
 import { csvTableReader } from './adapters/csv/csv-table-reader.js';
+import { xlsxTableReader } from './adapters/xlsx/xlsx-table-reader.js';
 
 /**
  * @param {{ collaborators: object, executions: object, authorizer: object, gate: object, audit: object, transaction?: Function,
@@ -16,7 +17,8 @@ export function createCollaboratorImportPreview({ collaborators, keyLabel, keyFi
     ...deps,
     layout: COLLABORATOR_LAYOUT,
     target: createCollaboratorImportTarget(collaborators, { keyLabel, keyField }),
-    tableReader: csvTableReader,
+    commitPolicy: 'all-or-nothing',
+    tableReaders: [csvTableReader, xlsxTableReader],
   });
   return { previewEngine, reportService: createImportReportService({ engine: previewEngine }) };
 }

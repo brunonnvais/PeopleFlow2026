@@ -56,7 +56,8 @@ export function historySection(endpoint) {
 function historyItem(item) {
   const isCreation = item.mudancas.length > 0 && item.mudancas.every((change) => change.antes === null);
   const head = el('p', { class: 'pf-history-head' }, [
-    el('strong', {}, [item.operacao]),
+    el('strong', {}, [item.cargaInicial ? 'Carga inicial' : item.operacao]),
+    ...(item.cargaInicial?.arquivo ? [' · arquivo ', item.cargaInicial.arquivo] : []),
     ' · ',
     el('time', { datetime: item.quandoIso }, [item.quando]),
     ' · por ',

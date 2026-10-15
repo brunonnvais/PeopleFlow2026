@@ -160,6 +160,7 @@ export function defineStoreContracts(label, createStores) {
       status: 'previewed',
       rows: [{ line: 2, status: 'new', data: { registration: 'T-1' }, key: 'T-1', errors: [] }],
       totals: { lines: 1, toCreate: 1, unchanged: 0, invalid: 0, blankLines: 0 },
+      version: 1,
     };
     await executions.insert(execution);
     assert.deepEqual(await executions.get('e1'), execution);
@@ -178,6 +179,40 @@ export function defineStoreContracts(label, createStores) {
     assert.equal((await executions.findCommittedByFingerprint('f'.repeat(64), 'colaboradores')).id, 'e1');
     assert.equal(await executions.findCommittedByFingerprint('f'.repeat(64), 'outro-leiaute'), null);
   });
+
+  withStores(
+    'execuções do importador (b4): conferência guardada; versão no compare-and-set (conferências simultâneas)',
+    async ({ executions }) => {
+      const base = {
+        id: 'e2',
+        layout: 'colaboradores',
+        fileName: 'carga.xlsx',
+        origin: 'synthetic',
+        fingerprint: 'a'.repeat(64),
+        createdBy: 'u1',
+        createdAt: '2026-10-08T12:00:00.000Z',
+        status: 'previewed',
+        rows: [],
+        totals: { lines: 0, toCreate: 0, unchanged: 0, invalid: 0, blankLines: 0 },
+      };
+      await executions.insert(base);
+      assert.equal((await executions.get('e2')).version, 1);
+      const review = {
+        requestId: 'r1',
+        newLines: [2, 3],
+        sampleLines: [3],
+        full: false,
+        checks: {},
+        companies: [{ company: 'FIC-01', total: 2, sample: 1 }],
+      };
+      await executions.update({ ...base, status: 'in-review', review, version: 2 }, 'previewed');
+      const checked = { ...review, checks: { 3: { line: 3, correct: true, by: 'u2', byLogin: 'rh', at: '2026-10-08T12:05:00.000Z' } } };
+      await executions.update({ ...base, status: 'in-review', review: checked, version: 3 }, 'in-review', 2);
+      await assert.rejects(executions.update({ ...base, status: 'in-review', review, version: 3 }, 'in-review', 2), ConcurrencyError);
+      const stored = await executions.get('e2');
+      assert.deepEqual([stored.version, stored.review], [3, checked]);
+    },
+  );
 
   withStores('eventos do eSocial: existência por Id e conteúdo normalizado preservado (decimais)', async ({ esocial }) => {
     const event = {

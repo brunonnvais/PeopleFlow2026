@@ -17,6 +17,8 @@ const toExecution = (row) => ({
   ...(row.committedAt ? { committedAt: row.committedAt.toISOString() } : {}),
   ...(row.committedBy ? { committedBy: row.committedBy } : {}),
   ...(row.result ? { result: row.result } : {}),
+  ...(row.review ? { review: row.review } : {}),
+  version: row.version,
 });
 
 const toData = (execution) => ({
@@ -33,6 +35,8 @@ const toData = (execution) => ({
   committedBy: execution.committedBy ?? null,
   // Ausência de resultado grava NULL (Prisma.DbNull): a situação nova substitui a anterior por inteiro, como na memória.
   result: execution.result ?? Prisma.DbNull,
+  review: execution.review ?? Prisma.DbNull,
+  version: execution.version ?? 1,
 });
 
 /** @param {{ db: () => import('@prisma/client').PrismaClient }} context */
@@ -47,10 +51,10 @@ export function createPrismaImportExecutionStore({ db }) {
       return row ? toExecution(row) : null;
     },
 
-    /** Só grava se a situação atual for a esperada (compare-and-set). */
-    async update(execution, expectedStatus) {
+    /** Só grava se a situação (e, quando informada, a versão) atual for a esperada (compare-and-set). */
+    async update(execution, expectedStatus, expectedVersion) {
       const { count } = await db().importExecution.updateMany({
-        where: { id: execution.id, status: expectedStatus },
+        where: { id: execution.id, status: expectedStatus, ...(expectedVersion === undefined ? {} : { version: expectedVersion }) },
         data: toData(execution),
       });
       if (count === 0) {

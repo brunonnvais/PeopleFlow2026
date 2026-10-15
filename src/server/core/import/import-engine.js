@@ -1,14 +1,24 @@
 // F40 — Motor genérico de importação (headless). F40 [DEF]: "prévia, validação linha a linha (CPF, datas, duplicidade), relatório de erros
 // e gravação só depois da conferência do DP; pode ser reexecutado sem duplicar". Seção 11: conferência por contagem e amostra obrigatória.
 // Fluxo: fonte estruturada → leitor (adaptador) → tabela → normalização → prévia/validação → relatório → conferência → gravação.
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { acceptImportSource } from './input-contract.js';
 import { applyChange } from '../shared/apply-change.js';
-import { DomainError, NotFoundError, PendingDecisionError, ValidationError, requirePolicy } from '../shared/errors.js';
+import {
+  AccessDeniedError,
+  ConcurrencyError,
+  DomainError,
+  NotFoundError,
+  PendingApprovalError,
+  PendingDecisionError,
+  ValidationError,
+  requirePolicy,
+} from '../shared/errors.js';
 import { comparableText, isValidCpf, parseDate } from '../shared/values.js';
 
 const MODULE = 'imports';
-export const COMMIT_POLICIES = Object.freeze(['all-or-nothing', 'valid-rows-only']);
+// 6.8 C3 [DEF] (P-36 respondida): tudo ou nada — a política "grava só as válidas" saiu (b4).
+export const COMMIT_POLICIES = Object.freeze(['all-or-nothing']);
 
 /** Mensagens do relatório: nunca contêm o valor da célula (P4). */
 const ROW_MESSAGES = Object.freeze({
@@ -20,7 +30,20 @@ const ROW_MESSAGES = Object.freeze({
   'duplicate-in-file': 'Chave repetida em outra linha do arquivo.',
   'exists-with-different-data': 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.',
   'key-other-spelling': 'Chave já cadastrada com outra grafia (maiúsculas/minúsculas).',
+  // b3 (P-99): problemas de célula do Excel.
+  'merged-cell': 'Célula mesclada: desfaça a mesclagem para cada linha ter o próprio valor.',
+  'formula-error': 'Fórmula sem valor calculado ou com erro: corrija no Excel e salve de novo.',
+  'cell-error': 'Célula com erro do Excel (ex.: #N/D).',
 });
+
+const CELL_PROBLEMS = new Set(['merged-cell', 'formula-error', 'cell-error']);
+/** Metadado de célula aceito do leitor (o núcleo não confia no adaptador). */
+const isCellMeta = (item) =>
+  typeof item === 'object' &&
+  Object.keys(item).every((key) => ['number', 'dateText', 'problem'].includes(key)) &&
+  (item.number === undefined || Number.isFinite(item.number)) &&
+  (item.dateText === undefined || typeof item.dateText === 'string') &&
+  (item.problem === undefined || CELL_PROBLEMS.has(item.problem));
 
 /** Aviso (não é erro) do relatório: registro já cadastrado igual (P-65, decisão provisória do Bruno). */
 export const ALREADY_REGISTERED_WARNING = 'Já cadastrado, igual: não será importado de novo.';
@@ -29,6 +52,12 @@ export const IGNORED_COLUMN_WARNING = 'Coluna fora do cadastro: foi ignorada.';
 
 /** [DECISÃO TÉCNICA DE SEGURANÇA] máximo de linhas de dados por arquivo (o mesmo limite do CSV do F38, P-52). */
 export const MAX_IMPORT_ROWS = 10_000;
+
+/** b4 (6.8 C5 [DEF]): conferência humana de 20% das linhas, dividida entre as empresas (sorteio por empresa: P-100). */
+export const SAMPLE_RATE = 0.2;
+/** Origem gravada na trilha de cada colaborador da carga (R2 do F40): o histórico mostra "Carga inicial". */
+export const INITIAL_LOAD_ORIGIN = 'initial-load';
+const REVIEW_STATUSES = new Set(['in-review', 'committing', 'committed', 'rejected']);
 
 const rowError = (line, column, code, message = ROW_MESSAGES[code]) => ({ line, column, code, message });
 
@@ -61,9 +90,12 @@ const noopLogger = { info() {}, warn() {} };
  *   layout: { name: string, columns: { key: string, header: string, aliases?: string[], required: boolean, type: 'text'|'date'|'cpf', validateOnly?: boolean }[] },
  *   target: { module: string, validate(input: object): { data: object, key: string }, findExisting(identity: object, key: string): Promise<object|null>,
  *             isSame(existing: object, data: object): boolean, create(identity: object, data: object, correlationId: string, options: { batchId: string }): Promise<object> },
- *   commitPolicy: 'all-or-nothing'|'valid-rows-only', executions: object, authorizer: object, gate: object, audit: object,
- *   transaction?: Function, clock?: () => Date, newId?: () => string, logger?: object, previewSize?: number,
- *   tableReader: { format: string, read(content: string): { header: string[], records: { line: number, values: string[] }[], blankLines: number[] } } }} deps
+ *   commitPolicy: 'all-or-nothing', executions: object, authorizer: object, gate: object, audit: object,
+ *   transaction?: Function, clock?: () => Date, newId?: () => string, logger?: object, previewSize?: number, pickIndex?: (n: number) => number,
+ *   tableReader?: object, tableReaders?: { format: string, read(content: string|Uint8Array): { header: string[],
+ *     records: { line: number, values: string[], meta?: (null|{ number?: number, dateText?: string, problem?: string })[] }[],
+ *     blankLines: number[] } }[] }} deps
+ *   tableReaders: um leitor por formato (CSV, b3: Excel); `tableReader` = um só (compatibilidade).
  */
 export function createImportEngine({
   layout,
@@ -78,10 +110,12 @@ export function createImportEngine({
   newId = randomUUID,
   logger = noopLogger,
   previewSize = 20,
+  pickIndex = randomInt, // b4: sorteio da amostra (injetável nos testes)
   tableReader,
+  tableReaders = tableReader ? [tableReader] : [],
 }) {
   // Fronteira: o núcleo recebe TABELA (cabeçalho + registros com a linha física); a sintaxe do arquivo fica no adaptador.
-  if (typeof tableReader?.read !== 'function') {
+  if (tableReaders.length === 0 || tableReaders.some((reader) => typeof reader?.read !== 'function')) {
     throw new TypeError('Leitor de tabela não informado.');
   }
 
@@ -113,7 +147,8 @@ export function createImportEngine({
 
   /** Lê a fonte aceita pelo leitor injetado e confere a forma da tabela (o núcleo não confia no adaptador). */
   function readTable(source) {
-    if (tableReader.format !== source.format) {
+    const tableReader = tableReaders.find((reader) => reader.format === source.format);
+    if (!tableReader) {
       throw new ValidationError('unsupported-format', 'Formato não suportado.', { field: 'formato' });
     }
 
@@ -139,7 +174,12 @@ export function createImportEngine({
       const line = record.line;
       if (!isLine(line) || line <= previousLine) throw invalidTable(); // linhas físicas positivas e crescentes
       previousLine = line;
-      return { line, values: dense(record.values, isText) };
+      const values = dense(record.values, isText);
+      // b3: metadado opcional por célula (Excel): problema conhecido, número da célula e a data do Excel equivalente.
+      if (record.meta === undefined) return { line, values };
+      const meta = dense(record.meta, (item) => item === null || isCellMeta(item));
+      if (meta.length !== values.length) throw invalidTable();
+      return { line, values, meta };
     });
     return { header, records, blankLines: dense(table.blankLines, isLine) };
   }
@@ -181,7 +221,7 @@ export function createImportEngine({
 
   /** Normaliza e valida uma linha. Colunas "validateOnly" (ex.: CPF) são verificadas e descartadas: nunca vão para o destino. */
   function readRow(record, columns) {
-    const { line, values } = record;
+    const { line, values, meta = [] } = record;
     if (values.length !== columns.length) {
       return { line, status: 'invalid', errors: [rowError(line, null, 'column-count')] };
     }
@@ -189,9 +229,21 @@ export function createImportEngine({
     const errors = [];
     const input = {};
     columns.forEach((column, index) => {
-      const raw = values[index];
+      const cell = meta[index] ?? null;
+      let raw = values[index];
       if (!column) {
         return;
+      }
+
+      // b3 (P-99): célula mesclada ou fórmula sem valor/com erro — nunca se inventa o valor.
+      if (cell?.problem) {
+        errors.push(rowError(line, column.header, cell.problem));
+        return;
+      }
+
+      // CPF digitado como número no Excel perde o zero à esquerda: volta a ter 11 dígitos antes de validar.
+      if (column.type === 'cpf' && Number.isSafeInteger(cell?.number) && cell.number >= 0 && raw.length < 11) {
+        raw = raw.padStart(11, '0');
       }
 
       if (raw === '') {
@@ -203,7 +255,7 @@ export function createImportEngine({
       }
 
       if (column.type === 'date') {
-        const date = parseDate(raw);
+        const date = parseDate(cell?.dateText ?? raw); // número do Excel numa coluna de data = a data equivalente
         if (date) {
           input[column.key] = date;
         } else {
@@ -383,51 +435,228 @@ export function createImportEngine({
       }
 
       const { ignoredColumns = [], ...totals } = execution.totals;
-      return { fileName: execution.fileName, totals, ignoredColumns, previewRows: previewRowsOf(execution), items: reportItems(execution) };
+      return {
+        fileName: execution.fileName,
+        totals,
+        ignoredColumns,
+        previewRows: previewRowsOf(execution),
+        items: reportItems(execution),
+        // b4: situação da carga (prévia, em conferência, gravada, reprovada) e o pedido de aprovação, quando enviada.
+        status: execution.status,
+        requestId: execution.review?.requestId ?? null,
+      };
     },
 
     /**
-     * Conferência do DP e gravação. Exige a contagem declarada (igual ao total de linhas do arquivo) e a amostra revisada.
-     * A gravação passa pelo portão D10 do lote e, por registro, pelo caso de uso do destino (F35 + D10 + F37).
+     * b4 — Enviar a carga para conferência e aprovação (6.8 C3, C5, C6). Quem gerou a prévia envia; com qualquer erro,
+     * nada segue (tudo ou nada). Vira UM pedido na fila (o arquivo inteiro); a amostra de 20% por empresa é sorteada
+     * agora, no servidor (P-100). Responde PendingApprovalError (a API devolve 202 com o número do pedido).
      */
-    async confirm(identity, executionId, { declaredCount, sampleReviewed } = {}, correlationId) {
+    async submitForReview(identity, executionId, correlationId) {
       await authorizer.ensure(identity, MODULE, 'create');
       requirePolicy(commitPolicy, 'política de gravação do lote', 'P-36');
+      if (gate.kind !== 'approval-queue') {
+        throw new TypeError('A carga exige a fila de aprovação (conferência e aprovação por outra pessoa, 6.8 C7).');
+      }
+
       const execution = await requirePreviewed(executionId);
-      if (declaredCount !== execution.totals.lines) {
-        throw new ValidationError('count-mismatch', 'A contagem informada não confere com o total de linhas do arquivo.', {
-          field: 'contagem',
+      if (execution.createdBy !== identity.userId) throw new NotFoundError(); // a prévia é de quem a gerou (P-69)
+      const { rows, totals } = await reclassify(identity, execution);
+      assertCommittable(totals);
+      const newRows = rows.filter((row) => row.status === 'new');
+      if (newRows.length === 0) {
+        throw new ValidationError('nothing-to-create', 'Nada novo para gravar: todas as linhas já estão cadastradas, iguais.', {
+          field: 'importação',
         });
       }
 
-      if (sampleReviewed !== true) {
-        throw new ValidationError('sample-not-reviewed', 'Confirme que a amostra foi conferida.', { field: 'amostra' });
+      const { companies, sampleLines } = drawSample(newRows);
+      const proposal = {
+        label: `Carga inicial: ${execution.fileName} (${newRows.length} colaboradores novos)`,
+        lockKey: `import-file:${execution.fingerprint}`, // o mesmo arquivo não tem dois pedidos pendentes
+        before: null,
+        after: { fileName: execution.fileName, lines: execution.totals.lines, toCreate: newRows.length, sample: sampleLines.length },
+        routing: { steps: [{ kind: 'load' }] },
+        replay: { action: 'commit-load', args: { executionId } },
+      };
+      try {
+        await applyChange(
+          { gate, audit, transaction },
+          { ...batchChange(identity, executionId), correlationId, batchId: executionId, proposal },
+          async () => {
+            throw new TypeError('A fila de aprovação não aplica a carga no envio.');
+          },
+        );
+      } catch (error) {
+        if (!(error instanceof PendingApprovalError)) throw error;
+        const review = {
+          requestId: error.details.requestId,
+          submittedBy: identity.userId,
+          submittedByLogin: identity.login ?? null,
+          submittedAt: clock().toISOString(),
+          newLines: newRows.map((row) => row.line),
+          companies,
+          sampleLines,
+          full: false,
+          checks: {},
+        };
+        await executions.update({ ...execution, status: 'in-review', review, version: (execution.version ?? 1) + 1 }, 'previewed');
+        logger.info('Importação: carga enviada para conferência.', { executionId, toCreate: newRows.length, sample: sampleLines.length });
+        throw error;
       }
 
-      // Falha rápida antes do portão; a mesma verificação é refeita dentro da transação.
-      assertCommittable((await reclassify(identity, execution)).totals);
+      throw new TypeError('A fila de aprovação não devolveu o pedido.');
+    },
 
-      const batch = {
-        actorUserId: identity.userId,
-        actorLogin: identity.login,
-        module: MODULE,
-        operation: 'import',
-        entityType: 'import-execution',
-        entityId: executionId,
+    /**
+     * Conferência da carga (6.8 C5): as linhas exigidas (a amostra; todas as novas depois de uma errada), com os dados lidos
+     * e quem conferiu cada uma. Vê quem gerou (só acompanha) e quem tem "Importador × aprovar"; os demais, 404.
+     */
+    async reviewView(identity, executionId) {
+      const execution = await requireReview(executionId);
+      const isGenerator = execution.createdBy === identity.userId;
+      const canApprove = await authorizer.can(identity, MODULE, 'approve');
+      if (!isGenerator && !canApprove) throw new NotFoundError();
+      const { review } = execution;
+      const required = requiredLines(review);
+      const byLine = new Map(execution.rows.map((row) => [row.line, row]));
+      const checks = Object.values(review.checks);
+      return {
+        executionId,
+        fileName: execution.fileName,
+        status: execution.status,
+        generatedBy: execution.createdBy,
+        generatedByLogin: review.submittedByLogin,
+        submittedAt: review.submittedAt,
+        requestId: review.requestId,
+        companies: review.companies,
+        full: review.full,
+        totals: {
+          toCreate: review.newLines.length,
+          required: required.length,
+          checked: checks.filter((c) => required.includes(c.line)).length,
+          wrong: checks.filter((c) => !c.correct).length,
+        },
+        canCheck: execution.status === 'in-review' && !isGenerator && canApprove,
+        isGenerator,
+        lines: required.map((line) => ({ line, data: byLine.get(line)?.data ?? null, check: review.checks[line] ?? null })),
+        result: execution.result ?? null,
       };
-      return applyChange({ gate, audit, transaction }, { ...batch, correlationId, batchId: executionId }, async () => {
-        // Dentro da transação: toma posse da execução (compare-and-set: duas confirmações simultâneas não gravam duas vezes)
-        // e revalida TODAS as linhas não inválidas contra o estado atual (inclusive as "sem mudança" da prévia).
-        const current = await requirePreviewed(executionId);
-        await executions.update({ ...current, status: 'committing' }, 'previewed');
-        try {
-          return await commitRows(identity, current, correlationId);
-        } catch (error) {
-          // Sem transação real (T-04), devolve a execução para nova tentativa; com transação, o rollback já faz isso.
-          await executions.update({ ...current, status: 'previewed' }, 'committing').catch(() => {});
-          throw error;
+    },
+
+    /**
+     * Marca uma linha exigida como correta ou errada (6.8 C5). Quem gerou não confere (C7). Linha errada na amostra →
+     * passa a exigir TODAS as linhas novas; "errada" não volta a "correta" (P-101). Registra quem conferiu e quando.
+     */
+    async checkLine(identity, executionId, line, { correct } = {}) {
+      await authorizer.ensure(identity, MODULE, 'approve');
+      if (typeof correct !== 'boolean') {
+        throw new ValidationError('invalid-check', 'Informe se a linha está correta ou errada.', { field: 'correta' });
+      }
+
+      for (let attempt = 0; ; attempt += 1) {
+        const execution = await requireReview(executionId);
+        if (execution.createdBy === identity.userId) {
+          throw new AccessDeniedError('Quem gerou a carga não confere nem aprova o próprio arquivo (6.8 C7).');
         }
-      });
+
+        if (execution.status !== 'in-review') {
+          throw new ValidationError('review-closed', 'Esta carga não está mais em conferência.', { field: 'importação' });
+        }
+
+        const { review } = execution;
+        if (!requiredLines(review).includes(line)) {
+          throw new ValidationError('line-not-required', 'Esta linha não faz parte da conferência.', { field: 'linha' });
+        }
+
+        const previous = review.checks[line];
+        if (previous && previous.correct === false && correct) {
+          throw new ValidationError(
+            'wrong-is-final',
+            'Linha conferida como errada não volta a correta: reprove o pedido e envie o arquivo corrigido (tudo ou nada).',
+            { field: 'linha' },
+          );
+        }
+
+        if (previous && previous.correct === correct) return previous;
+        const check = { line, correct, by: identity.userId, byLogin: identity.login ?? null, at: clock().toISOString() };
+        const next = {
+          ...execution,
+          review: { ...review, full: review.full || !correct, checks: { ...review.checks, [line]: check } },
+          version: execution.version + 1,
+        };
+        try {
+          await executions.update(next, 'in-review', execution.version);
+          return check;
+        } catch (error) {
+          // Outra conferência gravou ao mesmo tempo: relê e tenta de novo (poucas vezes).
+          if (!(error instanceof ConcurrencyError) || attempt >= 4) throw error;
+        }
+      }
+    },
+
+    /** Gancho da fila, antes de aprovar (6.8 C6): só com a conferência exigida completa e sem linha errada. */
+    async assertReviewComplete(executionId) {
+      const execution = await requireReview(executionId);
+      if (execution.status !== 'in-review') {
+        throw new ValidationError('review-closed', 'Esta carga não está mais em conferência.', { field: 'importação' });
+      }
+
+      const { review } = execution;
+      const wrong = Object.values(review.checks).filter((check) => !check.correct).length;
+      if (wrong > 0) {
+        throw new ValidationError(
+          'review-has-wrong-lines',
+          `Há ${wrong === 1 ? '1 linha conferida como errada' : `${wrong} linhas conferidas como erradas`}: reprove o pedido e envie o arquivo corrigido (tudo ou nada).`,
+          { field: 'conferencia' },
+        );
+      }
+
+      const missing = requiredLines(review).filter((line) => !review.checks[line]).length;
+      if (missing > 0) {
+        throw new ValidationError(
+          'review-incomplete',
+          `Falta conferir ${missing === 1 ? '1 linha' : `${missing} linhas`}${review.full ? '' : ' da amostra'} antes de aprovar.`,
+          { field: 'conferencia' },
+        );
+      }
+    },
+
+    /**
+     * Executor da fila: a carga aprovada é gravada como quem a gerou, NA transação da decisão (tudo ou nada). Cada
+     * colaborador vai para a trilha com a origem "Carga inicial", o nome do arquivo e quem aprovou (R2, C8).
+     */
+    async commitApproved(request, approval) {
+      const identity = { userId: request.requestedBy, login: request.requestedByLogin };
+      const executionId = request.replay.args.executionId;
+      return applyChange(
+        { gate, audit, transaction },
+        { ...batchChange(identity, executionId), correlationId: request.correlationId, batchId: executionId, approval },
+        async () => {
+          const current = await requireReview(executionId);
+          if (current.status !== 'in-review') {
+            throw new ValidationError('review-closed', 'Esta carga não está mais em conferência.', { field: 'importação' });
+          }
+
+          await executions.update({ ...current, status: 'committing', version: current.version + 1 }, 'in-review', current.version);
+          const origin = { kind: INITIAL_LOAD_ORIGIN, fileName: current.fileName };
+          const committed = await commitRows(identity, { ...current, version: current.version + 1 }, request.correlationId, {
+            approval,
+            origin,
+            expectedStatus: 'committing',
+            approvedBy: approval.approvedBy ?? null,
+          });
+          return { ...committed, result: { ...committed.result, id: executionId } };
+        },
+      );
+    },
+
+    /** Gancho da fila ao reprovar: a carga sai de conferência (o arquivo corrigido é uma nova carga). */
+    async rejectLoad(request) {
+      const executionId = request.replay.args.executionId;
+      const current = await requireReview(executionId);
+      if (current.status !== 'in-review') return;
+      await executions.update({ ...current, status: 'rejected', version: current.version + 1 }, 'in-review', current.version);
     },
   });
 
@@ -491,31 +720,105 @@ export function createImportEngine({
     }
   }
 
-  async function commitRows(identity, execution, correlationId) {
+  /** Execução em conferência ou já decidida (b4). */
+  async function requireReview(executionId) {
+    const execution = typeof executionId === 'string' ? await executions.get(executionId) : null;
+    if (!execution || execution.layout !== layout.name || !REVIEW_STATUSES.has(execution.status) || !execution.review) {
+      throw new NotFoundError();
+    }
+
+    return execution;
+  }
+
+  /** Linhas que a conferência exige: a amostra; depois de uma linha errada, todas as novas (6.8 C5). */
+  function requiredLines(review) {
+    return review.full ? review.newLines : review.sampleLines;
+  }
+
+  /** Mudança do lote (registro da carga na trilha). */
+  function batchChange(identity, executionId) {
+    return {
+      actorUserId: identity.userId,
+      actorLogin: identity.login,
+      module: MODULE,
+      operation: 'import',
+      entityType: 'import-execution',
+      entityId: executionId,
+    };
+  }
+
+  /**
+   * Amostra de 20% das linhas novas EM CADA EMPRESA, arredondada para cima (C5; P-100), sorteada sem repetição.
+   * @returns {{ companies: { company: string, total: number, sample: number }[], sampleLines: number[] }}
+   */
+  function drawSample(newRows) {
+    const byCompany = new Map();
+    for (const row of newRows) {
+      const company = row.data.companyCode ?? '—';
+      byCompany.set(company, [...(byCompany.get(company) ?? []), row.line]);
+    }
+
+    const companies = [];
+    const sampleLines = [];
+    for (const [company, lines] of [...byCompany.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      const size = Math.ceil(lines.length * SAMPLE_RATE);
+      const pool = [...lines];
+      for (let picked = 0; picked < size; picked += 1) {
+        const index = pickIndex(pool.length);
+        sampleLines.push(pool.splice(index, 1)[0]);
+      }
+
+      companies.push({ company, total: lines.length, sample: size });
+    }
+
+    return { companies, sampleLines: sampleLines.sort((a, b) => a - b) };
+  }
+
+  async function commitRows(identity, execution, correlationId, { approval, origin, expectedStatus = 'committing', approvedBy } = {}) {
     const executionId = execution.id;
     const { rows, totals } = await reclassify(identity, execution);
     assertCommittable(totals);
     let created = 0;
-    const failed = [];
+    // Tudo ou nada (6.8 C3): qualquer recusa numa linha interrompe o lote e a transação desfaz o que já foi gravado.
     for (const row of rows.filter((candidate) => candidate.status === 'new')) {
-      try {
-        await target.create(identity, row.data, correlationId, { batchId: executionId });
-        created += 1;
-      } catch (error) {
-        // Erro de regra numa linha só é tolerado em "valid-rows-only"; recusa do portão (D10) ou de acesso interrompe tudo.
-        if (!(commitPolicy === 'valid-rows-only' && error instanceof ValidationError)) {
-          throw error;
-        }
-
-        failed.push(rowError(row.line, error.details.field ?? null, error.code, error.message));
-      }
+      await target.create(identity, row.data, correlationId, { batchId: executionId, approval, origin });
+      created += 1;
     }
 
-    const result = { executionId, created, unchanged: totals.unchanged, invalid: totals.invalid, failed };
+    const result = { executionId, created, unchanged: totals.unchanged, invalid: totals.invalid, ...(approvedBy ? { approvedBy } : {}) };
     const committed = { ...execution, status: 'committed', committedAt: clock().toISOString(), committedBy: identity.userId, result };
-    await executions.update(committed, 'committing');
-    const summary = { lines: execution.totals.lines, created, unchanged: totals.unchanged, invalid: totals.invalid, failed: failed.length };
+    await executions.update(committed, expectedStatus);
+    const summary = { lines: execution.totals.lines, created, unchanged: totals.unchanged, invalid: totals.invalid };
+    // C8: o registro da carga na trilha leva o arquivo, a amostra por empresa e quem conferiu (sem os dados das linhas).
+    const review = execution.review
+      ? {
+          fileName: execution.fileName,
+          fingerprint: execution.fingerprint,
+          companies: execution.review.companies,
+          sampleSize: execution.review.sampleLines.length,
+          fullReview: execution.review.full,
+          checkedBy: [...new Set(Object.values(execution.review.checks).map((check) => check.byLogin ?? check.by))],
+        }
+      : {};
     logger.info('Importação: gravada.', { executionId, ...summary });
-    return { before: { status: 'previewed' }, after: { status: 'committed', layout: layout.name, ...summary }, result };
+    return {
+      before: { status: execution.review ? 'in-review' : 'previewed' },
+      after: { status: 'committed', layout: layout.name, ...summary, ...review },
+      result,
+    };
   }
+}
+
+/**
+ * b4 — Executor da fila para a carga (módulo "imports"): grava a carga aprovada; antes de aprovar, exige a conferência
+ * completa; ao reprovar, tira a carga de conferência. Registrado na composição: approvals.registerExecutor('imports', ...).
+ */
+export function initialLoadExecutor(engine) {
+  return {
+    execute: (request, approval) => engine.commitApproved(request, approval),
+    hooks: {
+      beforeApprove: (request) => engine.assertReviewComplete(request.replay.args.executionId),
+      onReject: (request) => engine.rejectLoad(request),
+    },
+  };
 }

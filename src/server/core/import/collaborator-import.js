@@ -74,6 +74,7 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
 
     isSame: (existing, data) => Object.keys(COLLABORATOR_FIELDS).every((field) => (existing[field] ?? null) === (data[field] ?? null)),
 
-    create: (identity, data, correlationId, { batchId }) => collaborators.register(identity, data, correlationId, { batchId }),
+    create: (identity, data, correlationId, { batchId, approval, origin }) =>
+      collaborators.register(identity, data, correlationId, { batchId, approval, origin }),
   });
 }

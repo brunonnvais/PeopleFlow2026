@@ -56,6 +56,9 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DP', 'audit', ['view'], 'P-40 (provisória)'),
   // F40 [DEF]: "gravação só depois da conferência do DP"; backlog 0.7/0.8 (piloto Meire).
   ...grants('DP', 'imports', ['view', 'create'], 'F40'),
+  // b4 (6.8 C7 [DEF]): a Meire (DP) gera e a Ivonilda (RH) confere e aprova; e o contrário. Ninguém aprova o próprio arquivo.
+  ...grants('DP', 'imports', ['approve'], '6.8 C7'),
+  ...grants('RH', 'imports', ['view', 'create', 'approve'], '6.8 C7'),
   // F41 [DEF]: o DP carrega os XML e vê as divergências. (Salário do S-1200: regra própria, não permissão — ver catalog.js.)
   ...grants('DP', 'esocial', ['view', 'create'], 'F41'),
   // P-85 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b6): a DIRETORIA vê a lista de colaboradores (CPF mascarado), sem exportar.

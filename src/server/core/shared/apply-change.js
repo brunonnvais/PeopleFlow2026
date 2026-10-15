@@ -7,14 +7,14 @@
  * @param {{ gate: object, audit: ReturnType<typeof import('../audit/audit-trail.js').createAuditTrail>,
  *           transaction?: (work: () => Promise<any>) => Promise<any> }} deps
  * @param {{ actorUserId: string, actorLogin?: string|null, module: string, operation: string, entityType: string, entityId: string|null,
- *           correlationId: string, batchId?: string, sensitiveFields?: string[],
+ *           correlationId: string, batchId?: string, sensitiveFields?: string[], origin?: { kind: string, fileName?: string },
  *           proposal?: { label: string, lockKey: string, before: object|null, after: object|null, replay: { action: string, args: object } },
  *           approval?: { requestId: string } }} change
  * @param {() => Promise<{ before: object|null, after: object|null, result?: any }>} persist
  */
 export async function applyChange({ gate, audit, transaction = (work) => work() }, change, persist) {
   const { actorUserId, actorLogin, module, operation, entityType, entityId, correlationId, batchId, sensitiveFields = [] } = change;
-  const { proposal, approval } = change;
+  const { proposal, approval, origin } = change;
   const { approvalRef, approvedBy } = await gate.ensureCanApplyNow({
     actorUserId,
     actorLogin,
@@ -38,6 +38,8 @@ export async function applyChange({ gate, audit, transaction = (work) => work() 
       ...(approvalRef ? { approvalRef } : {}),
       ...(approvedBy ? { approvedBy } : {}),
       ...(batchId ? { batchId } : {}),
+      // b4: origem da gravação (ex.: "Carga inicial" com o nome do arquivo — R2 do F40), para o histórico.
+      ...(origin ? { origin: origin.kind, ...(origin.fileName ? { fileName: origin.fileName } : {}) } : {}),
     };
     const recordedId = entityId ?? result?.id;
     await audit.record({

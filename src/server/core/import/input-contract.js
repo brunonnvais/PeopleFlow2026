@@ -34,7 +34,8 @@ export function safeFileName(raw) {
 }
 
 /**
- * @typedef {{ fileName: string, format: 'csv'|'xlsx', origin: keyof typeof SOURCE_ORIGINS, content: string }} ImportSource
+ * @typedef {{ fileName: string, format: 'csv'|'xlsx', origin: keyof typeof SOURCE_ORIGINS, content: string|Uint8Array }} ImportSource
+ * content: texto (CSV) ou os bytes da planilha (b3: Excel .xlsx).
  * @param {ImportSource} source
  */
 export function acceptImportSource(source) {
@@ -44,12 +45,8 @@ export function acceptImportSource(source) {
     throw new ValidationError('invalid-file-name', 'Informe o nome do arquivo.', { field: 'arquivo' });
   }
 
-  if (format === 'xlsx') {
-    throw new PendingDecisionError('excel-pending', 'Leitura de Excel ainda não disponível; envie CSV (T-06).', 'T-06');
-  }
-
-  if (format !== 'csv') {
-    throw new ValidationError('unsupported-format', 'Formato não suportado (use CSV).', { field: 'formato' });
+  if (format !== 'csv' && format !== 'xlsx') {
+    throw new ValidationError('unsupported-format', 'Formato não suportado (use Excel .xlsx ou CSV).', { field: 'formato' });
   }
 
   if (!Object.hasOwn(SOURCE_ORIGINS, origin ?? '')) {
@@ -60,7 +57,8 @@ export function acceptImportSource(source) {
     throw new PendingDecisionError('real-data-lgpd-pending', 'Dados reais só depois do registro LGPD da carga (P-25, P-26).', 'P-26');
   }
 
-  if (typeof content !== 'string' || content.length === 0) {
+  const expected = format === 'csv' ? typeof content === 'string' : content instanceof Uint8Array;
+  if (!expected || content.length === 0) {
     throw new ValidationError('empty-file', 'O arquivo está vazio.', { field: 'arquivo' });
   }
 

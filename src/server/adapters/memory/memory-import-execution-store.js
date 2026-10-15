@@ -10,18 +10,19 @@ export function createMemoryImportExecutionStore() {
   return Object.freeze({
     ...transactional([executions]),
     async insert(execution) {
-      executions.set(execution.id, copy(execution));
+      executions.set(execution.id, copy({ version: 1, ...execution }));
     },
     async get(id) {
       return executions.has(id) ? copy(executions.get(id)) : null;
     },
-    /** Troca de situação condicionada (compare-and-set): só grava se a situação atual for a esperada. */
-    async update(execution, expectedStatus) {
-      if (executions.get(execution.id)?.status !== expectedStatus) {
+    /** Troca condicionada (compare-and-set): só grava se a situação (e, quando informada, a versão) for a esperada. */
+    async update(execution, expectedStatus, expectedVersion) {
+      const current = executions.get(execution.id);
+      if (current?.status !== expectedStatus || (expectedVersion !== undefined && current.version !== expectedVersion)) {
         throw new ConcurrencyError();
       }
 
-      executions.set(execution.id, copy(execution));
+      executions.set(execution.id, copy({ version: 1, ...execution }));
     },
     async findCommittedByFingerprint(fingerprint, layout) {
       const found = [...executions.values()].find((e) => e.fingerprint === fingerprint && e.layout === layout && e.status === 'committed');

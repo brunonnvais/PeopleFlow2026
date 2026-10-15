@@ -138,6 +138,9 @@ model ImportExecution {
   committedAt DateTime? @map("committed_at") @db.DateTime(3)
   committedBy String?   @map("committed_by") @db.VarChar(36)
   result      Json?
+  // b4: conferência da carga (amostra por empresa, quem conferiu cada linha, pedido de aprovação) e versão (compare-and-set).
+  review      Json?
+  version     Int       @default(1)
 
   @@index([fingerprint, layout, status])
   @@map("import_executions")
