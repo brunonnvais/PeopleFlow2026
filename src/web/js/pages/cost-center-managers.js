@@ -88,5 +88,15 @@ export function costCenterManagersPage({ user, navigate, takeFlash }) {
     save.disabled = false;
   });
 
-  return [title, intro, status.node, form, grid];
+  // Formulário e lista em blocos separados (QA de 15/10/2026: o botão não fica colado na busca da lista).
+  return [
+    title,
+    intro,
+    status.node,
+    el('section', { class: 'pf-block', 'aria-label': 'Definir ou trocar o gestor' }, [form]),
+    el('section', { class: 'pf-block', 'aria-labelledby': 'pf-gestores-titulo' }, [
+      el('h2', { id: 'pf-gestores-titulo' }, ['Gestores atribuídos']),
+      grid,
+    ]),
+  ];
 }

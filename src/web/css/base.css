@@ -1265,3 +1265,10 @@ body[data-layout='login'] .pf-main {
 .pf-members-section {
   margin-top: 1.5rem;
 }
+
+/* Blocos de uma tela com formulário e lista (ex.: Gestores de centro de custo): espaço entre um e outro. */
+.pf-block + .pf-block {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--pf-shell-border);
+}
