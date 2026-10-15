@@ -15,6 +15,7 @@ import { createAuthenticationService } from '../../src/server/core/auth/authenti
 import { createCurrentUserReader } from '../../src/server/core/auth/current-user.js';
 import { createCollaboratorListService } from '../../src/server/core/collaborators/collaborator-list-service.js';
 import { createCollaboratorService } from '../../src/server/core/collaborators/collaborator-service.js';
+import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
 import { createCollaboratorHistoryService } from '../../src/server/core/collaborators/collaborator-history.js';
 import { createAccessAdminService } from '../../src/server/core/access/access-admin-service.js';
 import { createProfileListService } from '../../src/server/core/access/profile-list.js';
@@ -28,6 +29,7 @@ import { createMemoryImportExecutionStore } from '../../src/server/adapters/memo
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld, USERS } from './access-world.js';
+import { payrollFields } from './collaborator-fixtures.js';
 
 export async function withCollaboratorServer(run, { store: customStore, writable = false, gate } = {}) {
   const world = await createAccessWorld();
@@ -45,19 +47,18 @@ export async function withCollaboratorServer(run, { store: customStore, writable
       [2, 'on-leave'],
       [3, 'active'],
     ]) {
-      await store.insert(
-        {
-          id: `c${n}`,
-          registration: `T-00${n}`,
-          admissionDate: '2024-03-01',
-          jobFunction: 'Função',
-          employmentType: 'CLT',
-          unit: 'Unidade A',
-          status,
-          version: 1,
-        },
-        `T-00${n}`,
-      );
+      const record = {
+        id: `c${n}`,
+        ...payrollFields(n, { name: `Pessoa Fictícia 00${n}` }),
+        registration: `T-00${n}`,
+        admissionDate: '2024-03-01',
+        jobFunction: 'Função',
+        employmentType: 'CLT',
+        unit: 'Unidade A',
+        status,
+        version: 1,
+      };
+      await store.insert(record, collaboratorKey(record));
     }
   }
 
@@ -68,7 +69,7 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         gate: gate ?? world.gate,
         audit: world.audit,
         transaction: world.transaction,
-        keyOf: (data) => data.registration, // POLÍTICA DE TESTE (P-24)
+        keyOf: collaboratorKey, // v2.4, D55: CPF + código da empresa
         unitRequired: false, // POLÍTICA DE TESTE (P-34)
       })
     : null;
@@ -122,8 +123,8 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         ...(writeService
           ? createCollaboratorImportPreview({
               collaborators: writeService,
-              keyLabel: 'Matrícula',
-              keyField: 'registration',
+              keyLabel: 'Chave (CPF + empresa)', // v2.4, D55
+              keyField: 'cpf',
               executions: world.track(createMemoryImportExecutionStore()),
               authorizer: world.authorizer,
               gate: gate ?? world.gate,

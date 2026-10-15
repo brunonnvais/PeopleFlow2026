@@ -12,6 +12,7 @@ import { normalizeEsocialEvent } from '../../../src/server/core/esocial/esocial-
 import { compareRegistryWithEsocial } from '../../../src/server/core/esocial/esocial-comparison.js';
 import { createEsocialCheckService } from '../../../src/server/core/esocial/esocial-check-service.js';
 import { createCollaboratorService } from '../../../src/server/core/collaborators/collaborator-service.js';
+import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 import { AccessDeniedError, PendingDecisionError } from '../../../src/server/core/shared/errors.js';
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createMemoryEsocialEventStore } from '../../../src/server/adapters/memory/memory-esocial-event-store.js';
@@ -19,6 +20,7 @@ import { createAccessWorld, USERS } from '../../helpers/access-world.js';
 import { ACTIONS, MODULES } from '../../../src/server/core/access/catalog.js';
 import { s1200, s2200, s2299 } from '../../helpers/esocial-xml.js';
 import { sequentialIds } from '../../helpers/synthetic.js';
+import { payrollFields } from '../../helpers/collaborator-fixtures.js';
 
 const fixture = (name) => readFileSync(new URL(`../../fixtures/esocial/${name}`, import.meta.url), 'utf8');
 
@@ -103,7 +105,7 @@ async function setup() {
     gate: world.gate,
     audit: world.audit,
     newId: sequentialIds('colab'),
-    keyOf: (data) => data.registration,
+    keyOf: collaboratorKey,
     unitRequired: false,
   });
   const dp = world.identity('dp');
@@ -113,16 +115,24 @@ async function setup() {
     employmentType: 'CLT (teste)',
     unit: 'Unidade Sintética A',
   };
-  await collaborators.register(dp, { ...base, registration: 'T-0001' }, 'seed');
-  await collaborators.register(dp, { ...base, registration: 'T-0002', admissionDate: '2025-02-15', jobFunction: 'Conferente' }, 'seed');
+  await collaborators.register(dp, { ...base, ...payrollFields(1), registration: 'T-0001' }, 'seed');
+  await collaborators.register(
+    dp,
+    { ...base, ...payrollFields(2), registration: 'T-0002', admissionDate: '2025-02-15', jobFunction: 'Conferente' },
+    'seed',
+  );
   const third = await collaborators.register(
     dp,
-    { ...base, registration: 'T-0003', admissionDate: '2024-07-01', jobFunction: 'Porteiro' },
+    { ...base, ...payrollFields(3), registration: 'T-0003', admissionDate: '2024-07-01', jobFunction: 'Porteiro' },
     'seed',
   );
   await collaborators.terminate(dp, third.id, 1, 'seed');
-  await collaborators.register(dp, { ...base, registration: 'T-0004', jobFunction: 'Conferente' }, 'seed');
-  await collaborators.register(dp, { ...base, registration: 'T-0006', admissionDate: '2023-03-03', jobFunction: 'Ajudante' }, 'seed');
+  await collaborators.register(dp, { ...base, ...payrollFields(4), registration: 'T-0004', jobFunction: 'Conferente' }, 'seed');
+  await collaborators.register(
+    dp,
+    { ...base, ...payrollFields(6), registration: 'T-0006', admissionDate: '2023-03-03', jobFunction: 'Ajudante' },
+    'seed',
+  );
 
   const eventStore = createMemoryEsocialEventStore();
   const service = createEsocialCheckService({

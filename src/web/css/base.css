@@ -663,6 +663,7 @@ body[data-layout='login'] .pf-main {
 }
 
 .pf-grid-table-wrap {
+  position: relative; /* textos só para leitor de tela (position: absolute) ficam dentro do recorte, sem alargar a página */
   border: 1px solid var(--pf-shell-border);
   border-radius: var(--pf-radius-card);
   overflow-x: auto; /* se não couber, rola DENTRO do contêiner da tabela, nunca a página */
@@ -692,6 +693,12 @@ body[data-layout='login'] .pf-main {
   background: var(--pf-bg-table-head);
   text-align: left;
   font-weight: 700;
+}
+
+/* Cabeçalho sem ordenação (ex.: CPF mascarado): mesmo recuo e altura do botão de ordenar. */
+.pf-grid-table th.pf-grid-th-static {
+  height: var(--pf-touch);
+  padding: 0 0.75rem;
 }
 
 .pf-grid-table td {
@@ -771,6 +778,11 @@ body[data-layout='login'] .pf-main {
 
   .pf-grid-mobile-sort {
     display: none;
+  }
+
+  /* Coluna principal de texto (ex.: nome) não se espreme em várias linhas quando a tabela tem muitas colunas. */
+  .pf-grid-table td.pf-grid-principal:not(.pf-grid-nowrap) {
+    min-width: 11rem;
   }
 }
 

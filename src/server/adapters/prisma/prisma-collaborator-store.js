@@ -7,10 +7,16 @@ import { createGridSql } from './prisma-grid-sql.js';
 const gridSql = createGridSql({
   table: 'collaborators',
   columns: {
+    cpf: 'cpf',
+    companyCode: 'company_code',
+    name: 'name',
     registration: 'registration',
     admissionDate: 'admission_date',
     jobFunction: 'job_function',
     employmentType: 'employment_type',
+    costCenter: 'cost_center',
+    department: 'department',
+    shift: 'shift',
     unit: 'unit',
     status: 'status',
   },
@@ -21,10 +27,16 @@ const duplicate = () => new ValidationError('duplicate-key', 'Já existe colabor
 
 const toRecord = (row) => ({
   id: row.id,
+  cpf: row.cpf,
+  companyCode: row.companyCode,
+  name: row.name,
   registration: row.registration,
   admissionDate: row.admissionDate.toISOString().slice(0, 10),
   jobFunction: row.jobFunction,
   employmentType: row.employmentType,
+  costCenter: row.costCenter,
+  department: row.department,
+  shift: row.shift,
   unit: row.unit,
   status: row.status,
   version: row.version,
@@ -32,10 +44,16 @@ const toRecord = (row) => ({
 
 const toData = (record, key) => ({
   functionalKey: key,
+  cpf: record.cpf ?? null,
+  companyCode: record.companyCode ?? null,
+  name: record.name ?? null,
   registration: record.registration,
   admissionDate: new Date(`${record.admissionDate}T00:00:00.000Z`),
   jobFunction: record.jobFunction,
   employmentType: record.employmentType,
+  costCenter: record.costCenter ?? null,
+  department: record.department ?? null,
+  shift: record.shift ?? null,
   unit: record.unit,
   status: record.status,
   version: record.version,
@@ -55,7 +73,7 @@ export function createPrismaCollaboratorStore({ db }) {
     },
 
     async list() {
-      return (await db().collaborator.findMany({ orderBy: { registration: 'asc' } })).map(toRecord);
+      return (await db().collaborator.findMany({ orderBy: [{ name: 'asc' }, { registration: 'asc' }] })).map(toRecord);
     },
 
     /** F38: página da listagem (só o id e os campos pedidos) e total, com busca, filtros e ordem do grid. */

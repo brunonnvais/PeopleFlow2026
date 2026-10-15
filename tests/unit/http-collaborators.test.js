@@ -1,5 +1,6 @@
 // F38 × F39 — API da lista de colaboradores sobre HTTP, com sessão real (login próprio) e o seed de F35 em memória.
-// P-51 (provisória): ADMIN, RH e DP veem; GESTOR e COLABORADOR → 403. P-56 (provisória): só o DP exporta. Dados SINTÉTICOS.
+// P-51 (provisória): ADMIN, RH e DP veem; GESTOR e COLABORADOR → 403. P-56 (provisória): só o DP exporta. Dados FICTÍCIOS.
+// P-83 (assunção): DP e RH veem o CPF; ADMIN o vê mascarado e sem ordenar/filtrar por ele.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withCollaboratorServer as withServer } from '../helpers/collaborator-http.js';
@@ -40,23 +41,31 @@ test('F38-TC-042 ADMIN, RH e DP → 200 no contrato pt-BR; podeExportar só para
       );
       assert.deepEqual(body.itens[0], {
         id: 'c3',
+        nome: 'Pessoa Fictícia 003',
         matricula: 'T-003',
+        empresa: 'FIC-01',
+        cpf: key === 'admin' ? '***.000.003-**' : '000.000.003-53',
         admissao: '2024-03-01',
         funcao: 'Função',
+        centrocusto: 'FIC.01.001',
+        departamento: 'Armazenagem',
+        turno: '1º turno',
         vinculo: 'CLT',
         unidade: 'Unidade A',
         situacao: 'ativo',
       });
       assert.deepEqual(body.colunas[0], {
-        chave: 'matricula',
-        rotulo: 'Matrícula',
+        chave: 'nome',
+        rotulo: 'Nome',
         tipo: 'texto',
         classificavel: true,
         filtro: true,
         pesquisavel: true,
         principal: true,
       });
-      assert.deepEqual(body.colunas[5].opcoes, [
+      const cpf = body.colunas.find((column) => column.chave === 'cpf');
+      assert.deepEqual([cpf.classificavel, cpf.filtro, cpf.pesquisavel], [key !== 'admin', key !== 'admin', false], key);
+      assert.deepEqual(body.colunas[11].opcoes, [
         { valor: 'ativo', rotulo: 'Ativo' },
         { valor: 'afastado', rotulo: 'Afastado' },
         { valor: 'desligado', rotulo: 'Desligado' },
@@ -103,7 +112,12 @@ test('F38-TC-044 CSV: só o DP; anexo UTF-8 com BOM, sem cache; log sem os valor
     // text() do fetch remove o BOM ao decodificar (os bytes do BOM já foram conferidos acima).
     assert.equal(
       await full.text(),
-      'Matrícula;Admissão;Função;Vínculo;Unidade;Situação\r\nT-001;01/03/2024;Função;CLT;Unidade A;Ativo\r\nT-003;01/03/2024;Função;CLT;Unidade A;Ativo\r\n',
+      [
+        'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Vínculo;Unidade;Situação',
+        'Pessoa Fictícia 001;T-001;FIC-01;000.000.001-91;01/03/2024;Função;FIC.01.001;Armazenagem;1º turno;CLT;Unidade A;Ativo',
+        'Pessoa Fictícia 003;T-003;FIC-01;000.000.003-53;01/03/2024;Função;FIC.01.001;Armazenagem;1º turno;CLT;Unidade A;Ativo',
+        '',
+      ].join('\r\n'),
     );
 
     const log = lines.join('\n');

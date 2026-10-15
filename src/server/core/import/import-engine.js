@@ -69,14 +69,16 @@ export function createImportEngine({
 
   // A chave do arquivo é comparada com a mesma regra do banco (ex.: sem diferenciar maiúsculas); sem regra, exata.
   const comparableKey = typeof target.comparableKey === 'function' ? target.comparableKey : (key) => key;
-  // Coluna do arquivo que forma a chave (ex.: "matrícula"), quando o destino a informa: vai na coluna do relatório e
-  // permite dizer "com outra grafia" (só maiúsculas ou espaços diferentes) — QA de 13/10/2026.
+  // Coluna do arquivo que forma a chave (ex.: "cpf"), quando o destino a informa: vai na coluna do relatório.
   const keyColumn = layout.columns.find((column) => column.key === target.keyField) ?? null;
   const keyLabel = target.keyLabel ?? 'Chave';
 
-  /** "Matrícula repetida em outra linha do arquivo com outra grafia (linhas 2, 3)." */
+  /**
+   * "Chave repetida em outra linha do arquivo com outra grafia (linhas 2, 3)." A grafia é a da chave JÁ normalizada pelo
+   * destino (espaços e pontuação do CPF não contam); "outra grafia" = só maiúsculas diferentes (QA de 13/10/2026; b2).
+   */
   const duplicateKeyMessage = (group) => {
-    const spellings = new Set(group.map((row) => row.rawKey ?? row.key));
+    const spellings = new Set(group.map((row) => row.key));
     const lines = group.map((row) => row.line).join(', ');
     return `${keyLabel} repetida em outra linha do arquivo${spellings.size > 1 ? ' com outra grafia' : ''} (linhas ${lines}).`;
   };
@@ -180,7 +182,9 @@ export function createImportEngine({
           errors.push(rowError(line, column.header, 'invalid-date'));
         }
       } else if (column.type === 'cpf') {
-        if (!isValidCpf(raw)) {
+        if (isValidCpf(raw)) {
+          input[column.key] = raw; // o destino guarda os dígitos; coluna "validateOnly" é descartada logo abaixo
+        } else {
           errors.push(rowError(line, column.header, 'invalid-cpf'));
         }
       } else {
@@ -198,10 +202,7 @@ export function createImportEngine({
 
     try {
       const { data, key } = target.validate(input);
-      // rawKey: a chave como veio no arquivo (só para comparar grafias na prévia; não é guardada).
-      const keyIndex = keyColumn ? columns.indexOf(keyColumn) : -1;
-      const rawKey = keyIndex >= 0 ? values[keyIndex] : undefined;
-      return { line, status: 'valid', data, key, rawKey, signature: values.join('\u0001'), errors: [] };
+      return { line, status: 'valid', data, key, signature: values.join('\u0001'), errors: [] };
     } catch (error) {
       if (error instanceof DomainError) {
         return { line, status: 'invalid', errors: [rowError(line, error.details.field ?? null, error.code, error.message)] };
@@ -321,7 +322,7 @@ export function createImportEngine({
         createdBy: identity.userId,
         createdAt: clock().toISOString(),
         status: 'previewed',
-        rows: rows.map(({ signature: _signature, rawKey: _rawKey, ...row }) => row),
+        rows: rows.map(({ signature: _signature, ...row }) => row),
         // As colunas ignoradas ficam junto dos totais (só nomes de cabeçalho, para o relatório); nunca vão para o log.
         totals: { ...totalsOf(rows, blankLines), ignoredColumns },
       };

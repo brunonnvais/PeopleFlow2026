@@ -21,6 +21,8 @@ import {
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { sendCsv } from './csv-response.js';
 import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
+import { CPF_PERMISSION } from '../core/collaborators/collaborator-grid.js';
+import { formatCpf, maskCpf } from '../core/shared/values.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
@@ -29,22 +31,34 @@ const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 
 /** Campos do contrato (pt-BR) → campos do núcleo. Nenhum outro campo é aceito (F39-RN-001). */
 const API_FIELDS = Object.freeze({
+  cpf: 'cpf',
+  empresa: 'companyCode',
+  nome: 'name',
   matricula: 'registration',
   admissao: 'admissionDate',
   funcao: 'jobFunction',
   vinculo: 'employmentType',
+  centroCusto: 'costCenter',
+  departamento: 'department',
+  turno: 'shift',
   unidade: 'unit',
   situacao: 'status',
 });
 /** Rótulo do campo nas mensagens do núcleo → campo do contrato (para a tela marcar o campo certo). */
 const FIELD_BY_LABEL = Object.freeze({
+  cpf: 'cpf',
+  empresa: 'empresa',
+  nome: 'nome',
+  'centro de custo': 'centroCusto',
+  departamento: 'departamento',
+  turno: 'turno',
   matrícula: 'matricula',
   admissão: 'admissao',
   função: 'funcao',
   vínculo: 'vinculo',
   unidade: 'unidade',
   situação: 'situacao',
-  chave: 'matricula', // POLÍTICA DE TESTE em dev/test: chave = matrícula (P-24)
+  chave: 'cpf', // v2.4, D55: chave = CPF + código da empresa
 });
 const STORED_BY_VALUE = Object.freeze(Object.fromEntries(Object.entries(COLLABORATOR_STATUS).map(([stored, value]) => [value, stored])));
 
@@ -57,16 +71,25 @@ const toApiColumn = (column) => ({
   filtro: column.filter,
   pesquisavel: column.searchable,
   principal: column.principal,
+  ...(column.nowrap ? { semQuebra: true } : {}), // ex.: CPF não quebra no hífen
   ...(column.options ? { opcoes: column.options.map((option) => ({ valor: option.value, rotulo: option.label })) } : {}),
 });
 
 /** Registro do núcleo → detalhe no contrato da API. */
-const toApiDetail = (record, canEdit) => ({
+const toApiDetail = (record, canEdit, canSeeCpf) => ({
   id: record.id,
+  // CPF sem máscara só para quem tem "CPF do colaborador × ver" (P-83); para os demais, só o miolo.
+  cpf: record.cpf ? (canSeeCpf ? formatCpf(record.cpf) : maskCpf(record.cpf)) : null,
+  podeVerCpf: canSeeCpf,
+  empresa: record.companyCode ?? null,
+  nome: record.name ?? null,
   matricula: record.registration,
   admissao: record.admissionDate,
   funcao: record.jobFunction,
   vinculo: record.employmentType,
+  centroCusto: record.costCenter ?? null,
+  departamento: record.department ?? null,
+  turno: record.shift ?? null,
   unidade: record.unit ?? null,
   situacao: COLLABORATOR_STATUS[record.status] ?? null,
   versao: record.version,
@@ -128,9 +151,9 @@ export function createCollaboratorRoutes({ listService, writeService = null, his
         mensagem: item.message,
       }));
       if (error.code === 'duplicate-key') {
-        // Política de TESTE em dev/test: chave = matrícula (P-24), comparada sem diferenciar maiúsculas (P-62).
-        const mensagem = 'Já existe um colaborador com esta matrícula.';
-        sendJson(response, 409, { error: mensagem, campo: 'matricula', erros: [{ campo: 'matricula', mensagem }] });
+        // v2.4, D55: chave = CPF + código da empresa (a mesma pessoa pode ter vínculo nas duas empresas).
+        const mensagem = 'Já existe um colaborador com este CPF nesta empresa.';
+        sendJson(response, 409, { error: mensagem, campo: 'cpf', erros: [{ campo: 'cpf', mensagem }] });
       } else {
         sendJson(response, 400, { error: error.message, campo: toField(error.details.field), erros });
       }
@@ -182,6 +205,8 @@ export function createCollaboratorRoutes({ listService, writeService = null, his
     return writeService;
   }
 
+  const seesCpf = (identity) => authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action);
+
   const logWrite = (operation, identity, id, response) =>
     logger.info('Cadastro de colaborador alterado.', {
       operacao: operation,
@@ -208,8 +233,8 @@ export function createCollaboratorRoutes({ listService, writeService = null, his
   }
 
   async function detail(_request, response, identity, id) {
-    const { record, canEdit } = await listService.get(identity, id);
-    sendJson(response, 200, toApiDetail(record, canEdit));
+    const { record, canEdit, canSeeCpf } = await listService.get(identity, id);
+    sendJson(response, 200, toApiDetail(record, canEdit, canSeeCpf));
   }
 
   async function create(request, response, identity) {
@@ -217,7 +242,7 @@ export function createCollaboratorRoutes({ listService, writeService = null, his
     const input = readInput(await readBody(request, response), { allowVersion: false });
     const record = await service.register(identity, input, response.locals.correlationId);
     logWrite('create', identity, record.id, response);
-    sendJson(response, 201, toApiDetail(record, true));
+    sendJson(response, 201, toApiDetail(record, true, await seesCpf(identity)));
   }
 
   async function update(request, response, identity, id) {
@@ -232,7 +257,7 @@ export function createCollaboratorRoutes({ listService, writeService = null, his
       logWrite('update', identity, id, response);
     }
 
-    sendJson(response, 200, { ...toApiDetail(record, true), semMudanca: unchanged });
+    sendJson(response, 200, { ...toApiDetail(record, true, await seesCpf(identity)), semMudanca: unchanged });
   }
 
   async function terminate(request, response, identity, id) {
@@ -240,7 +265,7 @@ export function createCollaboratorRoutes({ listService, writeService = null, his
     const body = await readBody(request, response);
     const record = await service.terminate(identity, id, readVersion(body), response.locals.correlationId);
     logWrite('terminate', identity, id, response);
-    sendJson(response, 200, toApiDetail(record, true));
+    sendJson(response, 200, toApiDetail(record, true, await seesCpf(identity)));
   }
 
   async function history(request, response, identity, id) {

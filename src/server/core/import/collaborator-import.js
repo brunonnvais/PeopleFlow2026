@@ -1,5 +1,7 @@
-// F40 × F39 — Leiaute e destino da importação do cadastro mínimo de colaboradores.
-// Colunas = campos do F39 (+ CPF só para VALIDAÇÃO, nunca gravado nem usado como chave — P-17, P-24). Demais colunas são ignoradas e listadas.
+// F40 × F39 — Leiaute e destino da importação do cadastro de colaboradores.
+// Colunas = campos do cadastro (v2.4, 6.8 C2: CPF, código da empresa, matrícula, nome, admissão, função, centro de custo,
+// departamento e turno; vínculo do F39; unidade e situação opcionais). O CPF é gravado (39) e, com o código da empresa,
+// forma a chave (D55). Demais colunas são ignoradas e listadas.
 import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS } from '../collaborators/collaborator.js';
 import { ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey, comparableText } from '../shared/values.js';
@@ -7,14 +9,19 @@ import { caseInsensitiveKey, comparableText } from '../shared/values.js';
 export const COLLABORATOR_LAYOUT = Object.freeze({
   name: 'colaboradores-cadastro-minimo',
   columns: Object.freeze([
+    { key: 'cpf', header: 'cpf', required: true, type: 'cpf' },
+    { key: 'companyCode', header: 'código da empresa', aliases: ['empresa', 'cód. empresa'], required: true, type: 'text' },
     { key: 'registration', header: 'matrícula', required: true, type: 'text' },
+    { key: 'name', header: 'nome', required: true, type: 'text' },
     { key: 'admissionDate', header: 'admissão', aliases: ['data de admissão'], required: true, type: 'date' },
     { key: 'jobFunction', header: 'função', required: true, type: 'text' },
     { key: 'employmentType', header: 'vínculo', required: true, type: 'text' },
+    { key: 'costCenter', header: 'centro de custo', required: true, type: 'text' },
+    { key: 'department', header: 'departamento', required: true, type: 'text' },
+    { key: 'shift', header: 'turno', required: true, type: 'text' },
     // Unidade: a coluna pode faltar no relatório disponível (P-33); a obrigatoriedade do valor é a política do F39 (P-34).
     { key: 'unit', header: 'unidade', required: false, type: 'text' },
     { key: 'status', header: 'situação', required: false, type: 'text' },
-    { key: 'cpf', header: 'cpf', required: false, type: 'cpf', validateOnly: true },
   ]),
 });
 

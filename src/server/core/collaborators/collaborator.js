@@ -1,23 +1,46 @@
-// F39 — Modelo mínimo do colaborador. F39 [DEF]: "matrícula, admissão, função, vínculo e unidade"; situações "ativo, afastado, desligado".
-// Nenhum outro campo (nome, CPF, empresa: P-17). Texto gravado como está, normalizado só nos espaços (D24).
+// F39 — Modelo do colaborador. F39 [DEF]: "matrícula, admissão, função, vínculo e unidade"; situações "ativo, afastado,
+// desligado". v2.4 (39, 6.8 C2, D55): também CPF (guardado, com acesso restrito), código da empresa, nome, centro de custo,
+// departamento e turno; chave de ligação CPF + código da empresa. Campos novos obrigatórios: P-84 ([ASSUNÇÃO FUNCIONAL
+// TEMPORÁRIA]). Texto gravado como está, normalizado só nos espaços (D24). O CPF é guardado só com os 11 dígitos.
 import { PendingDecisionError, ValidationError } from '../shared/errors.js';
-import { normalizeText, parseDate, MAX_TEXT_LENGTH } from '../shared/values.js';
+import { cpfDigits, isValidCpf, normalizeText, parseDate, MAX_TEXT_LENGTH } from '../shared/values.js';
+
+/** [DECISÃO TÉCNICA] tamanho máximo do código da empresa (formato do Alterdata não informado). */
+export const MAX_COMPANY_CODE_LENGTH = 20;
+
+/**
+ * Chave de ligação do colaborador (v2.4, D55 [DEF]): CPF + código da empresa — a mesma pessoa pode ter vínculo nas duas
+ * empresas. Comparada sem diferenciar maiúsculas no código da empresa (collation da chave no banco).
+ */
+export const collaboratorKey = (data) => `${data.cpf}|${data.companyCode}`;
 
 /** Situações oficiais (F39 [DEF]) com rótulo pt-BR. */
 export const COLLABORATOR_STATUS = Object.freeze({ active: 'ativo', 'on-leave': 'afastado', terminated: 'desligado' });
 
 /** Campos do cadastro mínimo (rótulos pt-BR usados nas mensagens). */
 export const COLLABORATOR_FIELDS = Object.freeze({
+  cpf: 'cpf',
+  companyCode: 'empresa',
+  name: 'nome',
   registration: 'matrícula',
   admissionDate: 'admissão',
   jobFunction: 'função',
   employmentType: 'vínculo',
+  costCenter: 'centro de custo',
+  department: 'departamento',
+  shift: 'turno',
   unit: 'unidade',
   status: 'situação',
 });
 
 /** Mensagens em linguagem simples, pelo rótulo do campo (QA de 09/10/2026). Nunca repetem o valor recebido (P4). */
 const MESSAGES = Object.freeze({
+  cpf: { required: 'Informe o CPF.', invalid: 'O CPF não é válido (11 dígitos, com ou sem pontuação).' },
+  companyCode: { required: 'Informe o código da empresa.', tooLong: 'O código da empresa pode ter no máximo 20 caracteres.' },
+  name: { required: 'Informe o nome.', tooLong: 'O nome pode ter no máximo 200 caracteres.' },
+  costCenter: { required: 'Informe o centro de custo.', tooLong: 'O centro de custo pode ter no máximo 200 caracteres.' },
+  department: { required: 'Informe o departamento.', tooLong: 'O departamento pode ter no máximo 200 caracteres.' },
+  shift: { required: 'Informe o turno.', tooLong: 'O turno pode ter no máximo 200 caracteres.' },
   registration: { required: 'Informe a matrícula.', tooLong: 'A matrícula pode ter no máximo 200 caracteres.' },
   admissionDate: { required: 'Informe a data de admissão.', invalid: 'A data de admissão não é válida (use dd/mm/aaaa).' },
   jobFunction: { required: 'Informe a função.', tooLong: 'A função pode ter no máximo 200 caracteres.' },
@@ -35,7 +58,7 @@ const MESSAGES = Object.freeze({
 export function buildCollaboratorData(input, { unitRequired }) {
   for (const field of Object.keys(input)) {
     if (!Object.hasOwn(COLLABORATOR_FIELDS, field)) {
-      // Campo fora do cadastro mínimo (ex.: nome, CPF): não é aceito nem gravado (P-17).
+      // Campo fora do cadastro (lista permitida): não é aceito nem gravado.
       throw new ValidationError('unknown-field', 'Campo não pertence ao cadastro de colaboradores.', { field });
     }
   }
@@ -43,14 +66,14 @@ export function buildCollaboratorData(input, { unitRequired }) {
   const errors = [];
   const fail = (key, code, message) => errors.push({ field: COLLABORATOR_FIELDS[key], code, message });
 
-  const text = (key, { required }) => {
+  const text = (key, { required, max = MAX_TEXT_LENGTH }) => {
     const value = normalizeText(input[key] ?? '');
     if (typeof value !== 'string' || value === '') {
       if (required || typeof value !== 'string') fail(key, 'required', MESSAGES[key].required);
       return null;
     }
 
-    if (value.length > MAX_TEXT_LENGTH) {
+    if (value.length > max) {
       fail(key, 'too-long', MESSAGES[key].tooLong);
       return null;
     }
@@ -58,6 +81,18 @@ export function buildCollaboratorData(input, { unitRequired }) {
     return value;
   };
 
+  let cpf = null;
+  const rawCpf = typeof input.cpf === 'string' ? input.cpf.trim() : input.cpf;
+  if (rawCpf === undefined || rawCpf === null || rawCpf === '') {
+    fail('cpf', 'required', MESSAGES.cpf.required);
+  } else if (typeof rawCpf !== 'string' || !isValidCpf(rawCpf)) {
+    fail('cpf', 'invalid-cpf', MESSAGES.cpf.invalid);
+  } else {
+    cpf = cpfDigits(rawCpf);
+  }
+
+  const companyCode = text('companyCode', { required: true, max: MAX_COMPANY_CODE_LENGTH });
+  const name = text('name', { required: true });
   const registration = text('registration', { required: true });
   const rawDate = typeof input.admissionDate === 'string' ? input.admissionDate.trim() : input.admissionDate;
   let admissionDate = null;
@@ -70,6 +105,9 @@ export function buildCollaboratorData(input, { unitRequired }) {
 
   const jobFunction = text('jobFunction', { required: true });
   const employmentType = text('employmentType', { required: true });
+  const costCenter = text('costCenter', { required: true });
+  const department = text('department', { required: true });
+  const shift = text('shift', { required: true });
   const unit = text('unit', { required: unitRequired });
   const status = input.status ?? 'active';
   if (typeof status !== 'string' || !Object.hasOwn(COLLABORATOR_STATUS, status)) {
@@ -81,7 +119,7 @@ export function buildCollaboratorData(input, { unitRequired }) {
     throw new ValidationError(first.code, first.message, { field: first.field, errors });
   }
 
-  return { registration, admissionDate, jobFunction, employmentType, unit, status };
+  return { cpf, companyCode, name, registration, admissionDate, jobFunction, employmentType, costCenter, department, shift, unit, status };
 }
 
 /** Situação inicial do cadastro: ativo ou afastado. Cadastro já desligado depende de P-37. */

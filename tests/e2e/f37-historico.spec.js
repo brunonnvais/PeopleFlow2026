@@ -3,6 +3,7 @@
 // P-40 (provisória): ADMIN e DP veem o histórico; RH vê o detalhe sem a seção.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
+import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 
 const errors = new WeakMap();
 
@@ -48,6 +49,7 @@ const api = (page, method, path, body) =>
 async function createCollaborator(page) {
   const registration = newRegistration();
   const { status, body } = await api(page, 'POST', '/api/colaboradores', {
+    ...payrollApiFields(70_000 + sequence, { nome: `Pessoa ${registration}` }), // CPF fictício próprio deste arquivo
     matricula: registration,
     admissao: '2025-04-01',
     funcao: 'Conferente',

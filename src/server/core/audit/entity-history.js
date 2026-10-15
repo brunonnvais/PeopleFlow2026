@@ -38,10 +38,21 @@ export function historyItemBase(entry, who) {
  * @param {{ audit: { listPage(filter: object): Promise<{ total: number, entries: object[] }> }, authorizer: object,
  *           currentLoginOf: (userId: string) => Promise<string|null>, entityType: string,
  *           viewPermission: { module: string, action: string }, exists: (id: string) => Promise<boolean>,
- *           present: (entry: object, who: string) => object }} deps
+ *           present: (entry: object, who: string, viewer: object) => object,
+ *           viewerContext?: (identity: object) => Promise<object> }} deps
  *   currentLoginOf: só para entradas antigas, gravadas antes do login no contexto (mostra "(login atual)").
+ *   viewerContext: o que esta identidade pode ver na apresentação (ex.: CPF sem máscara), calculado uma vez por página.
  */
-export function createEntityHistoryService({ audit, authorizer, currentLoginOf, entityType, viewPermission, exists, present }) {
+export function createEntityHistoryService({
+  audit,
+  authorizer,
+  currentLoginOf,
+  entityType,
+  viewPermission,
+  exists,
+  present,
+  viewerContext = async () => ({}),
+}) {
   async function who(entry, cache) {
     if (entry.context?.actorLogin) return entry.context.actorLogin;
     if (!cache.has(entry.actorUserId)) cache.set(entry.actorUserId, await currentLoginOf(entry.actorUserId));
@@ -67,9 +78,10 @@ export function createEntityHistoryService({ audit, authorizer, currentLoginOf, 
       const offset = (page - 1) * HISTORY_PAGE_SIZE;
       const { total, entries } = await audit.listPage({ entityType, entityId: id, offset, limit: HISTORY_PAGE_SIZE });
       const cache = new Map();
+      const viewer = await viewerContext(identity);
       const itens = [];
       for (const entry of entries) {
-        itens.push(present(projectAuditEntry(entry, { canSeeSensitive }), await who(entry, cache)));
+        itens.push(present(projectAuditEntry(entry, { canSeeSensitive }), await who(entry, cache), viewer));
       }
 
       return { itens, total, temMais: offset + entries.length < total, pagina: page };

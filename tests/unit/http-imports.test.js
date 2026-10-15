@@ -3,9 +3,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withCollaboratorServer } from './../helpers/collaborator-http.js';
+import { fictitiousCpf, payrollFields } from '../helpers/collaborator-fixtures.js';
 
-const HEADER = 'matrícula;admissão;função;vínculo;unidade;situação';
-const file = (...lines) => Buffer.from([HEADER, ...lines].join('\r\n'), 'utf8');
+const PAYROLL_HEADER = 'cpf;código da empresa;nome;centro de custo;departamento;turno';
+const HEADER = `${PAYROLL_HEADER};matrícula;admissão;função;vínculo;unidade;situação`;
+// Colunas da folha (b2) de cada linha, pela matrícula: T-001…T-003 = os colaboradores c1…c3 do servidor de teste (mesmo
+// CPF, empresa e nome); as demais ganham um CPF fictício próprio (mesma matrícula, sem diferenciar maiúsculas e espaços →
+// mesmo CPF). Uma linha [texto, empresa] troca o código da empresa.
+const cpfByRegistration = new Map();
+function payrollOf(registration, companyCode = 'FIC-01') {
+  const folded = registration.replaceAll('"', '').trim().toLowerCase();
+  const seeded = /^t-00([1-3])$/.exec(folded);
+  if (!cpfByRegistration.has(folded)) cpfByRegistration.set(folded, seeded ? Number(seeded[1]) : 100 + cpfByRegistration.size);
+  const n = cpfByRegistration.get(folded);
+  const fields = payrollFields(n, { name: seeded ? `Pessoa Fictícia 00${n}` : 'Pessoa Fictícia' });
+  return [fields.cpf, companyCode, fields.name, fields.costCenter, fields.department, fields.shift].join(';');
+}
+const withPayroll = (line, companyCode) => `${payrollOf(line.split(';')[0], companyCode)};${line}`;
+const file = (...lines) =>
+  Buffer.from([HEADER, ...lines.map((line) => (Array.isArray(line) ? withPayroll(...line) : withPayroll(line)))].join('\r\n'), 'utf8');
 const PREVIEW = '/api/importacoes/colaboradores/previa';
 const csvLines = async (response) => {
   const bytes = Buffer.from(await response.arrayBuffer());
@@ -55,7 +71,7 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
         file(
           'FIC-1;10/01/2026;Conferente;CLT;Unidade Fictícia;ativo',
           'T-001;01/03/2024;Função;CLT;Unidade A;ativo', // igual ao cadastrado (T-001 do servidor de teste)
-          't-002;01/03/2024;Função;CLT;Unidade A;afastado', // T-002 com outra grafia
+          ['T-002;01/03/2024;Função;CLT;Unidade A;afastado', 'fic-01'], // chave de c2 com a empresa em minúsculas
           'FIC-2;31/02/2026;Conferente;CLT;U;ativo',
         ),
         { fileName: 'C:\\pasta\\carga-ficticia.csv' },
@@ -64,16 +80,24 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
       const body = await response.json();
       assert.equal(body.arquivo, 'carga-ficticia.csv'); // sem caminho
       assert.deepEqual(body.totais, { linhas: 4, novas: 1, jaCadastradas: 1, comErro: 2, linhasEmBranco: 0, colunasIgnoradas: 0 });
+      const cpf = payrollOf('FIC-1').split(';')[0];
       assert.deepEqual(body.previa[0], {
         linha: 2,
         situacaoNaImportacao: 'nova',
+        cpf: `***.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-**`, // sempre mascarado na amostra
+        empresa: 'FIC-01',
+        nome: 'Pessoa Fictícia',
         matricula: 'FIC-1',
         admissao: '2026-01-10',
         funcao: 'Conferente',
         vinculo: 'CLT',
+        centroCusto: 'FIC.01.001',
+        departamento: 'Armazenagem',
+        turno: '1º turno',
         unidade: 'Unidade Fictícia',
         situacao: 'ativo',
       });
+      assert.ok(!JSON.stringify(body).includes(cpf), 'CPF completo fora da resposta');
       assert.equal(body.gravacao.disponivel, false);
       assert.equal(
         body.gravacao.motivo,
@@ -86,7 +110,7 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
         report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
         [
           [3, 'aviso', null, 'Já cadastrado, igual: não será importado de novo.'],
-          [4, 'erro', 'matrícula', 'Matrícula já cadastrada com outra grafia (maiúsculas/minúsculas).'],
+          [4, 'erro', 'cpf', 'Chave (CPF + empresa) já cadastrada com outra grafia (maiúsculas/minúsculas).'],
           [5, 'erro', 'admissão', 'Data inválida (use dd/mm/aaaa).'],
         ],
       );
@@ -101,6 +125,7 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
       const log = lines.map((line) => JSON.parse(line)).find((entry) => entry.message === 'Importação de colaboradores: prévia.');
       assert.equal(log.arquivo, 'carga-ficticia.csv');
       assert.ok(!JSON.stringify(lines).includes('FIC-1') && !JSON.stringify(lines).includes('Unidade Fictícia'), 'conteúdo fora do log');
+      assert.ok(!JSON.stringify(lines).includes(cpf) && !JSON.stringify(lines).includes(fictitiousCpf(2)), 'CPF fora do log');
       // A gravação não existe nesta fase.
       assert.ok((await upload(`/api/importacoes/${body.id}/confirmar`, 'dp', Buffer.from('{}'))).status >= 400);
     },
@@ -130,7 +155,12 @@ test('F40-TC-043 recusas do arquivo: tipo, tamanho, codificação, separador, va
       await expectRefusal(Buffer.alloc(0), {}, 400, /vazio/);
       await expectRefusal(file(), {}, 400, /não tem linhas de dados/);
       await expectRefusal(valid, { fileName: null }, 400, /nome do arquivo/);
-      await expectRefusal(Buffer.from('matrícula;função\nFIC-1;X'), {}, 400, /Colunas obrigatórias ausentes: admissão, vínculo/);
+      await expectRefusal(
+        Buffer.from('matrícula;função\nFIC-1;X'),
+        {},
+        400,
+        /Colunas obrigatórias ausentes: cpf, código da empresa, nome, admissão, vínculo, centro de custo, departamento, turno\./,
+      );
       // Com BOM e "application/octet-stream" (o que alguns navegadores mandam para .csv): aceito.
       const withBom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), valid]);
       assert.equal((await upload(PREVIEW, 'dp', withBom, { type: 'application/octet-stream' })).status, 200);
@@ -153,7 +183,11 @@ test('F40-TC-045 CSV do relatório: BOM, ";", CRLF, filtro respeitado; nome de c
   await withCollaboratorServer(
     async ({ upload, get }) => {
       const content = Buffer.from(
-        ['matrícula;admissão;função;vínculo;=1+1;@SOMA', 'FIC-1;10/01/2026;Conferente;CLT;a;b', 'FIC-2;;Conferente;CLT;a;b'].join('\r\n'),
+        [
+          `${PAYROLL_HEADER};matrícula;admissão;função;vínculo;=1+1;@SOMA`,
+          withPayroll('FIC-1;10/01/2026;Conferente;CLT;a;b'),
+          withPayroll('FIC-2;;Conferente;CLT;a;b'),
+        ].join('\r\n'),
       );
       const { id } = await (await upload(PREVIEW, 'dp', content)).json();
       const response = await get(`/api/importacoes/${id}/relatorio.csv`, 'dp');
@@ -191,7 +225,7 @@ test('F40-TC-046 resumo da prévia por endereço (GET /api/importacoes/:id): o m
   );
 });
 
-test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026): matrícula, "com outra grafia", coluna "matrícula"', async () => {
+test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026; b2): chave CPF + empresa, "com outra grafia", coluna "cpf"', async () => {
   await withCollaboratorServer(
     async ({ upload, get }) => {
       const sent = await (
@@ -200,7 +234,7 @@ test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026): matríc
           'dp',
           file(
             'FIC-R001;10/01/2024;Conferente;CLT;U;ativo',
-            'fic-r001;10/01/2024;Conferente;CLT;U;ativo',
+            ['FIC-R001;10/01/2024;Conferente;CLT;U;ativo', 'fic-01'], // mesma chave, empresa em minúsculas
             'FIC-R002;11/01/2024;Porteiro;CLT;U;ativo',
             '"  FIC-R002  ";11/01/2024;Porteiro;CLT;U;ativo',
             'FIC-R003;12/01/2024;Porteiro;CLT;U;ativo',
@@ -214,12 +248,12 @@ test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026): matríc
       assert.deepEqual(
         report.itens.map((item) => [item.linha, item.coluna, item.motivo]),
         [
-          [2, 'matrícula', 'Matrícula repetida em outra linha do arquivo com outra grafia (linhas 2, 3).'],
-          [3, 'matrícula', 'Matrícula repetida em outra linha do arquivo com outra grafia (linhas 2, 3).'],
-          [4, 'matrícula', 'Matrícula repetida em outra linha do arquivo com outra grafia (linhas 4, 5).'], // só espaços
-          [5, 'matrícula', 'Matrícula repetida em outra linha do arquivo com outra grafia (linhas 4, 5).'],
-          [6, 'matrícula', 'Matrícula repetida em outra linha do arquivo (linhas 6, 7).'], // mesma grafia, outra admissão
-          [7, 'matrícula', 'Matrícula repetida em outra linha do arquivo (linhas 6, 7).'],
+          [2, 'cpf', 'Chave (CPF + empresa) repetida em outra linha do arquivo com outra grafia (linhas 2, 3).'],
+          [3, 'cpf', 'Chave (CPF + empresa) repetida em outra linha do arquivo com outra grafia (linhas 2, 3).'],
+          [4, 'cpf', 'Chave (CPF + empresa) repetida em outra linha do arquivo (linhas 4, 5).'], // mesma chave, matrícula com espaços
+          [5, 'cpf', 'Chave (CPF + empresa) repetida em outra linha do arquivo (linhas 4, 5).'],
+          [6, 'cpf', 'Chave (CPF + empresa) repetida em outra linha do arquivo (linhas 6, 7).'], // mesma chave, outra admissão
+          [7, 'cpf', 'Chave (CPF + empresa) repetida em outra linha do arquivo (linhas 6, 7).'],
           [8, null, 'Linha repetida: idêntica a outra linha do arquivo. (linhas 8, 9)'],
           [9, null, 'Linha repetida: idêntica a outra linha do arquivo. (linhas 8, 9)'],
         ],
@@ -227,7 +261,10 @@ test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026): matríc
 
       // Coluna obrigatória faltando: a lista aparece UMA vez na mensagem.
       const missing = await (await upload(PREVIEW, 'dp', Buffer.from('matrícula;admissão;unidade\nFIC-1;10/01/2024;U'))).json();
-      assert.equal(missing.error, 'Colunas obrigatórias ausentes: função, vínculo.');
+      assert.equal(
+        missing.error,
+        'Colunas obrigatórias ausentes: cpf, código da empresa, nome, função, vínculo, centro de custo, departamento, turno.',
+      );
     },
     { writable: true },
   );

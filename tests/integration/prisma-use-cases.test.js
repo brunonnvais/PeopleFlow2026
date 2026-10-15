@@ -15,6 +15,7 @@ import { createAccessAdminService } from '../../src/server/core/access/access-ad
 import { createAuditTrail } from '../../src/server/core/audit/audit-trail.js';
 import { createProvisionalDirectGate } from '../../src/server/core/audit/change-gate.js';
 import { createCollaboratorService } from '../../src/server/core/collaborators/collaborator-service.js';
+import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
 import { createImportEngine } from '../../src/server/core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT, createCollaboratorImportTarget } from '../../src/server/core/import/collaborator-import.js';
 import { csvTableReader } from '../../src/server/adapters/csv/csv-table-reader.js';
@@ -61,7 +62,7 @@ function importStack(world, commitPolicy, gate = world.deps.gate) {
     gate,
     store: createPrismaCollaboratorStore(world.context),
     newId: sequentialIds(`${world.prefix}-colab`),
-    keyOf: (data) => data.registration, // política de TESTE (P-24)
+    keyOf: collaboratorKey, // v2.4, D55
     unitRequired: false, // política de TESTE (P-34)
   });
   const engine = createImportEngine({

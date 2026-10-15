@@ -16,6 +16,7 @@ import { createPrismaAuditStore } from './adapters/prisma/prisma-audit-store.js'
 import { createAuditTrail } from './core/audit/audit-trail.js';
 import { DIRECT_GATE_ENVIRONMENTS, selectChangeGate } from './core/audit/change-gate.js';
 import { createCollaboratorService } from './core/collaborators/collaborator-service.js';
+import { collaboratorKey } from './core/collaborators/collaborator.js';
 import { createCollaboratorHistoryService } from './core/collaborators/collaborator-history.js';
 import { createAccessAdminService } from './core/access/access-admin-service.js';
 import { createProfileListService } from './core/access/profile-list.js';
@@ -33,7 +34,7 @@ import { createEsocialCheckPreview } from './esocial-check-preview.js';
  * Em qualquer outro ambiente: null → a escrita do cadastro fica indisponível (falha fechada) até a decisão.
  */
 function collaboratorPoliciesFor(environment) {
-  return DIRECT_GATE_ENVIRONMENTS.includes(environment) ? { keyOf: (data) => data.registration, unitRequired: false } : null;
+  return DIRECT_GATE_ENVIRONMENTS.includes(environment) ? { keyOf: collaboratorKey, unitRequired: false } : null;
 }
 
 /**
@@ -66,8 +67,8 @@ export function composeApp({ prisma, logger, config }) {
   const importPreview = writeService
     ? createCollaboratorImportPreview({
         collaborators: writeService,
-        keyLabel: 'Matrícula', // política de TESTE: chave = matrícula (P-24)
-        keyField: 'registration',
+        keyLabel: 'Chave (CPF + empresa)', // v2.4, D55
+        keyField: 'cpf',
         executions: createPrismaImportExecutionStore(context),
         authorizer,
         gate,

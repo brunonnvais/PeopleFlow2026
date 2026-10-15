@@ -13,6 +13,7 @@ import { AccessDeniedError, NotFoundError, PendingDecisionError, ValidationError
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { safeFileName } from '../core/import/input-contract.js';
 import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
+import { maskCpf } from '../core/shared/values.js';
 import { decodeCsvBytes } from '../adapters/csv/csv-table-reader.js';
 import { sendCsv } from './csv-response.js';
 
@@ -48,10 +49,17 @@ const toApiColumn = (column) => ({
 const toApiPreviewRow = ({ line, status, data }) => ({
   linha: line,
   situacaoNaImportacao: status === 'new' ? 'nova' : 'ja-cadastrada',
+  // CPF sempre mascarado na amostra da prévia (a conferência linha a linha contra o PDF entra no item b4).
+  cpf: maskCpf(data.cpf),
+  empresa: data.companyCode ?? null,
+  nome: data.name ?? null,
   matricula: data.registration,
   admissao: data.admissionDate,
   funcao: data.jobFunction,
   vinculo: data.employmentType,
+  centroCusto: data.costCenter ?? null,
+  departamento: data.department ?? null,
+  turno: data.shift ?? null,
   unidade: data.unit ?? null,
   situacao: COLLABORATOR_STATUS[data.status] ?? null,
 });

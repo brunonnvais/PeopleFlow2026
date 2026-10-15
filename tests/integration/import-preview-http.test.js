@@ -13,11 +13,25 @@ import { composeApp } from '../../src/server/composition.js';
 import { createLogger } from '../../src/server/logger.js';
 import { caseInsensitiveKey } from '../../src/server/core/shared/values.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+import { payrollFields } from '../helpers/collaborator-fixtures.js';
 
 let database;
 const password = `Senha-${randomBytes(12).toString('base64url')}`;
-const HEADER = 'matrícula;admissão;função;vínculo;unidade;situação';
-const file = (...lines) => Buffer.from([HEADER, ...lines].join('\r\n'), 'utf8');
+const HEADER = 'cpf;código da empresa;nome;centro de custo;departamento;turno;matrícula;admissão;função;vínculo;unidade;situação';
+// Colunas da folha (b2) pela matrícula: mesma matrícula (sem diferenciar maiúsculas) → mesmo CPF fictício. Uma linha
+// [texto, empresa] troca o código da empresa.
+const cpfByRegistration = new Map();
+const payrollOf = (registration) => {
+  const folded = registration.trim().toLowerCase();
+  if (!cpfByRegistration.has(folded)) cpfByRegistration.set(folded, 600 + cpfByRegistration.size);
+  return payrollFields(cpfByRegistration.get(folded), { name: 'Pessoa Fictícia' });
+};
+const withPayroll = (line, companyCode = 'FIC-01') => {
+  const fields = payrollOf(line.split(';')[0]);
+  return [fields.cpf, companyCode, fields.name, fields.costCenter, fields.department, fields.shift, line].join(';');
+};
+const file = (...lines) =>
+  Buffer.from([HEADER, ...lines.map((line) => (Array.isArray(line) ? withPayroll(...line) : withPayroll(line)))].join('\r\n'), 'utf8');
 
 before(async () => {
   database = await createTestDatabase();
@@ -112,7 +126,14 @@ test('F40-TC-060 contrato: a regra da chave do importador (memória) é a mesma 
 
 test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra grafia contra o banco viram erro; igual vira aviso', async () => {
   await withApp('test', async ({ get, send, upload }) => {
+    const banco = payrollOf('FIC-BANCO');
     const created = await send('POST', '/api/colaboradores', 'dp.ficticio', {
+      cpf: banco.cpf,
+      empresa: 'FIC-01',
+      nome: banco.name,
+      centroCusto: banco.costCenter,
+      departamento: banco.department,
+      turno: banco.shift,
       matricula: 'FIC-BANCO',
       admissao: '2024-01-10',
       funcao: 'Conferente',
@@ -129,7 +150,7 @@ test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra
       file(
         'FIC-BANCO;10/01/2024;Conferente;CLT;Unidade Fictícia;ativo',
         'FIC-N1;10/01/2024;Porteiro;CLT;;ativo',
-        'fic-n1;11/01/2024;Porteiro;CLT;;ativo',
+        ['FIC-N1;11/01/2024;Porteiro;CLT;;ativo', 'fic-01'],
         'FIC-N2;12/01/2024;Porteiro;PJ;;afastado',
       ),
     );
@@ -141,14 +162,16 @@ test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra
       report.itens.map((item) => [item.linha, item.tipo, item.motivo.split(' (')[0]]),
       [
         [2, 'aviso', 'Já cadastrado, igual: não será importado de novo.'],
-        [3, 'erro', 'Matrícula repetida em outra linha do arquivo com outra grafia'],
-        [4, 'erro', 'Matrícula repetida em outra linha do arquivo com outra grafia'],
+        [3, 'erro', 'Chave'],
+        [4, 'erro', 'Chave'],
       ],
     );
     // Contra o banco (busca pela collation real da chave): só a grafia diferente → erro próprio.
-    const spelling = await (await upload('dp.ficticio', file('fic-banco;10/01/2024;Conferente;CLT;Unidade Fictícia;ativo'))).json();
+    const spelling = await (
+      await upload('dp.ficticio', file(['FIC-BANCO;10/01/2024;Conferente;CLT;Unidade Fictícia;ativo', 'fic-01']))
+    ).json();
     const spellingReport = await (await get(`/api/importacoes/${spelling.id}/relatorio`, 'dp.ficticio')).json();
-    assert.equal(spellingReport.itens[0].motivo, 'Matrícula já cadastrada com outra grafia (maiúsculas/minúsculas).');
+    assert.equal(spellingReport.itens[0].motivo, 'Chave (CPF + empresa) já cadastrada com outra grafia (maiúsculas/minúsculas).');
     assert.equal(await count('collaborators'), collaborators); // nada gravado
     assert.equal(await count('audit_entries'), audit); // prévia não é alteração de dado
     for (const login of ['admin.ficticio', 'rh.ficticio', 'gestor.ficticio', 'colaborador.ficticio']) {

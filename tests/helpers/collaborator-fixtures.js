@@ -1,0 +1,37 @@
+// Dados FICTÍCIOS de colaborador para os testes (b2: campos da folha da v2.4). CPF com dígitos verificadores válidos
+// sobre a base 000000xxx (scripts/lib/fictitious-collaborators.js); empresas FIC-01/FIC-02. Nenhum dado real.
+import { fictitiousCpf } from '../../scripts/lib/fictitious-collaborators.js';
+
+export { fictitiousCpf };
+
+/** Campos novos (núcleo) de um colaborador fictício "n". */
+export const payrollFields = (n = 1, overrides = {}) => ({
+  cpf: fictitiousCpf(n),
+  companyCode: 'FIC-01',
+  name: `Pessoa Fictícia ${String(n).padStart(3, '0')}`,
+  costCenter: 'FIC.01.001',
+  department: 'Armazenagem',
+  shift: '1º turno',
+  ...overrides,
+});
+
+/** Mesmo colaborador no contrato da API (pt-BR). */
+export const payrollApiFields = (n = 1, overrides = {}) => ({
+  cpf: fictitiousCpf(n),
+  empresa: 'FIC-01',
+  nome: `Pessoa Fictícia ${String(n).padStart(3, '0')}`,
+  centroCusto: 'FIC.01.001',
+  departamento: 'Armazenagem',
+  turno: '1º turno',
+  ...overrides,
+});
+
+/** Chave de ligação (CPF + código da empresa) do colaborador fictício "n". */
+export const keyOfFictitious = (n = 1, companyCode = 'FIC-01') => `${fictitiousCpf(n)}|${companyCode}`;
+
+/** Colunas da folha no CSV de importação, na ordem usada por `importColumns`. */
+export const IMPORT_PAYROLL_HEADER = 'cpf;código da empresa;nome;centro de custo;departamento;turno';
+
+/** Valores das colunas da folha para a linha do colaborador fictício "n" (mesma ordem de IMPORT_PAYROLL_HEADER). */
+export const importPayroll = (n = 1, { companyCode = 'FIC-01', cpf = fictitiousCpf(n) } = {}) =>
+  [cpf, companyCode, `Pessoa Fictícia ${String(n).padStart(3, '0')}`, 'FIC.01.001', 'Armazenagem', '1º turno'].join(';');

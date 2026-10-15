@@ -12,12 +12,15 @@ import {
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld } from '../../helpers/access-world.js';
 import { sequentialIds } from '../../helpers/synthetic.js';
+import { fictitiousCpf, payrollFields } from '../../helpers/collaborator-fixtures.js';
+import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 
-// Políticas de TESTE. Não são decisão: a chave funcional e a unidade obrigatória estão em aberto (P-24, P-32, P-34).
+// Políticas de TESTE. A chave da v2.4 é CPF + empresa (D55; F39-TC-021); a unidade obrigatória segue em aberto (P-34).
 const KEY_BY_REGISTRATION = (data) => data.registration;
 const KEY_BY_REGISTRATION_AND_UNIT = (data) => `${data.registration}|${data.unit ?? ''}`;
 
 const SYNTHETIC = Object.freeze({
+  ...payrollFields(1, { cpf: '000.000.001-91', name: '  Pessoa   Fictícia 001 ' }),
   registration: 'T-0001',
   admissionDate: '10/01/2026',
   jobFunction: '  Operador   de Empilhadeira ',
@@ -64,10 +67,16 @@ test('F39-TC-002 DP cadastra: identidade técnica própria, campos normalizados,
     { ...created },
     {
       id: 'colab-1',
+      cpf: '00000000191',
+      companyCode: 'FIC-01',
+      name: 'Pessoa Fictícia 001',
       registration: 'T-0001',
       admissionDate: '2026-01-10',
       jobFunction: 'Operador de Empilhadeira',
       employmentType: 'CLT (teste)',
+      costCenter: 'FIC.01.001',
+      department: 'Armazenagem',
+      shift: '1º turno',
       unit: 'Unidade Sintética A',
       status: 'active',
       version: 1,
@@ -82,18 +91,19 @@ test('F39-TC-002 DP cadastra: identidade técnica própria, campos normalizados,
   assert.equal(entry.actorUserId, 'u-dp');
 });
 
-test('F39-TC-003 nenhum campo fora do cadastro mínimo (nome, CPF) é aceito', async () => {
+test('F39-TC-003 nenhum campo fora do cadastro (salário, PIS, nascimento) é aceito', async () => {
   const { service, dp, store } = await setup();
-  for (const extra of [{ name: 'Pessoa Sintética' }, { cpf: '00000000000' }, { salary: 1 }]) {
+  for (const extra of [{ salary: 1 }, { pis: '00000000000' }, { birthDate: '01/01/1990' }]) {
     await assert.rejects(service.register(dp, { ...SYNTHETIC, ...extra }, 'c'), { code: 'unknown-field' });
   }
 
   assert.equal((await store.list()).length, 0);
 });
 
-test('F39-TC-004 matrícula, admissão, função e vínculo obrigatórios; admissão é data válida; situação conhecida', async () => {
+test('F39-TC-004 campos obrigatórios (P-84); admissão é data válida; CPF válido; situação conhecida', async () => {
   const { service, dp } = await setup();
-  for (const field of ['registration', 'admissionDate', 'jobFunction', 'employmentType']) {
+  const required = ['cpf', 'companyCode', 'name', 'registration', 'admissionDate', 'jobFunction', 'employmentType'];
+  for (const field of [...required, 'costCenter', 'department', 'shift']) {
     await assert.rejects(service.register(dp, { ...SYNTHETIC, [field]: '  ' }, 'c'), (error) =>
       ['required', 'invalid-date'].includes(error.code),
     );
@@ -105,6 +115,15 @@ test('F39-TC-004 matrícula, admissão, função e vínculo obrigatórios; admis
     return true;
   });
   await assert.rejects(service.register(dp, { ...SYNTHETIC, status: 'aposentado' }, 'c'), { code: 'invalid-status' });
+  for (const cpf of ['000.000.001-92', '111.111.111-11', '123']) {
+    await assert.rejects(service.register(dp, { ...SYNTHETIC, cpf }, 'c'), (error) => {
+      assert.equal(error.code, 'invalid-cpf');
+      assert.ok(!error.message.includes(cpf));
+      return true;
+    });
+  }
+
+  await assert.rejects(service.register(dp, { ...SYNTHETIC, companyCode: 'X'.repeat(21) }, 'c'), { code: 'too-long' });
 });
 
 test('F39-TC-005 unidade segue a política injetada: obrigatória ou pendente (P-34)', async () => {
@@ -127,6 +146,45 @@ test('F39-TC-006 unicidade pela chave da política, sem chave fixa no código', 
   await composite.service.register(composite.dp, SYNTHETIC, 'c1');
   const second = await composite.service.register(composite.dp, { ...SYNTHETIC, unit: 'Unidade Sintética B' }, 'c2');
   assert.equal(second.registration, 'T-0001');
+});
+
+test('F39-TC-021 chave CPF + empresa (D55): mesmo CPF em outra empresa é outro vínculo; na mesma empresa é repetido', async () => {
+  const { service, dp } = await setup({ keyOf: collaboratorKey });
+  await service.register(dp, SYNTHETIC, 'c1');
+  const other = await service.register(dp, { ...SYNTHETIC, companyCode: 'FIC-02', registration: 'T-0100' }, 'c2');
+  assert.equal(other.cpf, '00000000191');
+  await assert.rejects(service.register(dp, { ...SYNTHETIC, cpf: '00000000191', registration: 'T-0200' }, 'c3'), {
+    code: 'duplicate-key',
+  });
+  const second = await service.register(dp, { ...SYNTHETIC, cpf: fictitiousCpf(2) }, 'c4');
+  assert.equal(second.registration, 'T-0001'); // matrícula repetida não é a chave (conferência no item 5)
+});
+
+test('F39-TC-022 trocar o CPF exige "CPF do colaborador × ver" (P-83); os demais campos não', async () => {
+  const world = await createAccessWorld();
+  const store = createMemoryCollaboratorStore();
+  // Mesmo autorizador, mas sem a permissão do CPF (grupo que edita sem ver o CPF).
+  const authorizer = {
+    ensure: async (identity, module, action) => {
+      if (module === 'collaborator-cpf') throw new AccessDeniedError();
+      return world.authorizer.ensure(identity, module, action);
+    },
+    can: async (identity, module, action) => module !== 'collaborator-cpf' && world.authorizer.can(identity, module, action),
+  };
+  const service = createCollaboratorService({
+    store,
+    authorizer,
+    gate: world.gate,
+    audit: world.audit,
+    newId: sequentialIds('colab'),
+    keyOf: collaboratorKey,
+    unitRequired: false,
+  });
+  const dp = world.identity('dp');
+  const created = await service.register(dp, SYNTHETIC, 'c1');
+  await assert.rejects(service.update(dp, created.id, { cpf: fictitiousCpf(2) }, 1, 'c2'), AccessDeniedError);
+  const same = await service.update(dp, created.id, { cpf: '000.000.001-91', jobFunction: 'Conferente' }, 1, 'c3');
+  assert.deepEqual([same.cpf, same.jobFunction, same.version], ['00000000191', 'Conferente', 2]);
 });
 
 test('F39-TC-007 situação: ativo ↔ afastado pela edição; desligar só pela ação própria', async () => {

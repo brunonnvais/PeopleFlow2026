@@ -38,6 +38,9 @@ export const INITIAL_GRANTS = Object.freeze([
   // F38/P-51 [DECISÃO PROVISÓRIA até o organograma (1.1)]: ADMIN e RH também veem a lista de colaboradores (o DP já vê, F39).
   ...grants('ADMIN', 'collaborators', ['view'], 'P-51 (provisória)'),
   ...grants('RH', 'collaborators', ['view'], 'P-51 (provisória)'),
+  // P-83 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b2): DP e RH veem o CPF sem máscara (o DP cadastra; o RH aprova dados pessoais, A2).
+  ...grants('DP', 'collaborator-cpf', ['view'], 'P-83 (assunção)'),
+  ...grants('RH', 'collaborator-cpf', ['view'], 'P-83 (assunção)'),
   // F-07/P-56 [DECISÃO PROVISÓRIA até decisão do Tadeu/RH]: só o DP exporta o CSV de colaboradores.
   ...grants('DP', 'collaborators', ['export'], 'F-07; P-56 (provisória)'),
   // F37/P-40 [DECISÃO PROVISÓRIA do Bruno, pendente do Tadeu]: ADMIN e DP veem a trilha (histórico de alterações).

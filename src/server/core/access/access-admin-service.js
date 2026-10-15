@@ -92,6 +92,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         module: entry.module,
         label: entry.label,
         sensitive: entry.sensitive,
+        sensitiveNote: entry.sensitiveNote,
         actions: entry.actions.map((action) => ({ action, granted: granted.has(`${entry.module}|${action}`) })),
       }));
       return {

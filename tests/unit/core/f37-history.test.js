@@ -14,10 +14,16 @@ const base = {
   context: { gate: 'provisional-direct', actorLogin: 'dp.ficticio' },
 };
 const snapshot = {
+  cpf: '00000000191',
+  companyCode: 'FIC-01',
+  name: 'Pessoa Fictícia 001',
   registration: 'qa-f39-01',
   admissionDate: '2025-03-10',
   jobFunction: 'Conferente',
   employmentType: 'CLT',
+  costCenter: 'FIC.01.001',
+  department: 'Armazenagem',
+  shift: '1º turno',
   unit: null,
   status: 'active',
 };
@@ -37,14 +43,32 @@ test('F37-TC-021 cadastro mostra os valores iniciais com os rótulos e formatos 
     operacao: 'Cadastro',
     aplicadaDireto: true,
     mudancas: [
+      { campo: 'Nome', antes: null, depois: 'Pessoa Fictícia 001' },
+      { campo: 'CPF', antes: null, depois: '***.000.001-**' },
+      { campo: 'Empresa', antes: null, depois: 'FIC-01' },
       { campo: 'Matrícula', antes: null, depois: 'qa-f39-01' },
       { campo: 'Admissão', antes: null, depois: '10/03/2025' },
       { campo: 'Função', antes: null, depois: 'Conferente' },
       { campo: 'Vínculo', antes: null, depois: 'CLT' },
+      { campo: 'Centro de custo', antes: null, depois: 'FIC.01.001' },
+      { campo: 'Departamento', antes: null, depois: 'Armazenagem' },
+      { campo: 'Turno', antes: null, depois: '1º turno' },
       { campo: 'Unidade', antes: null, depois: '—' },
       { campo: 'Situação', antes: null, depois: 'Ativo' },
     ],
   });
+});
+
+test('F37-TC-025 CPF no histórico: mascarado para quem não tem "CPF do colaborador × ver"; formatado para quem tem (P-83)', () => {
+  const entry = { ...base, operation: 'update', before: snapshot, after: { ...snapshot, cpf: '00000000272' } };
+  assert.deepEqual(presentHistoryEntry(entry, 'x').mudancas, [{ campo: 'CPF', antes: '***.000.001-**', depois: '***.000.002-**' }]);
+  assert.deepEqual(presentHistoryEntry(entry, 'x', { canSeeCpf: true }).mudancas, [
+    { campo: 'CPF', antes: '000.000.001-91', depois: '000.000.002-72' },
+  ]);
+  // Registro anterior ao b2 (sem os campos novos): vazio "—", nunca erro.
+  const legacy = { ...snapshot, cpf: undefined, name: undefined };
+  const created = presentHistoryEntry({ ...base, operation: 'create', before: null, after: legacy }, 'x');
+  assert.equal(created.mudancas.find((change) => change.campo === 'CPF').depois, '—');
 });
 
 test('F37-TC-022 alteração e desligamento: só os campos que mudaram, de → para; nunca o valor técnico', () => {

@@ -1,7 +1,7 @@
 // F39 — Detalhe, cadastro, edição e desligamento do colaborador (plano docs/planos/f39-cadastro.md). Sem regra de negócio:
 // validação, permissões, portão D10 e auditoria são do servidor. A tela só mostra o que o servidor diz (inclusive o modo
 // da D10) e nunca declara a D10 cumprida. Campos só os da v2.1 (F39): matrícula, admissão, função, vínculo, unidade e
-// situação — nome e CPF não existem no cadastro (P-17, P-58).
+// situação — e, desde a v2.4 (b2), nome, CPF (restrito: mascarado sem a permissão), empresa, centro de custo, departamento e turno.
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -10,11 +10,18 @@ import { requestJson } from '../api.js';
 import { d10Notice, writesBlocked } from '../components/d10.js';
 import { historySection } from '../components/history.js';
 
+// Mesma ordem das mensagens do servidor (o resumo de erros e o foco seguem a ordem dos campos): a chave CPF + empresa primeiro.
 const FIELDS = Object.freeze([
+  { key: 'cpf', label: 'CPF', type: 'text', required: true, hint: '11 dígitos, com ou sem pontuação.', max: '14' },
+  { key: 'empresa', label: 'Código da empresa', type: 'text', required: true, max: '20' },
+  { key: 'nome', label: 'Nome', type: 'text', required: true },
   { key: 'matricula', label: 'Matrícula', type: 'text', required: true },
   { key: 'admissao', label: 'Admissão', type: 'date', required: true },
   { key: 'funcao', label: 'Função', type: 'text', required: true },
   { key: 'vinculo', label: 'Vínculo', type: 'text', required: true },
+  { key: 'centroCusto', label: 'Centro de custo', type: 'text', required: true },
+  { key: 'departamento', label: 'Departamento', type: 'text', required: true },
+  { key: 'turno', label: 'Turno', type: 'text', required: true },
   {
     key: 'unidade',
     label: 'Unidade',
@@ -65,7 +72,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
       return;
     }
 
-    title.textContent = `Colaborador ${data.matricula}`;
+    title.textContent = `Colaborador ${data.nome ?? data.matricula}`;
     const list = el('dl', { class: 'pf-details' });
     for (const field of FIELDS) {
       const value = field.type === 'date' ? formatDate(data[field.key]) : (data[field.key] ?? '—');
@@ -99,7 +106,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
     const confirm = el('button', { type: 'button', class: 'pf-button pf-button--danger' }, ['Desligar']);
     const cancel = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
     const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-desligar-titulo' }, [
-      el('h2', { id: 'pf-desligar-titulo' }, [`Desligar o colaborador ${data.matricula}?`]),
+      el('h2', { id: 'pf-desligar-titulo' }, [`Desligar ${data.nome ?? 'o colaborador'} (matrícula ${data.matricula})?`]),
       el('p', {}, ['A situação passa a "Desligado". Nesta fase não há data nem motivo do desligamento (P-38).']),
       d10Notice(user?.d10),
       message,
@@ -165,7 +172,7 @@ export function collaboratorFormPage(id, { user, navigate }) {
       return;
     }
 
-    title.textContent = `Editar colaborador ${body.matricula}`;
+    title.textContent = `Editar colaborador ${body.nome ?? body.matricula}`;
     render(body, body.versao);
   }
 
@@ -177,11 +184,22 @@ export function collaboratorFormPage(id, { user, navigate }) {
       const inputId = `pf-campo-${field.key}`;
       const errorId = `${inputId}-erro`;
       const hintId = `${inputId}-dica`;
+      // CPF na edição sem "CPF do colaborador × ver" (P-83): mostrado mascarado, só leitura, e não reenviado.
+      if (field.key === 'cpf' && !isNew && values.podeVerCpf !== true) {
+        form.append(
+          el('div', { class: 'pf-field' }, [
+            el('span', { class: 'pf-field-label' }, [field.label]),
+            el('p', { id: inputId, class: 'pf-field-static' }, [values.cpf ?? '—']),
+          ]),
+        );
+        continue;
+      }
+
       const input = el('input', {
         id: inputId,
         name: field.key,
         type: field.type,
-        maxlength: field.type === 'text' ? '200' : '10',
+        maxlength: field.max ?? (field.type === 'text' ? '200' : '10'),
         value: values[field.key] ?? '',
         'aria-describedby': [field.hint ? hintId : null, errorId].filter(Boolean).join(' '),
         ...(field.required ? { 'aria-required': 'true' } : {}),
@@ -255,7 +273,7 @@ export function collaboratorFormPage(id, { user, navigate }) {
       for (const key of Object.keys(inputs)) clearError(key);
       summary.clear();
       const payload = {};
-      for (const field of FIELDS) payload[field.key] = inputs[field.key].value;
+      for (const field of FIELDS) if (inputs[field.key]) payload[field.key] = inputs[field.key].value;
       payload.situacao = inputs.situacao ? inputs.situacao.value : 'desligado';
       if (!isNew) payload.versao = version;
 

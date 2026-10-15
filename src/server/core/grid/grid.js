@@ -34,7 +34,9 @@ export class ExportTooLargeError extends DomainError {
 /**
  * Define o catálogo de uma listagem. Erro aqui é de programação (catálogo malformado), não de usuário.
  * Coluna: { key, label, type: 'text'|'date'|'list'|'number', field, sortable = true, filter = false, searchable = false,
- *           principal = false, options?: [{ value, stored, label }] (lista), requires?: { module, action } (sigilo) }
+ *           principal = false, digitsOnly = false (filtro compara só os dígitos), nowrap = false (valor não quebra linha),
+ *           options?: [{ value, stored, label }] (lista),
+ *           requires?: { module, action } (sigilo) }
  * @param {{ id: string, columns: object[], defaultSort: { key: string, direction?: 'asc'|'desc' } }} definition
  */
 export function defineGrid({ id, columns, defaultSort }) {
@@ -53,6 +55,9 @@ export function defineGrid({ id, columns, defaultSort }) {
     if (!COLUMN_TYPES.includes(type)) throw new Error(`Grid ${id}: tipo inválido na coluna ${key}.`);
     if (column.searchable && type !== 'text') throw new Error(`Grid ${id}: só coluna de texto é pesquisável (${key}).`);
     if (column.filter && type === 'number') throw new Error(`Grid ${id}: coluna numérica não tem filtro (${key}).`);
+    if (column.digitsOnly && (type !== 'text' || column.searchable)) {
+      throw new Error(`Grid ${id}: "só dígitos" é para coluna de texto fora da busca (${key}).`);
+    }
     if (type === 'list') {
       const values = (column.options ?? []).map((option) => option.value);
       if (values.length === 0 || new Set(values).size !== values.length) throw new Error(`Grid ${id}: opções inválidas em ${key}.`);
@@ -68,6 +73,8 @@ export function defineGrid({ id, columns, defaultSort }) {
       filter: column.filter === true,
       searchable: column.searchable === true,
       principal: column.principal === true,
+      digitsOnly: column.digitsOnly === true,
+      nowrap: column.nowrap === true,
       options: type === 'list' ? Object.freeze(column.options.map((option) => Object.freeze({ ...option }))) : undefined,
       requires: column.requires ? Object.freeze({ ...column.requires }) : undefined,
     });
@@ -200,7 +207,10 @@ export function parseGridQuery(entries, columns, { defaultSort, paged = true }) 
         });
         if (stored.length > 0) filters.push({ key: column.key, field: column.field, type: 'list', values: stored });
       } else {
-        const value = queryText(single(name), name);
+        const typed = queryText(single(name), name);
+        // Coluna gravada só com dígitos (ex.: CPF): a pontuação digitada é ignorada; texto sem nenhum dígito é recusado.
+        const value = column.digitsOnly ? typed.replace(/\D/g, '') : typed;
+        if (typed !== '' && value === '') throw invalid('invalid-filter-value', 'Use só números neste filtro.', name);
         if (value !== '') filters.push({ key: column.key, field: column.field, type: 'text', value });
       }
     } else {

@@ -171,10 +171,16 @@ export function importPreviewPage(id, { user }) {
     if (rows.length === 0) return el('section', {}, [heading, stateView('empty', 'Nenhuma linha válida no arquivo.')]);
     const columns = [
       ['Linha', (row) => String(row.linha)],
+      ['Nome', (row) => row.nome ?? '—'],
+      ['CPF', (row) => row.cpf ?? '—'],
+      ['Empresa', (row) => row.empresa ?? '—'],
       ['Matrícula', (row) => row.matricula],
       ['Admissão', (row) => formatDate(row.admissao)],
       ['Função', (row) => row.funcao],
       ['Vínculo', (row) => row.vinculo],
+      ['Centro de custo', (row) => row.centroCusto ?? '—'],
+      ['Departamento', (row) => row.departamento ?? '—'],
+      ['Turno', (row) => row.turno ?? '—'],
       ['Unidade', (row) => row.unidade ?? '—'],
       ['Situação', (row) => STATUS_LABELS[row.situacao] ?? '—'],
       ['Na importação', (row) => (row.situacaoNaImportacao === 'nova' ? 'Nova' : 'Já cadastrada')],

@@ -2,6 +2,7 @@
 // Identidade técnica opaca (id gerado). A CHAVE FUNCIONAL é política injetada obrigatória (P-24, P-32): o código não escolhe.
 import { randomUUID } from 'node:crypto';
 import { assertEditTransition, assertInitialStatus, buildCollaboratorData, COLLABORATOR_FIELDS } from './collaborator.js';
+import { CPF_PERMISSION } from './collaborator-grid.js';
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, ValidationError, requirePolicy } from '../shared/errors.js';
 
@@ -106,6 +107,12 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
       // registra trilha e não incrementa a versão — salvar sem mudança não polui a auditoria (QA de 09/10/2026).
       if (Object.keys(COLLABORATOR_FIELDS).every((field) => (before[field] ?? null) === (data[field] ?? null))) {
         return before;
+      }
+
+      // Trocar o CPF exige poder vê-lo (P-83): quem só vê o CPF mascarado não o sobrescreve às cegas nem usa a recusa
+      // de chave repetida para descobrir CPFs cadastrados. [DECISÃO TÉCNICA DE SEGURANÇA]
+      if (data.cpf !== (before.cpf ?? null)) {
+        await authorizer.ensure(identity, CPF_PERMISSION.module, CPF_PERMISSION.action);
       }
 
       const key = functionalKey(data);

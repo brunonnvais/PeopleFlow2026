@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { csvRow } from '../../src/server/core/grid/csv.js';
 import { withCollaboratorServer } from './../helpers/collaborator-http.js';
+import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 
 const text = (key) => ({ key, label: key, type: 'text' });
 
@@ -21,6 +22,7 @@ test('CSV-TC-002 colaboradores (F38): função "=1+1" e unidade "@SOMA" saem neu
   await withCollaboratorServer(
     async ({ send, get }) => {
       const created = await send('POST', '/api/colaboradores', 'dp', {
+        ...payrollApiFields(200),
         matricula: 'FIC-FORMULA',
         admissao: '2025-02-03',
         funcao: '=1+1',

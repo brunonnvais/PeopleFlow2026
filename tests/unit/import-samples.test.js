@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { importSamples } from '../../scripts/lib/import-samples.js';
 import { fictitiousCollaborators } from '../../scripts/lib/fictitious-collaborators.js';
+import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
+import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
 import { filesInScannedDirs, IGNORED_DIRS_SCANNED } from '../../scripts/secret-scan.js';
 import { isValidCpf } from '../../src/server/core/shared/values.js';
 import { withCollaboratorServer } from './../helpers/collaborator-http.js';
@@ -14,27 +16,32 @@ import { withCollaboratorServer } from './../helpers/collaborator-http.js';
 const PREVIEW = '/api/importacoes/colaboradores/previa';
 const byName = Object.fromEntries(importSamples().map((sample) => [sample.name, sample]));
 
-test('F40-TC-050 exemplos: só matrículas fictícias; CPF só no cenário de erro e com dígito inválido', () => {
+test('F40-TC-050 exemplos: CPF válido só na faixa fictícia 000.0xx (fictitiousCpf); fora dela, só com dígito inválido', () => {
+  let invalid = 0;
   for (const sample of importSamples()) {
-    const text = sample.bytes.toString('utf8');
-    const header = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).split(/\r\n/)[0];
-    if (sample.name === '02-erros-por-linha.csv') {
-      const cpfs = text.match(/\d{3}\.\d{3}\.\d{3}-\d{2}/g);
-      assert.ok(cpfs.length > 0 && cpfs.every((cpf) => !isValidCpf(cpf)), 'CPF de exemplo sempre com dígito inválido');
-    } else {
-      assert.ok(!/(^|;)cpf(;|$)/.test(header), `${sample.name} sem coluna CPF`);
+    const text = sample.bytes.toString('latin1'); // só dígitos e pontuação interessam aqui
+    const cpfs = text.match(/(?<![\d.])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![\d.])/g) ?? [];
+    for (const cpf of cpfs) {
+      if (isValidCpf(cpf)) {
+        assert.ok(cpf.replace(/\D/g, '').startsWith('0000'), `${sample.name}: CPF válido fora da faixa fictícia`);
+      } else {
+        invalid += 1;
+      }
     }
   }
+
+  assert.equal(invalid, 1); // o CPF com dígito errado do cenário 02
 });
 
 test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nada é gravado)', async () => {
+  // Repositório só com os colaboradores do seed fictício de desenvolvimento usados no cenário "contra o banco".
+  const seeded = createMemoryCollaboratorStore();
+  for (const { input } of fictitiousCollaborators(4).slice(1)) {
+    await seeded.insert({ id: `seed-${input.registration}`, ...input, version: 1 }, collaboratorKey(input));
+  }
+
   await withCollaboratorServer(
     async ({ upload, get, store }) => {
-      // Os colaboradores do seed fictício de desenvolvimento usados no cenário "contra o banco".
-      for (const { input } of fictitiousCollaborators(4).slice(1)) {
-        await store.insert({ id: `seed-${input.registration}`, ...input, version: 1 }, input.registration);
-      }
-
       const before = (await store.list()).length;
       const send = (name) => upload(PREVIEW, 'dp', byName[name].bytes, { fileName: name });
       const report = async (id) => (await (await get(`/api/importacoes/${id}/relatorio?tamanho=25`, 'dp')).json()).itens;
@@ -54,21 +61,24 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
           [7, 'cpf', 'erro'],
           [8, null, 'erro'],
           [9, 'situação', 'erro'],
+          [10, 'cpf', 'erro'],
+          [11, 'código da empresa', 'erro'],
         ],
       );
       assert.equal(errors.totais.novas, 1);
 
-      const repeated = await (await send('03-matriculas-repetidas.csv')).json();
-      assert.deepEqual(repeated.totais, { linhas: 10, novas: 1, jaCadastradas: 2, comErro: 7, linhasEmBranco: 0, colunasIgnoradas: 0 });
+      const repeated = await (await send('03-chaves-repetidas.csv')).json();
+      assert.deepEqual(repeated.totais, { linhas: 11, novas: 2, jaCadastradas: 2, comErro: 7, linhasEmBranco: 0, colunasIgnoradas: 0 });
       const repeatedItems = await report(repeated.id);
+      const reasonOf = (line) => repeatedItems.find((item) => item.linha === line).motivo;
       assert.deepEqual(
         repeatedItems.filter((item) => item.tipo === 'aviso').map((item) => item.linha),
-        [9, 10],
+        [10, 11],
       );
-      assert.equal(
-        repeatedItems.find((item) => item.linha === 11).motivo,
-        'Matrícula já cadastrada com outra grafia (maiúsculas/minúsculas).',
-      );
+      assert.equal(reasonOf(2), 'Chave (CPF + empresa) repetida em outra linha do arquivo com outra grafia (linhas 2, 3).');
+      assert.equal(reasonOf(4), 'Chave (CPF + empresa) repetida em outra linha do arquivo (linhas 4, 5).');
+      assert.match(reasonOf(6), /linhas 6, 7/);
+      assert.equal(reasonOf(12), 'Chave (CPF + empresa) já cadastrada com outra grafia (maiúsculas/minúsculas).');
 
       for (const [name, status, message] of [
         ['04-coluna-obrigatoria-faltando.csv', 400, /Colunas obrigatórias ausentes: vínculo/],
@@ -84,14 +94,14 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
       }
 
       const quoted = await (await send('08-aspas-quebras-e-colunas-extras.csv')).json();
-      assert.deepEqual(quoted.colunasIgnoradas, ['nome', '=1+1']);
+      assert.deepEqual(quoted.colunasIgnoradas, ['observação', '=1+1']);
       assert.equal(quoted.previa[0].funcao, 'Conferente; turno A');
       assert.equal(quoted.previa[1].funcao, 'Líder "B"');
       assert.equal(quoted.previa[1].unidade, 'Unidade Fictícia Bloco 2'); // quebra dentro de aspas normalizada pelo cadastro
       assert.deepEqual(
         (await report(quoted.id)).map((item) => [item.linha, item.tipo, item.coluna]),
         [
-          [1, 'aviso', 'nome'],
+          [1, 'aviso', 'observação'],
           [1, 'aviso', '=1+1'],
           [4, 'erro', 'admissão'], // a 3ª linha de dados continua sendo a linha 4, apesar da quebra dentro de aspas
         ],
@@ -99,7 +109,7 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
 
       assert.equal((await store.list()).length, before);
     },
-    { writable: true },
+    { writable: true, store: seeded },
   );
 });
 

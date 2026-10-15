@@ -1,5 +1,5 @@
 // F38 × F39 — lista de colaboradores no navegador real (Edge), sobre o servidor real e o banco de TESTE pf_test_e2e com
-// 30 colaboradores FICTÍCIOS (F-0001…F-0030; afastados: 7, 14, 21, 28; desligados: 9, 18, 27; "Unidade São João": 3, 8,
+// 30 colaboradores FICTÍCIOS (F-0001…F-0030, "Pessoa Fictícia 001…030"; ordem padrão por nome; afastados: 7, 14, 21, 28; desligados: 9, 18, 27; "Unidade São João": 3, 8,
 // 13, 18, 23, 28). UM clique = UM clique; sem retry. Critérios: docs/planos/f38-grid-padrao.md (F38-AC-xx).
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
@@ -50,7 +50,7 @@ test.describe('lista de colaboradores (DP)', () => {
     await expect(page).toHaveTitle('Colaboradores · PeopleFlow');
     await expect(rows(page)).toHaveCount(25);
     await expect(page.locator('.pf-grid-summary')).toHaveText('1–25 de 30');
-    await expect(firstCell(page)).toHaveText('F-0001');
+    await expect(firstCell(page)).toHaveText('Pessoa Fictícia 001'); // ordem padrão: nome (b2)
     await page.getByRole('button', { name: 'Próxima ›' }).click();
     await expect(page).toHaveURL(/pagina=2/);
     await expect(rows(page)).toHaveCount(5);
@@ -60,15 +60,19 @@ test.describe('lista de colaboradores (DP)', () => {
 
   test('cabeçalho ordena no servidor, indica a ordem (aria-sort) e mantém o foco; teclado funciona', async ({ page }) => {
     await openList(page);
-    const header = page.getByRole('button', { name: /^Matrícula/ });
+    const header = page.getByRole('button', { name: /^Nome/ });
     await header.click();
-    await expect(page).toHaveURL(/ordem=matricula&direcao=desc/);
-    await expect(firstCell(page)).toHaveText('F-0030');
-    await expect(page.locator('th', { has: page.getByRole('button', { name: /^Matrícula/ }) })).toHaveAttribute('aria-sort', 'descending');
-    await expect(page.getByRole('button', { name: /^Matrícula/ })).toBeFocused();
+    await expect(page).toHaveURL(/ordem=nome&direcao=desc/);
+    await expect(firstCell(page)).toHaveText('Pessoa Fictícia 030');
+    await expect(page.locator('th', { has: page.getByRole('button', { name: /^Nome/ }) })).toHaveAttribute('aria-sort', 'descending');
+    await expect(page.getByRole('button', { name: /^Nome/ })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/direcao=asc/);
-    await expect(firstCell(page)).toHaveText('F-0001');
+    await expect(firstCell(page)).toHaveText('Pessoa Fictícia 001');
+    // Outra coluna começa em ordem crescente.
+    await page.getByRole('button', { name: /^Matrícula/ }).click();
+    await expect(page).toHaveURL(/ordem=matricula&direcao=asc/);
+    await expect(rows(page).first().locator('td').nth(1)).toHaveText('F-0001');
   });
 
   test('busca com lupa só aplica com Enter/Filtrar; ignora acento e maiúscula', async ({ page }) => {
@@ -127,7 +131,7 @@ test.describe('lista de colaboradores (DP)', () => {
     await expect(page.locator('.pf-grid-summary')).toHaveText('1–3 de 3');
     await page.waitForTimeout(1800); // a resposta lenta chega depois e é descartada
     await expect(page.locator('.pf-grid-summary')).toHaveText('1–3 de 3');
-    await expect(page.locator('.pf-grid-table tbody td:nth-child(3)').first()).toHaveText('Porteiro');
+    await expect(page.locator('.pf-grid-table tbody td[data-label="Função"]').first()).toHaveText('Porteiro');
   });
 
   test('erro do servidor: mensagem explícita e "Tentar novamente" que de fato recarrega', async ({ page }) => {
@@ -146,10 +150,10 @@ test.describe('lista de colaboradores (DP)', () => {
     expect(download.suggestedFilename()).toMatch(/^peopleflow-colaboradores-\d{4}-\d{2}-\d{2}\.csv$/);
     const text = await readFile(await download.path(), 'utf8');
     expect(text.split('\r\n')).toEqual([
-      '﻿Matrícula;Admissão;Função;Vínculo;Unidade;Situação',
-      expect.stringMatching(/^F-0009;/),
-      expect.stringMatching(/^F-0018;/),
-      expect.stringMatching(/^F-0027;/),
+      '﻿Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Vínculo;Unidade;Situação',
+      expect.stringMatching(/^Pessoa Fictícia 009;F-0009;FIC-02;000\.000\.009-/), // o DP vê o CPF (P-83)
+      expect.stringMatching(/^Pessoa Fictícia 018;F-0018;FIC-02;/),
+      expect.stringMatching(/^Pessoa Fictícia 027;F-0027;FIC-02;/),
       '',
     ]);
 
@@ -198,13 +202,13 @@ test.describe('celular 390×844', () => {
     await openList(page, '?tamanho=5');
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
     const card = rows(page).first();
-    await expect(card.locator('td').first()).toHaveText('F-0001');
+    await expect(card.locator('td').first()).toHaveText('Pessoa Fictícia 001');
     expect(
       await card
         .locator('td')
         .nth(1)
         .evaluate((td) => getComputedStyle(td, '::before').content),
-    ).toBe('"Admissão"');
+    ).toBe('"Matrícula"');
     const small = await page.$$eval(
       '.pf-grid button, .pf-grid input, .pf-grid select',
       (targets) =>
@@ -216,7 +220,7 @@ test.describe('celular 390×844', () => {
     expect(small).toBe(0);
     await page.getByLabel('Direção').selectOption('desc');
     await expect(page).toHaveURL(/direcao=desc/);
-    await expect(rows(page).first().locator('td').first()).toHaveText('F-0030');
+    await expect(rows(page).first().locator('td').first()).toHaveText('Pessoa Fictícia 030');
   });
 });
 
@@ -230,7 +234,7 @@ test.describe('painel de filtros em telas largas', () => {
       const heights = await page.$$eval('.pf-grid-filters input:not([type="checkbox"])', (inputs) =>
         inputs.map((input) => Math.round(input.getBoundingClientRect().height)),
       );
-      expect(heights.length).toBe(6);
+      expect(heights.length).toBe(12); // 10 campos de texto (com o CPF, que o DP vê) + admissão de/até
       expect(new Set(heights)).toEqual(new Set([44]));
     });
   }

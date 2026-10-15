@@ -27,12 +27,21 @@ export const MODULES = Object.freeze({
     feature: 'F39',
     actions: Object.freeze(['view', 'create', 'edit', 'export']),
   }),
+  // CPF sem máscara (v2.4, 39: "o CPF é guardado no cadastro, com acesso restrito"). Quem recebe: P-83 (assunção, b2).
+  'collaborator-cpf': Object.freeze({
+    label: 'CPF do colaborador',
+    feature: 'F39',
+    sensitive: true,
+    sensitiveNote: 'Permissão sensível: mostra o CPF completo. Quem a recebe é provisório (P-83).',
+    actions: Object.freeze(['view']),
+  }),
   audit: Object.freeze({ label: 'Auditoria', feature: 'F37', actions: Object.freeze(['view']) }),
   // Ver valores sensíveis na leitura da trilha (antes/depois). [ASSUNÇÃO TÉCNICA TEMPORÁRIA]: quem recebe está em aberto (P-48, D25).
   'audit-sensitive': Object.freeze({
     label: 'Valores sensíveis da auditoria',
     feature: 'F37',
     sensitive: true,
+    sensitiveNote: 'Permissão sensível: quem pode ver valores sensíveis ainda não foi definido (P-48).',
     actions: Object.freeze(['view']),
   }),
   parameters: Object.freeze({ label: 'Parametrização', feature: 'F36', actions: Object.freeze(['view', 'edit']) }),
@@ -45,7 +54,13 @@ export const MODULES = Object.freeze({
 /** Matriz da tela de perfis: módulo × ações usadas, na ordem do catálogo. */
 export const PERMISSION_MATRIX = Object.freeze(
   Object.entries(MODULES).map(([module, entry]) =>
-    Object.freeze({ module, label: entry.label, sensitive: entry.sensitive === true, actions: entry.actions }),
+    Object.freeze({
+      module,
+      label: entry.label,
+      sensitive: entry.sensitive === true,
+      sensitiveNote: entry.sensitiveNote ?? null, // aviso mostrado na tela de perfis ao marcar (só texto; não cria regra)
+      actions: entry.actions,
+    }),
   ),
 );
 

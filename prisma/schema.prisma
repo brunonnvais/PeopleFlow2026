@@ -98,10 +98,17 @@ model ParameterValue {
 model Collaborator {
   id             String   @id @db.VarChar(36)
   functionalKey  String   @unique @map("functional_key") @db.VarChar(255)
+  // b2 (v2.4): campos da folha. Vazios só nos registros antigos; a aplicação exige (P-84). CPF só com os dígitos.
+  cpf            String?  @db.Char(11)
+  companyCode    String?  @map("company_code") @db.VarChar(20)
+  name           String?  @db.VarChar(200)
   registration   String   @db.VarChar(200)
   admissionDate  DateTime @map("admission_date") @db.Date
   jobFunction    String   @map("job_function") @db.VarChar(200)
   employmentType String   @map("employment_type") @db.VarChar(200)
+  costCenter     String?  @map("cost_center") @db.VarChar(200)
+  department     String?  @db.VarChar(200)
+  shift          String?  @db.VarChar(200)
   unit           String?  @db.VarChar(200)
   status         String   @db.VarChar(16)
   version        Int

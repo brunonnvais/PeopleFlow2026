@@ -220,3 +220,24 @@ test('F38-TC-013 nome do arquivo e erro de exportação grande com mensagem clar
   assert.equal(error.message, 'A exportação teria 12.345 linhas; o limite é 10.000. Use a busca ou os filtros para reduzir a lista.');
   assert.deepEqual(error.details, { total: 12345, limit: 10000 });
 });
+
+test('F38-TC-014 coluna "só dígitos" (ex.: CPF): filtro ignora a pontuação; sem dígito é recusado; só em texto fora da busca', () => {
+  const grid = defineGrid({
+    id: 'digitos',
+    columns: [
+      { key: 'nome', label: 'Nome', type: 'text', field: 'name', filter: true, searchable: true },
+      { key: 'cpf', label: 'CPF', type: 'text', field: 'cpf', filter: true, digitsOnly: true },
+    ],
+    defaultSort: { key: 'nome' },
+  });
+  const query = (text) => parseGridQuery(new URLSearchParams(text), grid.columns, { defaultSort: grid.defaultSort });
+  assert.deepEqual(query('filtro.cpf=000.000.001-91').filters, [{ key: 'cpf', field: 'cpf', type: 'text', value: '00000000191' }]);
+  assert.deepEqual(query('filtro.cpf=%20%20').filters, []);
+  assert.throws(() => query('filtro.cpf=abc'), { code: 'invalid-filter-value' });
+  const column = (extra) => ({ key: 'cpf', label: 'CPF', field: 'cpf', digitsOnly: true, ...extra });
+  assert.throws(() => defineGrid({ id: 'x', columns: [column({ type: 'date' })], defaultSort: { key: 'cpf' } }), /só dígitos/);
+  assert.throws(
+    () => defineGrid({ id: 'x', columns: [column({ type: 'text', searchable: true })], defaultSort: { key: 'cpf' } }),
+    /só dígitos/,
+  );
+});

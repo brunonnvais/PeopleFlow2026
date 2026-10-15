@@ -21,7 +21,10 @@ function display(column, value) {
 
 /** Classe da célula: principal (título do cartão) e sem quebra para datas e listas (ex.: "08/02/2016", "Afastado"). */
 const cellClass = (column) =>
-  [column.principal ? 'pf-grid-principal' : '', ['data', 'lista', 'numero'].includes(column.tipo) ? 'pf-grid-nowrap' : '']
+  [
+    column.principal ? 'pf-grid-principal' : '',
+    column.semQuebra || ['data', 'lista', 'numero'].includes(column.tipo) ? 'pf-grid-nowrap' : '',
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -303,7 +306,7 @@ export function createGrid({
   }
 
   function headerCell(column, sort) {
-    if (!column.classificavel) return el('th', { scope: 'col' }, [column.rotulo]);
+    if (!column.classificavel) return el('th', { scope: 'col', class: 'pf-grid-th-static' }, [column.rotulo]);
     const active = sort.coluna === column.chave;
     const next = active && sort.direcao === 'asc' ? 'desc' : 'asc';
     const button = el('button', { type: 'button', class: 'pf-grid-sort', 'data-sort': column.chave }, [

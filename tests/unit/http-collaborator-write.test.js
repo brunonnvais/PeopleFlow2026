@@ -1,12 +1,15 @@
 // F39 — detalhe, cadastrar, editar e desligar sobre HTTP (sessão real, seed de F35, repositórios em memória).
-// Só o DP escreve (F39); ADMIN e RH só leem (P-51); GESTOR e COLABORADOR → 403. Dados SINTÉTICOS; políticas de TESTE
-// (chave = matrícula, unidade opcional) — P-24/P-34 continuam em aberto.
+// Só o DP escreve (F39); ADMIN e RH só leem (P-51); GESTOR e COLABORADOR → 403. Dados FICTÍCIOS. Chave CPF + empresa
+// (v2.4, D55); unidade opcional = política de TESTE (P-34). CPF sem máscara só para DP e RH (P-83, assunção).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApprovalRequiredGate } from '../../src/server/core/audit/change-gate.js';
 import { withCollaboratorServer } from '../helpers/collaborator-http.js';
+import { fictitiousCpf, payrollApiFields } from '../helpers/collaborator-fixtures.js';
+import { formatCpf } from '../../src/server/core/shared/values.js';
 
 const NEW = {
+  ...payrollApiFields(100, { cpf: formatCpf(fictitiousCpf(100)), nome: 'Pessoa Fictícia Nova' }),
   matricula: 'N-0100',
   admissao: '2025-02-03',
   funcao: 'Conferente',
@@ -20,19 +23,31 @@ test('F39-TC-050 detalhe: ADMIN, RH e DP veem (só o DP pode editar); GESTOR 403
     const dp = await (await get('/api/colaboradores/c2', 'dp')).json();
     assert.deepEqual(dp, {
       id: 'c2',
+      cpf: '000.000.002-72',
+      podeVerCpf: true,
+      empresa: 'FIC-01',
+      nome: 'Pessoa Fictícia 002',
       matricula: 'T-002',
       admissao: '2024-03-01',
       funcao: 'Função',
       vinculo: 'CLT',
+      centroCusto: 'FIC.01.001',
+      departamento: 'Armazenagem',
+      turno: '1º turno',
       unidade: 'Unidade A',
       situacao: 'afastado',
       versao: 1,
       podeEditar: true,
     });
-    for (const key of ['admin', 'rh']) {
+    for (const [key, cpf, podeVerCpf] of [
+      ['admin', '***.000.002-**', false],
+      ['rh', '000.000.002-72', true],
+    ]) {
       const response = await get('/api/colaboradores/c2', key);
       assert.equal(response.status, 200, key);
-      assert.equal((await response.json()).podeEditar, false, key);
+      const body = await response.json();
+      assert.deepEqual([body.podeEditar, body.cpf, body.podeVerCpf], [false, cpf, podeVerCpf], key);
+      if (!podeVerCpf) assert.ok(!JSON.stringify(body).includes(fictitiousCpf(2)), key);
     }
 
     assert.equal((await get('/api/colaboradores/c2', 'gestor')).status, 403);
@@ -48,7 +63,7 @@ test('F39-TC-051 DP cadastra: 201 com o detalhe; passa pelo portão D10 (provis�
       const response = await send('POST', '/api/colaboradores', 'dp', NEW);
       assert.equal(response.status, 201);
       const body = await response.json();
-      assert.deepEqual({ ...body, id: undefined }, { ...NEW, id: undefined, versao: 1, podeEditar: true });
+      assert.deepEqual({ ...body, id: undefined }, { ...NEW, id: undefined, podeVerCpf: true, versao: 1, podeEditar: true });
       assert.equal(world.gateRequests.at(-1).operation, 'create');
       const list = await (await get('/api/colaboradores?busca=N-0100', 'dp')).json();
       assert.equal(list.total, 1);
@@ -68,9 +83,11 @@ test('F39-TC-052 validação no servidor: campo obrigatório, data, campo fora d
       };
       await expect({ ...NEW, matricula: '  ' }, 400, { campo: 'matricula' });
       await expect({ ...NEW, admissao: '31/02/2025' }, 400, { campo: 'admissao' });
-      await expect({ ...NEW, nome: 'Nome Fictício' }, 400, { campo: 'nome' }); // nome não existe no cadastro (P-58)
+      await expect({ ...NEW, salario: '1000' }, 400, { campo: 'salario' }); // fora do cadastro
+      await expect({ ...NEW, cpf: '123.456.789-00' }, 400, { campo: 'cpf' });
       await expect({ ...NEW, situacao: 'desligado' }, 422, { pergunta: 'P-37' }); // cadastro já desligado: pendente
-      await expect({ ...NEW, matricula: 'T-001' }, 409, { campo: 'matricula' }); // chave repetida (política de teste)
+      await expect({ ...NEW, cpf: fictitiousCpf(1) }, 409, { campo: 'cpf' }); // chave CPF + empresa repetida (D55)
+      await expect({ ...NEW, matricula: 'T-001', cpf: fictitiousCpf(101) }, 201, {}); // matrícula não é a chave
       await expect({ ...NEW, unidade: '' }, 201, {}); // unidade opcional = POLÍTICA DE TESTE (P-34)
     },
     { writable: true },
@@ -174,6 +191,7 @@ test('F39-TC-058 o log registra a operação, nunca os valores enviados', async 
       assert.ok(log.includes('Cadastro de colaborador alterado.'));
       assert.ok(!log.includes(marker));
       assert.ok(!log.includes('N-0100'));
+      assert.ok(!log.includes(fictitiousCpf(100)) && !log.includes(NEW.cpf) && !log.includes(NEW.nome));
     },
     { writable: true },
   );
@@ -183,6 +201,12 @@ test('F39-TC-059 formulário vazio: TODOS os erros de uma vez, com mensagens sim
   await withCollaboratorServer(
     async ({ send }) => {
       const empty = await send('POST', '/api/colaboradores', 'dp', {
+        cpf: '',
+        empresa: '',
+        nome: '',
+        centroCusto: '',
+        departamento: '',
+        turno: '',
         matricula: '',
         admissao: '',
         funcao: '',
@@ -193,12 +217,18 @@ test('F39-TC-059 formulário vazio: TODOS os erros de uma vez, com mensagens sim
       assert.equal(empty.status, 400);
       const body = await empty.json();
       assert.deepEqual(body.erros, [
+        { campo: 'cpf', mensagem: 'Informe o CPF.' },
+        { campo: 'empresa', mensagem: 'Informe o código da empresa.' },
+        { campo: 'nome', mensagem: 'Informe o nome.' },
         { campo: 'matricula', mensagem: 'Informe a matrícula.' },
         { campo: 'admissao', mensagem: 'Informe a data de admissão.' },
         { campo: 'funcao', mensagem: 'Informe a função.' },
         { campo: 'vinculo', mensagem: 'Informe o vínculo.' },
+        { campo: 'centroCusto', mensagem: 'Informe o centro de custo.' },
+        { campo: 'departamento', mensagem: 'Informe o departamento.' },
+        { campo: 'turno', mensagem: 'Informe o turno.' },
       ]); // unidade é opcional pela POLÍTICA DE TESTE (P-34)
-      assert.equal(body.campo, 'matricula');
+      assert.equal(body.campo, 'cpf');
 
       const date = await send('POST', '/api/colaboradores', 'dp', { ...NEW, admissao: '31/02/2025', funcao: 'x'.repeat(201) });
       assert.deepEqual((await date.json()).erros, [
@@ -206,9 +236,12 @@ test('F39-TC-059 formulário vazio: TODOS os erros de uma vez, com mensagens sim
         { campo: 'funcao', mensagem: 'A função pode ter no máximo 200 caracteres.' },
       ]);
 
-      const duplicate = await send('POST', '/api/colaboradores', 'dp', { ...NEW, matricula: 't-001' });
+      // Mesma chave só com maiúsculas diferentes no código da empresa (regra do banco).
+      const duplicate = await send('POST', '/api/colaboradores', 'dp', { ...NEW, cpf: fictitiousCpf(1), empresa: 'fic-01' });
       assert.equal(duplicate.status, 409);
-      assert.deepEqual((await duplicate.json()).erros, [{ campo: 'matricula', mensagem: 'Já existe um colaborador com esta matrícula.' }]);
+      assert.deepEqual((await duplicate.json()).erros, [
+        { campo: 'cpf', mensagem: 'Já existe um colaborador com este CPF nesta empresa.' },
+      ]);
     },
     { writable: true },
   );

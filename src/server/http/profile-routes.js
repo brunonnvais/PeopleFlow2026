@@ -47,6 +47,7 @@ const toApiDetail = (detail) => ({
     modulo: entry.module,
     rotulo: entry.label,
     sensivel: entry.sensitive,
+    ...(entry.sensitiveNote ? { avisoSensivel: entry.sensitiveNote } : {}),
     acoes: entry.actions.map((item) => ({ acao: item.action, rotulo: actionLabel(item.action), concedida: item.granted })),
   })),
 });

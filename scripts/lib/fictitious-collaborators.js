@@ -1,12 +1,12 @@
-// Colaboradores FICTÍCIOS para Desenvolvimento (QA) e para o E2E (banco pf_test_e2e). Nenhum dado real: matrículas,
-// funções e unidades são inventadas. Gravados pelo caso de uso real do cadastro (F39) — permissão do DP, portão D10
-// provisório e trilha de auditoria —, como um cadastro de verdade. Idempotente: matrícula já existente não é recriada;
-// se a versão anterior do seed a gravou com outra admissão ou outro vínculo, é corrigida pelo caso de uso "editar".
+// Colaboradores FICTÍCIOS para Desenvolvimento (QA) e para o E2E (banco pf_test_e2e). Nenhum dado real: CPFs (faixa
+// fictícia 000.000.xxx), nomes, matrículas, empresas, funções e unidades são inventados. Gravados pelo caso de uso real do
+// cadastro (F39) — permissão do DP, portão D10 provisório e trilha de auditoria —, como um cadastro de verdade.
+// Idempotente: colaborador já existente (pela chave CPF + empresa, ou pela matrícula de um seed anterior ao b2) não é
+// recriado; campos diferentes do seed atual são corrigidos pelo caso de uso "editar".
 // Sem admissão futura (P-59 sem regra: não confundir os pilotos) e vínculos só os citados na v2.1 (P-60: o campo é
 // texto livre; não há lista fixa no sistema).
 //
-// POLÍTICAS DE TESTE (não são decisão; P-24/P-32 e P-34 continuam em aberto): chave funcional = matrícula; unidade
-// opcional. Valem só para estes dados fictícios.
+// Chave CPF + código da empresa (v2.4, D55). POLÍTICA DE TESTE (P-34 continua em aberto): unidade opcional.
 import { randomUUID } from 'node:crypto';
 import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
 import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
@@ -16,6 +16,7 @@ import { createAuthorizer, unionOfActiveProfiles } from '../../src/server/core/a
 import { createAuditTrail } from '../../src/server/core/audit/audit-trail.js';
 import { selectChangeGate } from '../../src/server/core/audit/change-gate.js';
 import { createCollaboratorService } from '../../src/server/core/collaborators/collaborator-service.js';
+import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
 
 const FUNCTIONS = [
   'Analista de RH',
@@ -31,6 +32,26 @@ const FUNCTIONS = [
 ];
 const EMPLOYMENT = ['CLT', 'CLT', 'CLT', 'PJ', 'Terceiro'];
 const UNITS = ['Unidade Norte', 'Unidade Sul', 'Unidade Centro', 'Unidade São João', null];
+const DEPARTMENTS = ['Armazenagem', 'Administrativo', 'Portaria', 'Manutenção', 'Expedição'];
+const SHIFTS = ['1º turno', '2º turno', '3º turno', 'Comercial'];
+/** Códigos de empresa FICTÍCIOS (o formato real do Alterdata não foi informado). */
+export const FICTITIOUS_COMPANIES = Object.freeze(['FIC-01', 'FIC-02']);
+
+/**
+ * CPF FICTÍCIO com dígitos verificadores válidos (a validação do cadastro exige), sobre a base 000000xxx — não se parece
+ * com o CPF de uma pessoa. [DECISÃO TÉCNICA] (plano b2).
+ */
+export function fictitiousCpf(n) {
+  const digits = String(n).padStart(9, '0').split('').map(Number);
+  for (const length of [9, 10]) {
+    let sum = 0;
+    for (let index = 0; index < length; index += 1) sum += digits[index] * (length + 1 - index);
+    const rest = (sum * 10) % 11;
+    digits.push(rest === 10 ? 0 : rest);
+  }
+
+  return digits.join('');
+}
 
 /** Lista determinística de colaboradores fictícios (a mesma a cada execução). */
 export function fictitiousCollaborators(count) {
@@ -41,10 +62,16 @@ export function fictitiousCollaborators(count) {
     const day = String(1 + ((n * 7) % 28)).padStart(2, '0');
     return {
       input: {
+        cpf: fictitiousCpf(n),
+        companyCode: FICTITIOUS_COMPANIES[n % 3 === 0 ? 1 : 0],
+        name: `Pessoa Fictícia ${String(n).padStart(3, '0')}`,
         registration: `F-${String(n).padStart(4, '0')}`,
         admissionDate: `${year}-${month}-${day}`,
         jobFunction: FUNCTIONS[n % FUNCTIONS.length],
         employmentType: EMPLOYMENT[n % EMPLOYMENT.length],
+        costCenter: `FIC.${n % 2 === 0 ? '02' : '01'}.${String(n % 5).padStart(3, '0')}`,
+        department: DEPARTMENTS[n % DEPARTMENTS.length],
+        shift: SHIFTS[n % SHIFTS.length],
         unit: UNITS[n % UNITS.length],
         status: n % 7 === 0 ? 'on-leave' : 'active',
       },
@@ -66,17 +93,19 @@ export async function seedFictitiousCollaborators({ prisma, environment, dpUserI
     gate: selectChangeGate({ environment }),
     audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
     transaction: context.transaction,
-    keyOf: (data) => data.registration, // POLÍTICA DE TESTE (P-24)
+    keyOf: collaboratorKey, // v2.4, D55: CPF + código da empresa
     unitRequired: false, // POLÍTICA DE TESTE (P-34)
   });
   const dp = { userId: dpUserId };
   let created = 0;
   let corrected = 0;
   for (const { input, terminate } of fictitiousCollaborators(count)) {
-    const existing = await store.findByKey(input.registration);
+    // Pela chave atual (CPF + empresa) ou, para registros da versão anterior do seed, pela chave antiga (a matrícula).
+    const existing = (await store.findByKey(collaboratorKey(input))) ?? (await store.findByKey(input.registration));
     if (existing) {
-      if (existing.admissionDate !== input.admissionDate || existing.employmentType !== input.employmentType) {
-        const changes = { admissionDate: input.admissionDate, employmentType: input.employmentType };
+      const fields = ['cpf', 'companyCode', 'name', 'admissionDate', 'employmentType', 'costCenter', 'department', 'shift'];
+      const changes = Object.fromEntries(fields.filter((field) => existing[field] !== input[field]).map((field) => [field, input[field]]));
+      if (Object.keys(changes).length > 0) {
         await service.update(dp, existing.id, changes, existing.version, randomUUID());
         corrected += 1;
       }

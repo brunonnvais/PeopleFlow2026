@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 16 caixas (só ações usadas); "aprovar" e "excluir" não aparecem', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 17 caixas (só ações usadas); "aprovar" e "excluir" não aparecem', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    16,
+    17,
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('approve') && !entry.actions.includes('delete')));
   assert.deepEqual(PERMISSION_MATRIX.find((entry) => entry.module === 'collaborators').actions, ['view', 'create', 'edit', 'export']);
@@ -38,6 +38,7 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
   const dp = await service(world).getProfile(admin, world.profileIds.get('DP'));
   assert.deepEqual(marked(dp).sort(), [
     'audit:view',
+    'collaborator-cpf:view',
     'collaborators:create',
     'collaborators:edit',
     'collaborators:export',
@@ -65,6 +66,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
     [
       { module: 'parameters', action: 'view' }, // já tinha (F36)
       { module: 'collaborators', action: 'view' }, // já tinha (P-51)
+      { module: 'collaborator-cpf', action: 'view' }, // já tinha (P-83)
       { module: 'collaborators', action: 'export' }, // nova
       { module: 'audit', action: 'view' }, // nova
     ], // "parâmetros × editar" foi desmarcada → retirada

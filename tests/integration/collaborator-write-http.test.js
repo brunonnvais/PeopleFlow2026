@@ -13,6 +13,8 @@ import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/pr
 import { composeApp } from '../../src/server/composition.js';
 import { createLogger } from '../../src/server/logger.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+import { fictitiousCpf, payrollApiFields } from '../helpers/collaborator-fixtures.js';
+import { formatCpf } from '../../src/server/core/shared/values.js';
 
 let database;
 const password = `Senha-${randomBytes(12).toString('base64url')}`;
@@ -70,6 +72,7 @@ test('F39-TC-060 teste: cadastrar, editar e desligar gravam o cadastro e a trilh
 
     const auditBefore = await count('audit_entries');
     const created = await send('POST', '/api/colaboradores', {
+      ...payrollApiFields(501),
       matricula: 'I-0001',
       admissao: '2025-01-15',
       funcao: 'Conferente',
@@ -98,23 +101,31 @@ test('F39-TC-061 produção: escrita indisponível (P-24/P-34) e nada é gravado
   });
 });
 
-test('F39-TC-062 matrícula única SEM diferenciar maiúsculas nem espaços nas pontas, ao cadastrar e ao editar', async () => {
+test('F39-TC-062 chave CPF + empresa única (D55) SEM diferenciar maiúsculas na empresa nem a pontuação do CPF', async () => {
   await withApp('test', async ({ send }) => {
     const base = { admissao: '2025-01-15', funcao: 'Conferente', vinculo: 'CLT', situacao: 'ativo' };
-    assert.equal((await send('POST', '/api/colaboradores', { ...base, matricula: 'QA-CASE-01' })).status, 201);
-    const duplicate = await send('POST', '/api/colaboradores', { ...base, matricula: '  qa-case-01 ' });
+    const first = { ...base, ...payrollApiFields(511, { cpf: formatCpf(fictitiousCpf(511)) }), matricula: 'QA-CASE-01' };
+    assert.equal((await send('POST', '/api/colaboradores', first)).status, 201);
+    const duplicate = await send('POST', '/api/colaboradores', {
+      ...first,
+      cpf: fictitiousCpf(511),
+      empresa: '  fic-01 ',
+      matricula: 'QA-CASE-09',
+    });
     assert.equal(duplicate.status, 409);
-    assert.equal((await duplicate.json()).campo, 'matricula');
+    assert.equal((await duplicate.json()).campo, 'cpf');
+    // O mesmo CPF em outra empresa é outro vínculo.
+    assert.equal((await send('POST', '/api/colaboradores', { ...first, empresa: 'FIC-02', matricula: 'QA-CASE-03' })).status, 201);
 
-    const other = await send('POST', '/api/colaboradores', { ...base, matricula: 'QA-CASE-02' });
+    const other = await send('POST', '/api/colaboradores', { ...base, ...payrollApiFields(512), matricula: 'QA-CASE-02' });
     const { id } = await other.json();
-    const edit = await send('PUT', `/api/colaboradores/${id}`, { matricula: 'Qa-Case-01', versao: 1 });
+    const edit = await send('PUT', `/api/colaboradores/${id}`, { cpf: fictitiousCpf(511), empresa: 'Fic-01', versao: 1 });
     assert.equal(edit.status, 409);
-    assert.equal((await edit.json()).campo, 'matricula');
+    assert.equal((await edit.json()).campo, 'cpf');
 
-    // A matrícula aparece como foi digitada; mudar só as maiúsculas da PRÓPRIA matrícula é permitido.
-    const own = await send('PUT', `/api/colaboradores/${id}`, { matricula: 'qa-case-02', versao: 1 });
+    // A empresa aparece como foi digitada; mudar só as maiúsculas da PRÓPRIA empresa é permitido.
+    const own = await send('PUT', `/api/colaboradores/${id}`, { empresa: 'fic-01', versao: 1 });
     assert.equal(own.status, 200);
-    assert.equal((await own.json()).matricula, 'qa-case-02');
+    assert.equal((await own.json()).empresa, 'fic-01');
   });
 });

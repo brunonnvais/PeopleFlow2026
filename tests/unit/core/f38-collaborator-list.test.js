@@ -1,5 +1,6 @@
-// F38 × F39 — lista de colaboradores e exportação CSV no núcleo, com o seed de F35. Dados SINTÉTICOS.
+// F38 × F39 — lista de colaboradores e exportação CSV no núcleo, com o seed de F35. Dados FICTÍCIOS.
 // P-51 (provisória): ADMIN, RH e DP veem; GESTOR e COLABORADOR negados. P-56 (provisória): só o DP exporta.
+// P-83 (assunção): DP e RH veem o CPF; os demais o veem mascarado, sem ordenar, filtrar ou pesquisar por ele.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCollaboratorListService } from '../../../src/server/core/collaborators/collaborator-list-service.js';
@@ -7,27 +8,45 @@ import { ExportTooLargeError } from '../../../src/server/core/grid/grid.js';
 import { AccessDeniedError, ValidationError } from '../../../src/server/core/shared/errors.js';
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld } from '../../helpers/access-world.js';
+import { fictitiousCpf } from '../../helpers/collaborator-fixtures.js';
+
+const BOM = String.fromCharCode(0xfeff);
+const CRLF = String.fromCharCode(13, 10);
+const pad = (n) => String(n).padStart(5, '0');
 
 const record = (n, overrides = {}) => ({
-  id: `c${String(n).padStart(5, '0')}`,
-  registration: `T-${String(n).padStart(5, '0')}`,
+  id: `c${pad(n)}`,
+  cpf: fictitiousCpf(n),
+  companyCode: 'FIC-01',
+  name: `Pessoa Fictícia ${pad(n)}`,
+  registration: `T-${pad(n)}`,
   admissionDate: '2024-03-01',
   jobFunction: 'Função Sintética',
   employmentType: 'CLT',
+  costCenter: 'FIC.01.001',
+  department: 'Armazenagem',
+  shift: '1º turno',
   unit: 'Unidade A',
   status: 'active',
   version: 1,
   ...overrides,
 });
 
-async function setup(count = 3) {
+async function setup(count = 3, { hideCpf = false } = {}) {
   const world = await createAccessWorld();
   const store = createMemoryCollaboratorStore();
   for (let n = 1; n <= count; n += 1) {
     await store.insert(record(n, n === 2 ? { status: 'on-leave', unit: null, jobFunction: '=HIPERLINK("x")' } : {}), `k${n}`);
   }
 
-  return { world, store, service: createCollaboratorListService({ store, authorizer: world.authorizer }) };
+  // hideCpf: o mesmo autorizador, mas ninguém tem "CPF do colaborador × ver" (exportação mascarada do DP).
+  const authorizer = hideCpf
+    ? {
+        ensure: (identity, module, action) => world.authorizer.ensure(identity, module, action),
+        can: async (identity, module, action) => module !== 'collaborator-cpf' && world.authorizer.can(identity, module, action),
+      }
+    : world.authorizer;
+  return { world, store, service: createCollaboratorListService({ store, authorizer }) };
 }
 
 const params = (query = '') => new URLSearchParams(query);
@@ -36,6 +55,22 @@ const collect = async (chunks) => {
   for await (const chunk of chunks()) text += chunk;
   return text;
 };
+
+const COLUMN_KEYS = [
+  'nome',
+  'matricula',
+  'empresa',
+  'cpf',
+  'admissao',
+  'funcao',
+  'centrocusto',
+  'departamento',
+  'turno',
+  'vinculo',
+  'unidade',
+  'situacao',
+];
+const CSV_HEADER = 'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Vínculo;Unidade;Situação';
 
 test('F38-TC-030 ADMIN, RH e DP veem a lista (P-51); GESTOR e COLABORADOR recebem negação, não lista vazia', async () => {
   const { world, service } = await setup();
@@ -50,19 +85,32 @@ test('F38-TC-030 ADMIN, RH e DP veem a lista (P-51); GESTOR e COLABORADOR recebe
   await assert.rejects(service.list({ userId: 'u-gestor', profiles: ['DP'] }, params()), AccessDeniedError); // forjado
 });
 
-test('F38-TC-031 resposta: colunas do catálogo, linhas só com colunas visíveis, ordem padrão por matrícula', async () => {
+test('F38-TC-031 resposta: colunas do catálogo, linhas só com colunas visíveis, ordem padrão por nome', async () => {
   const { world, service } = await setup();
+  const standard = await service.list(world.identity('rh'), params());
+  assert.deepEqual(standard.sort, { key: 'nome', direction: 'asc' });
+  assert.deepEqual(
+    standard.rows.map((row) => row.nome),
+    ['Pessoa Fictícia 00001', 'Pessoa Fictícia 00002', 'Pessoa Fictícia 00003'],
+  );
+
   const result = await service.list(world.identity('rh'), params('ordem=matricula&direcao=desc&tamanho=5'));
   assert.deepEqual(
     result.columns.map((column) => column.key),
-    ['matricula', 'admissao', 'funcao', 'vinculo', 'unidade', 'situacao'],
+    COLUMN_KEYS,
   );
   assert.deepEqual([result.page, result.pageSize, result.total, result.sort], [1, 5, 3, { key: 'matricula', direction: 'desc' }]);
   assert.deepEqual(result.rows[1], {
     id: 'c00002',
+    nome: 'Pessoa Fictícia 00002',
     matricula: 'T-00002',
+    empresa: 'FIC-01',
+    cpf: '000.000.002-72', // RH vê o CPF (P-83)
     admissao: '2024-03-01',
     funcao: '=HIPERLINK("x")',
+    centrocusto: 'FIC.01.001',
+    departamento: 'Armazenagem',
+    turno: '1º turno',
     vinculo: 'CLT',
     unidade: null,
     situacao: 'afastado',
@@ -77,6 +125,35 @@ test('F38-TC-031 resposta: colunas do catálogo, linhas só com colunas visívei
   await assert.rejects(service.list(world.identity('dp'), params('ordem=salario')), ValidationError);
 });
 
+test('F38-TC-036 CPF restrito (P-83): ADMIN vê mascarado e não ordena, filtra nem pesquisa por ele; DP filtra com ou sem pontuação', async () => {
+  const { world, service } = await setup();
+  const admin = await service.list(world.identity('admin'), params());
+  const cpfColumn = admin.columns.find((column) => column.key === 'cpf');
+  assert.deepEqual([cpfColumn.sortable, cpfColumn.filter, cpfColumn.searchable, cpfColumn.masked], [false, false, false, true]);
+  assert.deepEqual(
+    admin.rows.map((row) => row.cpf),
+    ['***.000.001-**', '***.000.002-**', '***.000.003-**'],
+  );
+  assert.ok(!JSON.stringify(admin).includes(fictitiousCpf(1)));
+  for (const query of ['ordem=cpf', `filtro.cpf=${fictitiousCpf(1)}`, 'filtro.cpf=191']) {
+    await assert.rejects(service.list(world.identity('admin'), params(query)), { code: 'unknown-column' }, query);
+  }
+
+  // Busca geral não olha o CPF, nem para quem pode vê-lo.
+  assert.equal((await service.list(world.identity('dp'), params(`busca=${fictitiousCpf(1)}`))).total, 0);
+
+  for (const typed of ['000.000.001-91', '00000000191', '001-91']) {
+    const found = await service.list(world.identity('dp'), params(`filtro.cpf=${encodeURIComponent(typed)}`));
+    assert.deepEqual(
+      found.rows.map((row) => row.id),
+      ['c00001'],
+      typed,
+    );
+  }
+
+  await assert.rejects(service.list(world.identity('dp'), params('filtro.cpf=abc')), { code: 'invalid-filter-value' });
+});
+
 test('F38-TC-032 exportação: só o DP (P-56); CSV com as colunas visíveis, filtros e ordem; injeção neutralizada', async () => {
   const { world, service } = await setup();
   for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {
@@ -86,14 +163,29 @@ test('F38-TC-032 exportação: só o DP (P-56); CSV com as colunas visíveis, fi
   const exported = await service.exportCsv(world.identity('dp'), params('direcao=desc'), { now: new Date('2026-10-08T12:00:00Z') });
   assert.equal(exported.fileName, 'peopleflow-colaboradores-2026-10-08.csv');
   assert.equal(exported.total, 3);
+  const rest = 'FIC.01.001;Armazenagem;1º turno;CLT';
   assert.equal(
     await collect(exported.chunks),
-    '\uFEFFMatrícula;Admissão;Função;Vínculo;Unidade;Situação\r\n' +
-      'T-00003;01/03/2024;Função Sintética;CLT;Unidade A;Ativo\r\n' +
-      'T-00002;01/03/2024;"\'=HIPERLINK(""x"")";CLT;;Afastado\r\n' +
-      'T-00001;01/03/2024;Função Sintética;CLT;Unidade A;Ativo\r\n',
+    [
+      BOM + CSV_HEADER,
+      `Pessoa Fictícia 00003;T-00003;FIC-01;000.000.003-53;01/03/2024;Função Sintética;${rest};Unidade A;Ativo`,
+      `Pessoa Fictícia 00002;T-00002;FIC-01;000.000.002-72;01/03/2024;"'=HIPERLINK(""x"")";${rest};;Afastado`,
+      `Pessoa Fictícia 00001;T-00001;FIC-01;000.000.001-91;01/03/2024;Função Sintética;${rest};Unidade A;Ativo`,
+      '',
+    ].join(CRLF),
   );
   await assert.rejects(service.exportCsv(world.identity('dp'), params('pagina=1')), ValidationError); // sem paginação
+});
+
+test('F38-TC-037 CSV de quem exporta sem "CPF do colaborador × ver": CPF mascarado em todas as linhas (P-83)', async () => {
+  const { world, service } = await setup(3, { hideCpf: true });
+  const text = await collect((await service.exportCsv(world.identity('dp'), params())).chunks);
+  const cpfs = text
+    .split(CRLF)
+    .slice(1, -1)
+    .map((line) => line.split(';')[3]);
+  assert.deepEqual(cpfs, ['***.000.001-**', '***.000.002-**', '***.000.003-**']);
+  for (let n = 1; n <= 3; n += 1) assert.ok(!text.includes(fictitiousCpf(n)));
 });
 
 test('F38-TC-033 exportação acima de 10.000 linhas é recusada ANTES de ler qualquer linha', async () => {
@@ -124,10 +216,10 @@ test('F38-TC-034 exportação em lotes de 500: 1.201 linhas = cabeçalho + 3 lot
     text += chunk;
   }
 
-  const lines = text.split('\r\n').filter((line) => line !== '');
+  const lines = text.split(CRLF).filter((line) => line !== '');
   assert.equal(chunks, 4);
   assert.equal(lines.length, 1202);
-  assert.equal(new Set(lines.slice(1).map((line) => line.split(';')[0])).size, 1201);
+  assert.equal(new Set(lines.slice(1).map((line) => line.split(';')[1])).size, 1201);
 });
 
 test('F38-TC-035 permissões do usuário para a interface: mesma regra do autorizador; inativo sem nenhuma', async () => {

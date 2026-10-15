@@ -36,3 +36,30 @@
 Unidade (validação, chave, máscara em lista/CSV/detalhe/histórico, permissão), integração em MySQL (migração, chave
 única CPF + empresa, grid com as colunas novas), E2E (cadastro com os campos novos, máscara para quem não vê CPF,
 celular sem rolagem horizontal).
+
+## O que mudou na execução (15/10/2026)
+- **Trocar o CPF exige "CPF do colaborador — ver"** também no servidor ([DECISÃO TÉCNICA DE SEGURANÇA]): quem vê o CPF
+  mascarado não o sobrescreve às cegas pela API, nem usa a recusa de "chave repetida" para descobrir CPFs cadastrados.
+- **Filtro do CPF compara só os dígitos** (aceita com ou sem pontuação; texto sem número é recusado). O CPF fica fora da
+  busca geral, também para quem pode vê-lo. No grid, isso virou a opção genérica de coluna `digitsOnly`.
+- **"Com outra grafia"** no importador passa a comparar a chave já normalizada: a pontuação do CPF não conta; só
+  maiúsculas diferentes no código da empresa contam como outra grafia.
+- **Detalhe e diálogo de desligamento mostram o nome** ("Colaborador Pessoa…", "Desligar Pessoa… (matrícula …)?").
+  O formulário segue a ordem das mensagens do servidor: CPF, empresa e nome primeiro.
+- **Lista de 12 colunas:** na tela larga, a tabela rola dentro do próprio quadro (a página não rola). O CPF não quebra no
+  hífen (opção de coluna `nowrap`), o nome tem largura mínima e o cabeçalho sem ordenação ficou alinhado.
+- **Prévia da importação** mostra também centro de custo, departamento e turno. O CPF continua sempre mascarado na
+  amostra.
+- **Aviso de permissão sensível por permissão** na tela de perfis (o texto vem do catálogo): CPF → P-83; valores
+  sensíveis da auditoria → P-48.
+- **Arquivos de exemplo do importador** trazem o CPF com dígito válido só na faixa fictícia `000.0xx.xxx-xx`; fora dela,
+  só o CPF com dígito errado do cenário 02. O cenário 03 passou a ser "chaves repetidas". O de 10.001 linhas usa linhas
+  curtas: com o leiaute completo (cerca de 140 bytes por linha), o limite de 1 MB chega antes, por volta de 7.000 linhas.
+  Isso não afeta a carga real (493 colaboradores).
+
+## Pendências que este item deixa
+- **Permissão nova num banco que já existe:** em desenvolvimento, `npm run db:seed:dev` acrescenta as permissões
+  iniciais que faltam. Para a homologação (item 10, b10), é preciso definir como entram as permissões novas sem o seed
+  de desenvolvimento.
+- **Registros antigos do QA no banco de desenvolvimento** (ex.: qa-f39-01, QA-F37-01) não têm os campos novos: aparecem
+  com "—" (no topo da lista ordenada por nome) e, ao editar, o DP precisa completar os seis campos.

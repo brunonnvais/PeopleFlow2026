@@ -7,17 +7,30 @@ import { csvTableReader, decodeCsvBytes, parseCsv } from '../../../src/server/ad
 import { createImportEngine } from '../../../src/server/core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT, createCollaboratorImportTarget } from '../../../src/server/core/import/collaborator-import.js';
 import { createCollaboratorService } from '../../../src/server/core/collaborators/collaborator-service.js';
+import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
 import { AccessDeniedError, ChangeNotApprovedError, PendingDecisionError } from '../../../src/server/core/shared/errors.js';
 import { createLogger } from '../../../src/server/logger.js';
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createMemoryImportExecutionStore } from '../../../src/server/adapters/memory/memory-import-execution-store.js';
 import { createAccessWorld } from '../../helpers/access-world.js';
-import { fixedClock, sequentialIds, syntheticCpf } from '../../helpers/synthetic.js';
+import { fixedClock, sequentialIds } from '../../helpers/synthetic.js';
+import { fictitiousCpf } from '../../helpers/collaborator-fixtures.js';
 
 const FIXTURE = readFileSync(new URL('../../fixtures/import/colaboradores-sinteticos.csv', import.meta.url), 'utf8');
-const HEADER = 'matrícula;admissão;função;vínculo;unidade';
-const csv = (...lines) => [HEADER, ...lines].join('\n');
+const PAYROLL_HEADER = 'cpf;código da empresa;nome;centro de custo;departamento;turno';
+const HEADER = `${PAYROLL_HEADER};matrícula;admissão;função;vínculo;unidade`;
+// Colunas da folha (b2) de cada linha: o CPF FICTÍCIO sai da matrícula (mesma matrícula, sem diferenciar maiúsculas e
+// espaços → mesmo CPF), para os casos escritos pela matrícula manterem o sentido com a chave CPF + empresa (D55).
+const cpfByRegistration = new Map();
+const cpfFor = (registration) => {
+  const folded = registration.trim().toLowerCase();
+  if (!cpfByRegistration.has(folded)) cpfByRegistration.set(folded, fictitiousCpf(cpfByRegistration.size + 1));
+  return cpfByRegistration.get(folded);
+};
+const withPayroll = (line, companyCode = 'FIC-01') =>
+  `${cpfFor(line.split(';')[0])};${companyCode};Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;${line}`;
+const csv = (...lines) => [HEADER, ...lines.map((line) => withPayroll(line))].join('\n');
 const source = (content, overrides = {}) => ({ fileName: 'colaboradores.csv', format: 'csv', origin: 'synthetic', content, ...overrides });
 
 async function setup(options = {}) {
@@ -34,7 +47,7 @@ async function setup(options = {}) {
     audit: world.audit,
     transaction: world.transaction,
     newId: sequentialIds('colab'),
-    keyOf: (data) => data.registration, // política de TESTE (P-24 em aberto)
+    keyOf: collaboratorKey, // v2.4, D55
     unitRequired: false, // política de TESTE (P-34 em aberto)
   });
   const engine = createImportEngine({
@@ -205,22 +218,29 @@ test('F40-TC-003 arquivo válido: prévia normalizada, colunas ignoradas listada
   const preview = await engine.preview(dp, source(FIXTURE));
 
   assert.deepEqual(preview.totals, { lines: 5, toCreate: 5, unchanged: 0, invalid: 0, blankLines: 0 });
-  assert.deepEqual(preview.ignoredColumns, ['nome']);
+  assert.deepEqual(preview.ignoredColumns, ['observação']);
   assert.deepEqual(preview.errors, []);
   assert.deepEqual(preview.previewRows[3], {
     line: 5,
     status: 'new',
     data: {
+      cpf: '00000900427',
+      companyCode: 'FIC-01',
+      name: 'Fictícia, Pessoa 04',
       registration: 'S-0004',
       admissionDate: '2023-03-03',
       jobFunction: 'Líder de Turno "B"',
       employmentType: 'CLT (teste)',
+      costCenter: 'FIC.01.002',
+      department: 'Armazenagem',
+      shift: '3º turno',
       unit: 'Unidade Sintética B',
       status: 'active',
     },
   });
   assert.equal(preview.previewRows[2].data.status, 'on-leave');
-  assert.ok(!JSON.stringify(preview).includes('Pessoa Sintética'), 'coluna fora do cadastro (nome) não entra na prévia');
+  assert.equal(preview.previewRows[1].data.cpf, '00000900265'); // CPF com ou sem pontuação: guardado só com os dígitos
+  assert.ok(!JSON.stringify(preview).includes('Nota fictícia'), 'coluna fora do cadastro (observação) não entra na prévia');
   assert.equal((await store.list()).length, 0);
   assert.equal((await world.audit.list({ entityType: 'collaborator' })).length, 0);
 });
@@ -229,7 +249,16 @@ test('F40-TC-004 colunas obrigatórias faltando: arquivo recusado inteiro, com a
   const { engine, dp } = await setup();
   await assert.rejects(engine.preview(dp, source('matrícula;função\nS-1;Conferente')), (error) => {
     assert.equal(error.code, 'missing-columns');
-    assert.deepEqual(error.details.columns, ['admissão', 'vínculo']);
+    assert.deepEqual(error.details.columns, [
+      'cpf',
+      'código da empresa',
+      'nome',
+      'admissão',
+      'vínculo',
+      'centro de custo',
+      'departamento',
+      'turno',
+    ]);
     return true;
   });
   await assert.rejects(engine.preview(dp, source('matrícula;matricula;admissão;função;vínculo\n')), { code: 'duplicate-column' });
@@ -253,24 +282,24 @@ test('F40-TC-005 datas inválidas e obrigatórios vazios: erro por linha e colun
   assert.equal(preview.totals.invalid, 3);
 });
 
-test('F40-TC-006 CPF só como validação: inválido apontado; válido aceito e nunca gravado, exibido ou usado como chave', async () => {
-  const { world, store, engine, dp } = await setup({ commitPolicy: 'valid-rows-only' });
-  const validCpf = syntheticCpf(987654321);
-  const content = [`${HEADER};cpf`, `S-1;10/01/2026;Conferente;CLT;U;${validCpf}`, 'S-2;10/01/2026;Conferente;CLT;U;12345678900'].join(
-    '\n',
-  );
+test('F40-TC-006 CPF (v2.4): inválido apontado sem o valor; válido, com ou sem pontuação, gravado só com os dígitos', async () => {
+  const { store, engine, dp } = await setup({ commitPolicy: 'valid-rows-only' });
+  const rest = 'FIC-01;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno';
+  const content = [
+    HEADER,
+    `000.000.001-91;${rest};S-1;10/01/2026;Conferente;CLT;U`,
+    `123.456.789-00;${rest};S-2;10/01/2026;Conferente;CLT;U`,
+    `00000000272;${rest};S-3;10/01/2026;Conferente;CLT;U`,
+  ].join('\n');
   const preview = await engine.preview(dp, source(content));
 
   assert.deepEqual(
     preview.errors.map(({ line, column, code }) => [line, column, code]),
     [[3, 'cpf', 'invalid-cpf']],
   );
-  assert.ok(!JSON.stringify(preview).includes(validCpf));
-  await engine.confirm(dp, preview.executionId, { declaredCount: 2, sampleReviewed: true }, 'corr-cpf');
-  const stored = await store.list();
-  assert.equal(stored.length, 1);
-  assert.ok(!JSON.stringify(stored).includes(validCpf));
-  assert.ok(!JSON.stringify(await world.audit.list()).includes(validCpf));
+  assert.ok(!JSON.stringify(preview.errors).includes('123.456.789-00'));
+  await engine.confirm(dp, preview.executionId, { declaredCount: 3, sampleReviewed: true }, 'corr-cpf');
+  assert.deepEqual((await store.list()).map((stored) => stored.cpf).sort(), ['00000000191', '00000000272']);
 });
 
 test('F40-TC-007 duplicidade no arquivo e linhas repetidas apontadas com as linhas envolvidas', async () => {
@@ -417,7 +446,7 @@ test('F40-TC-016 log técnico só com contagens: sem matrícula, função, CPF o
   await engine.confirm(dp, executionId, { declaredCount: 5, sampleReviewed: true }, 'c');
   const log = logLines.join('\n');
   assert.equal(logLines.length, 2);
-  for (const forbidden of ['S-0001', 'Conferente', 'Pessoa Sintética', 'Unidade Sintética']) {
+  for (const forbidden of ['S-0001', 'Conferente', 'Pessoa Fictícia', 'Unidade Sintética', '900184', 'FIC.01']) {
     assert.ok(!log.includes(forbidden), forbidden);
   }
 });
@@ -437,10 +466,10 @@ test('F40-TC-017 política do lote (P-36) só é exigida na GRAVAÇÃO; situaç�
     dp,
     source(
       [
-        'matrícula;admissão;função;vínculo;situação',
-        'S-1;10/01/2026;Conferente;CLT;aposentado',
-        'S-2;10/01/2026;Conferente;CLT;ativo;sobra',
-        'S-3;10/01/2026;Conferente;CLT;desligado',
+        `${PAYROLL_HEADER};matrícula;admissão;função;vínculo;situação`,
+        withPayroll('S-1;10/01/2026;Conferente;CLT;aposentado'),
+        withPayroll('S-2;10/01/2026;Conferente;CLT;ativo;sobra'),
+        withPayroll('S-3;10/01/2026;Conferente;CLT;desligado'),
       ].join('\n'),
     ),
   );
@@ -544,24 +573,34 @@ test('F40-TC-028 limites: só cabeçalho e linhas em branco → sem dados; acima
   assert.equal(ok.totals.lines, 10_000);
 });
 
-test('F40-TC-029 R1: matrícula repetida no arquivo só por maiúsculas ou espaços é erro (regra do banco: acento conta)', async () => {
+test('F40-TC-029 R1: chave CPF + empresa repetida no arquivo, inclusive só por maiúsculas na empresa ou pontuação no CPF', async () => {
   const { engine, dp } = await setup();
+  const line = (cpf, companyCode, registration) =>
+    `${cpf};${companyCode};Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;${registration};10/01/2026;Conferente;CLT;U`;
   const preview = await engine.preview(
     dp,
     source(
-      csv(
-        'FIC-1;10/01/2026;Conferente;CLT;U',
-        'fic-1;10/01/2026;Conferente;CLT;U',
-        '  FIC-2 ;10/01/2026;Porteiro;CLT;U',
-        'FIC-2;11/01/2026;Porteiro;CLT;U',
-        'FIC-Á;10/01/2026;Porteiro;CLT;U',
-        'FIC-A;10/01/2026;Porteiro;CLT;U',
-      ),
+      [
+        HEADER,
+        line('000.000.001-91', 'FIC-01', 'R-1'),
+        line('00000000191', 'fic-01', 'R-2'), // só maiúsculas na empresa: "com outra grafia"
+        line('00000000272', 'FIC-01', 'R-3'),
+        line('000.000.002-72', 'FIC-01', 'R-4'), // só a pontuação do CPF: a mesma grafia
+        line('00000000353', 'FIC-01', 'R-5'),
+        line('00000000353', 'FIC-02', 'R-6'), // mesmo CPF em outra empresa: outro vínculo (D55)
+        line('00000000434', 'FIC-Á', 'R-7'),
+        line('00000000434', 'FIC-A', 'R-8'), // acento conta (regra do banco)
+      ].join('\n'),
     ),
   );
-  const byLine = Object.fromEntries(preview.errors.map((error) => [error.line, error.code]));
-  assert.deepEqual(byLine, { 2: 'duplicate-in-file', 3: 'duplicate-in-file', 4: 'duplicate-in-file', 5: 'duplicate-in-file' });
-  assert.equal(preview.totals.toCreate, 2); // "FIC-Á" e "FIC-A" são chaves diferentes (acento conta)
+  const byLine = Object.fromEntries(preview.errors.map((error) => [error.line, [error.column, error.code, error.message]]));
+  assert.deepEqual(byLine, {
+    2: [null, 'duplicate-in-file', 'Chave repetida em outra linha do arquivo com outra grafia (linhas 2, 3).'],
+    3: [null, 'duplicate-in-file', 'Chave repetida em outra linha do arquivo com outra grafia (linhas 2, 3).'],
+    4: [null, 'duplicate-in-file', 'Chave repetida em outra linha do arquivo (linhas 4, 5).'],
+    5: [null, 'duplicate-in-file', 'Chave repetida em outra linha do arquivo (linhas 4, 5).'],
+  });
+  assert.equal(preview.totals.toCreate, 4);
 });
 
 test('F40-TC-030 contra o banco: igual → AVISO (P-65); só maiúsculas diferentes → erro próprio; coluna ignorada → aviso', async () => {
@@ -572,9 +611,11 @@ test('F40-TC-030 contra o banco: igual → AVISO (P-65); só maiúsculas diferen
   const again = await engine.preview(
     dp,
     source(
-      ['matrícula;admissão;função;vínculo;unidade;=cmd', 'FIC-1;10/01/2026;Conferente;CLT;U;x', 'fic-2;10/01/2026;Porteiro;CLT;U;y'].join(
-        '\n',
-      ),
+      [
+        `${HEADER};=cmd`,
+        `${withPayroll('FIC-1;10/01/2026;Conferente;CLT;U')};x`,
+        `${withPayroll('FIC-2;10/01/2026;Porteiro;CLT;U', 'fic-01')};y`, // só maiúsculas na empresa
+      ].join('\n'),
     ),
   );
   assert.deepEqual(again.totals, { lines: 2, toCreate: 0, unchanged: 1, invalid: 1, blankLines: 0 });

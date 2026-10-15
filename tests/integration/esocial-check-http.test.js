@@ -89,6 +89,12 @@ test('F41-TC-060 MySQL: checagem do DP aponta a divergência e NÃO grava cadast
   await withApp('test', async ({ get, send }) => {
     const { input } = fictitiousCollaborators(4)[3]; // F-0004, como no seed fictício
     const created = await send('POST', '/api/colaboradores', 'dp.ficticio', {
+      cpf: input.cpf,
+      empresa: input.companyCode,
+      nome: input.name,
+      centroCusto: input.costCenter,
+      departamento: input.department,
+      turno: input.shift,
       matricula: input.registration,
       admissao: input.admissionDate,
       funcao: input.jobFunction,

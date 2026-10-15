@@ -4,7 +4,8 @@
 // - exportar: "colaboradores × ver" + "colaboradores × exportar" (F-07; P-56 provisória: só o DP).
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, parseGridQuery, projectRow, visibleColumns } from '../grid/grid.js';
-import { COLLABORATOR_GRID } from './collaborator-grid.js';
+import { COLLABORATOR_GRID, CPF_PERMISSION } from './collaborator-grid.js';
+import { formatCpf, maskCpf } from '../shared/values.js';
 import { NotFoundError } from '../shared/errors.js';
 
 const MODULE = 'collaborators';
@@ -12,7 +13,31 @@ const EXPORT_BATCH = 500;
 
 /** @param {{ store: { queryPage(query: object): Promise<{ total: number, rows: object[] }>, countMatching(query: object): Promise<number>, findById(id: string): Promise<object|null> }, authorizer: object, grid?: object }} deps */
 export function createCollaboratorListService({ store, authorizer, grid = COLLABORATOR_GRID }) {
-  const columnsFor = (identity) => visibleColumns(grid, (module, action) => authorizer.can(identity, module, action));
+  const canSeeCpf = (identity) => authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action);
+
+  /**
+   * Colunas desta identidade. Sem "CPF do colaborador × ver" (P-83), o CPF continua na lista, mas mascarado e sem
+   * ordenar, filtrar ou pesquisar (ordenar ou filtrar pelo valor revelaria o CPF aos poucos).
+   */
+  async function columnsFor(identity) {
+    const visible = await visibleColumns(grid, (module, action) => authorizer.can(identity, module, action));
+    const seesCpf = await canSeeCpf(identity);
+    const columns = seesCpf
+      ? visible
+      : Object.freeze(
+          visible.map((column) =>
+            column.field === 'cpf' ? Object.freeze({ ...column, sortable: false, filter: false, searchable: false, masked: true }) : column,
+          ),
+        );
+    return { columns, seesCpf };
+  }
+
+  /** Linha projetada com o CPF no formato de exibição (ou mascarado). */
+  const present = (row, { columns, seesCpf }) => {
+    const projected = projectRow(row, columns);
+    if ('cpf' in projected && projected.cpf !== null) projected.cpf = seesCpf ? formatCpf(projected.cpf) : maskCpf(projected.cpf);
+    return projected;
+  };
 
   return Object.freeze({
     /**
@@ -27,7 +52,7 @@ export function createCollaboratorListService({ store, authorizer, grid = COLLAB
         throw new NotFoundError();
       }
 
-      return { record, canEdit: await authorizer.can(identity, MODULE, 'edit') };
+      return { record, canEdit: await authorizer.can(identity, MODULE, 'edit'), canSeeCpf: await canSeeCpf(identity) };
     },
 
     /**
@@ -36,12 +61,13 @@ export function createCollaboratorListService({ store, authorizer, grid = COLLAB
      */
     async list(identity, entries) {
       await authorizer.ensure(identity, MODULE, 'view');
-      const columns = await columnsFor(identity);
+      const view = await columnsFor(identity);
+      const { columns } = view;
       const query = parseGridQuery(entries, columns, { defaultSort: grid.defaultSort });
       const { total, rows } = await store.queryPage({ ...query, fields: columns.map((column) => column.field) });
       return {
         columns,
-        rows: rows.map((row) => projectRow(row, columns)),
+        rows: rows.map((row) => present(row, view)),
         page: query.page,
         pageSize: query.pageSize,
         total,
@@ -58,7 +84,8 @@ export function createCollaboratorListService({ store, authorizer, grid = COLLAB
     async exportCsv(identity, entries, { now = new Date() } = {}) {
       await authorizer.ensure(identity, MODULE, 'view');
       await authorizer.ensure(identity, MODULE, 'export');
-      const columns = await columnsFor(identity);
+      const view = await columnsFor(identity);
+      const { columns } = view;
       const query = parseGridQuery(entries, columns, { defaultSort: grid.defaultSort, paged: false });
       const total = await store.countMatching(query);
       if (total > CSV_MAX_ROWS) {
@@ -74,7 +101,7 @@ export function createCollaboratorListService({ store, authorizer, grid = COLLAB
           for (let offset = 0; offset < total; offset += EXPORT_BATCH) {
             const { rows } = await store.queryPage({ ...query, fields, offset, limit: EXPORT_BATCH });
             if (rows.length === 0) break;
-            yield rows.map((row) => csvRow(projectRow(row, columns), columns)).join('');
+            yield rows.map((row) => csvRow(present(row, view), columns)).join('');
           }
         },
       };

@@ -12,6 +12,7 @@ import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/pr
 import { composeApp } from '../../src/server/composition.js';
 import { createLogger } from '../../src/server/logger.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 
 let database;
 let server;
@@ -65,6 +66,7 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
       body: JSON.stringify(body),
     });
   const created = await send('POST', '/api/colaboradores', {
+    ...payrollApiFields(401),
     matricula: 'HIST-0001',
     admissao: '2025-05-02',
     funcao: 'Conferente',
@@ -107,6 +109,7 @@ test('F37-TC-041 MySQL: PUT idêntico (ou só com espaços extras) não cria aud
       body: JSON.stringify(body),
     });
   const values = {
+    ...payrollApiFields(402),
     matricula: 'HIST-0002',
     admissao: '2025-05-02',
     funcao: 'Conferente',

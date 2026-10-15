@@ -3,6 +3,7 @@
 // colaboradores próprios (matrícula E2E-...), apagados pelo setup a cada execução. UM clique = UM clique; sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
+import { fictitiousCpf } from '../helpers/collaborator-fixtures.js';
 
 const errors = new WeakMap();
 const expected = new WeakMap();
@@ -29,6 +30,8 @@ test.afterEach(async ({ page }) => {
 
 let sequence = 0;
 const newRegistration = () => `E2E-${Date.now().toString(36)}-${(sequence += 1)}`;
+/** CPF FICTÍCIO próprio deste arquivo (faixa 60000+; um só worker, e o setup apaga os E2E-... a cada execução). */
+const newCpf = () => fictitiousCpf(60_000 + sequence);
 
 async function signIn(page, login = process.env.PF_E2E_LOGIN) {
   await page.goto('/login');
@@ -45,6 +48,12 @@ async function signIn(page, login = process.env.PF_E2E_LOGIN) {
 async function createViaApi(page, overrides = {}) {
   const registration = newRegistration();
   const data = {
+    cpf: newCpf(),
+    empresa: 'FIC-01',
+    nome: `Pessoa ${registration}`,
+    centroCusto: 'FIC.01.001',
+    departamento: 'Armazenagem',
+    turno: '1º turno',
     matricula: registration,
     admissao: '2025-04-01',
     funcao: 'Conferente',
@@ -62,7 +71,7 @@ async function createViaApi(page, overrides = {}) {
     return { status: response.status, body: await response.json() };
   }, data);
   expect(status).toBe(201);
-  return { ...body, registration };
+  return { ...body, registration, name: data.nome };
 }
 
 test.describe('DP mantém o cadastro', () => {
@@ -86,15 +95,21 @@ test.describe('DP mantém o cadastro', () => {
     // Formulário vazio: TODOS os erros de uma vez, resumo no topo com links e foco no primeiro campo com erro.
     await page.getByRole('button', { name: 'Cadastrar' }).click();
     const summary = page.locator('.pf-form-errors');
-    await expect(summary).toContainText('Corrija os 4 campos indicados:');
+    await expect(summary).toContainText('Corrija os 10 campos indicados:');
     await expect(summary.getByRole('link')).toHaveText([
+      'Informe o CPF.',
+      'Informe o código da empresa.',
+      'Informe o nome.',
       'Informe a matrícula.',
       'Informe a data de admissão.',
       'Informe a função.',
       'Informe o vínculo.',
+      'Informe o centro de custo.',
+      'Informe o departamento.',
+      'Informe o turno.',
     ]);
-    await expect(page.getByLabel('Matrícula')).toBeFocused();
-    for (const label of ['Matrícula', 'Admissão', 'Função', 'Vínculo']) {
+    await expect(page.getByLabel('CPF')).toBeFocused();
+    for (const label of ['CPF', 'Código da empresa', 'Nome', 'Matrícula', 'Admissão', 'Função', 'Vínculo', 'Centro de custo', 'Turno']) {
       await expect(page.getByLabel(label)).toHaveAttribute('aria-invalid', 'true');
     }
 
@@ -103,15 +118,24 @@ test.describe('DP mantém o cadastro', () => {
     await expect(page.getByLabel('Vínculo')).toBeFocused(); // o resumo leva ao campo
 
     const registration = newRegistration();
+    const cpf = newCpf();
     await page.getByLabel('Matrícula').fill(registration);
     await expect(page.locator('#pf-campo-matricula-erro')).toBeHidden(); // some ao corrigir (B7)
+    await page.getByLabel('CPF').fill(`${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`); // com pontuação
+    await page.getByLabel('Código da empresa').fill('FIC-02');
+    await page.getByLabel('Nome').fill(`Pessoa ${registration}`);
     await page.getByLabel('Admissão').fill('2025-03-10');
     await page.getByLabel('Função').fill('Conferente');
     await page.getByLabel('Vínculo').fill('CLT');
+    await page.getByLabel('Centro de custo').fill('FIC.02.001');
+    await page.getByLabel('Departamento').fill('Expedição');
+    await page.getByLabel('Turno').fill('2º turno');
     await page.getByRole('button', { name: 'Cadastrar' }).click();
 
     await expect(page.locator('.pf-flash')).toHaveText('Alteração gravada e registrada na auditoria.');
-    await expect(page.locator('h1')).toHaveText(`Colaborador ${registration}`);
+    await expect(page.locator('h1')).toHaveText(`Colaborador Pessoa ${registration}`);
+    // O DP vê o CPF formatado (P-83).
+    await expect(page.locator('.pf-details')).toContainText(`${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`);
     await expect(page).toHaveTitle('Colaborador · PeopleFlow'); // a aba nunca repete o id
     await expect(page.locator('.pf-details')).toContainText('10/03/2025');
     await page.getByRole('link', { name: '‹ Voltar à lista' }).click();
@@ -137,7 +161,7 @@ test.describe('DP mantém o cadastro', () => {
     const open = page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' });
     await open.click();
     const dialog = page.locator('dialog[open]');
-    await expect(dialog).toContainText(`Desligar o colaborador ${created.registration}?`);
+    await expect(dialog).toContainText(`Desligar ${created.name} (matrícula ${created.registration})?`);
     await expect(dialog.locator('.pf-d10')).toContainText('P-23');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -191,11 +215,28 @@ test.describe('permissões do cadastro (F39, P-51)', () => {
     await expect(page.locator('.pf-grid-table')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Novo colaborador' })).toHaveCount(0);
     await page.goto(`/colaboradores/${created.id}`);
-    await expect(page.locator('h1')).toHaveText(`Colaborador ${created.registration}`);
+    await expect(page.locator('h1')).toHaveText(`Colaborador ${created.name}`);
     await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Desligar' })).toHaveCount(0);
     await page.goto('/colaboradores/novo');
     await expect(page.getByText('Você não tem permissão para cadastrar colaboradores.')).toBeVisible();
+  });
+
+  test('ADMIN vê o CPF mascarado no detalhe e na lista, sem ordenar nem filtrar por ele (P-83)', async ({ page }) => {
+    await signIn(page);
+    const created = await createViaApi(page);
+    await page.getByRole('button', { name: 'Sair' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await signIn(page, 'e2e.admin');
+    await page.goto(`/colaboradores/${created.id}`);
+    const digits = created.cpf.replace(/\D/g, '');
+    const masked = `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`;
+    await expect(page.locator('.pf-details')).toContainText(masked);
+    await expect(page.locator('main')).not.toContainText(digits.slice(0, 3) + '.' + digits.slice(3, 6));
+    await page.goto(`/colaboradores?busca=${encodeURIComponent(created.registration)}`);
+    await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(1);
+    await expect(page.locator('.pf-grid-table tbody td[data-label="CPF"]')).toHaveText(masked);
+    await expect(page.getByRole('button', { name: /^CPF/ })).toHaveCount(0); // sem ordenar pelo CPF
   });
 
   test('GESTOR pelo endereço direto do detalhe: sem permissão (403), nada do colaborador aparece', async ({ page }) => {

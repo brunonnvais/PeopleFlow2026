@@ -237,10 +237,8 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
           ]),
         );
         if (entry.sensivel) {
-          // Só aviso (QA de 09/10/2026): não cria regra; quem pode ver valores sensíveis está em aberto (P-48).
-          const warning = el('p', { id: `${boxId}-aviso`, class: 'pf-matrix-warning' }, [
-            'Permissão sensível: quem pode ver valores sensíveis ainda não foi definido (P-48).',
-          ]);
+          // Só aviso (QA de 09/10/2026): não cria regra. O texto vem do catálogo, por permissão (P-48, P-83).
+          const warning = el('p', { id: `${boxId}-aviso`, class: 'pf-matrix-warning' }, [entry.avisoSensivel ?? 'Permissão sensível.']);
           const sync = () => {
             warning.hidden = !box.checked;
           };

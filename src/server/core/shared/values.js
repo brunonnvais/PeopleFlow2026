@@ -128,3 +128,18 @@ export function deepFreeze(value) {
 export function clone(value) {
   return value === undefined ? undefined : structuredClone(value);
 }
+
+/** CPF de 11 dígitos no formato de exibição 000.000.000-00. */
+export function formatCpf(value) {
+  const digits = cpfDigits(value);
+  return digits.length === 11 ? `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}` : null;
+}
+
+/**
+ * CPF mascarado para quem não tem a permissão de vê-lo: só o miolo aparece (***.456.789-**).
+ * [DECISÃO TÉCNICA DE SEGURANÇA] (plano b2). Sem CPF, devolve null.
+ */
+export function maskCpf(value) {
+  const digits = cpfDigits(value);
+  return digits.length === 11 ? `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**` : null;
+}

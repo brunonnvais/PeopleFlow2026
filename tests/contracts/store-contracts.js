@@ -120,9 +120,15 @@ export function defineStoreContracts(label, createStores) {
   withStores('colaboradores: chave única, data de admissão, versão, troca de chave', async ({ collaborators }) => {
     const record = {
       id: 'c1',
+      cpf: '00000000191',
+      companyCode: 'FIC-01',
+      name: 'Pessoa Fictícia 001',
       registration: 'T-0001',
       admissionDate: '2026-01-10',
       jobFunction: 'Líder de Turno "B"',
+      costCenter: 'FIC.01.001',
+      department: 'Armazenagem',
+      shift: '1º turno',
       employmentType: 'CLT (teste)',
       unit: null,
       status: 'active',

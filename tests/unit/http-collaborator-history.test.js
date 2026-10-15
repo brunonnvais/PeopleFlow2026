@@ -1,10 +1,19 @@
 // F37 — GET /api/colaboradores/:id/historico sobre HTTP (sessão real, seed de F35, repositórios em memória).
-// P-40 (provisória): ADMIN e DP veem; RH, GESTOR e COLABORADOR → 403. Dados SINTÉTICOS.
+// P-40 (provisória): ADMIN e DP veem; RH, GESTOR e COLABORADOR → 403. Dados FICTÍCIOS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withCollaboratorServer } from '../helpers/collaborator-http.js';
+import { fictitiousCpf, payrollApiFields } from '../helpers/collaborator-fixtures.js';
 
-const NEW = { matricula: 'H-0001', admissao: '2025-02-03', funcao: 'Conferente', vinculo: 'CLT', unidade: '', situacao: 'ativo' };
+const NEW = {
+  ...payrollApiFields(300),
+  matricula: 'H-0001',
+  admissao: '2025-02-03',
+  funcao: 'Conferente',
+  vinculo: 'CLT',
+  unidade: '',
+  situacao: 'ativo',
+};
 const DATE_TIME = /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/;
 
 test('F37-TC-030 os 5 perfis: ADMIN e DP veem o histórico; RH, GESTOR e COLABORADOR recebem 403; sem sessão 401', async () => {
@@ -38,8 +47,14 @@ test('F37-TC-031 cadastro → alteração → desligamento: mais recente primeir
 
       assert.deepEqual(body.itens[0].mudancas, [{ campo: 'Situação', antes: 'Afastado', depois: 'Desligado' }]);
       assert.deepEqual(body.itens[1].mudancas, [{ campo: 'Situação', antes: 'Ativo', depois: 'Afastado' }]);
-      assert.equal(body.itens[2].mudancas.length, 6); // cadastro: valores iniciais
+      assert.equal(body.itens[2].mudancas.length, 12); // cadastro: valores iniciais
       assert.ok(!JSON.stringify(body).includes('u-dp'));
+      // CPF no histórico: o ADMIN não tem "CPF do colaborador × ver" (P-83) → mascarado; o DP vê formatado.
+      const cpfOf = (history) => history.itens[2].mudancas.find((change) => change.campo === 'CPF').depois;
+      assert.equal(cpfOf(body), '***.000.300-**');
+      assert.ok(!JSON.stringify(body).includes(fictitiousCpf(300)));
+      const dp = await (await get(`/api/colaboradores/${id}/historico`, 'dp')).json();
+      assert.equal(cpfOf(dp), `000.000.300-${fictitiousCpf(300).slice(9)}`);
     },
     { writable: true },
   );

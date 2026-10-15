@@ -1,18 +1,27 @@
-// F38 × F39 — Catálogo da lista de colaboradores (primeira lista do grid, P-50). Só os campos do cadastro mínimo
-// (F39 [DEF]: matrícula, admissão, função, vínculo, unidade e situação); nome e CPF não existem no cadastro (P-17).
-// Nenhuma coluna sigilosa: o cadastro F39 não tem campo de sigilo (P-41 não trava a M0).
+// F38 × F39 — Catálogo da lista de colaboradores (primeira lista do grid, P-50), com os campos da folha da v2.4 (b2).
+// CPF: visível a todos, mas MASCARADO para quem não tem "CPF do colaborador × ver" (P-83); para esses ele não ordena, não
+// filtra e não pesquisa (collaborator-list-service.js). Fora da busca geral também para quem pode vê-lo: filtra-se pela coluna.
 // Filtro e busca por coluna: [PROPOSTA TÉCNICA] do plano (F38 "quando aplicável"), a confirmar com os pilotos.
 import { defineGrid } from '../grid/grid.js';
 import { COLLABORATOR_STATUS } from './collaborator.js';
 
 const STATUS_LABELS = Object.freeze({ active: 'Ativo', 'on-leave': 'Afastado', terminated: 'Desligado' });
 
+/** Módulo da permissão de ver o CPF sem máscara (F35; v2.4: "acesso restrito"). */
+export const CPF_PERMISSION = Object.freeze({ module: 'collaborator-cpf', action: 'view' });
+
 export const COLLABORATOR_GRID = defineGrid({
   id: 'colaboradores',
   columns: [
-    { key: 'matricula', label: 'Matrícula', type: 'text', field: 'registration', filter: true, searchable: true, principal: true },
+    { key: 'nome', label: 'Nome', type: 'text', field: 'name', filter: true, searchable: true, principal: true },
+    { key: 'matricula', label: 'Matrícula', type: 'text', field: 'registration', filter: true, searchable: true },
+    { key: 'empresa', label: 'Empresa', type: 'text', field: 'companyCode', filter: true, searchable: true },
+    { key: 'cpf', label: 'CPF', type: 'text', field: 'cpf', filter: true, digitsOnly: true, nowrap: true },
     { key: 'admissao', label: 'Admissão', type: 'date', field: 'admissionDate', filter: true },
     { key: 'funcao', label: 'Função', type: 'text', field: 'jobFunction', filter: true, searchable: true },
+    { key: 'centrocusto', label: 'Centro de custo', type: 'text', field: 'costCenter', filter: true, searchable: true },
+    { key: 'departamento', label: 'Departamento', type: 'text', field: 'department', filter: true, searchable: true },
+    { key: 'turno', label: 'Turno', type: 'text', field: 'shift', filter: true, searchable: true },
     { key: 'vinculo', label: 'Vínculo', type: 'text', field: 'employmentType', filter: true, searchable: true },
     { key: 'unidade', label: 'Unidade', type: 'text', field: 'unit', filter: true, searchable: true },
     {
@@ -24,5 +33,5 @@ export const COLLABORATOR_GRID = defineGrid({
       options: Object.entries(COLLABORATOR_STATUS).map(([stored, value]) => ({ value, stored, label: STATUS_LABELS[stored] })),
     },
   ],
-  defaultSort: { key: 'matricula', direction: 'asc' },
+  defaultSort: { key: 'nome', direction: 'asc' },
 });

@@ -79,7 +79,7 @@ test.describe('ADMIN administra perfis', () => {
     await page.getByRole('button', { name: 'Criar perfil' }).click();
     await expect(page.locator('.pf-flash')).toHaveText('Alteração gravada e registrada na auditoria.');
     await expect(page.locator('.pf-details')).toContainText('Criado na aplicação');
-    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(16);
+    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(17);
     await expect(page.locator('.pf-matrix input:checked')).toHaveCount(0);
     await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro');
 
