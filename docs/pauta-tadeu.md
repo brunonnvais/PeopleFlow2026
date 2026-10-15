@@ -56,11 +56,19 @@
 
 | # | Pergunta | Hoje no sistema |
 |---|---|---|
-| 38 | **Grupos iniciais:** ADMIN, RH, DP, GESTOR e DIRETORIA (proposta da v2.4). Confirma? O grupo COLABORADOR sai? (P-80) | Perfis de teste com COLABORADOR |
+| 38 | **Grupos iniciais:** ADMIN, RH, DP, GESTOR e DIRETORIA (proposta da v2.4). Confirma? O grupo COLABORADOR sai? (P-80) | **Feito no b6 (15/10):** ADMIN, RH, DP, GESTOR, DIRETORIA e Gestor de área; COLABORADOR inativado. Confirmar nos itens 43 a 45 |
 | 39 | **Gestor de área:** quem aprova a inclusão do titular (proposta: AAV) e quando o acesso a RH é revisto? (P-81) | Não existe |
 | 40 | **Senha e acesso:** tamanho mínimo 12? Validade do link e da senha provisória? Segundo fator para quem vê salário ou exporta? (P-82) | Login próprio sem essas regras |
 | 41 | **Retenção dos dados da carga (LGPD):** por quanto tempo guardar o PDF, a planilha convertida e o relatório, e quem apaga? (C9, P-27) | Sem dado real |
 | 42 | **Salário do S-1200:** a v2.4 diz "grupo com ver salário" (41, D54) e também "só perfil DP" (D39). Vale a dos grupos? (DV-R27) | Ninguém vê |
+
+## Confirmar com o Tadeu — grupos de usuários (b6, 15/10/2026)
+
+| # | Pergunta | Hoje no sistema |
+|---|---|---|
+| 43 | **DIRETORIA:** o grupo só vê a lista de colaboradores, com o CPF mascarado, sem exportar e sem salário. Confirma? (P-85) | Funciona assim (assunção provisória) |
+| 44 | ⚠️ **DESTAQUE — Gestor de área vê o CPF completo.** Para dar "visão dos dados do DP" (S7), o grupo vê colaboradores **com o CPF sem máscara**, histórico, importação e checagem eSocial (só ver) e a parametrização do RH (temporária, S8). Não administra grupos nem vê salário. **Confirma que o Gestor de área pode ver o CPF completo?** (P-86) | Funciona assim (assunção provisória). Se a resposta for não, basta tirar "CPF do colaborador — ver" do grupo na tela (sem desenvolvimento) |
+| 45 | **COLABORADOR saiu dos grupos iniciais** (decisão do Bruno): não é mais criado; no banco existente foi inativado, não apagado. Confirma? (P-88) | Funciona assim |
 
 ## Só confirmar (já funcionam assim, como decisão provisória)
 
