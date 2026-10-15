@@ -1,0 +1,38 @@
+# Plano curto — b2: cadastro com os campos da folha (entrega 1.0, v2.4)
+
+*15/10/2026 · item 1 da ordem de trabalho da 1.0 com dados reais (prazo do bloco: 28/10). Base: v2.4, funcionalidade 39
+("chave CPF + código da empresa; CPF guardado com acesso restrito"), 6.8 C2 (campos da carga) e D55.*
+
+## O que entra
+- **Campos novos no cadastro (39):** CPF, código da empresa, nome, centro de custo, departamento e turno, além dos que já
+  existem (matrícula, admissão, função, vínculo, unidade, situação).
+- **Chave funcional = CPF + código da empresa** (D55, [DEF]). Deixa de ser política de teste; a matrícula continua
+  obrigatória, mas não é mais a chave (pode repetir entre empresas).
+- **CPF restrito:** guardado só com os 11 dígitos (aceita com ou sem pontuação; mostrado como 000.000.000-00). Quem não
+  tem a permissão "CPF do colaborador — ver" vê **mascarado (`***.456.789-**`)** em toda tela, lista, CSV e histórico; não
+  ordena, não filtra e não pesquisa pelo CPF; o formulário de edição não mostra nem reenvia o CPF.
+- **Migração do banco:** colunas novas (aceitam vazio no banco, para os registros antigos); a aplicação exige os campos
+  em todo cadastro e edição. Os colaboradores fictícios de desenvolvimento e do E2E são completados pelo seed.
+- **Telas, lista, CSV e histórico** com os campos novos. Lista: Nome (título do cartão), Matrícula, Empresa, CPF,
+  Admissão, Função, Centro de custo, Departamento, Turno, Vínculo, Unidade, Situação; ordem padrão por nome.
+- **Importador (40)** acompanha o cadastro: o leiaute ganha as colunas novas (o CPF passa a ser gravado, não só
+  validado) e a repetição no arquivo passa a ser pela chave CPF + empresa. A conferência de matrícula repetida da carga
+  (C4) e o Excel ficam no item 5 (b3/b4).
+
+## O que fica para depois
+- Checagem do eSocial pela chave CPF + empresa: item 7 (b8). Até lá ela continua casando pela matrícula (política de teste).
+- "Ver CPF" como permissão dada a **grupos**: item 2 (b6). Aqui a permissão já existe na matriz, com o nome do módulo.
+
+## Assunções (registradas em `../decisoes-em-aberto.md`)
+| ID | Assunção | Por quê |
+|---|---|---|
+| P-83 | **Quem vê o CPF:** DP e RH ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA], seed) | A v2.4 diz "acesso restrito (35)" sem nomear grupos. O DP cadastra e edita; o RH aprova os dados pessoais (A2). Confirmar no item 2 |
+| P-84 | **Campos obrigatórios:** os seis campos novos são obrigatórios em todo cadastro e edição ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA]) | A carga "precisa trazer" esses campos (C2) e a conferência aponta "campos vazios" (C4) |
+| — | Código da empresa como texto de até 20 caracteres; centro de custo, departamento e turno como texto da folha, até 200 ([DECISÃO TÉCNICA]; D24: o dado vem como está) | O formato do código da empresa no Alterdata não foi informado; o centro de custo vira referência à cópia do Vértice só na 1.1 (03) |
+| — | Máscara `***.456.789-**` ([DECISÃO TÉCNICA DE SEGURANÇA]) | Padrão usado em serviços públicos; mostra só o miolo |
+| — | CPF fictício do seed e dos testes: dígitos verificadores válidos sobre a base `000000xxx` ([DECISÃO TÉCNICA]) | A validação exige CPF válido; a base 000000 evita parecer com CPF de pessoa |
+
+## Testes
+Unidade (validação, chave, máscara em lista/CSV/detalhe/histórico, permissão), integração em MySQL (migração, chave
+única CPF + empresa, grid com as colunas novas), E2E (cadastro com os campos novos, máscara para quem não vê CPF,
+celular sem rolagem horizontal).

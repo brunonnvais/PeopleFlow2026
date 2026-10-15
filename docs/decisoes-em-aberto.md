@@ -116,6 +116,8 @@ Registradas pelo Bruno nos QAs do F38, F39, F35, F40 e F41. **Nenhuma foi decidi
 | P-80 | **Grupos iniciais (v2.4, 35):** ADMIN, RH, DP, GESTOR e DIRETORIA estão como [PROPOSTA]. Confirma? O grupo COLABORADOR sai (os 493 não são usuários)? | Em aberto. Hoje os perfis de teste são ADMIN, RH, DP, GESTOR e COLABORADOR |
 | P-81 | **Gestor de área (v2.4, S8, S9):** quem aprova a inclusão ou mudança do titular (proposta: AAV) e a data de revisão do acesso a RH (proposta: antes do Go-Live da Onda 3)? | Em aberto (Tadeu e AAV, antes de 04/11) |
 | P-82 | **Detalhes de acesso em proposta (v2.4, 6.6):** tamanho mínimo da senha (proposta 12), validade curta do link e da senha provisória, segundo fator para quem vê salário ou exporta (L3, L6, L9) | Em aberto |
+| P-83 | **Quem vê o CPF do colaborador?** A v2.4 (39) diz "acesso restrito (35)" sem nomear grupos | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b2, 15/10/2026):** DP e RH (o DP cadastra e edita; o RH aprova os dados pessoais, A2). Os demais veem o CPF mascarado. Confirmar no item b6 (grupos) |
+| P-84 | **Os campos novos do cadastro (CPF, empresa, nome, centro de custo, departamento, turno) são obrigatórios?** | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b2, 15/10/2026):** sim, em todo cadastro e edição — a carga "precisa trazer" esses campos (C2) e a conferência aponta "campos vazios" (C4) |
 
 ## E3. Perguntas para a Priscila (padrão da casa) — contraste do guia (08/10/2026) — **ENCERRADAS pela F-10**
 **Encerradas em 08/10/2026:** com a F-10 o visual não segue mais o guia da casa, então estas perguntas deixaram de valer. Mantidas só como histórico. **Não existe P-57 "pai":** a pergunta já foi aberta dividida em P-57a a P-57d (um par de cores cada).
