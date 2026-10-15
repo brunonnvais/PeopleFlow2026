@@ -159,8 +159,18 @@ test('F40-TC-043 recusas do arquivo: tipo, tamanho, codificação, separador, va
         Buffer.from('matrícula;função\nFIC-1;X'),
         {},
         400,
-        /Colunas obrigatórias ausentes: cpf, código da empresa, nome, admissão, vínculo, centro de custo, departamento, turno\./,
+        /Colunas obrigatórias ausentes: cpf, empresa \(código da empresa\), nome, admissão, vínculo, centro de custo, departamento, turno\./,
       );
+      // Variações do nome da coluna (QA do b2): sem acento, com "_" ou espaço, sem "de/da/do", sem diferenciar maiúsculas.
+      const variants = Buffer.from(
+        [
+          'CPF;codigo_empresa;Nome;CENTRO_CUSTO;Departamento;turno;Matricula;data_admissao;Funcao;VINCULO',
+          '000.000.100-73;FIC-01;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;FIC-V1;10/01/2026;Conferente;CLT',
+        ].join('\n'),
+      );
+      const accepted = await upload(PREVIEW, 'dp', variants);
+      assert.equal(accepted.status, 200);
+      assert.deepEqual((await accepted.json()).totais.novas, 1);
       // Com BOM e "application/octet-stream" (o que alguns navegadores mandam para .csv): aceito.
       const withBom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), valid]);
       assert.equal((await upload(PREVIEW, 'dp', withBom, { type: 'application/octet-stream' })).status, 200);
@@ -263,7 +273,22 @@ test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026; b2): cha
       const missing = await (await upload(PREVIEW, 'dp', Buffer.from('matrícula;admissão;unidade\nFIC-1;10/01/2024;U'))).json();
       assert.equal(
         missing.error,
-        'Colunas obrigatórias ausentes: cpf, código da empresa, nome, função, vínculo, centro de custo, departamento, turno.',
+        'Colunas obrigatórias ausentes: cpf, empresa (código da empresa), nome, função, vínculo, centro de custo, departamento, turno.',
+      );
+    },
+    { writable: true },
+  );
+});
+
+test('F40-TC-048 já cadastrado com dados diferentes: o erro aponta a coluna "cpf", como a chave repetida (QA do b2)', async () => {
+  await withCollaboratorServer(
+    async ({ upload, get }) => {
+      // T-003 = c3 do servidor de teste (mesma chave CPF + empresa), com outra função.
+      const sent = await (await upload(PREVIEW, 'dp', file('T-003;01/03/2024;Outra função;CLT;Unidade A;ativo'))).json();
+      const report = await (await get(`/api/importacoes/${sent.id}/relatorio`, 'dp')).json();
+      assert.deepEqual(
+        report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
+        [[2, 'erro', 'cpf', 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.']],
       );
     },
     { writable: true },

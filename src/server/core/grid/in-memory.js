@@ -27,17 +27,19 @@ function matches(record, { search, filters }) {
   return true;
 }
 
+const isEmpty = (value) => value === null || value === undefined || value === '';
+
+/** Vazio (NULL ou texto vazio) sempre no fim, em qualquer direção — como o SQL do grid (QA do b2, 15/10/2026). */
 function compare(a, b, { field, type, direction }) {
   const left = a[field];
   const right = b[field];
-  let result;
-  if (left === null || right === null) {
-    result = left === right ? 0 : left === null ? -1 : 1; // NULL primeiro no asc (como o MySQL)
-  } else {
-    result = type === 'text' ? collator.compare(left, right) : left < right ? -1 : left > right ? 1 : 0;
+  const byId = a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  if (isEmpty(left) || isEmpty(right)) {
+    return isEmpty(left) === isEmpty(right) ? byId : isEmpty(left) ? 1 : -1;
   }
 
-  return (direction === 'desc' ? -result : result) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const result = type === 'text' ? collator.compare(left, right) : left < right ? -1 : left > right ? 1 : 0;
+  return (direction === 'desc' ? -result : result) || byId;
 }
 
 /** Total de registros que atendem à busca e aos filtros. */

@@ -1,5 +1,5 @@
 // F38 — contrato da consulta de grid do cadastro de colaboradores. A MESMA suíte roda em memória (testes rápidos) e no
-// MySQL 8.4 real (integração): ordenação sem acento/maiúscula, NULL primeiro no asc, desempate pelo id, busca e filtros
+// MySQL 8.4 real (integração): ordenação sem acento/maiúscula, vazio sempre no fim, desempate pelo id, busca e filtros
 // sem acento/maiúscula, %, _ e ! como texto literal, datas inclusivas, paginação e total. Dados SINTÉTICOS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,10 +59,11 @@ export function defineCollaboratorQueryContracts(label, createStore) {
     assert.deepEqual(await ids(store, { sort: { ...base.sort, direction: 'desc' } }), ['c6', 'c7', 'c5', 'c4', 'c3', 'c2', 'c1']);
   });
 
-  withData('ordem por texto com acento e NULL: NULL primeiro no asc e por último no desc; empate pelo id', async (store) => {
+  withData('ordem por texto com acento e vazio: vazio (NULL ou "") SEMPRE no fim, nas duas direções; empate pelo id', async (store) => {
+    await store.insert({ ...RECORDS[0], id: 'c8', registration: 'F-008', unit: '' }, 'chave-c8'); // texto vazio = vazio
     const sort = { field: 'unit', type: 'text', direction: 'asc' };
-    assert.deepEqual(await ids(store, { sort }), ['c3', 'c5', 'c2', 'c6', 'c7', 'c1', 'c4']);
-    assert.deepEqual(await ids(store, { sort: { ...sort, direction: 'desc' } }), ['c1', 'c4', 'c2', 'c6', 'c7', 'c5', 'c3']);
+    assert.deepEqual(await ids(store, { sort }), ['c5', 'c2', 'c6', 'c7', 'c1', 'c4', 'c3', 'c8']);
+    assert.deepEqual(await ids(store, { sort: { ...sort, direction: 'desc' } }), ['c1', 'c4', 'c2', 'c6', 'c7', 'c5', 'c3', 'c8']);
   });
 
   withData('ordem por data, empate pelo id', async (store) => {

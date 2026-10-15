@@ -6,11 +6,20 @@ import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS } from '../collaborators/colla
 import { ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey, comparableText } from '../shared/values.js';
 
+// header = nome a escrever no cabeçalho; label = descrição na mensagem quando diferente; aliases = outros nomes aceitos.
+// A comparação ignora maiúsculas, acentos, "_", espaço, ponto, hífen e "de/da/do" (headerKey, import-engine.js).
 export const COLLABORATOR_LAYOUT = Object.freeze({
   name: 'colaboradores-cadastro-minimo',
   columns: Object.freeze([
     { key: 'cpf', header: 'cpf', required: true, type: 'cpf' },
-    { key: 'companyCode', header: 'código da empresa', aliases: ['empresa', 'cód. empresa'], required: true, type: 'text' },
+    {
+      key: 'companyCode',
+      header: 'empresa',
+      label: 'código da empresa',
+      aliases: ['código da empresa', 'cód. empresa'],
+      required: true,
+      type: 'text',
+    },
     { key: 'registration', header: 'matrícula', required: true, type: 'text' },
     { key: 'name', header: 'nome', required: true, type: 'text' },
     { key: 'admissionDate', header: 'admissão', aliases: ['data de admissão'], required: true, type: 'date' },

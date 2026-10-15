@@ -73,7 +73,9 @@ export function createPrismaCollaboratorStore({ db }) {
     },
 
     async list() {
-      return (await db().collaborator.findMany({ orderBy: [{ name: 'asc' }, { registration: 'asc' }] })).map(toRecord);
+      return (await db().collaborator.findMany({ orderBy: [{ name: { sort: 'asc', nulls: 'last' } }, { registration: 'asc' }] })).map(
+        toRecord,
+      );
     },
 
     /** F38: página da listagem (só o id e os campos pedidos) e total, com busca, filtros e ordem do grid. */

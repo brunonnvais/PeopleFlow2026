@@ -154,6 +154,17 @@ test('F38-TC-036 CPF restrito (P-83): ADMIN vê mascarado e não ordena, filtra 
   await assert.rejects(service.list(world.identity('dp'), params('filtro.cpf=abc')), { code: 'invalid-filter-value' });
 });
 
+test('F38-TC-038 registro antigo sem nome, empresa e CPF fica no FIM em qualquer coluna e direção (QA do b2)', async () => {
+  const { world, store, service } = await setup();
+  await store.insert(record(9, { id: 'c-antigo', cpf: null, companyCode: null, name: null, costCenter: '' }), 'antigo');
+  for (const ordem of ['nome', 'empresa', 'centrocusto']) {
+    for (const direcao of ['asc', 'desc']) {
+      const { rows } = await service.list(world.identity('dp'), params(`ordem=${ordem}&direcao=${direcao}`));
+      assert.equal(rows.at(-1).id, 'c-antigo', `${ordem} ${direcao}`);
+    }
+  }
+});
+
 test('F38-TC-032 exportação: só o DP (P-56); CSV com as colunas visíveis, filtros e ordem; injeção neutralizada', async () => {
   const { world, service } = await setup();
   for (const key of ['admin', 'rh', 'gestor', 'colaborador']) {

@@ -31,6 +31,29 @@ export const IGNORED_COLUMN_WARNING = 'Coluna fora do cadastro: foi ignorada.';
 export const MAX_IMPORT_ROWS = 10_000;
 
 const rowError = (line, column, code, message = ROW_MESSAGES[code]) => ({ line, column, code, message });
+
+const CONNECTORS = new Set(['DE', 'DA', 'DO', 'DOS', 'DAS']);
+/**
+ * Nome de coluna comparável (QA do b2, 15/10/2026): sem diferenciar maiúsculas e acentos; "_", espaço, ponto e hífen
+ * equivalem; "de/da/do" podem faltar. Assim "codigo_empresa" = "Código da empresa" e "centro_custo" = "centro de custo".
+ */
+export const headerKey = (text) =>
+  comparableText(text)
+    .split(/[\s_.-]+/)
+    .filter((word) => word !== '' && !CONNECTORS.has(word))
+    .join(' ');
+
+/** Nome a escrever no cabeçalho, com a descrição quando for diferente: "empresa (código da empresa)". */
+export const describeColumn = (column) =>
+  column.label && column.label !== column.header ? `${column.header} (${column.label})` : column.header;
+
+/** Nomes aceitos de cada coluna do leiaute (para o LEIA-ME dos exemplos e a ajuda da tela). */
+export const acceptedHeaders = (layout) =>
+  layout.columns.map((column) => ({
+    column: describeColumn(column),
+    required: column.required,
+    names: [column.header, ...(column.aliases ?? [])],
+  }));
 const noopLogger = { info() {}, warn() {} };
 
 /**
@@ -128,10 +151,12 @@ export function createImportEngine({
     const ignoredColumns = [];
     for (const name of header) {
       const column = layout.columns.find((candidate) =>
-        [candidate.header, ...(candidate.aliases ?? [])].some((alias) => comparableText(alias) === comparableText(name)),
+        [candidate.header, ...(candidate.aliases ?? [])].some((alias) => headerKey(alias) === headerKey(name)),
       );
       if (column && found.has(column.key)) {
-        throw new ValidationError('duplicate-column', `A coluna "${column.header}" aparece mais de uma vez.`, { field: column.header });
+        throw new ValidationError('duplicate-column', `A coluna "${describeColumn(column)}" aparece mais de uma vez.`, {
+          field: column.header,
+        });
       }
 
       if (column) {
@@ -143,9 +168,12 @@ export function createImportEngine({
       columns.push(column ?? null);
     }
 
-    const missing = layout.columns.filter((column) => column.required && !found.has(column.key)).map((column) => column.header);
-    if (missing.length > 0) {
-      throw new ValidationError('missing-columns', `Colunas obrigatórias ausentes: ${missing.join(', ')}.`, { columns: missing });
+    const absent = layout.columns.filter((column) => column.required && !found.has(column.key));
+    if (absent.length > 0) {
+      // Nome exato a escrever no cabeçalho, com a descrição quando diferente: "empresa (código da empresa)" (QA do b2).
+      const missing = absent.map((column) => column.header);
+      const message = `Colunas obrigatórias ausentes: ${absent.map(describeColumn).join(', ')}.`;
+      throw new ValidationError('missing-columns', message, { columns: missing });
     }
 
     return { columns, ignoredColumns };
@@ -272,7 +300,7 @@ export function createImportEngine({
         row.status = 'unchanged';
       } else {
         row.status = 'invalid';
-        row.errors = [rowError(row.line, null, 'exists-with-different-data')];
+        row.errors = [rowError(row.line, keyColumn?.header ?? null, 'exists-with-different-data')];
       }
     }
   }

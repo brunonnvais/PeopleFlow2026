@@ -1,7 +1,8 @@
 // Consulta de grid (F38) em SQL parametrizado para MySQL 8.4. Identificadores (tabela e colunas) vêm SÓ do mapa fixo do
 // adaptador, nunca do navegador; valores sempre como parâmetros. Texto comparado com a collation do próprio MySQL
 // (utf8mb4_0900_ai_ci: sem acento e sem maiúscula), sem lógica própria (ajuste 3 do plano), com LIKE ... ESCAPE '!'
-// (lição B1 do protótipo: no MySQL, '\' não serve de escape). Desempate estável pelo id.
+// (lição B1 do protótipo: no MySQL, '\' não serve de escape). Vazio (NULL ou texto vazio) sempre no fim, em qualquer
+// direção (QA do b2, 15/10/2026). Desempate estável pelo id.
 import { Prisma } from '@prisma/client';
 
 const AI_CI = Prisma.raw('COLLATE utf8mb4_0900_ai_ci');
@@ -47,8 +48,12 @@ export function createGridSql({ table, columns }) {
         ...fields.map((field) => Prisma.sql`${column(field)} AS ${Prisma.raw(`\`${field}\``)}`),
       ]);
       const direction = Prisma.raw(sort.direction === 'desc' ? 'DESC' : 'ASC');
+      const sorted = column(sort.field);
       const orderBy =
-        sort.type === 'text' ? Prisma.sql`${column(sort.field)} ${AI_CI} ${direction}` : Prisma.sql`${column(sort.field)} ${direction}`;
+        sort.type === 'text'
+          ? // NULLIF: NULL e '' empatam entre si (o desempate fica com o id), em qualquer direção.
+            Prisma.sql`(NULLIF(${sorted}, '') IS NULL) ASC, NULLIF(${sorted}, '') ${AI_CI} ${direction}`
+          : Prisma.sql`(${sorted} IS NULL) ASC, ${sorted} ${direction}`;
       return Prisma.sql`SELECT ${select} FROM ${from} ${where({ search, filters })} ORDER BY ${orderBy}, \`id\` ASC LIMIT ${limit} OFFSET ${offset}`;
     },
   });

@@ -2,18 +2,17 @@
 // segredos do ci também a lê). Uso: npm run import:exemplos. Nenhum dado real.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { importSamples } from './lib/import-samples.js';
+import { importSamples, importSamplesReadme } from './lib/import-samples.js';
 
 export const SAMPLES_DIR = resolve('exemplos-importacao');
 
 rmSync(SAMPLES_DIR, { recursive: true, force: true });
 mkdirSync(SAMPLES_DIR, { recursive: true });
-const readme = ['Arquivos FICTÍCIOS para testar a prévia da importação (F40 fase A). Gerados por npm run import:exemplos.', ''];
-for (const sample of importSamples()) {
+const samples = importSamples();
+for (const sample of samples) {
   writeFileSync(join(SAMPLES_DIR, sample.name), sample.bytes);
-  readme.push(`${sample.name}: ${sample.description}`);
   console.log(`${sample.name} (${sample.bytes.length.toLocaleString('pt-BR')} bytes)`);
 }
 
-writeFileSync(join(SAMPLES_DIR, 'LEIA-ME.txt'), `${readme.join('\r\n')}\r\n`, 'utf8');
+writeFileSync(join(SAMPLES_DIR, 'LEIA-ME.txt'), `${importSamplesReadme(samples).join('\r\n')}\r\n`, 'utf8');
 console.log(`Pasta: ${SAMPLES_DIR}`);

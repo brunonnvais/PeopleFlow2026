@@ -29,7 +29,14 @@ test('F38-TC-021 texto digitado vai como parâmetro, com escape do LIKE; o SQL s
   assert.ok(!statement.sql.includes('OR 1=1') && !statement.sql.includes('DROP'));
   assert.deepEqual(statement.values, ['active', "'; DROP TABLE collaborators; --", '2024-01-01', "%x' OR 1=1 --%", 25, 0]);
   assert.match(statement.sql, /COLLATE utf8mb4_0900_ai_ci LIKE \? ESCAPE '!'/);
-  assert.match(statement.sql, /ORDER BY `registration` COLLATE utf8mb4_0900_ai_ci DESC, `id` ASC LIMIT \? OFFSET \?$/);
+  assert.match(
+    statement.sql,
+    /ORDER BY \(NULLIF\(`registration`, ''\) IS NULL\) ASC, NULLIF\(`registration`, ''\) COLLATE utf8mb4_0900_ai_ci DESC, `id` ASC LIMIT \? OFFSET \?$/,
+  ); // vazio sempre no fim (QA do b2)
+  assert.match(
+    gridSql.page({ ...query, sort: { field: 'admissionDate', type: 'date', direction: 'asc' } }).sql,
+    /ORDER BY \(`admission_date` IS NULL\) ASC, `admission_date` ASC, `id` ASC/,
+  );
   const escaped = gridSql.count({ search: null, filters: [{ field: 'registration', type: 'text', value: '5!0%_' }] });
   assert.deepEqual(escaped.values, ['%5!!0!%!_%']);
 });

@@ -7,10 +7,12 @@
 // Os cenários "contra o banco" usam o seed fictício de desenvolvimento (F-0002, F-0003 e F-0004, de
 // fictitious-collaborators.js); se alguém editou esses colaboradores no QA, a linha passa a "dados diferentes".
 import { FICTITIOUS_COMPANIES, fictitiousCollaborators, fictitiousCpf } from './fictitious-collaborators.js';
+import { acceptedHeaders } from '../../src/server/core/import/import-engine.js';
+import { COLLABORATOR_LAYOUT } from '../../src/server/core/import/collaborator-import.js';
 
 const HEADER = Object.freeze([
   'cpf',
-  'código da empresa',
+  'empresa',
   'matrícula',
   'nome',
   'admissão',
@@ -191,5 +193,22 @@ export function importSamples() {
       description: 'Arquivo com mais de 1 MB: recusado ("passa de 1 MB").',
       bytes: utf8([[...HEADER, 'observação'], ...many(6_000).map((row) => [...row, 'texto fictício de preenchimento '.repeat(3)])]),
     },
+  ];
+}
+
+/** LEIA-ME dos exemplos: o que cada arquivo testa e os nomes de coluna aceitos (vindos do próprio leiaute). */
+export function importSamplesReadme(samples = importSamples()) {
+  return [
+    'Arquivos FICTÍCIOS para testar a prévia da importação (F40 fase A). Gerados por npm run import:exemplos.',
+    '',
+    ...samples.map((sample) => `${sample.name}: ${sample.description}`),
+    '',
+    'COLUNAS ACEITAS NO CABEÇALHO (linha 1)',
+    'Maiúsculas, acentos, "_", espaço, ponto e hífen não fazem diferença, e "de/da/do" podem faltar:',
+    '"codigo_empresa", "Código da Empresa" e "empresa" valem para a mesma coluna. Outras colunas são ignoradas (aviso).',
+    '',
+    ...acceptedHeaders(COLLABORATOR_LAYOUT).map(
+      ({ column, required, names }) => `- ${column}${required ? '' : ' (opcional)'}: ${names.map((name) => `"${name}"`).join(', ')}`,
+    ),
   ];
 }

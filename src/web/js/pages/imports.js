@@ -58,7 +58,7 @@ export function importUploadPage({ user, navigate }) {
     el('div', { class: 'pf-field' }, [
       el('label', { for: input.id }, ['Arquivo CSV']),
       el('p', { id: 'pf-importacao-arquivo-dica', class: 'pf-field-hint' }, [
-        'Gere os arquivos de exemplo com "npm run import:exemplos" (pasta exemplos-importacao).',
+        'Gere os arquivos de exemplo com "npm run import:exemplos" (pasta exemplos-importacao; os nomes de coluna aceitos estão no LEIA-ME.txt).',
       ]),
       input,
     ]),

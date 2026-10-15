@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { acceptImportSource, safeFileName } from '../../../src/server/core/import/input-contract.js';
 import { csvTableReader, decodeCsvBytes, parseCsv } from '../../../src/server/adapters/csv/csv-table-reader.js';
-import { createImportEngine } from '../../../src/server/core/import/import-engine.js';
+import { createImportEngine, headerKey } from '../../../src/server/core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT, createCollaboratorImportTarget } from '../../../src/server/core/import/collaborator-import.js';
 import { createCollaboratorService } from '../../../src/server/core/collaborators/collaborator-service.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
@@ -249,16 +249,7 @@ test('F40-TC-004 colunas obrigatórias faltando: arquivo recusado inteiro, com a
   const { engine, dp } = await setup();
   await assert.rejects(engine.preview(dp, source('matrícula;função\nS-1;Conferente')), (error) => {
     assert.equal(error.code, 'missing-columns');
-    assert.deepEqual(error.details.columns, [
-      'cpf',
-      'código da empresa',
-      'nome',
-      'admissão',
-      'vínculo',
-      'centro de custo',
-      'departamento',
-      'turno',
-    ]);
+    assert.deepEqual(error.details.columns, ['cpf', 'empresa', 'nome', 'admissão', 'vínculo', 'centro de custo', 'departamento', 'turno']);
     return true;
   });
   await assert.rejects(engine.preview(dp, source('matrícula;matricula;admissão;função;vínculo\n')), { code: 'duplicate-column' });
@@ -643,4 +634,16 @@ test('F40-TC-031 relatório: só quem gerou a prévia consulta (outra pessoa com
   await assert.rejects(engine.report({ userId: 'u-dp-2' }, preview.executionId), { code: 'not-found' });
   await assert.rejects(engine.report(world.identity('rh'), preview.executionId), (error) => error instanceof AccessDeniedError);
   await assert.rejects(engine.report(dp, 'nao-existe'), { code: 'not-found' });
+});
+
+test('F40-TC-032 nome de coluna: sem maiúsculas e acentos; "_", espaço, ponto e hífen iguais; "de/da/do" podem faltar', () => {
+  const same = (a, b) => assert.equal(headerKey(a), headerKey(b), `${a} × ${b}`);
+  same('codigo_empresa', 'Código da Empresa');
+  same('COD. EMPRESA', 'cód. empresa');
+  same('centro_custo', 'centro de custo');
+  same('Centro-de-Custo', 'centro de custo');
+  same('data_admissao', 'data de admissão');
+  same(' Matricula ', 'matrícula');
+  assert.notEqual(headerKey('empresa'), headerKey('código da empresa')); // nomes diferentes continuam diferentes (são aliases)
+  assert.notEqual(headerKey('centro'), headerKey('centro de custo'));
 });

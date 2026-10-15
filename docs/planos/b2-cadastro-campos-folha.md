@@ -63,3 +63,12 @@ celular sem rolagem horizontal).
   de desenvolvimento.
 - **Registros antigos do QA no banco de desenvolvimento** (ex.: qa-f39-01, QA-F37-01) não têm os campos novos: aparecem
   com "—" (no topo da lista ordenada por nome) e, ao editar, o DP precisa completar os seis campos.
+
+## Ajustes do QA (15/10/2026)
+1. **Vazio sempre no fim** da lista, em qualquer coluna e direção (NULL e texto vazio empatam; o desempate é pelo id).
+   Vale para todo grid, em memória e no MySQL (contrato de consulta compartilhado). Os registros antigos do QA ficam.
+2. **Nomes de coluna da importação:** a mensagem de colunas ausentes mostra o nome a escrever no cabeçalho, com a
+   descrição quando diferente ("empresa (código da empresa)"). A comparação ignora maiúsculas, acentos, "_", espaço,
+   ponto e hífen, e "de/da/do" podem faltar ("codigo_empresa", "centro_custo" e "data_admissao" são aceitos). O LEIA-ME
+   dos exemplos lista os nomes aceitos de cada coluna, gerados a partir do próprio leiaute.
+3. **"Já existe cadastro com a mesma chave e dados diferentes"** aponta a coluna "cpf", como a chave repetida no arquivo.

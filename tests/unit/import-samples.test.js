@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { importSamples } from '../../scripts/lib/import-samples.js';
+import { importSamples, importSamplesReadme } from '../../scripts/lib/import-samples.js';
+import { COLLABORATOR_LAYOUT } from '../../src/server/core/import/collaborator-import.js';
 import { fictitiousCollaborators } from '../../scripts/lib/fictitious-collaborators.js';
 import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
@@ -62,7 +63,7 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
           [8, null, 'erro'],
           [9, 'situação', 'erro'],
           [10, 'cpf', 'erro'],
-          [11, 'código da empresa', 'erro'],
+          [11, 'empresa', 'erro'],
         ],
       );
       assert.equal(errors.totais.novas, 1);
@@ -125,4 +126,15 @@ test('F40-TC-052 a varredura de segredos lê exemplos-importacao/ (pasta no .git
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('F40-TC-053 LEIA-ME dos exemplos lista todas as colunas com os nomes aceitos (vindos do leiaute)', () => {
+  const readme = importSamplesReadme().join('\n');
+  for (const column of COLLABORATOR_LAYOUT.columns) {
+    for (const name of [column.header, ...(column.aliases ?? [])]) assert.ok(readme.includes(`"${name}"`), name);
+  }
+
+  assert.ok(readme.includes('- empresa (código da empresa): "empresa", "código da empresa"'));
+  assert.ok(readme.includes('- unidade (opcional)'));
+  assert.ok(readme.includes('"codigo_empresa"'));
 });
