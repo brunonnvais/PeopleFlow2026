@@ -34,7 +34,7 @@ Fonte: Especificação **v2.4** (Seção 10; vigente desde 14/10/2026, com as re
 | T-03 | Autenticação | **Implementada (M0-A3, ADR 0008)**: login próprio + JWT em cookie HttpOnly. Pendentes: Turnstile (chaves), gestão de usuários, recuperação de senha |
 | T-04 | Acesso a dados e migrations | **Resolvida (M0-A2)**: Prisma 6.19.1 + migrations do Prisma, MySQL, transação serializável (ADR 0007) |
 | T-05 | CI/CD de plataforma e deploy | Casa: deploy manual (Nginx + PM2 + Cloudflare Tunnel), sem pipeline. `npm run ci` local continua sendo o gate |
-| T-06 | Leitura de Excel (.xlsx) no importador (F40) | Biblioteca ou padrão da casa; até lá só CSV |
+| T-06 | Leitura de Excel (.xlsx) no importador (F40) | **RESOLVIDA (b3, 15/10/2026):** SheetJS CE 0.20.3 do pacote oficial do fornecedor (zero dependências; motivo em `planos/b3b4-carga-excel.md`) |
 | T-07 | Persistência do núcleo M0-B0 | **Resolvida (M0-A2)**: adaptadores Prisma (`src/server/adapters/prisma/`) com a mesma suíte de contrato; trilha append-only por trigger. Repositórios em memória ficam para os testes rápidos |
 | T-08 | Nome "PeopleFlow" no INPI | **Não verificado** (apontado no material da identidade visual). Pendência registrada; **não bloqueia** o desenvolvimento |
 
@@ -132,6 +132,10 @@ Registradas pelo Bruno nos QAs do F38, F39, F35, F40 e F41. **Nenhuma foi decidi
 | P-96 | **O que é "senha forte" além da composição?** (L6) | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b5):** não repetir as 5 últimas senhas nem conter a parte do e-mail antes do "@" |
 | P-97 | **Criar, inativar/reativar usuário e trocar o vínculo passam pela dupla checagem? Quem aprova?** | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b5):** sim, pela fila do b1; grupo com salário ou Gestor de área → acesso sensível (P-93); o resto → RH (P-94). Quem criou não aprova |
 | P-98 | **Como o TI liga o usuário ao cadastro do colaborador (L8) sem ver o CPF?** | **[DECISÃO TÉCNICA DE SEGURANÇA] (b5):** escolhendo o colaborador na lista (nome, matrícula); por trás, a linha do cadastro (chave CPF + empresa, D55). O ADMIN não digita o CPF (evita descobrir CPFs cadastrados) e o vê mascarado |
+| P-99 | **Como o importador lê o Excel (40: "lê Excel direto")?** | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b3):** só a 1ª aba; cabeçalho na 1ª linha não vazia; fórmula vale pelo valor que o Excel salvou (sem valor ou com erro → erro na linha); célula mesclada na área de dados → erro em cada linha (o sistema não copia valor); número em coluna de data = data do Excel (1900/1904); CPF numérico volta a 11 dígitos |
+| P-100 | **Como sortear a amostra de 20% (C5)?** | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b4):** 20% das linhas **novas** de cada empresa, arredondado para cima, sorteadas no servidor no envio para conferência ("aleatória por empresa" é [PROPOSTA] na v2.4) |
+| P-101 | **Quem confere e o que acontece com linha errada?** | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b4):** confere quem tem "Importador × aprovar" e não gerou (C7); linha da amostra errada → conferir todas as novas; "Errada" não volta a "Correta"; com linha errada, o pedido é reprovado e o arquivo corrigido é enviado de novo (C3 tudo ou nada) |
+| P-102 | **Quem confere precisa ser quem aprova (C7)?** | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b4):** não obrigatoriamente; os dois ficam registrados, e nenhum pode ser quem gerou. C7 descreve a mesma pessoa (Ivonilda confere e aprova); confirmar com Meire e Ivonilda |
 
 ## E3. Perguntas para a Priscila (padrão da casa) — contraste do guia (08/10/2026) — **ENCERRADAS pela F-10**
 **Encerradas em 08/10/2026:** com a F-10 o visual não segue mais o guia da casa, então estas perguntas deixaram de valer. Mantidas só como histórico. **Não existe P-57 "pai":** a pergunta já foi aberta dividida em P-57a a P-57d (um par de cores cada).
