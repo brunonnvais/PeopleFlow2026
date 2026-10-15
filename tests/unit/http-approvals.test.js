@@ -1,0 +1,141 @@
+// b1 — Fila de aprovação sobre HTTP (sessão real, seed de F35, repositórios em memória, portão da FILA como na composição).
+// Dados FICTÍCIOS. Cobre o roteiro de QA: pendente sem mudar o cadastro, quem gerou não aprova (nem pela API), rota
+// gestor/RH, aprovar aplica e registra os dois, reprovar exige motivo, segunda pendência bloqueada, acesso sensível.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withCollaboratorServer } from '../helpers/collaborator-http.js';
+
+const decide = async (send, get, key, id, decisao, motivo) => {
+  const { versao } = await (await get(`/api/aprovacoes/${id}`, key)).json();
+  return send('POST', `/api/aprovacoes/${id}/decisao`, key, { decisao, ...(motivo === undefined ? {} : { motivo }), versao });
+};
+
+test('B1-TC-040 dp altera → 202 e o cadastro não muda; segunda alteração → 409; quem gerou → 403; RH aprova e o histórico mostra os dois', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const sent = await send('PUT', '/api/colaboradores/c1', 'dp', { turno: '3º turno', versao: 1 });
+      assert.equal(sent.status, 202);
+      const pending = await sent.json();
+      assert.deepEqual(
+        [pending.pendente, pending.mensagem],
+        [true, 'Alteração enviada para aprovação. O cadastro só muda depois de aprovada.'],
+      );
+      const detail = await (await get('/api/colaboradores/c1', 'dp')).json();
+      assert.deepEqual([detail.turno, detail.versao, detail.aprovacaoPendente], ['1º turno', 1, pending.aprovacao]);
+
+      const second = await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 });
+      assert.equal(second.status, 409);
+      assert.deepEqual((({ codigo, aprovacao }) => ({ codigo, aprovacao }))(await second.json()), {
+        codigo: 'pendente',
+        aprovacao: pending.aprovacao,
+      });
+
+      const own = await (await get(`/api/aprovacoes/${pending.aprovacao}`, 'dp')).json();
+      assert.deepEqual([own.podeDecidir, own.souSolicitante, own.situacao], [false, true, 'pendente']);
+      assert.equal(
+        (await send('POST', `/api/aprovacoes/${pending.aprovacao}/decisao`, 'dp', { decisao: 'aprovar', versao: 1 })).status,
+        403,
+      );
+
+      const forRh = await (await get('/api/aprovacoes/decidir', 'rh')).json();
+      assert.equal(forRh.total, 1);
+      assert.equal(forRh.itens[0].oque, 'Colaborador Pessoa Fictícia 001 (matrícula T-001)');
+      const rhView = await (await get(`/api/aprovacoes/${pending.aprovacao}`, 'rh')).json();
+      assert.deepEqual(rhView.mudancas, [{ campo: 'Turno', antes: '1º turno', depois: '3º turno' }]);
+      assert.deepEqual(
+        rhView.etapas.map((etapa) => [etapa.aprovador, etapa.decisao]),
+        [['RH', 'Pendente']],
+      );
+
+      const approved = await decide(send, get, 'rh', pending.aprovacao, 'aprovar');
+      assert.equal(approved.status, 200);
+      assert.equal((await approved.json()).situacao, 'aprovada');
+      assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).turno, '3º turno');
+      const history = await (await get('/api/colaboradores/c1/historico', 'dp')).json();
+      assert.deepEqual(
+        [history.itens[0].quem, history.itens[0].aprovadoPor, history.itens[0].aplicadaDireto],
+        ['dp.ficticio', 'rh.ficticio', false],
+      );
+      const mine = await (await get('/api/aprovacoes/minhas', 'dp')).json();
+      assert.deepEqual([mine.total, mine.itens[0].situacao], [1, 'aprovada']);
+    },
+    { writable: true, queue: true },
+  );
+});
+
+test('B1-TC-041 reprovar exige motivo (400) e não muda nada; quem não tem relação com o pedido recebe 404', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const { aprovacao } = await (await send('PUT', '/api/colaboradores/c1', 'dp', { funcao: 'Operador', versao: 1 })).json();
+      assert.equal((await get(`/api/aprovacoes/${aprovacao}`, 'diretoria')).status, 404);
+      // Sem gestor no centro de custo, a função (gestão) vai para o RH (A3).
+      const view = await (await get(`/api/aprovacoes/${aprovacao}`, 'rh')).json();
+      assert.equal(view.etapas[0].aprovador, 'RH (centro de custo sem gestor: FIC.01.001)');
+      const noReason = await decide(send, get, 'rh', aprovacao, 'reprovar');
+      assert.equal(noReason.status, 400);
+      assert.equal((await noReason.json()).campo, 'motivo');
+      const rejected = await (await decide(send, get, 'rh', aprovacao, 'reprovar', 'Função não confere com o cargo')).json();
+      assert.deepEqual([rejected.situacao, rejected.motivo], ['reprovada', 'Função não confere com o cargo']);
+      assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).funcao, 'Função');
+    },
+    { writable: true, queue: true },
+  );
+});
+
+test('B1-TC-042 desligamento vai ao gestor do centro de custo (registro P-89, aprovado pelo RH); o RH não decide o desligamento', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const candidates = await (await get('/api/gestores-centro-custo/candidatos', 'admin')).json();
+      const gestor = candidates.itens.find((item) => item.login === 'gestor.ficticio').usuario;
+      assert.equal(
+        (await send('PUT', '/api/gestores-centro-custo', 'dp', { centroCusto: 'FIC.01.001', usuario: gestor, versao: 0 })).status,
+        403,
+      );
+      const set = await send('PUT', '/api/gestores-centro-custo', 'admin', { centroCusto: 'FIC.01.001', usuario: gestor, versao: 0 });
+      assert.equal(set.status, 202);
+      assert.deepEqual((await (await get('/api/gestores-centro-custo', 'admin')).json()).itens, []); // só depois de aprovar
+      assert.equal((await get('/api/gestores-centro-custo', 'dp')).status, 403); // ver o registro: ADMIN e RH (P-89)
+      await decide(send, get, 'rh', (await set.json()).aprovacao, 'aprovar');
+      assert.deepEqual(
+        (await (await get('/api/gestores-centro-custo', 'rh')).json()).itens.map((item) => [item.centrocusto, item.gestor]),
+        [['FIC.01.001', 'gestor.ficticio']],
+      );
+
+      const { aprovacao } = await (await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 })).json();
+      assert.equal((await (await get('/api/aprovacoes/decidir', 'rh')).json()).total, 0);
+      assert.equal((await (await get('/api/aprovacoes/decidir', 'gestor')).json()).total, 1);
+      assert.equal((await decide(send, get, 'gestor', aprovacao, 'aprovar')).status, 200);
+      assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).situacao, 'desligado');
+    },
+    { writable: true, queue: true },
+  );
+});
+
+test('B1-TC-043 pessoas do grupo: incluir no Gestor de área vai para "acesso sensível" (DIRETORIA, P-93); RH aprova grupo comum', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const groups = (await (await get('/api/grupos', 'admin')).json()).itens;
+      const idOf = (code) => groups.find((item) => item.codigo === code).id;
+      const people = await (await get(`/api/grupos/${idOf('GESTOR_AREA')}/pessoas`, 'admin')).json();
+      const gestor = people.candidatos.find((item) => item.login === 'gestor.ficticio').usuario;
+      const sent = await send('PUT', `/api/grupos/${idOf('GESTOR_AREA')}/pessoas`, 'admin', { usuario: gestor, incluir: true });
+      assert.equal(sent.status, 202);
+      const { aprovacao } = await sent.json();
+      assert.equal((await get(`/api/aprovacoes/${aprovacao}`, 'rh')).status, 404); // RH não decide acesso sensível
+      const view = await (await get(`/api/aprovacoes/${aprovacao}`, 'diretoria')).json();
+      assert.deepEqual(
+        [view.etapas[0].aprovador, view.mudancas],
+        ['Aprovação de acesso sensível', [{ campo: 'Pessoa', antes: '—', depois: 'gestor.ficticio' }]],
+      );
+      await decide(send, get, 'diretoria', aprovacao, 'aprovar');
+      const after = await (await get(`/api/grupos/${idOf('GESTOR_AREA')}/pessoas`, 'admin')).json();
+      assert.ok(after.pessoas.some((item) => item.login === 'gestor.ficticio'));
+      const history = await (await get(`/api/grupos/${idOf('GESTOR_AREA')}/historico`, 'admin')).json();
+      assert.deepEqual([history.itens[0].operacao, history.itens[0].aprovadoPor], ['Pessoa incluída', 'diretoria.ficticio']);
+
+      const common = await (await send('PUT', `/api/grupos/${idOf('RH')}/pessoas`, 'admin', { usuario: gestor, incluir: true })).json();
+      assert.equal((await (await get(`/api/aprovacoes/${common.aprovacao}`, 'rh')).json()).etapas[0].aprovador, 'RH');
+    },
+    { writable: true, queue: true },
+  );
+});

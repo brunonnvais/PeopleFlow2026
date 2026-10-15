@@ -45,6 +45,16 @@ export const MODULES = Object.freeze({
     sensitiveNote: 'Permissão sensível: quem pode ver valores sensíveis ainda não foi definido (P-48).',
     actions: Object.freeze(['view']),
   }),
+  // b1 (D10, D51; 6.9): quem aprova na fila. "O resto" (dados cadastrais e pessoais) → RH (A2); acesso sensível (pessoas em
+  // grupo com salário, S5; Gestor de área, S9) → P-93. O gestor do centro de custo aprova pelo registro (P-89), sem permissão.
+  'approvals-hr': Object.freeze({ label: 'Aprovações (RH)', feature: 'F37', actions: Object.freeze(['approve']) }),
+  'approvals-access': Object.freeze({ label: 'Aprovações de acesso sensível', feature: 'F37', actions: Object.freeze(['approve']) }),
+  // P-89 (provisório até o organograma da 1.1): registro de gestores por centro de custo, usado para rotear a aprovação.
+  'cost-center-managers': Object.freeze({
+    label: 'Gestores de centro de custo',
+    feature: 'F37',
+    actions: Object.freeze(['view', 'edit']),
+  }),
   parameters: Object.freeze({ label: 'Parametrização', feature: 'F36', actions: Object.freeze(['view', 'edit']) }),
   imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create']) }),
   esocial: Object.freeze({ label: 'Checagem eSocial', feature: 'F41', actions: Object.freeze(['view', 'create']) }),

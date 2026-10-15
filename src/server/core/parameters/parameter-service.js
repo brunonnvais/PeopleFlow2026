@@ -41,7 +41,7 @@ export function createParameterService({ catalog, store, authorizer, gate, audit
     },
 
     /** Altera valor e/ou situação. `expectedVersion` é a versão lida (concorrência otimista). */
-    async update(identity, key, { value, active }, expectedVersion, correlationId) {
+    async update(identity, key, { value, active }, expectedVersion, correlationId, { approval } = {}) {
       await authorizer.ensure(identity, MODULE, 'edit');
       const definition = requireDefinition(key);
       const before = await current(definition);
@@ -68,6 +68,16 @@ export function createParameterService({ catalog, store, authorizer, gate, audit
           entityId: key,
           correlationId,
           sensitiveFields,
+          approval,
+          // b1: parametrização é do RH (F36); a aprovação vai para o RH (P-94). Valor sensível não vai para a proposta.
+          proposal: {
+            label: `Parâmetro ${definition.label}`,
+            lockKey: `parameter:${key}`,
+            before: { active: before.active, ...(definition.sensitive ? {} : { value: before.value }) },
+            after: { active: after.active, ...(definition.sensitive ? {} : { value: after.value }) },
+            routing: { steps: [{ kind: 'hr' }] },
+            replay: { action: 'update', args: { key, value, active, expectedVersion } },
+          },
         },
         async () => {
           await store.save(after, expectedVersion);
@@ -88,3 +98,10 @@ export function createParameterService({ catalog, store, authorizer, gate, audit
     },
   });
 }
+
+/** Executor da fila (b1): reaplica a alteração aprovada como quem gerou. */
+export const parameterExecutor = (service) => (request, approval) => {
+  const identity = { userId: request.requestedBy, login: request.requestedByLogin };
+  const { key, value, active, expectedVersion } = request.replay.args;
+  return service.update(identity, key, { value, active }, expectedVersion, request.correlationId, { approval });
+};

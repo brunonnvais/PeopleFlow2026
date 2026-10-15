@@ -13,12 +13,19 @@ import { AccessDeniedError, ChangeNotApprovedError, ConcurrencyError, NotFoundEr
 import { ACTIONS } from '../core/access/catalog.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { sendCsv } from './csv-response.js';
+import { sendApprovalOutcome } from './approval-responses.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
 const parseJsonBody = express.json({ limit: '20kb', strict: true, type: 'application/json' });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
-const FIELD_BY_LABEL = Object.freeze({ código: 'codigo', nome: 'nome', permissoes: 'permissoes', permissão: 'permissoes' });
+const FIELD_BY_LABEL = Object.freeze({
+  código: 'codigo',
+  nome: 'nome',
+  permissoes: 'permissoes',
+  permissão: 'permissoes',
+  usuario: 'usuario',
+});
 const actionLabel = (action) => (ACTIONS[action] ?? action).toLocaleLowerCase('pt-BR');
 
 class UnsupportedMediaError extends Error {}
@@ -61,6 +68,7 @@ export function createProfileRoutes({ adminService, listService, historyService,
   }
 
   function handleError(error, response) {
+    if (sendApprovalOutcome(error, response)) return; // b1: 202 (pedido) ou 409 (pendência no mesmo registro)
     if (error instanceof UnsupportedMediaError) {
       sendJson(response, 415, { error: 'Envie os dados em JSON.' });
     } else if (error instanceof ValidationError) {
@@ -180,6 +188,32 @@ export function createProfileRoutes({ adminService, listService, historyService,
     });
   }
 
+  /** Pessoas do grupo (b1): quem está e quem pode entrar. */
+  async function members(_request, response, identity, id) {
+    const result = await adminService.listMembers(identity, id);
+    const person = ({ userId, login }) => ({ usuario: userId, login });
+    sendJson(response, 200, {
+      pessoas: result.members.map(person),
+      candidatos: result.candidates.map(person),
+      podeEditar: await authorizer.can(identity, 'access-profiles', 'edit'),
+    });
+  }
+
+  /** Incluir ou tirar uma pessoa do grupo: vira pedido de aprovação (202); sem mudança → 200 semMudanca. */
+  async function setMember(request, response, identity, id) {
+    const body = await readBody(request, response);
+    for (const key of Object.keys(body)) {
+      if (key !== 'usuario' && key !== 'incluir') throw new ValidationError('unknown-field', 'Campo inválido.', { field: key });
+    }
+
+    if (typeof body.incluir !== 'boolean') {
+      throw new ValidationError('invalid-member', 'Informe se a pessoa entra ou sai do grupo.', { field: 'incluir' });
+    }
+
+    await adminService.setMember(identity, id, body.usuario, body.incluir, response.locals.correlationId);
+    sendJson(response, 200, { semMudanca: true });
+  }
+
   async function history(request, response, identity, id) {
     const params = new URL(request.originalUrl, 'http://localhost').searchParams;
     for (const key of params.keys()) {
@@ -204,6 +238,8 @@ export function createProfileRoutes({ adminService, listService, historyService,
     if (parts[4] === 'situacao' && method === 'PUT') return [setActive, parts[3], 'edit'];
     if (parts[4] === 'permissoes' && method === 'PUT') return [saveMatrix, parts[3], 'edit'];
     if (parts[4] === 'historico' && read) return [history, parts[3]];
+    if (parts[4] === 'pessoas' && read) return [members, parts[3]];
+    if (parts[4] === 'pessoas' && method === 'PUT') return [setMember, parts[3], 'edit'];
     return null;
   }
 

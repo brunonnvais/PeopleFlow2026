@@ -11,7 +11,16 @@ import { clone, deepFreeze } from '../shared/values.js';
 export const MASK = '***';
 
 /** Operações registradas. */
-export const AUDIT_OPERATIONS = Object.freeze(['create', 'update', 'terminate', 'grant', 'revoke', 'import']);
+export const AUDIT_OPERATIONS = Object.freeze([
+  'create',
+  'update',
+  'terminate',
+  'grant',
+  'revoke',
+  'import',
+  'add-member',
+  'remove-member',
+]);
 
 /** Copia o retrato mascarando os campos sensíveis. Não altera o original. */
 export function maskSnapshot(snapshot, sensitiveFields = []) {

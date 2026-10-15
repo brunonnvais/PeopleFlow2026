@@ -1223,3 +1223,45 @@ body[data-layout='login'] .pf-main {
     grid-template-columns: 1fr;
   }
 }
+
+/* b1 — Aprovações: abas das listas, etapas do pedido e pessoas do grupo. */
+.pf-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.5rem 1rem;
+}
+
+.pf-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--pf-touch);
+  padding: 0 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  color: var(--pf-text-primary);
+  text-decoration: none;
+}
+
+.pf-tab[aria-current='page'] {
+  border-color: currentColor;
+  font-weight: 700;
+}
+
+.pf-approval-steps,
+.pf-members {
+  display: grid;
+  gap: 0.5rem;
+  padding-left: 1.25rem;
+}
+
+.pf-members li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pf-members-section {
+  margin-top: 1.5rem;
+}

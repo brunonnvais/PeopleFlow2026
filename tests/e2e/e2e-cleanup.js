@@ -17,6 +17,9 @@ export async function deleteE2ECollaborators() {
   });
   try {
     await connection.query("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%'");
+    // b1: pedidos dos testes (a fila é do banco de TESTE; o histórico de auditoria continua).
+    await connection.query('DELETE FROM `approval_requests`');
+    await connection.query('DELETE FROM `cost_center_managers`');
   } finally {
     await connection.end();
   }

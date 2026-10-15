@@ -56,6 +56,25 @@ export class ChangeNotApprovedError extends DomainError {
   }
 }
 
+/**
+ * D10 (b1): a alteração virou pedido na fila de aprovação; NADA foi gravado no dado. Não é falha: a API responde 202.
+ * details: { requestId } — número do pedido, para acompanhar em "Aprovações".
+ */
+export class PendingApprovalError extends DomainError {
+  constructor(requestId) {
+    super('pending-approval', 'Alteração enviada para aprovação. O cadastro só muda depois de aprovada.', { requestId });
+  }
+}
+
+/** P-92: já existe um pedido pendente para o mesmo registro; o segundo espera a decisão do primeiro (409). */
+export class PendingChangeExistsError extends DomainError {
+  constructor(requestId) {
+    super('pending-change-exists', 'Já existe uma alteração deste registro esperando aprovação. Aguarde a decisão antes de enviar outra.', {
+      requestId,
+    });
+  }
+}
+
 /** Política obrigatória não informada ao montar o caso de uso: a decisão ainda é do negócio, não do código. */
 export function requirePolicy(value, name, question) {
   if (value === undefined || value === null) {

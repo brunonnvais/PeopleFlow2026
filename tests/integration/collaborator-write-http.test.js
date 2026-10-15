@@ -15,6 +15,7 @@ import { createLogger } from '../../src/server/logger.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
 import { fictitiousCpf, payrollApiFields } from '../helpers/collaborator-fixtures.js';
 import { formatCpf } from '../../src/server/core/shared/values.js';
+import { approveSent, loginCookie } from '../helpers/approval-http.js';
 
 let database;
 const password = `Senha-${randomBytes(12).toString('base64url')}`;
@@ -55,8 +56,11 @@ async function withApp(environment, run) {
   const cookie = login.headers.getSetCookie()[0].split(';')[0];
   const send = (method, path, body) =>
     fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json', origin: base, cookie }, body: JSON.stringify(body) });
+  // b1: toda gravação vira pedido; o RH aprova (sem gestor de centro de custo, a gestão também vai ao RH — A3).
+  const rh = await loginCookie(base, 'rh.ficticio', password);
+  const approve = (sent) => approveSent(base, sent, [rh]);
   try {
-    await run({ base, cookie, send });
+    await run({ base, cookie, send, approve });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -65,10 +69,10 @@ async function withApp(environment, run) {
 const count = async (table, where = '') =>
   Number((await database.prisma.$queryRawUnsafe(`SELECT COUNT(*) AS n FROM \`${table}\` ${where}`))[0].n);
 
-test('F39-TC-060 teste: cadastrar, editar e desligar gravam o cadastro e a trilha; /me diz que a D10 NÃO está cumprida', async () => {
-  await withApp('test', async ({ base, cookie, send }) => {
+test('F39-TC-060 MySQL: cadastrar, editar e desligar viram pedidos; aprovados pelo RH, gravam o cadastro e a trilha com os dois', async () => {
+  await withApp('test', async ({ base, cookie, send, approve }) => {
     const me = await (await fetch(`${base}/api/usuarios/me`, { headers: { cookie } })).json();
-    assert.deepEqual(me.d10, { cumprida: false, modo: 'aplica-direto-desenvolvimento' });
+    assert.deepEqual(me.d10, { cumprida: true, modo: 'fila-de-aprovacao' });
 
     const auditBefore = await count('audit_entries');
     const created = await send('POST', '/api/colaboradores', {
@@ -80,20 +84,31 @@ test('F39-TC-060 teste: cadastrar, editar e desligar gravam o cadastro e a trilh
       unidade: null,
       situacao: 'ativo',
     });
-    assert.equal(created.status, 201);
-    const { id } = await created.json();
-    assert.equal((await send('PUT', `/api/colaboradores/${id}`, { funcao: 'Operador', versao: 1 })).status, 200);
-    assert.equal((await send('POST', `/api/colaboradores/${id}/desligar`, { versao: 2 })).status, 200);
+    const before = await count('collaborators');
+    const id = (await approve(created)).registro;
+    assert.equal(await count('collaborators'), before + 1);
+    const update = await send('PUT', `/api/colaboradores/${id}`, { funcao: 'Operador', versao: 1 });
+    assert.equal(await count('collaborators', `WHERE id = '${id}' AND version = 1`), 1); // ainda não mudou
+    await approve(update);
+    await approve(await send('POST', `/api/colaboradores/${id}/desligar`, { versao: 2 }));
 
     assert.equal(await count('collaborators', `WHERE id = '${id}' AND status = 'terminated' AND version = 3`), 1);
-    assert.equal((await count('audit_entries')) - auditBefore, 3); // create, update, terminate — na mesma transação de cada gravação
+    // create, update e terminate do colaborador, cada um na mesma transação da aprovação; e 2 itens por pedido (envio e decisão).
+    assert.equal(await count('audit_entries', "WHERE entity_type = 'collaborator'"), 3);
+    assert.equal((await count('audit_entries')) - auditBefore, 9);
+    const [entry] = await database.prisma.$queryRawUnsafe(
+      "SELECT CAST(context AS CHAR) AS c, actor_user_id AS a FROM audit_entries WHERE entity_type = 'collaborator' AND operation = 'terminate'",
+    );
+    const context = JSON.parse(entry.c);
+    assert.deepEqual([context.actorLogin, context.approvedBy, context.gate], ['dp.ficticio', 'rh.ficticio', 'approval-queue']);
+    assert.ok(context.approvalRef);
   });
 });
 
 test('F39-TC-061 produção: escrita indisponível (P-24/P-34) e nada é gravado; /me informa que o servidor recusa', async () => {
   await withApp('production', async ({ base, cookie, send }) => {
     const me = await (await fetch(`${base}/api/usuarios/me`, { headers: { cookie } })).json();
-    assert.deepEqual(me.d10, { cumprida: false, modo: 'recusa' });
+    assert.deepEqual(me.d10, { cumprida: true, modo: 'fila-de-aprovacao' });
     const before = await count('collaborators');
     const response = await send('POST', '/api/colaboradores', { matricula: 'I-0002', admissao: '2025-01-15', funcao: 'X', vinculo: 'CLT' });
     assert.equal(response.status, 503);
@@ -102,10 +117,10 @@ test('F39-TC-061 produção: escrita indisponível (P-24/P-34) e nada é gravado
 });
 
 test('F39-TC-062 chave CPF + empresa única (D55) SEM diferenciar maiúsculas na empresa nem a pontuação do CPF', async () => {
-  await withApp('test', async ({ send }) => {
+  await withApp('test', async ({ send, approve }) => {
     const base = { admissao: '2025-01-15', funcao: 'Conferente', vinculo: 'CLT', situacao: 'ativo' };
     const first = { ...base, ...payrollApiFields(511, { cpf: formatCpf(fictitiousCpf(511)) }), matricula: 'QA-CASE-01' };
-    assert.equal((await send('POST', '/api/colaboradores', first)).status, 201);
+    await approve(await send('POST', '/api/colaboradores', first));
     const duplicate = await send('POST', '/api/colaboradores', {
       ...first,
       cpf: fictitiousCpf(511),
@@ -115,17 +130,37 @@ test('F39-TC-062 chave CPF + empresa única (D55) SEM diferenciar maiúsculas na
     assert.equal(duplicate.status, 409);
     assert.equal((await duplicate.json()).campo, 'cpf');
     // O mesmo CPF em outra empresa é outro vínculo.
-    assert.equal((await send('POST', '/api/colaboradores', { ...first, empresa: 'FIC-02', matricula: 'QA-CASE-03' })).status, 201);
+    await approve(await send('POST', '/api/colaboradores', { ...first, empresa: 'FIC-02', matricula: 'QA-CASE-03' }));
 
     const other = await send('POST', '/api/colaboradores', { ...base, ...payrollApiFields(512), matricula: 'QA-CASE-02' });
-    const { id } = await other.json();
+    const id = (await approve(other)).registro;
     const edit = await send('PUT', `/api/colaboradores/${id}`, { cpf: fictitiousCpf(511), empresa: 'Fic-01', versao: 1 });
     assert.equal(edit.status, 409);
     assert.equal((await edit.json()).campo, 'cpf');
 
     // A empresa aparece como foi digitada; mudar só as maiúsculas da PRÓPRIA empresa é permitido.
-    const own = await send('PUT', `/api/colaboradores/${id}`, { empresa: 'fic-01', versao: 1 });
-    assert.equal(own.status, 200);
-    assert.equal((await own.json()).empresa, 'fic-01');
+    await approve(await send('PUT', `/api/colaboradores/${id}`, { empresa: 'fic-01', versao: 1 }));
+    const [{ company }] = await database.prisma.$queryRawUnsafe('SELECT company_code AS company FROM collaborators WHERE id = ?', id);
+    assert.equal(company, 'fic-01');
+  });
+});
+
+test('B1-TC-060 MySQL: dois envios simultâneos para o mesmo colaborador → um pedido (202) e um 409 "pendente" (índice único, P-92)', async () => {
+  await withApp('test', async ({ send, approve }) => {
+    const base = { admissao: '2025-01-15', funcao: 'Conferente', vinculo: 'CLT', situacao: 'ativo' };
+    const id = (await approve(await send('POST', '/api/colaboradores', { ...base, ...payrollApiFields(521), matricula: 'RACE-01' })))
+      .registro;
+    const [a, b] = await Promise.all([
+      send('PUT', `/api/colaboradores/${id}`, { turno: '2º turno', versao: 1 }),
+      send('PUT', `/api/colaboradores/${id}`, { turno: '3º turno', versao: 1 }),
+    ]);
+    assert.deepEqual([a.status, b.status].sort(), [202, 409]);
+    const loser = a.status === 409 ? a : b;
+    assert.equal((await loser.json()).codigo, 'pendente');
+    const [{ n }] = await database.prisma.$queryRawUnsafe(
+      "SELECT COUNT(*) AS n FROM approval_requests WHERE status = 'pending' AND pending_lock = ?",
+      `collaborator:${id}`,
+    );
+    assert.equal(Number(n), 1);
   });
 });

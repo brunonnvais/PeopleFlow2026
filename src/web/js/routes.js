@@ -22,6 +22,16 @@ export const ROUTES = Object.freeze([
     page: 'collaboratorEdit',
     section: '/colaboradores',
   },
+  // b1: fila de aprovação (todo usuário com sessão: cada um vê o que pode decidir e o que pediu).
+  { path: '/aprovacoes', title: 'Aprovações', page: 'approvals' },
+  { path: '/aprovacoes/minhas', title: 'Minhas solicitações', page: 'approvalsMine', section: '/aprovacoes' },
+  { pattern: new RegExp(`^/aprovacoes/${ID}$`), title: 'Pedido de aprovação', page: 'approvalDetail', section: '/aprovacoes' },
+  {
+    path: '/gestores-centro-custo',
+    title: 'Gestores de centro de custo',
+    page: 'costCenterManagers',
+    permission: 'cost-center-managers:view',
+  },
   { path: '/grupos', title: 'Grupos de usuários', page: 'profiles', permission: 'access-profiles:view' },
   { path: '/grupos/novo', title: 'Novo grupo', page: 'profileNew', section: '/grupos' },
   { pattern: new RegExp(`^/grupos/${ID}$`), title: 'Grupo de usuários', page: 'profileDetail', section: '/grupos' },

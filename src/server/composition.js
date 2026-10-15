@@ -14,11 +14,11 @@ import { createCollaboratorListService } from './core/collaborators/collaborator
 import { createCollaboratorRoutes } from './http/collaborator-routes.js';
 import { createPrismaAuditStore } from './adapters/prisma/prisma-audit-store.js';
 import { createAuditTrail } from './core/audit/audit-trail.js';
-import { DIRECT_GATE_ENVIRONMENTS, selectChangeGate } from './core/audit/change-gate.js';
-import { createCollaboratorService } from './core/collaborators/collaborator-service.js';
+import { DIRECT_GATE_ENVIRONMENTS } from './core/audit/change-gate.js';
+import { collaboratorExecutor, createCollaboratorService } from './core/collaborators/collaborator-service.js';
 import { collaboratorKey } from './core/collaborators/collaborator.js';
 import { createCollaboratorHistoryService } from './core/collaborators/collaborator-history.js';
-import { createAccessAdminService } from './core/access/access-admin-service.js';
+import { accessAdminExecutor, createAccessAdminService } from './core/access/access-admin-service.js';
 import { createProfileListService } from './core/access/profile-list.js';
 import { createProfileHistoryService } from './core/access/profile-history.js';
 import { createProfileRoutes } from './http/profile-routes.js';
@@ -27,6 +27,14 @@ import { createPrismaImportExecutionStore } from './adapters/prisma/prisma-impor
 import { createCollaboratorImportPreview } from './collaborator-import-preview.js';
 import { createEsocialRoutes } from './http/esocial-routes.js';
 import { createEsocialCheckPreview } from './esocial-check-preview.js';
+import { createApprovalService } from './core/approvals/approval-service.js';
+import { createApprovalQueueGate } from './core/approvals/approval-queue-gate.js';
+import { createApprovalListService } from './core/approvals/approval-list-service.js';
+import { costCenterManagerExecutor, createCostCenterManagerService } from './core/approvals/cost-center-manager-service.js';
+import { createPrismaApprovalStore } from './adapters/prisma/prisma-approval-store.js';
+import { createPrismaCostCenterManagerStore } from './adapters/prisma/prisma-cost-center-manager-store.js';
+import { createApprovalRoutes } from './http/approval-routes.js';
+import { createUserDirectory } from './user-directory.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -49,8 +57,20 @@ export function composeApp({ prisma, logger, config }) {
   // P-47: união das permissões dos perfis ativos ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA], a mesma do núcleo M0-B0).
   const authorizer = createAuthorizer({ store: accessStore, combineProfiles: unionOfActiveProfiles });
   const collaboratorStore = createPrismaCollaboratorStore(context);
-  // D10: portão por ambiente — development/test aplica direto (NÃO cumpre D10); qualquer outro recusa toda escrita.
-  const gate = selectChangeGate({ environment: config.environment });
+  // D10 (b1): toda gravação vira pedido na fila de aprovação, em todos os ambientes; o dado só muda quando o pedido é
+  // aprovado por outra pessoa (D51). Os casos de uso registram como reexecutar o pedido aprovado (executores).
+  const audit = createAuditTrail({ store: createPrismaAuditStore(context) });
+  const users = createUserDirectory({ accessStore, credentials });
+  const costCenterManagerStore = createPrismaCostCenterManagerStore(context);
+  const approvals = createApprovalService({
+    store: createPrismaApprovalStore(context),
+    managers: costCenterManagerStore,
+    users,
+    authorizer,
+    audit,
+    transaction: context.transaction,
+  });
+  const gate = createApprovalQueueGate({ approvals });
   const policies = collaboratorPoliciesFor(config.environment);
   const writeService = policies
     ? createCollaboratorService({
@@ -83,11 +103,27 @@ export function composeApp({ prisma, logger, config }) {
     ? createEsocialCheckPreview({ collaborators: writeService, executions: createPrismaImportExecutionStore(context), authorizer, logger })
     : null;
   const readUser = createCurrentUserReader({ accessStore, credentials, authorizer });
-  // A tela mostra o aviso da D10 conforme o servidor (nunca por suposição do navegador). Nenhum modo cumpre D10.
-  const d10 = {
-    cumprida: gate.d10Compliant === true,
-    modo: gate.kind === 'provisional-direct' ? 'aplica-direto-desenvolvimento' : 'recusa',
-  };
+  // A tela mostra o aviso da D10 conforme o servidor (nunca por suposição do navegador): b1 = fila de aprovação.
+  const d10 = { cumprida: gate.d10Compliant === true, modo: 'fila-de-aprovacao' };
+  const adminService = createAccessAdminService({
+    store: accessStore,
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+    users,
+  });
+  const costCenterManagers = createCostCenterManagerService({
+    store: costCenterManagerStore,
+    users,
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  approvals.registerExecutor('access-profiles', accessAdminExecutor(adminService));
+  approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(costCenterManagers));
+  if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
   const describeUser = async (userId) => {
     const user = await readUser(userId);
     return user ? { ...user, d10 } : null;
@@ -100,6 +136,7 @@ export function composeApp({ prisma, logger, config }) {
       createCollaboratorRoutes({
         listService: createCollaboratorListService({ store: collaboratorStore, authorizer }),
         writeService,
+        approvals,
         historyService: createCollaboratorHistoryService({
           audit: createPrismaAuditStore(context),
           collaborators: collaboratorStore,
@@ -109,15 +146,9 @@ export function composeApp({ prisma, logger, config }) {
         authorizer,
         logger,
       }),
-      // F35 fase A: perfis de acesso (mesmo portão D10 do cadastro: aplica direto em dev/teste, recusa nos demais).
+      // F35: grupos de usuários (mesma fila de aprovação do cadastro).
       createProfileRoutes({
-        adminService: createAccessAdminService({
-          store: accessStore,
-          authorizer,
-          gate,
-          audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
-          transaction: context.transaction,
-        }),
+        adminService,
         listService: createProfileListService({ store: accessStore, authorizer }),
         historyService: createProfileHistoryService({
           audit: createPrismaAuditStore(context),
@@ -130,6 +161,13 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createImportRoutes({ ...importPreview, authorizer, logger }),
       createEsocialRoutes({ checkService: esocialCheck, authorizer, logger }),
+      createApprovalRoutes({
+        approvals,
+        listService: createApprovalListService({ approvals }),
+        managers: costCenterManagers,
+        authorizer,
+        logger,
+      }),
     ],
     auth: {
       service: createAuthenticationService({

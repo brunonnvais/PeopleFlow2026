@@ -29,6 +29,17 @@ function operationOf(before, after) {
 /** Item do histórico do perfil a partir de uma entrada já projetada. */
 export function presentProfileHistoryEntry(entry, who) {
   const base = historyItemBase(entry, who);
+  if (entry.operation === 'add-member' || entry.operation === 'remove-member') {
+    // b1: pessoas do grupo (o login de quem entrou ou saiu, gravado no momento; nunca o id).
+    const adding = entry.operation === 'add-member';
+    const person = (adding ? entry.after : entry.before) ?? {};
+    return {
+      ...base,
+      operacao: adding ? 'Pessoa incluída' : 'Pessoa retirada',
+      mudancas: [{ campo: 'Pessoa', antes: adding ? '—' : (person.login ?? '—'), depois: adding ? (person.login ?? '—') : '—' }],
+    };
+  }
+
   if (entry.operation === 'grant' || entry.operation === 'revoke') {
     const grant = entry.after ?? entry.before ?? {};
     const granted = entry.operation === 'grant';

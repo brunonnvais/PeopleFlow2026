@@ -1,15 +1,24 @@
-// F39 — detalhe, cadastrar, editar e desligar no navegador real (Edge), sobre o servidor real (PF_ENV=test: portão D10
-// provisório que aplica direto e políticas de TESTE) e o banco de TESTE pf_test_e2e. Os testes só criam e alteram
-// colaboradores próprios (matrícula E2E-...), apagados pelo setup a cada execução. UM clique = UM clique; sem retry.
+// F39 — detalhe, cadastrar, editar e desligar no navegador real (Edge), sobre o servidor real (PF_ENV=test, políticas de
+// TESTE) e o banco de TESTE pf_test_e2e. b1: toda gravação vira pedido; o RH (e2e.rh, outra sessão) aprova. Os testes só
+// criam e alteram colaboradores próprios (matrícula E2E-...), apagados no fim. UM clique = UM clique; sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
+import { openSession, submitViaApi } from './e2e-approvals.js';
 import { fictitiousCpf } from '../helpers/collaborator-fixtures.js';
 
 const errors = new WeakMap();
 const expected = new WeakMap();
 
+const SENT = 'Enviado para aprovação. O cadastro só muda depois de aprovado.';
+/** Sessão do RH (outra pessoa: quem gerou não aprova — D51), aberta uma vez para o arquivo. */
+let rh;
+test.beforeAll(async ({ browser }, testInfo) => {
+  rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+});
+
 // Os colaboradores criados aqui (E2E-...) saem no fim: a lista do F38 conta só os 30 do seed, em qualquer ordem de execução.
 test.afterAll(async () => {
+  await rh?.close();
   await deleteE2ECollaborators();
 });
 
@@ -43,7 +52,7 @@ async function signIn(page, login = process.env.PF_E2E_LOGIN) {
 
 /**
  * Cria um colaborador pela API com a sessão do DP, de DENTRO da página (como a tela faz): o cookie __Host- é Secure e só
- * o navegador o envia em http://127.0.0.1 (contexto seguro); o cliente HTTP do Playwright não o enviaria.
+ * o navegador o envia em http://127.0.0.1 (contexto seguro). b1: o cadastro vira pedido e o RH aprova (outra sessão).
  */
 async function createViaApi(page, overrides = {}) {
   const registration = newRegistration();
@@ -62,15 +71,9 @@ async function createViaApi(page, overrides = {}) {
     situacao: 'ativo',
     ...overrides,
   };
-  const { status, body } = await page.evaluate(async (payload) => {
-    const response = await fetch('/api/colaboradores', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    return { status: response.status, body: await response.json() };
-  }, data);
-  expect(status).toBe(201);
+  const requestId = await submitViaApi(page, 'POST', '/api/colaboradores', data);
+  const { registro } = await rh.decide(requestId);
+  const body = await page.evaluate(async (id) => (await fetch(`/api/colaboradores/${id}`)).json(), registro);
   return { ...body, registration, name: data.nome };
 }
 
@@ -88,9 +91,8 @@ test.describe('DP mantém o cadastro', () => {
     await expect(page).toHaveURL(/\/colaboradores\/novo$/);
     await expect(page).toHaveTitle('Novo colaborador · PeopleFlow');
     const notice = page.locator('.pf-d10');
-    await expect(notice).toContainText('A dupla checagem e aprovação (D10) ainda não está implementada');
-    await expect(notice).toContainText('P-23');
-    await expect(page.locator('main')).not.toContainText(/aprovad[ao]/i);
+    await expect(notice).toContainText('A alteração vai para aprovação e só vale depois de aprovada; quem gerou não aprova.');
+    await expect(notice).toContainText('Desligamento, cargo (função) e centro de custo: o gestor do centro de custo (sem gestor, o RH).');
 
     // Formulário vazio: TODOS os erros de uma vez, resumo no topo com links e foco no primeiro campo com erro.
     await page.getByRole('button', { name: 'Cadastrar' }).click();
@@ -132,7 +134,15 @@ test.describe('DP mantém o cadastro', () => {
     await page.getByLabel('Turno').fill('2º turno');
     await page.getByRole('button', { name: 'Cadastrar' }).click();
 
-    await expect(page.locator('.pf-flash')).toHaveText('Alteração gravada e registrada na auditoria.');
+    // b1: o cadastro novo ainda não existe — a tela abre o pedido; o RH aprova; depois o colaborador existe.
+    await expect(page.locator('.pf-flash')).toHaveText(SENT);
+    await expect(page).toHaveURL(/\/aprovacoes\/[A-Za-z0-9-]+$/);
+    await expect(page.locator('h1')).toHaveText(`Colaborador Pessoa ${registration} (matrícula ${registration})`);
+    await expect(page.getByText('Você gerou este pedido: outra pessoa precisa decidi-lo (D51).')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
+    await rh.decide(page.url().split('/').at(-1));
+    await page.reload();
+    await page.getByRole('link', { name: 'Abrir o colaborador' }).click();
     await expect(page.locator('h1')).toHaveText(`Colaborador Pessoa ${registration}`);
     // O DP vê o CPF formatado (P-83).
     await expect(page.locator('.pf-details')).toContainText(`${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`);
@@ -142,7 +152,7 @@ test.describe('DP mantém o cadastro', () => {
     await expect(page).toHaveURL(/\/colaboradores\?filtro\.situacao=afastado$/);
   });
 
-  test('editar: ativo → afastado; o detalhe mostra a nova situação', async ({ page }) => {
+  test('editar: fica pendente (sem "Editar" até a decisão); aprovado, o detalhe mostra a nova situação', async ({ page }) => {
     const created = await createViaApi(page);
     await page.goto(`/colaboradores/${created.id}`);
     await page.getByRole('link', { name: 'Editar' }).click();
@@ -150,7 +160,12 @@ test.describe('DP mantém o cadastro', () => {
     await page.getByLabel('Situação').selectOption('afastado');
     await page.getByLabel('Função').fill('Operador');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.locator('.pf-flash')).toHaveText('Alteração gravada e registrada na auditoria.');
+    await expect(page.locator('.pf-flash')).toHaveText(SENT);
+    await expect(page.getByText('Alteração esperando aprovação.')).toBeVisible();
+    await expect(page.locator('.pf-details')).toContainText('Ativo'); // ainda não mudou
+    await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0); // P-92: outra só depois da decisão
+    await rh.approveAll();
+    await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Afastado');
     await expect(page.locator('.pf-details')).toContainText('Operador');
   });
@@ -162,21 +177,27 @@ test.describe('DP mantém o cadastro', () => {
     await open.click();
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toContainText(`Desligar ${created.name} (matrícula ${created.registration})?`);
-    await expect(dialog.locator('.pf-d10')).toContainText('P-23');
+    await expect(dialog.locator('.pf-d10')).toContainText('só vale depois de aprovada');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(open).toBeFocused();
 
     await open.click();
     await page.locator('dialog[open]').getByRole('button', { name: 'Desligar' }).click();
-    await expect(page.getByText('Colaborador desligado. Alteração gravada e registrada na auditoria.')).toBeVisible();
+    await expect(page.getByText('Desligamento enviado para aprovação. O cadastro só muda depois de aprovado.')).toBeVisible();
+    await expect(page.locator('.pf-details')).toContainText('Ativo');
+    await rh.approveAll(); // sem gestor no centro de custo, o desligamento vai ao RH (A3)
+    await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Desligado');
     await expect(page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' })).toHaveCount(0);
     await page.getByRole('link', { name: 'Editar' }).click();
     await expect(page.getByText('Desligado (a readmissão depende de decisão — P-37)')).toBeVisible();
   });
 
-  test('duas abas editando o mesmo colaborador: a segunda recebe conflito e pode recarregar', async ({ page, context }) => {
+  test('duas abas editando o mesmo colaborador: a segunda é bloqueada até decidir a primeira (P-92) e leva ao pedido', async ({
+    page,
+    context,
+  }) => {
     expected.get(page).push('status of 409');
     const created = await createViaApi(page);
     const other = await context.newPage();
@@ -185,15 +206,18 @@ test.describe('DP mantém o cadastro', () => {
     await expect(other.getByLabel('Função')).toHaveValue('Conferente');
     await page.getByLabel('Função').fill('Primeira aba');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.locator('.pf-flash')).toBeVisible();
+    await expect(page.locator('.pf-flash')).toHaveText(SENT);
 
     // A segunda aba não tem o verificador de console (o 409 dela é o comportamento esperado).
     await other.getByLabel('Função').fill('Segunda aba');
     await other.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(other.getByText('O registro foi alterado por outra pessoa. Recarregue e tente novamente.')).toBeVisible();
-    await other.getByRole('button', { name: 'Recarregar os dados' }).click();
-    await expect(other.getByLabel('Função')).toHaveValue('Primeira aba');
+    await expect(
+      other.getByText('Já existe uma alteração deste registro esperando aprovação. Aguarde a decisão antes de enviar outra.'),
+    ).toBeVisible();
+    await other.getByRole('link', { name: 'Ver o pedido pendente' }).click();
+    await expect(other.locator('main')).toContainText('Primeira aba');
     await other.close();
+    await rh.approveAll();
   });
 
   test('colaborador inexistente: "não encontrado" com volta à lista', async ({ page }) => {

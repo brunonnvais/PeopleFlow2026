@@ -1,9 +1,19 @@
-// F35 fase A — grupos de usuários no navegador real (Edge), servidor real (PF_ENV=test) e banco de TESTE pf_test_e2e.
-// Usuários de teste do setup global: e2e.admin, e2e.dp, e2e.rh e e2e.gestor (senha aleatória da execução). Grupos criados
-// aqui são apagados pelo setup na próxima execução; todo teste que mexe num grupo OFICIAL devolve o estado ao terminar
-// (os outros specs dependem dele). UM clique = UM clique; sem retry.
+// F35 — grupos de usuários no navegador real (Edge), servidor real (PF_ENV=test) e banco de TESTE pf_test_e2e.
+// Usuários de teste do setup global: e2e.admin, e2e.dp, e2e.rh, e2e.gestor e e2e.diretoria (senha aleatória da execução).
+// b1: toda mudança vira pedido; o RH (outra sessão) aprova (P-94). Todo teste que mexe num grupo OFICIAL devolve o estado
+// ao terminar (os outros specs dependem dele). UM clique = UM clique; sem retry.
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
+import { openSession } from './e2e-approvals.js';
+
+const SENT = 'Enviado para aprovação. A mudança só vale depois de aprovada (acompanhe em "Aprovações").';
+let rh;
+test.beforeAll(async ({ browser }, testInfo) => {
+  rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+});
+test.afterAll(async () => {
+  await rh?.close();
+});
 
 const errors = new WeakMap();
 const expected = new WeakMap();
@@ -53,6 +63,21 @@ async function profileByCode(page, code) {
 const granted = (detail) =>
   detail.matriz.flatMap((entry) => entry.acoes.filter((a) => a.concedida).map((a) => ({ modulo: entry.modulo, acao: a.acao })));
 
+/** Devolve a matriz original do grupo: decide o que estiver pendente e, se ainda diferente, pede e aprova a volta. */
+async function restore(page, code, original) {
+  await rh.approveAll();
+  const current = await profileByCode(page, code);
+  const sent = await api(page, 'PUT', `/api/grupos/${current.id}/permissoes`, { permissoes: granted(original), versao: current.versao });
+  if (sent.status === 202) await rh.decide(sent.body.aprovacao);
+}
+
+/** Cria um grupo pela API e aprova; devolve o id. */
+async function createGroup(page, prefix, nome) {
+  const sent = await api(page, 'POST', '/api/grupos', { codigo: `${prefix}${Date.now().toString(36).toUpperCase()}`, nome });
+  expect(sent.status).toBe(202);
+  return (await rh.decide(sent.body.aprovacao)).registro;
+}
+
 test.describe('ADMIN administra grupos', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -75,11 +100,16 @@ test.describe('ADMIN administra grupos', () => {
     await expect(summary.getByRole('link')).toHaveText(['Já existe um grupo com este nome.']); // sem diferenciar maiúsculas
     await page.getByLabel('Nome').fill(`Grupo de teste ${Date.now()}`);
     await page.getByRole('button', { name: 'Criar grupo' }).click();
-    await expect(page.locator('.pf-flash')).toHaveText('Alteração gravada e registrada na auditoria.');
+    await expect(page.locator('.pf-flash')).toHaveText(SENT);
+    await expect(page).toHaveURL(/\/aprovacoes\/[A-Za-z0-9-]+$/); // o grupo só existe depois de aprovado
+    await rh.decide(page.url().split('/').at(-1));
+    await page.reload();
+    await page.getByRole('link', { name: 'Abrir o grupo' }).click();
     await expect(page.locator('.pf-details')).toContainText('Criado na aplicação');
-    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(18);
+    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(22);
     await expect(page.locator('.pf-matrix input:checked')).toHaveCount(0);
     await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro');
+    await expect(page.locator('.pf-history-item').first()).toContainText('aprovada por e2e.rh');
 
     // Permissão sensível: aviso junto da caixa só enquanto marcada (P-48; não cria regra).
     const sensitive = page.getByLabel('Valores sensíveis da auditoria — ver');
@@ -98,7 +128,7 @@ test.describe('ADMIN administra grupos', () => {
       await page.goto(`/grupos/${original.id}`);
       await page.getByLabel('Parametrização — ver').check();
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
-      await expect(page.locator('.pf-flash')).toHaveText('Alteração gravada e registrada na auditoria.');
+      await expect(page.locator('.pf-flash')).toHaveText(SENT);
 
       expected.get(page).push('status of 400');
       await page.getByLabel('Grupos de usuários — editar').uncheck();
@@ -108,8 +138,7 @@ test.describe('ADMIN administra grupos', () => {
       await expect(page.locator('main').getByRole('alert')).toHaveCount(1);
       await expect(page.locator('main').getByText('Pelo menos um grupo ativo precisa administrar os grupos.')).toHaveCount(1);
     } finally {
-      const current = await profileByCode(page, 'ADMIN');
-      await api(page, 'PUT', `/api/grupos/${current.id}/permissoes`, { permissoes: granted(original), versao: current.versao });
+      await restore(page, 'ADMIN', original);
     }
   });
 
@@ -132,7 +161,7 @@ test.describe('ADMIN administra grupos', () => {
     await expect(page.locator('h1')).toHaveText('Grupos de usuários');
   });
 
-  test('o menu acompanha a matriz do próprio grupo sem recarregar a página', async ({ page }) => {
+  test('o menu acompanha a matriz do próprio grupo assim que a mudança é aprovada', async ({ page }) => {
     const original = await profileByCode(page, 'ADMIN');
     const menuItem = page.getByRole('link', { name: 'Colaboradores', exact: true });
     try {
@@ -140,14 +169,19 @@ test.describe('ADMIN administra grupos', () => {
       await expect(menuItem).toBeVisible();
       await page.getByLabel('Cadastro de colaboradores — ver').uncheck();
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
-      await expect(page.locator('.pf-flash')).toBeVisible();
+      await expect(page.locator('.pf-flash')).toHaveText(SENT);
+      await expect(menuItem).toBeVisible(); // ainda não aprovado
+      await rh.approveAll();
+      await page.reload();
       await expect(menuItem).toHaveCount(0);
       await page.getByLabel('Cadastro de colaboradores — ver').check();
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
+      await expect(page.locator('.pf-flash')).toHaveText(SENT);
+      await rh.approveAll();
+      await page.reload();
       await expect(menuItem).toBeVisible();
     } finally {
-      const current = await profileByCode(page, 'ADMIN');
-      await api(page, 'PUT', `/api/grupos/${current.id}/permissoes`, { permissoes: granted(original), versao: current.versao });
+      await restore(page, 'ADMIN', original);
     }
   });
 
@@ -165,22 +199,24 @@ test.describe('ADMIN administra grupos', () => {
       );
 
       const withoutExport = granted(original).filter((item) => !(item.modulo === 'access-profiles' && item.acao === 'export'));
-      expect(
-        (await api(page, 'PUT', `/api/grupos/${original.id}/permissoes`, { permissoes: withoutExport, versao: original.versao })).status,
-      ).toBe(200);
+      const sent = await api(page, 'PUT', `/api/grupos/${original.id}/permissoes`, { permissoes: withoutExport, versao: original.versao });
+      expect(sent.status).toBe(202);
+      await rh.decide(sent.body.aprovacao);
       await page.goto('/grupos');
       await expect(page.locator('.pf-grid-table tbody tr').first()).toBeVisible();
       await expect(page.getByRole('button', { name: 'CSV' })).toHaveCount(0);
       expected.get(page).push('status of 403');
       expect((await api(page, 'GET', '/api/grupos/exportar.csv')).status).toBe(403);
     } finally {
-      const current = await profileByCode(page, 'ADMIN');
-      await api(page, 'PUT', `/api/grupos/${current.id}/permissoes`, { permissoes: granted(original), versao: current.versao });
+      await restore(page, 'ADMIN', original);
     }
   });
 
-  test('efeito imediato: tirar "exportar" do DP → o CSV do e2e.dp dá 403 sem novo login; devolver → 200', async ({ page, browser }) => {
-    const dpContext = await browser.newContext();
+  test('efeito imediato: tirar "exportar" do DP vale assim que aprovado → o CSV do e2e.dp dá 403 sem novo login; devolver → 200', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const dpContext = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
     const dpPage = await dpContext.newPage();
     await signIn(dpPage, 'e2e.dp');
     const csvStatus = () => dpPage.evaluate(async () => (await fetch('/api/colaboradores/exportar.csv')).status);
@@ -190,17 +226,22 @@ test.describe('ADMIN administra grupos', () => {
       await page.goto(`/grupos/${original.id}`);
       await page.getByLabel('Cadastro de colaboradores — exportar').uncheck();
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
-      await expect(page.locator('.pf-flash')).toHaveText('Alteração gravada e registrada na auditoria.');
+      await expect(page.locator('.pf-flash')).toHaveText(SENT);
+      expect(await csvStatus()).toBe(200); // pedido: ainda vale
+      await rh.approveAll();
       expect(await csvStatus()).toBe(403); // a mesma sessão do DP, sem novo login
 
+      await page.reload();
       await page.getByLabel('Cadastro de colaboradores — exportar').check();
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
+      await expect(page.locator('.pf-flash')).toHaveText(SENT);
+      await rh.approveAll();
+      await page.reload();
       await expect(page.locator('.pf-history-item').first()).toContainText('Permissão concedida');
       expect(await csvStatus()).toBe(200);
       await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro de colaboradores · exportar');
     } finally {
-      const current = await profileByCode(page, 'DP');
-      await api(page, 'PUT', `/api/grupos/${current.id}/permissoes`, { permissoes: granted(original), versao: current.versao });
+      await restore(page, 'DP', original);
       await dpContext.close();
     }
   });
@@ -222,33 +263,27 @@ test.describe('ADMIN administra grupos', () => {
     await expect(page.getByLabel('Grupos de usuários — editar')).toBeChecked(); // nada foi gravado
   });
 
-  test('duas abas: a segunda recebe conflito e pode recarregar', async ({ page, context }) => {
+  test('duas abas: a segunda é bloqueada até decidir a primeira (P-92)', async ({ page, context }) => {
     expected.get(page).push('status of 409');
-    const created = await api(page, 'POST', '/api/grupos', {
-      codigo: `E2E_C${Date.now().toString(36).toUpperCase()}`,
-      nome: `Conflito ${Date.now()}`,
-    });
-    expect(created.status).toBe(201);
+    const id = await createGroup(page, 'E2E_C', `Conflito ${Date.now()}`);
     const other = await context.newPage();
-    await page.goto(`/grupos/${created.body.id}`);
-    await other.goto(`/grupos/${created.body.id}`);
+    await page.goto(`/grupos/${id}`);
+    await other.goto(`/grupos/${id}`);
     await page.getByLabel('Auditoria — ver', { exact: true }).check();
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.locator('.pf-flash')).toBeVisible();
+    await expect(page.locator('.pf-flash')).toHaveText(SENT);
     await other.getByLabel('Parametrização — ver').check();
     await other.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(other.getByText('O registro foi alterado por outra pessoa. Recarregue e tente novamente.')).toBeVisible();
-    await other.getByRole('button', { name: 'Recarregar os dados' }).click();
-    await expect(other.getByLabel('Auditoria — ver', { exact: true })).toBeChecked();
+    await expect(
+      other.getByText('Já existe uma alteração deste registro esperando aprovação. Aguarde a decisão antes de enviar outra.'),
+    ).toBeVisible();
     await other.close();
+    await rh.approveAll();
   });
 
   test('inativar um grupo criado: confirmação (Esc cancela e devolve o foco) e situação "Inativo"', async ({ page }) => {
-    const created = await api(page, 'POST', '/api/grupos', {
-      codigo: `E2E_I${Date.now().toString(36).toUpperCase()}`,
-      nome: `Inativar ${Date.now()}`,
-    });
-    await page.goto(`/grupos/${created.body.id}`);
+    const id = await createGroup(page, 'E2E_I', `Inativar ${Date.now()}`);
+    await page.goto(`/grupos/${id}`);
     const open = page.getByRole('button', { name: 'Inativar grupo' });
     await open.click();
     await expect(page.locator('dialog[open]')).toContainText(
@@ -259,6 +294,10 @@ test.describe('ADMIN administra grupos', () => {
     await expect(open).toBeFocused();
     await open.click();
     await page.locator('dialog[open]').getByRole('button', { name: 'Inativar' }).click();
+    await expect(page.locator('.pf-flash')).toHaveText(SENT);
+    await expect(page.locator('.pf-details')).toContainText('Ativo');
+    await rh.approveAll();
+    await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Inativo');
     await expect(page.getByRole('button', { name: 'Ativar grupo' })).toBeVisible();
     await expect(page.locator('.pf-history-item').first()).toContainText('Inativação');

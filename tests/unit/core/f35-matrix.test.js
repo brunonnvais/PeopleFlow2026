@@ -22,12 +22,16 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 18 caixas (só ações usadas); "aprovar" e "excluir" não aparecem', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 22 caixas (só ações usadas); "aprovar" só nas aprovações (b1); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    18,
+    22,
   );
-  assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('approve') && !entry.actions.includes('delete')));
+  assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
+  assert.deepEqual(
+    PERMISSION_MATRIX.filter((entry) => entry.actions.includes('approve')).map((entry) => entry.module),
+    ['approvals-hr', 'approvals-access'],
+  );
   assert.deepEqual(PERMISSION_MATRIX.find((entry) => entry.module === 'collaborators').actions, ['view', 'create', 'edit', 'export']);
   assert.equal(PERMISSION_MATRIX.find((entry) => entry.module === 'audit-sensitive').sensitive, true);
 });
@@ -67,6 +71,8 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'parameters', action: 'view' }, // já tinha (F36)
       { module: 'collaborators', action: 'view' }, // já tinha (P-51)
       { module: 'collaborator-cpf', action: 'view' }, // já tinha (P-83)
+      { module: 'approvals-hr', action: 'approve' }, // já tinha (b1, D51)
+      { module: 'cost-center-managers', action: 'view' }, // já tinha (b1, P-89)
       { module: 'collaborators', action: 'export' }, // nova
       { module: 'audit', action: 'view' }, // nova
     ], // "parâmetros × editar" foi desmarcada → retirada

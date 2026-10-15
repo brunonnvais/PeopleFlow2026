@@ -11,6 +11,7 @@ import { requestJson } from '../api.js';
 
 const SAVED = 'Alteração gravada e registrada na auditoria.';
 const UNCHANGED = 'Nenhuma alteração para salvar.';
+const SENT = 'Enviado para aprovação. A mudança só vale depois de aprovada (acompanhe em "Aprovações").';
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
 
 function listHref() {
@@ -109,6 +110,12 @@ export function profileFormPage({ user, navigate }) {
     save.disabled = true;
     const { status: code, body } = await requestJson('POST', '/api/grupos', { codigo: inputs.codigo.value, nome: inputs.nome.value });
     save.disabled = false;
+    if (code === 202) {
+      // b1: o grupo só existe depois de aprovado; abre o pedido.
+      navigate(`/aprovacoes/${encodeURIComponent(body.aprovacao)}`, { notice: SENT });
+      return;
+    }
+
     if (code === 201) {
       navigate(`/grupos/${encodeURIComponent(body.id)}`, { notice: SAVED, refreshUser: true });
       return;
@@ -157,10 +164,78 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
       }
     }
 
-    body.replaceChildren(details, actions, matrixForm(data));
+    body.replaceChildren(details, actions, matrixForm(data), membersSection(data));
     if (can(user, 'audit:view')) {
       body.append(historySection(`/api/grupos/${encodeURIComponent(id)}/historico`));
     }
+  }
+
+  /**
+   * b1: pessoas do grupo. Incluir e tirar viram pedidos de aprovação; nos grupos com salário e no Gestor de área, quem
+   * aprova é "acesso sensível" (S5, S9; P-93). O cadastro de usuários (login, e-mail) é do b5.
+   */
+  function membersSection(data) {
+    const list = el('ul', { class: 'pf-members' }, [el('li', {}, [stateView('loading', 'Carregando as pessoas…')])]);
+    const section = el('section', { class: 'pf-members-section', 'aria-labelledby': 'pf-pessoas-titulo' }, [
+      el('h2', { id: 'pf-pessoas-titulo' }, ['Pessoas no grupo']),
+      list,
+    ]);
+
+    async function sendMember(usuario, incluir) {
+      status.clear();
+      const { status: code, body: result } = await requestJson('PUT', `/api/grupos/${encodeURIComponent(id)}/pessoas`, {
+        usuario,
+        incluir,
+      });
+      if (code === 200 || code === 202) {
+        reload(code === 202 ? SENT : UNCHANGED);
+        return;
+      }
+
+      status.error(result?.error ?? 'Não foi possível enviar agora. Nada foi alterado.');
+    }
+
+    requestJson('GET', `/api/grupos/${encodeURIComponent(id)}/pessoas`).then(({ status: code, body: people }) => {
+      if (code !== 200) {
+        list.replaceChildren(el('li', {}, [stateView('error', 'Não foi possível carregar as pessoas do grupo.')]));
+        return;
+      }
+
+      list.replaceChildren(
+        ...(people.pessoas.length === 0 ? [el('li', { class: 'pf-muted' }, ['Ninguém neste grupo.'])] : []),
+        ...people.pessoas.map((person) => {
+          const item = el('li', {}, [el('span', {}, [person.login ?? '—'])]);
+          if (people.podeEditar && data.podeEditar) {
+            const remove = el('button', { type: 'button', class: 'pf-button pf-button--danger pf-button--small' }, [
+              'Tirar',
+              el('span', { class: 'pf-visually-hidden' }, [` ${person.login} do grupo`]),
+            ]);
+            remove.addEventListener('click', () => sendMember(person.usuario, false));
+            item.append(' ', remove);
+          }
+
+          return item;
+        }),
+      );
+      if (!people.podeEditar || people.candidatos.length === 0) return;
+      const selectId = 'pf-pessoa-incluir';
+      const select = el('select', { id: selectId }, [
+        el('option', { value: '' }, ['Escolha a pessoa']),
+        ...people.candidatos.map((person) => el('option', { value: person.usuario }, [person.login ?? '—'])),
+      ]);
+      const add = el('button', { type: 'button', class: 'pf-button pf-button--confirm' }, ['Incluir (enviar para aprovação)']);
+      add.addEventListener('click', () => {
+        if (select.value === '') {
+          status.error('Escolha a pessoa que vai entrar no grupo.');
+          select.focus();
+          return;
+        }
+
+        sendMember(select.value, true);
+      });
+      section.append(el('div', { class: 'pf-field' }, [el('label', { for: selectId }, ['Incluir pessoa']), select]), add);
+    });
+    return section;
   }
 
   /** Ativar/inativar com confirmação (Esc cancela; foco volta ao botão). */
@@ -200,9 +275,9 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
         versao: data.versao,
       });
       confirm.disabled = false;
-      if (code === 200) {
+      if (code === 200 || code === 202) {
         dialog.close();
-        reload(result.semMudanca ? UNCHANGED : SAVED);
+        reload(code === 202 ? SENT : result.semMudanca ? UNCHANGED : SAVED);
         return;
       }
 
@@ -276,8 +351,8 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
         versao: data.versao,
       });
       save.disabled = false;
-      if (code === 200) {
-        reload(result.semMudanca ? UNCHANGED : SAVED);
+      if (code === 200 || code === 202) {
+        reload(code === 202 ? SENT : result.semMudanca ? UNCHANGED : SAVED);
         return;
       }
 

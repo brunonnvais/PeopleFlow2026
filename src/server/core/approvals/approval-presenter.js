@@ -1,0 +1,98 @@
+// b1 — Apresentação de um pedido de aprovação: o que muda (de → para), nos rótulos e formatos da tela de cada módulo.
+// O pedido guarda o dado canônico (ex.: CPF com os 11 dígitos); aqui ele é mostrado conforme quem vê (CPF mascarado sem
+// "CPF do colaborador × ver", P-83). Nunca mostra id técnico.
+import { MODULES, ACTIONS } from '../access/catalog.js';
+import { presentHistoryEntry } from '../collaborators/collaborator-history.js';
+import { formatDateTime } from '../audit/entity-history.js';
+import { STATUS_LABELS } from './approval-service.js';
+
+export const OPERATION_LABELS = Object.freeze({
+  create: 'Cadastro',
+  update: 'Alteração',
+  terminate: 'Desligamento',
+  grant: 'Permissão concedida',
+  revoke: 'Permissão retirada',
+  'add-member': 'Inclusão no grupo',
+  'remove-member': 'Retirada do grupo',
+});
+
+const EMPTY = '—';
+const permissionLabel = (key) => {
+  const [module, action] = key.split('|');
+  return `${MODULES[module]?.label ?? module} · ${(ACTIONS[action] ?? action).toLocaleLowerCase('pt-BR')}`;
+};
+const yesNo = (value) => (value === true ? 'Ativo' : value === false ? 'Inativo' : EMPTY);
+const text = (value) => (value === null || value === undefined || value === '' ? EMPTY : String(value));
+
+/** Mudanças "campo: de → para" de um pedido, conforme o módulo. */
+export function presentChanges(request, viewer = {}) {
+  const before = request.before ?? null;
+  const after = request.after ?? null;
+  if (request.module === 'collaborators') {
+    // Mesma apresentação do histórico do colaborador (F37): só o que muda; no cadastro, os valores iniciais.
+    const entry = { operation: request.operation, before, after: after ?? {}, occurredAt: request.requestedAt, context: {} };
+    return presentHistoryEntry(entry, '', viewer).mudancas;
+  }
+
+  if (request.module === 'access-profiles') {
+    if (before?.permissions || after?.permissions) {
+      const had = new Set(before?.permissions ?? []);
+      const has = new Set(after?.permissions ?? []);
+      return [...new Set([...had, ...has])]
+        .filter((key) => had.has(key) !== has.has(key))
+        .sort()
+        .map((key) => ({ campo: permissionLabel(key), antes: had.has(key) ? 'Sim' : 'Não', depois: has.has(key) ? 'Sim' : 'Não' }));
+    }
+
+    if (request.operation === 'add-member' || request.operation === 'remove-member') {
+      return [{ campo: 'Pessoa', antes: text(before?.login), depois: text(after?.login) }];
+    }
+
+    const fields = [
+      ['code', 'Código', text],
+      ['name', 'Nome', text],
+      ['active', 'Situação', yesNo],
+    ];
+    return fields
+      .filter(([field]) => before === null || before[field] !== after?.[field])
+      .map(([field, label, format]) => ({
+        campo: label,
+        antes: before === null ? null : format(before[field]),
+        depois: format(after?.[field]),
+      }));
+  }
+
+  if (request.module === 'cost-center-managers') {
+    return [
+      { campo: 'Centro de custo', antes: text(before?.costCenter), depois: text(after?.costCenter ?? before?.costCenter) },
+      { campo: 'Gestor', antes: text(before?.manager), depois: text(after?.manager) },
+    ].filter((change) => change.antes !== change.depois || change.campo === 'Gestor');
+  }
+
+  if (request.module === 'parameters') {
+    const changes = [];
+    if ((before?.value ?? null) !== (after?.value ?? null))
+      changes.push({ campo: 'Valor', antes: text(before?.value), depois: text(after?.value) });
+    if (before?.active !== after?.active) changes.push({ campo: 'Situação', antes: yesNo(before?.active), depois: yesNo(after?.active) });
+    return changes;
+  }
+
+  return [];
+}
+
+/** Etapas no contrato da API: quem aprova e a decisão de cada um. */
+export const presentSteps = (request) =>
+  request.steps.map((step) => ({
+    aprovador: step.label,
+    decisao: step.decision === 'approved' ? 'Aprovada' : step.decision === 'rejected' ? 'Reprovada' : 'Pendente',
+    por: step.decidedByLogin ?? null,
+    quando: step.decidedAt ? formatDateTime(step.decidedAt) : null,
+  }));
+
+/** Resumo das etapas numa linha (para a lista): "RH: pendente · Gestor do centro de custo X: aprovada". */
+export const stepsSummary = (request) =>
+  request.steps
+    .map((step) => `${step.label}: ${step.decision === 'approved' ? 'aprovada' : step.decision === 'rejected' ? 'reprovada' : 'pendente'}`)
+    .join(' · ');
+
+export const statusLabel = (status) => STATUS_LABELS[status] ?? status;

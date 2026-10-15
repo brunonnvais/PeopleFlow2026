@@ -1,7 +1,8 @@
 // Servidor HTTP de teste da API de colaboradores (F38/F39): app real, sessão real (login próprio), seed de F35 e
 // repositórios em memória. Usuários FICTÍCIOS (<perfil>.ficticio) com senha aleatória gerada no teste.
 // Opções: store (repositório de colaboradores), writable (monta a escrita com POLÍTICAS DE TESTE), gate (portão D10, vale
-// também para os perfis — F35). As rotas de perfis (F35) são montadas sempre.
+// também para os perfis — F35), queue (b1: monta a FILA de aprovação como na composição — portão da fila, executores e
+// rotas /api/aprovacoes e /api/gestores-centro-custo). As rotas de perfis (F35) são montadas sempre.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -29,9 +30,19 @@ import { createMemoryImportExecutionStore } from '../../src/server/adapters/memo
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld, USERS } from './access-world.js';
+import { createApprovalService } from '../../src/server/core/approvals/approval-service.js';
+import { createApprovalQueueGate } from '../../src/server/core/approvals/approval-queue-gate.js';
+import { createApprovalListService } from '../../src/server/core/approvals/approval-list-service.js';
+import { costCenterManagerExecutor, createCostCenterManagerService } from '../../src/server/core/approvals/cost-center-manager-service.js';
+import { collaboratorExecutor } from '../../src/server/core/collaborators/collaborator-service.js';
+import { accessAdminExecutor } from '../../src/server/core/access/access-admin-service.js';
+import { createApprovalRoutes } from '../../src/server/http/approval-routes.js';
+import { createMemoryApprovalStore } from '../../src/server/adapters/memory/memory-approval-store.js';
+import { createMemoryCostCenterManagerStore } from '../../src/server/adapters/memory/memory-cost-center-manager-store.js';
+import { createUserDirectory } from '../../src/server/user-directory.js';
 import { payrollFields } from './collaborator-fixtures.js';
 
-export async function withCollaboratorServer(run, { store: customStore, writable = false, gate } = {}) {
+export async function withCollaboratorServer(run, { store: customStore, writable = false, gate: customGate, queue = false } = {}) {
   const world = await createAccessWorld();
   const credentials = createMemoryCredentialStore({ accessStore: world.store });
   const password = `Senha-${randomBytes(9).toString('base64url')}`;
@@ -62,6 +73,20 @@ export async function withCollaboratorServer(run, { store: customStore, writable
     }
   }
 
+  // b1: com queue, o portão é o da FILA (como na composição); sem ele, o portão dos testes que aplica direto.
+  const users = createUserDirectory({ accessStore: world.store, credentials });
+  const managerStore = world.track(createMemoryCostCenterManagerStore());
+  const approvals = queue
+    ? createApprovalService({
+        store: world.track(createMemoryApprovalStore()),
+        managers: managerStore,
+        users,
+        authorizer: world.authorizer,
+        audit: world.audit,
+        transaction: world.transaction,
+      })
+    : null;
+  const gate = customGate ?? (approvals ? createApprovalQueueGate({ approvals }) : undefined);
   const writeService = writable
     ? createCollaboratorService({
         store,
@@ -73,6 +98,28 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         unitRequired: false, // POLÍTICA DE TESTE (P-34)
       })
     : null;
+  const adminService = createAccessAdminService({
+    store: world.store,
+    authorizer: world.authorizer,
+    gate: gate ?? world.gate,
+    audit: world.audit,
+    transaction: world.transaction,
+    users,
+  });
+  const managers = createCostCenterManagerService({
+    store: managerStore,
+    users,
+    authorizer: world.authorizer,
+    gate: gate ?? world.gate,
+    audit: world.audit,
+    transaction: world.transaction,
+  });
+  if (approvals) {
+    approvals.registerExecutor('access-profiles', accessAdminExecutor(adminService));
+    approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(managers));
+    if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
+  }
+
   const lines = [];
   const logger = createLogger({ sink: (line) => lines.push(line) });
   const app = createApp({
@@ -91,6 +138,7 @@ export async function withCollaboratorServer(run, { store: customStore, writable
       createCollaboratorRoutes({
         listService: createCollaboratorListService({ store, authorizer: world.authorizer }),
         writeService,
+        approvals,
         historyService: createCollaboratorHistoryService({
           audit: world.auditStore,
           collaborators: store,
@@ -101,13 +149,7 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         logger,
       }),
       createProfileRoutes({
-        adminService: createAccessAdminService({
-          store: world.store,
-          authorizer: world.authorizer,
-          gate: gate ?? world.gate,
-          audit: world.audit,
-          transaction: world.transaction,
-        }),
+        adminService,
         listService: createProfileListService({ store: world.store, authorizer: world.authorizer }),
         historyService: createProfileHistoryService({
           audit: world.auditStore,
@@ -149,6 +191,17 @@ export async function withCollaboratorServer(run, { store: customStore, writable
         authorizer: world.authorizer,
         logger,
       }),
+      ...(approvals
+        ? [
+            createApprovalRoutes({
+              approvals,
+              listService: createApprovalListService({ approvals }),
+              managers,
+              authorizer: world.authorizer,
+              logger,
+            }),
+          ]
+        : []),
     ],
   });
   const server = createServer(app);
@@ -191,7 +244,7 @@ export async function withCollaboratorServer(run, { store: customStore, writable
       body: bytes,
     });
   try {
-    await run({ get, send, upload, lines, store, world, base });
+    await run({ get, send, upload, lines, store, world, base, approvals, managerStore });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

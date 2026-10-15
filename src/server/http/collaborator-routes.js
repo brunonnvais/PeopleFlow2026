@@ -20,6 +20,7 @@ import {
 } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { sendCsv } from './csv-response.js';
+import { sendApprovalOutcome } from './approval-responses.js';
 import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
 import { CPF_PERMISSION } from '../core/collaborators/collaborator-grid.js';
 import { formatCpf, maskCpf } from '../core/shared/values.js';
@@ -135,12 +136,20 @@ function readVersion(body) {
  *   writeService: casos de uso de escrita (F39); null quando as políticas obrigatórias (P-24/P-34) não estão definidas
  *   para o ambiente — a escrita fica indisponível (falha fechada).
  */
-export function createCollaboratorRoutes({ listService, writeService = null, historyService = null, authorizer, logger }) {
+export function createCollaboratorRoutes({
+  listService,
+  writeService = null,
+  historyService = null,
+  approvals = null,
+  authorizer,
+  logger,
+}) {
   if (!authorizer) {
     throw new Error('Rotas de colaboradores: autorizador obrigatório.');
   }
 
   function handleError(error, response) {
+    if (sendApprovalOutcome(error, response)) return; // b1: 202 (pedido) ou 409 (pendência no mesmo registro)
     if (error instanceof UnsupportedMediaError) {
       sendJson(response, 415, { error: 'Envie os dados em JSON.' });
     } else if (error instanceof ValidationError) {
@@ -234,7 +243,9 @@ export function createCollaboratorRoutes({ listService, writeService = null, his
 
   async function detail(_request, response, identity, id) {
     const { record, canEdit, canSeeCpf } = await listService.get(identity, id);
-    sendJson(response, 200, toApiDetail(record, canEdit, canSeeCpf));
+    // b1: há alteração deste colaborador esperando aprovação? (a tela avisa; uma nova alteração seria recusada — P-92)
+    const pending = approvals ? await approvals.pendingFor(`collaborator:${id}`) : null;
+    sendJson(response, 200, { ...toApiDetail(record, canEdit, canSeeCpf), aprovacaoPendente: pending ? pending.id : null });
   }
 
   async function create(request, response, identity) {

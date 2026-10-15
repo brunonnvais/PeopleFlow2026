@@ -38,6 +38,7 @@ test('F39-TC-050 detalhe: ADMIN, RH e DP veem (só o DP pode editar); GESTOR 403
       situacao: 'afastado',
       versao: 1,
       podeEditar: true,
+      aprovacaoPendente: null,
     });
     for (const [key, cpf, podeVerCpf] of [
       ['admin', '***.000.002-**', false],

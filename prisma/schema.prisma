@@ -145,3 +145,41 @@ model EsocialEvent {
 
   @@map("esocial_events")
 }
+
+/// b1 (D10/D51): pedido de aprovação. Uma alteração vira pedido; o dado só muda quando o pedido é aprovado.
+/// pending_lock = lock_key enquanto pendente (NULL depois): o índice único garante UMA pendência por registro (P-92).
+/// payload: antes/depois propostos, etapas (quem aprova e decisões) e como reexecutar o caso de uso.
+model ApprovalRequest {
+  id               String    @id @db.VarChar(36)
+  module           String    @db.VarChar(64)
+  entityType       String    @map("entity_type") @db.VarChar(64)
+  entityId         String?   @map("entity_id") @db.VarChar(128)
+  operation        String    @db.VarChar(16)
+  lockKey          String    @map("lock_key") @db.VarChar(300)
+  pendingLock      String?   @unique @map("pending_lock") @db.VarChar(300)
+  label            String    @db.VarChar(300)
+  status           String    @db.VarChar(16)
+  requestedBy      String    @map("requested_by") @db.VarChar(36)
+  requestedByLogin String?   @map("requested_by_login") @db.VarChar(100)
+  requestedAt      DateTime  @map("requested_at") @db.DateTime(3)
+  decidedAt        DateTime? @map("decided_at") @db.DateTime(3)
+  reason           String?   @db.VarChar(500)
+  correlationId    String    @map("correlation_id") @db.VarChar(64)
+  version          Int
+  payload          Json
+
+  @@index([status])
+  @@index([requestedBy])
+  @@map("approval_requests")
+}
+
+/// b1 (P-89, provisório até o organograma da 1.1): gestor de cada centro de custo, para aprovar o que é da gestão (A2).
+/// cost_center_key = centro de custo comparável (sem maiúsculas/espaços nas pontas); cost_center = como foi digitado.
+model CostCenterManager {
+  costCenterKey String @id @map("cost_center_key") @db.VarChar(200)
+  costCenter    String @map("cost_center") @db.VarChar(200)
+  userId        String @map("user_id") @db.VarChar(36)
+  version       Int
+
+  @@map("cost_center_managers")
+}

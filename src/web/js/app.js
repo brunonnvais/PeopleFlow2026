@@ -11,6 +11,8 @@ import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborat
 import { profilesPage, profileDetailPage, profileFormPage } from './pages/profiles.js';
 import { importPreviewPage, importUploadPage } from './pages/imports.js';
 import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
+import { approvalDetailPage, approvalsPage } from './pages/approvals.js';
+import { costCenterManagersPage } from './pages/cost-center-managers.js';
 
 let currentUser = null;
 let returnTo = '/';
@@ -39,6 +41,10 @@ const pages = {
   profileDetail: (route, context) => profileDetailPage(route.params.id, context),
   importUpload: (_route, context) => importUploadPage(context),
   importPreview: (route, context) => importPreviewPage(route.params.id, context),
+  approvals: () => approvalsPage('decidir'),
+  approvalsMine: () => approvalsPage('minhas'),
+  approvalDetail: (route, context) => approvalDetailPage(route.params.id, context),
+  costCenterManagers: (_route, context) => costCenterManagersPage(context),
   esocialUpload: (_route, context) => esocialUploadPage(context),
   esocialResult: (route, context) => esocialResultPage(route.params.id, context),
   login: () => loginPage({ onSuccess: () => start(returnTo, { focus: true }) }),

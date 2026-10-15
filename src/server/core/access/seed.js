@@ -68,6 +68,13 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('GESTOR_AREA', 'imports', ['view'], 'S7; P-86'),
   ...grants('GESTOR_AREA', 'esocial', ['view'], 'S7; P-86'),
   ...grants('GESTOR_AREA', 'parameters', ['view'], 'S8 (temporário); P-86'),
+  // b1 (D51, A2): o RH aprova "o resto" (dados cadastrais e pessoais) e o que não tem gestor de centro de custo (A3).
+  ...grants('RH', 'approvals-hr', ['approve'], 'D51; A2; A3'),
+  // P-93 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b1): acesso sensível (S5, S9 — proposta: AAV) aprovado pela DIRETORIA.
+  ...grants('DIRETORIA', 'approvals-access', ['approve'], 'S5; S9; P-93 (assunção)'),
+  // P-89 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b1): o ADMIN mantém o registro de gestores de centro de custo; o RH consulta.
+  ...grants('ADMIN', 'cost-center-managers', ['view', 'edit'], 'P-89 (assunção)'),
+  ...grants('RH', 'cost-center-managers', ['view'], 'P-89 (assunção)'),
   // "Salário × ver" (S1): nenhum grupo no seed — os membros iniciais são definidos pelo Tadeu antes de 04/11 (S6).
 ]);
 

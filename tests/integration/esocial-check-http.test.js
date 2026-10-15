@@ -14,6 +14,7 @@ import { createLogger } from '../../src/server/logger.js';
 import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
 import { fictitiousCollaborators } from '../../scripts/lib/fictitious-collaborators.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+import { approveSent } from '../helpers/approval-http.js';
 
 let database;
 const password = `Senha-${randomBytes(12).toString('base64url')}`;
@@ -72,7 +73,7 @@ async function withApp(environment, run) {
       body: JSON.stringify(body),
     });
   try {
-    await run({ get, send });
+    await run({ get, send, approve: async (sent) => approveSent(base, sent, [await cookieOf('rh.ficticio')]) });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -86,7 +87,7 @@ const counts = async () => ({
 });
 
 test('F41-TC-060 MySQL: checagem do DP aponta a divergência e NÃO grava cadastro, eventos nem auditoria; sem valores guardados', async () => {
-  await withApp('test', async ({ get, send }) => {
+  await withApp('test', async ({ get, send, approve }) => {
     const { input } = fictitiousCollaborators(4)[3]; // F-0004, como no seed fictício
     const created = await send('POST', '/api/colaboradores', 'dp.ficticio', {
       cpf: input.cpf,
@@ -102,7 +103,7 @@ test('F41-TC-060 MySQL: checagem do DP aponta a divergência e NÃO grava cadast
       unidade: input.unit,
       situacao: 'ativo',
     });
-    assert.equal(created.status, 201);
+    await approve(created); // b1: o cadastro vira pedido; o RH aprova
     const before = await counts();
 
     const response = await send('POST', '/api/esocial/checagens', 'dp.ficticio', payload('04-funcao-diferente'));

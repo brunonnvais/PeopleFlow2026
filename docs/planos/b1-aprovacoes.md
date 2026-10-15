@@ -47,3 +47,19 @@ Unidade: pedido em vez de gravação, rota (gestão, RH, sem gestor, gestor = qu
 quem gerou não aprova, aprovação aplica e audita com os dois, reprovação com motivo, bloqueio da segunda pendência,
 reaplicação revalida. HTTP: 202, 403 para quem gerou, 409 na segunda pendência. Integração em MySQL: fila, aprovação
 na mesma transação da gravação. E2E: dp gera, RH e gestor decidem, cadastro só muda depois.
+
+## O que mudou na execução (15/10/2026)
+- **O portão da fila vale em todos os ambientes** (`approval-queue-gate.js`); o portão que aplicava direto ficou só para
+  os testes de unidade e o seed de desenvolvimento. `/api/usuarios/me` informa `{ cumprida: true, modo: 'fila-de-aprovacao' }`.
+- **Aprovar reexecuta o caso de uso como quem gerou**, na mesma transação da decisão: se a reaplicação for recusada
+  (ex.: quem gerou perdeu a permissão, ou a chave ficou ocupada), nada muda e o pedido continua pendente.
+- **A trilha registra quem aprovou** (`approvedBy`) e o número do pedido (`approvalRef`); o histórico mostra
+  "por dp.ficticio · aprovada por rh.ficticio". O próprio pedido também fica na trilha (envio e decisão).
+- **Uma pendência por registro** garantida pelo banco (índice único em `pending_lock`), também sob corrida.
+- **A matriz de um grupo é UM pedido** (um "de → para" com todas as permissões); aprovada, cada permissão vira um item
+  da trilha, como antes. Dar ou tirar "Salário × ver" vai para acesso sensível.
+- **Etapas iguais viram uma só**: cadastro novo sem gestor no centro de custo pede só o RH (as duas etapas caem no RH).
+- **Telas**: menu "Aprovações" (todos) e "Gestores de centro de custo" (ADMIN e RH); aviso de pendência no detalhe do
+  colaborador (sem "Editar"/"Desligar" até a decisão); "Pessoas no grupo" no detalhe do grupo.
+- **Pedido do registro que só existe depois de aprovado** (cadastro novo, grupo novo): a tela abre o pedido; aprovado,
+  o pedido leva ao registro ("Abrir o colaborador"/"Abrir o grupo").

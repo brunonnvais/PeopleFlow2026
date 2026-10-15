@@ -32,6 +32,10 @@ const FIELDS = Object.freeze([
 ]);
 const STATUS_LABELS = Object.freeze({ ativo: 'Ativo', afastado: 'Afastado', desligado: 'Desligado' });
 const SAVED = 'Alteração gravada e registrada na auditoria.';
+/** b1 (A2; A3 e P-89 a P-91 provisórios): quem aprova as alterações do cadastro. */
+const APPROVAL_RULE =
+  'Desligamento, cargo (função) e centro de custo: o gestor do centro de custo (sem gestor, o RH). Os demais dados: o RH.';
+const SENT = 'Enviado para aprovação. O cadastro só muda depois de aprovado.';
 const formatDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
 
 /** Endereço da lista com os últimos filtros usados (F38), ou a lista limpa. */
@@ -81,7 +85,15 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
 
     list.append(el('dt', {}, ['Situação']), el('dd', {}, [STATUS_LABELS[data.situacao] ?? '—']));
     const actions = el('div', { class: 'pf-detail-actions' }, [backToList()]);
-    if (data.podeEditar) {
+    // b1 (P-92): com uma alteração esperando aprovação, outra só depois da decisão — a tela avisa e não oferece editar.
+    const pending = data.aprovacaoPendente
+      ? el('div', { class: 'pf-d10', role: 'note' }, [
+          el('strong', {}, ['Alteração esperando aprovação. ']),
+          'Este cadastro só aceita outra alteração depois da decisão. ',
+          el('a', { href: `/aprovacoes/${encodeURIComponent(data.aprovacaoPendente)}`, 'data-link': '' }, ['Ver o pedido']),
+        ])
+      : null;
+    if (data.podeEditar && !pending) {
       actions.append(
         el('a', { href: `/colaboradores/${encodeURIComponent(id)}/editar`, 'data-link': '', class: 'pf-button pf-button--view' }, [
           'Editar',
@@ -92,7 +104,12 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
       }
     }
 
-    body.replaceChildren(list, ...(data.podeEditar ? [d10Notice(user?.d10)] : []), actions);
+    body.replaceChildren(
+      ...(pending ? [pending] : []),
+      list,
+      ...(data.podeEditar && !pending ? [d10Notice(user?.d10, APPROVAL_RULE)] : []),
+      actions,
+    );
     // F37: só para quem tem "auditoria × ver" (P-40 provisória: ADMIN e DP). A API confere de novo (403).
     if ((user?.permissions ?? []).includes('audit:view')) {
       body.append(historySection(`/api/colaboradores/${encodeURIComponent(id)}/historico`));
@@ -108,7 +125,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
     const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-desligar-titulo' }, [
       el('h2', { id: 'pf-desligar-titulo' }, [`Desligar ${data.nome ?? 'o colaborador'} (matrícula ${data.matricula})?`]),
       el('p', {}, ['A situação passa a "Desligado". Nesta fase não há data nem motivo do desligamento (P-38).']),
-      d10Notice(user?.d10),
+      d10Notice(user?.d10, APPROVAL_RULE),
       message,
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
@@ -126,9 +143,14 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
       const { status: code, body: result } = await requestJson('POST', `/api/colaboradores/${encodeURIComponent(id)}/desligar`, {
         versao: data.versao,
       });
-      if (code === 200) {
+      if (code === 200 || code === 202) {
         dialog.close();
-        navigate(`/colaboradores/${encodeURIComponent(id)}`, { notice: `Colaborador desligado. ${SAVED}` });
+        navigate(`/colaboradores/${encodeURIComponent(id)}`, {
+          notice:
+            code === 202
+              ? 'Desligamento enviado para aprovação. O cadastro só muda depois de aprovado.'
+              : `Colaborador desligado. ${SAVED}`,
+        });
         return;
       }
 
@@ -245,7 +267,7 @@ export function collaboratorFormPage(id, { user, navigate }) {
     save.disabled = writesBlocked(user);
     const cancelHref = isNew ? listHref() : `/colaboradores/${encodeURIComponent(id)}`;
     form.append(
-      d10Notice(user?.d10),
+      d10Notice(user?.d10, APPROVAL_RULE),
       el('div', { class: 'pf-form-actions' }, [
         el('a', { href: cancelHref, 'data-link': '', class: 'pf-button pf-button--cancel' }, ['Cancelar']),
         save,
@@ -285,6 +307,22 @@ export function collaboratorFormPage(id, { user, navigate }) {
         : await requestJson('PUT', `/api/colaboradores/${encodeURIComponent(id)}`, payload);
       save.textContent = label;
       save.disabled = false;
+
+      if (status === 202) {
+        // b1: virou pedido. Cadastro novo ainda não existe: abre o pedido; edição volta ao detalhe (que mostra a pendência).
+        navigate(isNew ? `/aprovacoes/${encodeURIComponent(body.aprovacao)}` : `/colaboradores/${encodeURIComponent(id)}`, {
+          notice: SENT,
+        });
+        return;
+      }
+
+      if (status === 409 && body.codigo === 'pendente') {
+        const link = el('a', { href: `/aprovacoes/${encodeURIComponent(body.aprovacao ?? '')}`, 'data-link': '' }, [
+          'Ver o pedido pendente',
+        ]);
+        summary.error(body.error, body.aprovacao ? [link] : []);
+        return;
+      }
 
       if (status === 200 || status === 201) {
         // Salvar sem mudança não grava nada nem cria item no histórico (F37).

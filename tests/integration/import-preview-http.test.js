@@ -13,6 +13,7 @@ import { composeApp } from '../../src/server/composition.js';
 import { createLogger } from '../../src/server/logger.js';
 import { caseInsensitiveKey } from '../../src/server/core/shared/values.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+import { approveSent } from '../helpers/approval-http.js';
 import { payrollFields } from '../helpers/collaborator-fixtures.js';
 
 let database;
@@ -94,7 +95,7 @@ async function withApp(environment, run) {
       body: bytes,
     });
   try {
-    await run({ get, send, upload });
+    await run({ get, send, upload, approve: async (sent) => approveSent(base, sent, [await cookieOf('rh.ficticio')]) });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -125,7 +126,7 @@ test('F40-TC-060 contrato: a regra da chave do importador (memória) é a mesma 
 });
 
 test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra grafia contra o banco viram erro; igual vira aviso', async () => {
-  await withApp('test', async ({ get, send, upload }) => {
+  await withApp('test', async ({ get, send, upload, approve }) => {
     const banco = payrollOf('FIC-BANCO');
     const created = await send('POST', '/api/colaboradores', 'dp.ficticio', {
       cpf: banco.cpf,
@@ -141,7 +142,7 @@ test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra
       unidade: 'Unidade Fictícia',
       situacao: 'ativo',
     });
-    assert.equal(created.status, 201);
+    await approve(created); // b1: o cadastro vira pedido; o RH aprova
     const collaborators = await count('collaborators');
     const audit = await count('audit_entries');
 

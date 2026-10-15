@@ -1,6 +1,6 @@
 // F35 fase A sobre a composição REAL (composition.js), Prisma e MySQL 8.4 (banco descartável pf_test_*; nunca Development).
-// Os 5 perfis do seed; efeito imediato; matriz e trilha na mesma transação; nunca sem administrador sob concorrência;
-// D10 recusada fora de dev/teste. Usuários e dados FICTÍCIOS; senha gerada no teste.
+// Os grupos do seed; efeito imediato; matriz e trilha na mesma transação; nunca sem administrador sob concorrência.
+// b1: toda mudança vira pedido (em todo ambiente) e só vale depois de aprovada pelo RH. Usuários e dados FICTÍCIOS.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -12,6 +12,7 @@ import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/pr
 import { composeApp } from '../../src/server/composition.js';
 import { createLogger } from '../../src/server/logger.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+import { approveSent } from '../helpers/approval-http.js';
 
 let database;
 const password = `Senha-${randomBytes(12).toString('base64url')}`;
@@ -65,8 +66,18 @@ async function withApp(environment, run) {
       headers: { 'content-type': 'application/json', origin: base, cookie: await cookieOf(login) },
       body: JSON.stringify(body),
     });
+  /** Decide um pedido como `login` (versão lida na hora). */
+  const decideAs = async (login, id) => {
+    const { versao } = await (await get(`/api/aprovacoes/${id}`, login)).json();
+    return fetch(`${base}/api/aprovacoes/${id}/decisao`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base, cookie: await cookieOf(login) },
+      body: JSON.stringify({ decisao: 'aprovar', versao }),
+    });
+  };
+  const approve = async (sent) => approveSent(base, sent, [await cookieOf('rh.ficticio')]);
   try {
-    await run({ get, put });
+    await run({ get, put, approve, decideAs });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -82,8 +93,8 @@ const matrixOf = async (code) =>
     )
   ).map((row) => ({ modulo: row.module, acao: row.action }));
 
-test('F35-TC-050 MySQL: os 5 perfis; tirar "exportar" do DP vale na próxima requisição (mesma sessão); matriz + trilha juntas', async () => {
-  await withApp('test', async ({ get, put }) => {
+test('F35-TC-050 MySQL: só o ADMIN administra grupos; tirar "exportar" do DP vale assim que aprovado (mesma sessão); matriz + trilha juntas', async () => {
+  await withApp('test', async ({ get, put, approve }) => {
     assert.equal((await get('/api/grupos', 'admin.ficticio')).status, 200);
     for (const login of ['rh.ficticio', 'dp.ficticio', 'gestor.ficticio', 'diretoria.ficticio']) {
       assert.equal((await get('/api/grupos', login)).status, 403, login);
@@ -94,7 +105,8 @@ test('F35-TC-050 MySQL: os 5 perfis; tirar "exportar" do DP vale na próxima req
     const auditBefore = Number((await query('SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_id` = ?', dp))[0].n);
     const withoutExport = (await matrixOf('DP')).filter((item) => !(item.modulo === 'collaborators' && item.acao === 'export'));
     const saved = await put(`/api/grupos/${dp}/permissoes`, 'admin.ficticio', { permissoes: withoutExport, versao: 1 });
-    assert.equal(saved.status, 200);
+    assert.equal((await get('/api/colaboradores/exportar.csv', 'dp.ficticio')).status, 200); // pedido: ainda não mudou
+    await approve(saved);
     assert.equal((await get('/api/colaboradores/exportar.csv', 'dp.ficticio')).status, 403); // sem novo login
     assert.equal(Number((await query('SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_id` = ?', dp))[0].n), auditBefore + 1);
     assert.equal(Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', dp))[0].v), 2);
@@ -103,12 +115,12 @@ test('F35-TC-050 MySQL: os 5 perfis; tirar "exportar" do DP vale na próxima req
       permissoes: [...withoutExport, { modulo: 'collaborators', acao: 'export' }],
       versao: 2,
     });
-    assert.equal(restored.status, 200);
+    await approve(restored);
     assert.equal((await get('/api/colaboradores/exportar.csv', 'dp.ficticio')).status, 200);
   });
 });
 
-test('F35-TC-052 MySQL produção: D10 recusa a gravação da matriz; nada muda', async () => {
+test('F35-TC-052 MySQL produção: a fila vale em todo ambiente — a matriz vira pedido (202) e nada muda até aprovar', async () => {
   await withApp('production', async ({ put }) => {
     const gestor = await profileId('GESTOR');
     const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
@@ -116,18 +128,22 @@ test('F35-TC-052 MySQL produção: D10 recusa a gravação da matriz; nada muda'
       permissoes: [{ modulo: 'audit', acao: 'view' }],
       versao: version,
     });
-    assert.equal(response.status, 409);
-    assert.equal((await response.json()).codigo, 'd10');
+    assert.equal(response.status, 202);
     assert.deepEqual(await matrixOf('GESTOR'), []);
+    const [{ n }] = await query("SELECT COUNT(*) AS n FROM `approval_requests` WHERE `status` = 'pending' AND `entity_id` = ?", gestor);
+    assert.equal(Number(n), 1);
   });
 });
 
 test('F35-TC-053 MySQL: "Inativação"/"Ativação" é só o nome exibido; as linhas gravadas da trilha não mudam ao ler', async () => {
-  await withApp('test', async ({ get, put }) => {
+  await withApp('test', async ({ get, put, approve, decideAs }) => {
     const gestor = await profileId('GESTOR');
+    // O pedido do teste anterior (produção) ainda está pendente no GESTOR: o RH decide antes (P-92: uma pendência por registro).
+    const [pending] = await query("SELECT `id` FROM `approval_requests` WHERE `status` = 'pending' AND `entity_id` = ?", gestor);
+    if (pending) assert.equal((await decideAs('rh.ficticio', pending.id)).status, 200);
     const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
-    assert.equal((await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: false, versao: version })).status, 200);
-    assert.equal((await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: true, versao: version + 1 })).status, 200);
+    await approve(await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: false, versao: version }));
+    await approve(await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: true, versao: version + 1 }));
     const rows = () =>
       query(
         "SELECT `id`, `operation`, CAST(`before` AS CHAR) AS b, CAST(`after` AS CHAR) AS a FROM `audit_entries` WHERE `entity_type` = 'profile' AND `entity_id` = ? ORDER BY `seq`",
@@ -148,22 +164,24 @@ test('F35-TC-053 MySQL: "Inativação"/"Ativação" é só o nome exibido; as li
 });
 
 // Por último: depois dele, o ADMIN pode ter perdido "editar perfis" (o RH passa a administrar).
-test('F35-TC-051 MySQL: duas gravações simultâneas não removem juntas os dois últimos administradores', async () => {
-  await withApp('test', async ({ put }) => {
+test('F35-TC-051 MySQL: duas aprovações simultâneas não removem juntas os dois últimos administradores', async () => {
+  await withApp('test', async ({ put, approve, decideAs }) => {
     // Segundo administrador: o perfil RH ganha ver+editar perfis e o rh.ficticio passa a administrar.
     const rh = await profileId('RH');
     const admin = await profileId('ADMIN');
     const rhVersion = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', rh))[0].v);
     const rhMatrix = await matrixOf('RH');
     const rhAdmin = [...rhMatrix, { modulo: 'access-profiles', acao: 'view' }, { modulo: 'access-profiles', acao: 'edit' }];
-    assert.equal((await put(`/api/grupos/${rh}/permissoes`, 'admin.ficticio', { permissoes: rhAdmin, versao: rhVersion })).status, 200);
+    await approve(await put(`/api/grupos/${rh}/permissoes`, 'admin.ficticio', { permissoes: rhAdmin, versao: rhVersion }));
 
     const adminVersion = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', admin))[0].v);
     const adminWithoutEdit = (await matrixOf('ADMIN')).filter((item) => !(item.modulo === 'access-profiles' && item.acao === 'edit'));
-    const [first, second] = await Promise.all([
-      put(`/api/grupos/${admin}/permissoes`, 'admin.ficticio', { permissoes: adminWithoutEdit, versao: adminVersion }),
-      put(`/api/grupos/${rh}/permissoes`, 'rh.ficticio', { permissoes: rhMatrix, versao: rhVersion + 1 }),
-    ]);
+    // Dois pedidos do ADMIN (grupos diferentes: não se bloqueiam) e as duas aprovações do RH AO MESMO TEMPO.
+    const one = await (
+      await put(`/api/grupos/${admin}/permissoes`, 'admin.ficticio', { permissoes: adminWithoutEdit, versao: adminVersion })
+    ).json();
+    const two = await (await put(`/api/grupos/${rh}/permissoes`, 'admin.ficticio', { permissoes: rhMatrix, versao: rhVersion + 1 })).json();
+    const [first, second] = await Promise.all([decideAs('rh.ficticio', one.aprovacao), decideAs('rh.ficticio', two.aprovacao)]);
     const statuses = [first.status, second.status].sort();
     assert.equal(statuses[0], 200);
     assert.ok([400, 409].includes(statuses[1]), `um dos dois é recusado (${statuses})`);

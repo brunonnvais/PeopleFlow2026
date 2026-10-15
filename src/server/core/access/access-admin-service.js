@@ -19,13 +19,20 @@ export const segregationMessage = (rule) =>
 export const LAST_ADMIN_MESSAGE = 'Pelo menos um grupo ativo precisa administrar os grupos.';
 
 const grantKey = (grant) => `${grant.module}|${grant.action}`;
+/** b1 (S5, P-93): mexer em "Salário × ver" de um grupo é acesso sensível; o resto das mudanças de grupos vai ao RH (P-94). */
+const SALARY = 'salary|view';
+const ACCESS_ROUTING = Object.freeze({ steps: [Object.freeze({ kind: 'access' })] });
+const HR_ROUTING = Object.freeze({ steps: [Object.freeze({ kind: 'hr' })] });
 const foldName = (name) => String(name).normalize('NFC').toUpperCase();
 
 /**
  * @param {{ store: object, authorizer: ReturnType<typeof import('./authorizer.js').createAuthorizer>,
- *           gate: object, audit: object, transaction?: Function, newId?: () => string }} deps
+ *           gate: object, audit: object, transaction?: Function, newId?: () => string,
+ *           users?: { loginOf(userId: string): Promise<string|null> } }} deps
+ *   users: login de cada usuário (pessoas do grupo, b1); sem ele, a tela mostra só a quantidade.
  */
-export function createAccessAdminService({ store, authorizer, gate, audit, transaction, newId = randomUUID }) {
+export function createAccessAdminService({ store, authorizer, gate, audit, transaction, newId = randomUUID, users = null }) {
+  const loginOf = async (userId) => (users ? users.loginOf(userId) : null);
   // F35-RN-007 só se sustenta sob concorrência com transação serializável (T-04): sem ela, o caso de uso não monta.
   if (typeof transaction !== 'function') {
     throw new PendingDecisionError('transaction-required', 'A administração de perfis exige transação (mecanismo de dados, T-04).', 'T-04');
@@ -43,8 +50,9 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
    * ADMINISTRA perfis (ver + editar)? Vale para inativar perfil, retirar a permissão e o próprio administrador tirar de si.
    * @param {{ profileOverride?: { id: string, active: boolean }, removedGrants?: object[] }} change
    */
-  async function assertAdministratorRemains({ profileOverride, removedGrants = [] }) {
-    const [users, profiles, grants] = await Promise.all([store.listUsers(), store.listProfiles(), store.listGrants()]);
+  async function assertAdministratorRemains({ profileOverride, removedGrants = [], userOverride }) {
+    const [storedUsers, profiles, grants] = await Promise.all([store.listUsers(), store.listProfiles(), store.listGrants()]);
+    const allUsers = storedUsers.map((user) => (userOverride && user.id === userOverride.id ? { ...user, ...userOverride } : user));
     const removed = new Set(removedGrants.map((grant) => `${grant.profileId}|${grantKey(grant)}`));
     const isActive = (profile) => (profileOverride && profile.id === profileOverride.id ? profileOverride.active : profile.active) === true;
     const kept = grants.filter((grant) => !removed.has(`${grant.profileId}|${grantKey(grant)}`));
@@ -56,7 +64,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         .filter(administers)
         .map((profile) => profile.id),
     );
-    const remains = users.some((user) => user.active === true && user.profileIds.some((id) => adminProfileIds.has(id)));
+    const remains = allUsers.some((user) => user.active === true && user.profileIds.some((id) => adminProfileIds.has(id)));
     if (!remains) {
       throw new ValidationError('last-administrator', LAST_ADMIN_MESSAGE);
     }
@@ -75,6 +83,29 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
     if (!isKnownModule(module) || !isKnownAction(action)) {
       throw new ValidationError('unknown-permission', 'Módulo ou ação inexistente no catálogo.', { field: 'permissão' });
     }
+  }
+
+  /** Proposta de uma permissão avulsa (concedida ou retirada). Salário → acesso sensível (S5, P-93); o resto → RH. */
+  function singleGrantProposal(profile, grant, granting) {
+    const key = grantKey(grant);
+    return {
+      label: `Permissões do grupo ${profile.code}`,
+      lockKey: `profile:${profile.id}`,
+      before: { permissions: granting ? [] : [key] },
+      after: { permissions: granting ? [key] : [] },
+      routing: key === SALARY ? ACCESS_ROUTING : HR_ROUTING,
+      replay: { action: granting ? 'grant' : 'revoke', args: { profileId: profile.id, module: grant.module, action: grant.action } },
+    };
+  }
+
+  /**
+   * b1 (S5, S9): trocar pessoas de um grupo com "Salário × ver" ou do grupo GESTOR DE ÁREA (a baseline o nomeia na regra
+   * S9: identidade técnica, nunca o texto) é acesso sensível. O resto → RH (P-94).
+   */
+  async function membershipRouting(profile) {
+    const grants = await store.findGrants([profile.id]);
+    const sensitive = profile.systemKey === SYSTEM_PROFILE_KEYS.gestorArea || grants.some((grant) => grantKey(grant) === SALARY);
+    return sensitive ? ACCESS_ROUTING : HR_ROUTING;
   }
 
   /** Permissões do perfil que estão na matriz (as demais, se existirem, não são mexidas pela tela). */
@@ -111,7 +142,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
     },
 
     /** Novo perfil como dado (F35-RN-001). Código e nome únicos (nome sem diferenciar maiúsculas). Todos os erros juntos. */
-    async createProfile(identity, { code, name }, correlationId) {
+    async createProfile(identity, { code, name }, correlationId, { approval } = {}) {
       await authorizer.ensure(identity, MODULE, 'create');
       const errors = [];
       const normalizedCode = String(normalizeText(typeof code === 'string' ? code : '')).toUpperCase();
@@ -149,14 +180,26 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
 
       // Perfil criado pela aplicação nunca recebe systemKey (identidade técnica só dos perfis oficiais do seed).
       const profile = { id: newId(), systemKey: null, code: normalizedCode, name: normalizedName, active: true, version: 1 };
-      return write(identity, { operation: 'create', entityType: 'profile', entityId: profile.id, correlationId }, async () => {
-        await store.insertProfile(profile);
-        return { before: null, after: profile, result: profile };
-      });
+      const proposal = {
+        label: `Novo grupo ${normalizedCode} (${normalizedName})`,
+        lockKey: `profile-code:${normalizedCode}`,
+        before: null,
+        after: { code: profile.code, name: profile.name, active: true },
+        routing: HR_ROUTING,
+        replay: { action: 'createProfile', args: { code, name } },
+      };
+      return write(
+        identity,
+        { operation: 'create', entityType: 'profile', entityId: profile.id, correlationId, proposal, approval },
+        async () => {
+          await store.insertProfile(profile);
+          return { before: null, after: profile, result: profile };
+        },
+      );
     },
 
     /** Ativar/inativar. Sem mudança → não grava (como no F39). ADMIN oficial não é inativado (P-63). */
-    async setProfileActive(identity, profileId, active, expectedVersion, correlationId) {
+    async setProfileActive(identity, profileId, active, expectedVersion, correlationId, { approval } = {}) {
       await authorizer.ensure(identity, MODULE, 'edit');
       const before = await requireProfile(profileId);
       if (before.version !== expectedVersion) {
@@ -176,15 +219,27 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       }
 
       const after = { ...before, active: active === true, version: before.version + 1 };
-      return write(identity, { operation: 'update', entityType: 'profile', entityId: profileId, correlationId }, async () => {
-        // Refeita dentro da transação: duas inativações simultâneas não podem remover juntos os últimos administradores.
-        if (active !== true) {
-          await assertAdministratorRemains({ profileOverride: { id: profileId, active: false } });
-        }
+      const proposal = {
+        label: `${active === true ? 'Ativar' : 'Inativar'} o grupo ${before.code}`,
+        lockKey: `profile:${profileId}`,
+        before: { code: before.code, name: before.name, active: before.active },
+        after: { code: after.code, name: after.name, active: after.active },
+        routing: HR_ROUTING,
+        replay: { action: 'setProfileActive', args: { profileId, active: active === true, expectedVersion } },
+      };
+      return write(
+        identity,
+        { operation: 'update', entityType: 'profile', entityId: profileId, correlationId, proposal, approval },
+        async () => {
+          // Refeita dentro da transação: duas inativações simultâneas não podem remover juntos os últimos administradores.
+          if (active !== true) {
+            await assertAdministratorRemains({ profileOverride: { id: profileId, active: false } });
+          }
 
-        await store.updateProfile(after, expectedVersion);
-        return { before, after, result: after };
-      });
+          await store.updateProfile(after, expectedVersion);
+          return { before, after, result: after };
+        },
+      );
     },
 
     /**
@@ -194,7 +249,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
      * @param {Array<{ module: string, action: string }>} desired
      * @returns {Promise<{ profile: object, unchanged: boolean, granted: number, revoked: number }>}
      */
-    async saveMatrix(identity, profileId, desired, expectedVersion, correlationId) {
+    async saveMatrix(identity, profileId, desired, expectedVersion, correlationId, { approval } = {}) {
       await authorizer.ensure(identity, MODULE, 'edit');
       const before = await requireProfile(profileId);
       if (before.version !== expectedVersion) {
@@ -231,6 +286,28 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         await assertAdministratorRemains({ removedGrants: toRevoke });
       }
 
+      // b1: a matriz inteira é UM pedido (um só "de → para"). Aprovado, cada permissão vira um item da trilha, como antes.
+      if (!approval) {
+        const touchesSalary = toGrant.concat(toRevoke).some((grant) => grantKey(grant) === SALARY);
+        await gate.ensureCanApplyNow({
+          actorUserId: identity.userId,
+          actorLogin: identity.login,
+          module: MODULE,
+          entityType: 'profile',
+          entityId: profileId,
+          operation: 'update',
+          correlationId,
+          proposal: {
+            label: `Permissões do grupo ${before.code}`,
+            lockKey: `profile:${profileId}`,
+            before: { permissions: [...current.keys()].sort() },
+            after: { permissions: [...wanted.keys()].sort() },
+            routing: touchesSalary ? ACCESS_ROUTING : HR_ROUTING,
+            replay: { action: 'saveMatrix', args: { profileId, desired, expectedVersion } },
+          },
+        });
+      }
+
       const after = { ...before, version: before.version + 1 };
       await transaction(async () => {
         if (toRevoke.length > 0) {
@@ -240,14 +317,14 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         // A versão do perfil sobe primeiro: se outra pessoa salvou no meio, 409 e nada é gravado.
         await store.updateProfile(after, expectedVersion);
         for (const grant of toGrant) {
-          await write(identity, { operation: 'grant', entityType: 'profile', entityId: profileId, correlationId }, async () => {
+          await write(identity, { operation: 'grant', entityType: 'profile', entityId: profileId, correlationId, approval }, async () => {
             await store.addGrant(grant);
             return { before: null, after: grant };
           });
         }
 
         for (const grant of toRevoke) {
-          await write(identity, { operation: 'revoke', entityType: 'profile', entityId: profileId, correlationId }, async () => {
+          await write(identity, { operation: 'revoke', entityType: 'profile', entityId: profileId, correlationId, approval }, async () => {
             await store.removeGrant(grant);
             return { before: grant, after: null };
           });
@@ -257,31 +334,115 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       return { profile: after, unchanged: false, granted: toGrant.length, revoked: toRevoke.length };
     },
 
-    async grant(identity, profileId, module, action, correlationId) {
-      await authorizer.ensure(identity, MODULE, 'edit');
-      requireCatalogEntry(module, action);
+    /**
+     * Pessoas do grupo (b1): usuários com o grupo e os que podem entrar nele. O cadastro de usuários (login, e-mail) é do b5.
+     * @returns {Promise<{ members: { userId: string, login: string|null }[], candidates: { userId: string, login: string|null }[] }>}
+     */
+    async listMembers(identity, profileId) {
+      await authorizer.ensure(identity, MODULE, 'view');
       await requireProfile(profileId);
-      const grant = { profileId, module, action };
-      return write(identity, { operation: 'grant', entityType: 'profile', entityId: profileId, correlationId }, async () => {
-        await store.addGrant(grant);
-        return { before: null, after: grant, result: grant };
+      const all = (await store.listUsers()).filter((user) => user.active === true);
+      const withLogin = async (user) => ({ userId: user.id, login: await loginOf(user.id) });
+      const members = await Promise.all(all.filter((user) => user.profileIds.includes(profileId)).map(withLogin));
+      const candidates = await Promise.all(all.filter((user) => !user.profileIds.includes(profileId)).map(withLogin));
+      const byLogin = (a, b) => String(a.login ?? '').localeCompare(String(b.login ?? ''), 'pt-BR');
+      return { members: members.sort(byLogin), candidates: candidates.sort(byLogin) };
+    },
+
+    /**
+     * Incluir (member = true) ou tirar (false) uma pessoa do grupo. Sem mudança → não grava. Tirar não pode deixar o
+     * sistema sem administrador (F35-RN-007). A trilha fica no grupo ("Pessoa incluída/retirada").
+     */
+    async setMember(identity, profileId, userId, member, correlationId, { approval } = {}) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      const profile = await requireProfile(profileId);
+      const user = typeof userId === 'string' ? await store.getUser(userId) : null;
+      if (!user || user.active !== true) {
+        throw new ValidationError('invalid-user', 'Escolha um usuário ativo.', { field: 'usuario' });
+      }
+
+      const has = user.profileIds.includes(profileId);
+      if (has === (member === true)) return { unchanged: true };
+      const profileIds = member === true ? [...user.profileIds, profileId] : user.profileIds.filter((id) => id !== profileId);
+      if (member !== true) {
+        if (profileIds.length === 0) {
+          throw new ValidationError('last-group', 'A pessoa precisa ficar em pelo menos um grupo.', { field: 'usuario' });
+        }
+
+        await assertAdministratorRemains({ userOverride: { id: userId, profileIds } });
+      }
+
+      const login = await loginOf(userId);
+      const person = { userId, login };
+      const proposal = {
+        label: `${member === true ? 'Incluir' : 'Tirar'} ${login ?? 'pessoa'} ${member === true ? 'no' : 'do'} grupo ${profile.code}`,
+        lockKey: `membership:${profileId}:${userId}`,
+        before: member === true ? null : person,
+        after: member === true ? person : null,
+        routing: await membershipRouting(profile),
+        replay: { action: 'setMember', args: { profileId, userId, member: member === true } },
+      };
+      const operation = member === true ? 'add-member' : 'remove-member';
+      return write(identity, { operation, entityType: 'profile', entityId: profileId, correlationId, proposal, approval }, async () => {
+        if (member !== true) await assertAdministratorRemains({ userOverride: { id: userId, profileIds } }); // concorrência
+        await store.saveUser({ ...user, profileIds });
+        return { before: proposal.before, after: proposal.after, result: { profileId, userId, member: member === true } };
       });
     },
 
-    async revoke(identity, profileId, module, action, correlationId) {
+    async grant(identity, profileId, module, action, correlationId, { approval } = {}) {
       await authorizer.ensure(identity, MODULE, 'edit');
       requireCatalogEntry(module, action);
-      await requireProfile(profileId);
+      const profile = await requireProfile(profileId);
+      const grant = { profileId, module, action };
+      const proposal = singleGrantProposal(profile, grant, true);
+      return write(
+        identity,
+        { operation: 'grant', entityType: 'profile', entityId: profileId, correlationId, proposal, approval },
+        async () => {
+          await store.addGrant(grant);
+          return { before: null, after: grant, result: grant };
+        },
+      );
+    },
+
+    async revoke(identity, profileId, module, action, correlationId, { approval } = {}) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      requireCatalogEntry(module, action);
+      const profile = await requireProfile(profileId);
       const grant = { profileId, module, action };
       await assertAdministratorRemains({ removedGrants: [grant] });
-      return write(identity, { operation: 'revoke', entityType: 'profile', entityId: profileId, correlationId }, async () => {
-        await assertAdministratorRemains({ removedGrants: [grant] }); // refeita dentro da transação (concorrência)
-        await store.removeGrant(grant);
-        return { before: grant, after: null, result: grant };
-      });
+      const proposal = singleGrantProposal(profile, grant, false);
+      return write(
+        identity,
+        { operation: 'revoke', entityType: 'profile', entityId: profileId, correlationId, proposal, approval },
+        async () => {
+          await assertAdministratorRemains({ removedGrants: [grant] }); // refeita dentro da transação (concorrência)
+          await store.removeGrant(grant);
+          return { before: grant, after: null, result: grant };
+        },
+      );
     },
   });
 }
+
+/** Executor da fila (b1): reaplica a mudança aprovada como quem gerou, com as mesmas validações. */
+export const accessAdminExecutor = (service) => (request, approval) => {
+  const identity = { userId: request.requestedBy, login: request.requestedByLogin };
+  const { action, args } = request.replay;
+  const options = { approval };
+  if (action === 'createProfile') return service.createProfile(identity, args, request.correlationId, options);
+  if (action === 'setProfileActive') {
+    return service.setProfileActive(identity, args.profileId, args.active, args.expectedVersion, request.correlationId, options);
+  }
+
+  if (action === 'saveMatrix')
+    return service.saveMatrix(identity, args.profileId, args.desired, args.expectedVersion, request.correlationId, options);
+  if (action === 'grant') return service.grant(identity, args.profileId, args.module, args.action, request.correlationId, options);
+  if (action === 'revoke') return service.revoke(identity, args.profileId, args.module, args.action, request.correlationId, options);
+  if (action === 'setMember') return service.setMember(identity, args.profileId, args.userId, args.member, request.correlationId, options);
+  throw new TypeError(`Ação desconhecida na fila: ${action}`);
+};
 
 /** Rótulo do módulo para telas e histórico ("Cadastro de colaboradores"); desconhecido → o próprio código. */
 export const moduleLabel = (module) => MODULES[module]?.label ?? module;

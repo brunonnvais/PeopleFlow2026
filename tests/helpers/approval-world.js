@@ -1,0 +1,54 @@
+// Ambiente de teste da fila de aprovação (b1): seed de F35, usuários FICTÍCIOS (<chave>.ficticio), repositórios em memória
+// e o portão da FILA (não o que aplica direto). Os casos de uso registram os executores como na composição.
+import { createAccessWorld, USERS } from './access-world.js';
+import { createApprovalService } from '../../src/server/core/approvals/approval-service.js';
+import { createApprovalQueueGate } from '../../src/server/core/approvals/approval-queue-gate.js';
+import { costCenterManagerExecutor, createCostCenterManagerService } from '../../src/server/core/approvals/cost-center-manager-service.js';
+import { collaboratorExecutor, createCollaboratorService } from '../../src/server/core/collaborators/collaborator-service.js';
+import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
+import { accessAdminExecutor, createAccessAdminService } from '../../src/server/core/access/access-admin-service.js';
+import { createMemoryApprovalStore } from '../../src/server/adapters/memory/memory-approval-store.js';
+import { createMemoryCostCenterManagerStore } from '../../src/server/adapters/memory/memory-cost-center-manager-store.js';
+import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
+import { sequentialIds } from './synthetic.js';
+
+const loginOfKey = Object.fromEntries(Object.entries(USERS).map(([key, user]) => [user.id, `${key}.ficticio`]));
+
+export async function createApprovalWorld() {
+  const world = await createAccessWorld();
+  const approvalStore = world.track(createMemoryApprovalStore());
+  const managerStore = world.track(createMemoryCostCenterManagerStore());
+  const collaboratorStore = world.track(createMemoryCollaboratorStore());
+  const users = {
+    loginOf: async (userId) => loginOfKey[userId] ?? null,
+    isActive: async (userId) => (await world.store.getUser(userId))?.active === true,
+    listActive: async () => Object.values(USERS).map((user) => ({ userId: user.id, login: loginOfKey[user.id] })),
+  };
+  const approvals = createApprovalService({
+    store: approvalStore,
+    managers: managerStore,
+    users,
+    authorizer: world.authorizer,
+    audit: world.audit,
+    transaction: world.transaction,
+    newId: sequentialIds('pedido'),
+  });
+  const gate = createApprovalQueueGate({ approvals });
+  const deps = { authorizer: world.authorizer, gate, audit: world.audit, transaction: world.transaction };
+  const collaborators = createCollaboratorService({
+    ...deps,
+    store: collaboratorStore,
+    newId: sequentialIds('colab'),
+    keyOf: collaboratorKey,
+    unitRequired: false,
+  });
+  const access = createAccessAdminService({ ...deps, store: world.store, users });
+  const managers = createCostCenterManagerService({ ...deps, store: managerStore, users });
+  approvals.registerExecutor('collaborators', collaboratorExecutor(collaborators));
+  approvals.registerExecutor('access-profiles', accessAdminExecutor(access));
+  approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(managers));
+
+  /** Identidade com o login (como a sessão real). */
+  const as = (key) => ({ userId: USERS[key].id, login: `${key}.ficticio` });
+  return { world, approvals, approvalStore, managerStore, collaboratorStore, collaborators, access, managers, gate, users, as };
+}

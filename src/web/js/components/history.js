@@ -61,6 +61,7 @@ function historyItem(item) {
     el('time', { datetime: item.quandoIso }, [item.quando]),
     ' · por ',
     item.quem,
+    ...(item.aprovadoPor ? [' · aprovada por ', item.aprovadoPor] : []),
   ]);
   const changes = el('dl', { class: 'pf-history-changes' });
   for (const change of item.mudancas) {

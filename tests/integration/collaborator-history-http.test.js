@@ -13,6 +13,7 @@ import { composeApp } from '../../src/server/composition.js';
 import { createLogger } from '../../src/server/logger.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
+import { approveSent } from '../helpers/approval-http.js';
 
 let database;
 let server;
@@ -74,9 +75,10 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
     unidade: 'Unidade Norte',
     situacao: 'ativo',
   });
-  assert.equal(created.status, 201);
-  const { id } = await created.json();
-  assert.equal((await send('PUT', `/api/colaboradores/${id}`, { unidade: '', versao: 1 })).status, 200);
+  // b1: cada gravação vira pedido; o RH aprova.
+  const rh = [await sessionOf('rh.ficticio')];
+  const id = (await approveSent(base, created, rh)).registro;
+  await approveSent(base, await send('PUT', `/api/colaboradores/${id}`, { unidade: '', versao: 1 }), rh);
 
   for (const login of ['admin.ficticio', 'dp.ficticio']) {
     const response = await fetch(`${base}/api/colaboradores/${id}/historico`, { headers: { cookie: await sessionOf(login) } });
@@ -90,6 +92,7 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
       ],
     );
     assert.deepEqual(body.itens[0].mudancas, [{ campo: 'Unidade', antes: 'Unidade Norte', depois: '—' }]);
+    assert.equal(body.itens[0].aprovadoPor, 'rh.ficticio'); // b1: quem aprovou, além de quem gerou
     assert.match(body.itens[0].quando, /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
     assert.ok(!JSON.stringify(body).includes(id.slice(0, 8))); // nenhum id técnico na resposta
   }
@@ -117,7 +120,7 @@ test('F37-TC-041 MySQL: PUT idêntico (ou só com espaços extras) não cria aud
     unidade: 'Unidade Sul',
     situacao: 'ativo',
   };
-  const { id } = await (await send('POST', '/api/colaboradores', values)).json();
+  const id = (await approveSent(base, await send('POST', '/api/colaboradores', values), [await sessionOf('rh.ficticio')])).registro;
   const count = async () =>
     Number((await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_id` = ?', id))[0].n);
   const version = async () =>

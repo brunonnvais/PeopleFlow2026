@@ -29,8 +29,10 @@ export function historyItemBase(entry, who) {
     quando: formatDateTime(entry.occurredAt),
     quandoIso: entry.occurredAt,
     quem: who,
-    // Sem referência de aprovação: gravada direto pelo portão provisório (D10 NÃO implementada).
+    // Sem referência de aprovação: gravada direto pelo portão provisório de antes do b1 (D10 ainda não implementada).
     aplicadaDireto: !entry.context?.approvalRef,
+    // b1 (D51): quem aprovou o pedido — o login gravado no momento da aprovação (quem gerou é o "quem").
+    aprovadoPor: entry.context?.approvedBy ?? null,
   };
 }
 

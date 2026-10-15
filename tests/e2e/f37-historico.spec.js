@@ -4,11 +4,18 @@
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
+import { openSession } from './e2e-approvals.js';
 
 const errors = new WeakMap();
+/** b1: o RH (outra sessão) aprova os pedidos gerados pelo DP. */
+let rh;
+test.beforeAll(async ({ browser }, testInfo) => {
+  rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+});
 
 // Os colaboradores criados aqui (E2E-...) saem no fim: a lista do F38 conta só os 30 do seed, em qualquer ordem de execução.
 test.afterAll(async () => {
+  await rh?.close();
   await deleteE2ECollaborators();
 });
 
@@ -57,8 +64,16 @@ async function createCollaborator(page) {
     unidade: 'Unidade Teste',
     situacao: 'ativo',
   });
-  expect(status).toBe(201);
-  return { ...body, registration };
+  expect(status).toBe(202);
+  const { registro } = await rh.decide(body.aprovacao);
+  return { ...(await api(page, 'GET', `/api/colaboradores/${registro}`)).body, registration };
+}
+
+/** Alteração pela API (vira pedido) já aprovada pelo RH. */
+async function changeApproved(page, id, body) {
+  const { status, body: sent } = await api(page, 'PUT', `/api/colaboradores/${id}`, body);
+  expect(status).toBe(202);
+  await rh.decide(sent.aprovacao);
 }
 
 test('DP edita pela tela e vê o item novo no topo do histórico; RH abre o mesmo detalhe sem a seção', async ({ page }) => {
@@ -76,14 +91,17 @@ test('DP edita pela tela e vê o item novo no topo do histórico; RH abre o mesm
   await page.getByLabel('Situação').selectOption('afastado');
   await page.getByRole('button', { name: 'Salvar alterações' }).click();
   await expect(page.locator('.pf-flash')).toBeVisible();
+  await expect(page.locator('.pf-history-item')).toHaveCount(1); // pedido: o histórico só muda depois de aprovado
+  await rh.approveAll();
+  await page.reload();
   const top = page.locator('.pf-history-item').first();
   await expect(top).toContainText('Alteração');
-  await expect(top).toContainText(`por ${process.env.PF_E2E_LOGIN}`);
-  await expect(top).toContainText('Aplicada direto (dupla checagem ainda não implementada)');
+  await expect(top).toContainText(`por ${process.env.PF_E2E_LOGIN} · aprovada por e2e.rh`); // b1: quem gerou e quem aprovou
+  await expect(top).not.toContainText('Aplicada direto');
   await expect(top.locator('dt')).toHaveText(['Situação']); // só o que mudou
   await expect(top.locator('dd')).toHaveText('de Ativo → para Afastado');
   await expect(top.locator('time')).toHaveText(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
-  await expect(page.locator('main')).not.toContainText(/aprovad[ao]|#duplicada/i);
+  await expect(page.locator('main')).not.toContainText(/#duplicada/i);
 
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -99,8 +117,7 @@ test('"Carregar mais": 20 por vez, o botão some na última página e o foco vai
   await signIn(page);
   const created = await createCollaborator(page);
   for (let version = 1; version <= 21; version += 1) {
-    const { status } = await api(page, 'PUT', `/api/colaboradores/${created.id}`, { funcao: `Função ${version}`, versao: version });
-    expect(status).toBe(200);
+    await changeApproved(page, created.id, { funcao: `Função ${version}`, versao: version });
   }
 
   await page.goto(`/colaboradores/${created.id}`);
@@ -135,7 +152,7 @@ test.describe('celular 390×844', () => {
   test('histórico em uma coluna, de → para empilhado, sem rolagem horizontal', async ({ page }) => {
     await signIn(page);
     const created = await createCollaborator(page);
-    expect((await api(page, 'PUT', `/api/colaboradores/${created.id}`, { unidade: 'Unidade Nova', versao: 1 })).status).toBe(200);
+    await changeApproved(page, created.id, { unidade: 'Unidade Nova', versao: 1 });
     await page.goto(`/colaboradores/${created.id}`);
     const change = page.locator('.pf-history-item').first().locator('.pf-history-change');
     await expect(change).toBeVisible();
