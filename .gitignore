@@ -5,6 +5,8 @@ test-results/
 playwright-report/
 blob-report/
 *.log
+# Log de saída do npm run dev (scripts/dev-server.js); nunca versionar
+logs/
 
 # Segredos e configuração local: NUNCA versionar
 .env
