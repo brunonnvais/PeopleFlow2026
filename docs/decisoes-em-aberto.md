@@ -128,6 +128,10 @@ Registradas pelo Bruno nos QAs do F38, F39, F35, F40 e F41. **Nenhuma foi decidi
 | P-92 | **Duas alterações pendentes no mesmo registro** | **[DECISÃO PROVISÓRIA do Bruno, 15/10/2026] (b1):** a segunda é bloqueada até decidir a primeira; no cadastro novo, o bloqueio é pela chave CPF + empresa |
 | P-93 | **Quem aprova acesso sensível** (pessoas em grupo com salário, S5; titular do Gestor de área, S9 [PROPOSTA: AAV])? | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b1):** quem tem "Aprovações de acesso sensível × aprovar"; no seed, a DIRETORIA. Confirmar com o Tadeu |
 | P-94 | **Quem aprova as demais mudanças de grupos, pessoas nos grupos e gestores de centro de custo?** | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b1):** o RH ("o resto vai para o RH", A2) |
+| P-95 | **Validade da senha provisória e do link** (L3: "validade curta" [PROPOSTA]) | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b5, 15/10/2026):** senha provisória 24 h; link de "esqueci a senha" 30 min, de uso único |
+| P-96 | **O que é "senha forte" além da composição?** (L6) | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b5):** não repetir as 5 últimas senhas nem conter a parte do e-mail antes do "@" |
+| P-97 | **Criar, inativar/reativar usuário e trocar o vínculo passam pela dupla checagem? Quem aprova?** | **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b5):** sim, pela fila do b1; grupo com salário ou Gestor de área → acesso sensível (P-93); o resto → RH (P-94). Quem criou não aprova |
+| P-98 | **Como o TI liga o usuário ao cadastro do colaborador (L8) sem ver o CPF?** | **[DECISÃO TÉCNICA DE SEGURANÇA] (b5):** escolhendo o colaborador na lista (nome, matrícula); por trás, a linha do cadastro (chave CPF + empresa, D55). O ADMIN não digita o CPF (evita descobrir CPFs cadastrados) e o vê mascarado |
 
 ## E3. Perguntas para a Priscila (padrão da casa) — contraste do guia (08/10/2026) — **ENCERRADAS pela F-10**
 **Encerradas em 08/10/2026:** com a F-10 o visual não segue mais o guia da casa, então estas perguntas deixaram de valer. Mantidas só como histórico. **Não existe P-57 "pai":** a pergunta já foi aberta dividida em P-57a a P-57d (um par de cores cada).
