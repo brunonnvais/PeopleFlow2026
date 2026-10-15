@@ -70,9 +70,16 @@
 | 44 | ⚠️ **DESTAQUE — Gestor de área vê o CPF completo.** Para dar "visão dos dados do DP" (S7), o grupo vê colaboradores **com o CPF sem máscara**, histórico, importação e checagem eSocial (só ver) e a parametrização do RH (temporária, S8). Não administra grupos nem vê salário. **Confirma que o Gestor de área pode ver o CPF completo?** (P-86) | Funciona assim (assunção provisória). Se a resposta for não, basta tirar "CPF do colaborador — ver" do grupo na tela (sem desenvolvimento) |
 | 45 | **COLABORADOR saiu dos grupos iniciais** (decisão do Bruno): não é mais criado; no banco existente foi inativado, não apagado. Confirma? (P-88) | Funciona assim |
 
+## Confirmar com o Tadeu — aprovações (b1, 15/10/2026)
+
+| # | Pergunta | Hoje no sistema |
+|---|---|---|
+| 46 | **Quem aprova o acesso sensível** (pessoas em grupo com "ver salário", S5; inclusão ou troca do titular do Gestor de área, S9)? A v2.4 (S9) propõe o **AAV**; hoje está com o grupo **DIRETORIA**. Mantém a Diretoria, troca pelo AAV (ele entra num grupo com essa permissão) ou outro? (P-93) | Funciona com a DIRETORIA (assunção provisória). Mudar é só trocar a permissão "Aprovações de acesso sensível — aprovar" de grupo, sem desenvolvimento |
+
 ## Só confirmar (já funcionam assim, como decisão provisória)
 
 - Itens **8, 11 a 14, 18 a 20 e 23** da tabela acima.
+- **Aprovações (b1)**: gestor de cada centro de custo num registro provisório mantido pelo ADMIN, até o organograma (P-89); "cargo" é o campo "função" do cadastro até o cadastro de cargos (P-90); cadastro novo e alteração que mistura gestão e dados cadastrais precisam do gestor e do RH (P-91); uma alteração pendente por registro, a segunda espera a decisão (P-92); as demais mudanças de grupos, pessoas e gestores de centro de custo são aprovadas pelo RH (P-94).
 - **Matrícula** (P-62): "ABC" e "abc", ou com espaços nas pontas, são a mesma matrícula; nada mais foi definido (zeros à esquerda contam).
 - **Checagem do eSocial** (P-44): compara só os colaboradores citados nos arquivos enviados (regra de teste até a decisão).
 - **Conferência da carga** (P-67 a P-70): linhas idênticas repetidas vão todas para o relatório; quem envia a planilha baixa o relatório; cada conferência é vista só por quem enviou; conferir exige poder ver o cadastro.
