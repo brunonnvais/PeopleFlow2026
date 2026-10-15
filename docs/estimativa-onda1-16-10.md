@@ -1,27 +1,29 @@
 # PeopleFlow — Estimativa da Onda 1 (resposta para 16/10/2026)
 
-*14/10/2026 · do Bruno para o Antonio Tadeu, com cópia para a Priscila · base: Especificação Funcional v2.4 (D46, D51
-a D58).* Este documento responde ao pedido "confirmar até 16/10 que o pacote da Onda 1 cabe sem mover os aceites, com
-a estimativa de horas". Todos os números podem ser refeitos trocando as premissas da seção 1.
+*Rascunho de 15/10/2026 · do Bruno para o Antonio Tadeu, com cópia para a Priscila · base: Especificação Funcional
+v2.4 (D46, D51 a D58).* **AGUARDANDO OS NÚMEROS DO BRUNO** (horas reais de 08 a 13/10 e horas por semana daqui para a
+frente). Os campos marcados com **[preencher]** e as conclusões dependem deles. **Não enviar antes.**
 
-**Resposta curta:** com uma pessoa desenvolvendo 30 horas por semana, **o pacote da Onda 1 não cabe até 12/11**, nem
-cortando a etapa de estrutura e aprovações. A primeira entrega com dados reais (teste da Meire) cabe, no melhor caso,
-no fim de novembro. Abaixo, a conta e três opções.
+Este documento responde ao pedido "confirmar até 16/10 que o pacote da Onda 1 cabe sem mover os aceites, com a
+estimativa de horas".
 
-## 1. Premissas (ajuste aqui e refaça a conta)
+**Resposta curta:** [preencher depois dos números — sai da seção 3 e da regra da seção 5].
 
-| Premissa | Valor usado | Para preencher |
+## 1. Premissas
+
+| Premissa | Valor | Observação |
 |---|---|---|
-| Quem desenvolve | Bruno, com apoio de IA | Bruno: ___ h/semana · Priscila: ___ h/semana · outros: ___ |
-| Horas por semana (exemplo do cálculo) | **1 pessoa, 30 h/semana = 6 h por dia útil** | |
+| **H_obs** — horas que o Bruno dedicou de 08/10 a 13/10 | **[preencher]** h | Base do cenário principal |
+| **H_sem** — horas por semana daqui para a frente | Bruno: **[preencher]** h · Priscila: **[preencher]** h · outros: **[preencher]** h · **total: [preencher] h/semana** | Exemplo usado no cenário conservador: 1 pessoa, 30 h/semana |
+| Horas por dia útil | H_sem ÷ 5 | Exemplo: 30 ÷ 5 = 6 h |
 | Início | 15/10/2026 (quinta) | |
 | Dias úteis até a véspera de cada data (seg. a sex., sem o feriado de 02/11) | até 03/11 (teste da Meire em 04/11): **13** · até 04/11 (teste da Ivonilda em 05/11): **14** · até 06/11 (teste dos gestores e do AAV em 09/11): **16** · até 11/11 (aceite em 12/11): **19** | |
-| Horas disponíveis = dias úteis × horas por dia | **78 h** até 04/11 · **84 h** até 05/11 · **96 h** até 09/11 · **114 h** até 12/11 | |
+| Horas disponíveis = dias úteis × horas por dia | Com o exemplo de 30 h/semana: **78 h** · **84 h** · **96 h** · **114 h** | Com H_sem: [preencher] |
 | O que as horas incluem | Construção com IA, testes automatizados, revisão, teste no navegador (QA) e uma rodada de correção por item | |
-| O que as horas **não** incluem | Horas dos pilotos (Meire, Ivonilda), trabalho do TI, da Alessandra e do Jurídico, outras demandas do Bruno, treinamento | |
+| O que as horas **não** incluem | Horas dos pilotos, trabalho do TI, da Alessandra e do Jurídico, outras demandas do Bruno, treinamento | |
 
-**Escala de tamanho (a base de todas as horas da seção 2).** Cada item recebeu um tamanho; as horas do tamanho são a
-premissa que você ajusta:
+**Escala de tamanho (cenário conservador).** Cada item da seção 2 tem um tamanho; as horas do tamanho são premissa
+ajustável:
 
 | Tamanho | Horas (mínimo – máximo) | Exemplo do que já foi feito com esse tamanho |
 |---|---|---|
@@ -30,14 +32,15 @@ premissa que você ajusta:
 | G | 16 – 32 | Cadastro de colaboradores (telas, envio, regras e duas rodadas de QA) |
 | GG | 32 – 56 | Fundação técnica com login próprio |
 
-**Calibração pelo ritmo real (recomendado fazer antes de enviar).** Entre 07/10 e 13/10 (5 dias úteis) foram
-entregues, com dados fictícios: fundação e login, listas padrão, cadastro, histórico de alterações, perfis de acesso,
-conferência da planilha e checagem do eSocial. Pela escala acima, isso soma **112 a 216 h** (meio da faixa: 164 h).
-As horas que o Bruno de fato dedicou nessa semana não foram registradas. **Fator de calibração = horas reais da
-semana ÷ 164.** Exemplos: se foram 30 h, o fator é 0,18; se foram 50 h, é 0,30. Multiplique os totais da seção 3 pelo
-fator para ter a versão "pelo ritmo observado". Cuidado ao usar um fator baixo: o trabalho que falta tem dados reais,
-LGPD, envio de e-mail, integração com o Vértice e testes dos pilotos, que andam mais devagar do que telas com dados
-fictícios.
+**Calibração pelo ritmo observado (cenário principal).** De **08/10 a 13/10** (3 dias úteis: 08, 09 e 13/10; 12/10 foi
+feriado) foram entregues, com dados fictícios: fundação técnica com login, listas padrão, cadastro de colaboradores,
+histórico de alterações, perfis de acesso, conferência da planilha e checagem do eSocial. Pela escala, isso soma
+**112 a 216 h** (meio da faixa: **164 h**).
+
+- **Fator de calibração = H_obs ÷ 164 = [preencher]**
+- Cenário principal = horas da escala × fator.
+- Cuidado: o trabalho que falta tem dados reais, LGPD, envio de e-mail, integração com o Vértice e testes dos pilotos,
+  que andam mais devagar do que telas com dados fictícios. Se o fator ficar muito baixo, vale arredondar para cima.
 
 ## 2. Item a item
 
@@ -56,12 +59,12 @@ fictícios.
 ### (b) Falta na entrega 1.0 para o teste de 04/11 com dados reais
 | # | O que é | Tam. | Horas | Dependência externa | Risco |
 |---|---|---|---|---|---|
-| b1 | **Dupla checagem com fila de aprovação** (D51): toda alteração fica pendente até ser aprovada; o gestor aprova o que é da gestão (desligamento, cargo, centro de custo), o RH aprova o resto; sem gestor no centro de custo, o RH aprova; quem gera não aprova. É a primeira versão da Central de Interações própria, reaproveitada na 1.1 | GG | 32 – 56 | Aprovador padrão em conflito na v2.4 (seção 5); gestores por centro de custo só na 1.1 (até lá, o RH aprova) | **Alto**: é a base de toda gravação real |
+| b1 | **Dupla checagem com fila de aprovação** (D51): toda alteração fica pendente até ser aprovada; o gestor aprova o que é da gestão (desligamento, cargo, centro de custo), o RH aprova o resto; sem gestor no centro de custo, o RH aprova; quem gera não aprova. É a primeira versão da Central de Interações própria, reaproveitada na 1.1 | GG | 32 – 56 | Aprovador padrão em conflito na v2.4 (seção 6); gestores por centro de custo só na 1.1 (até lá, o RH aprova) | **Alto**: é a base de toda gravação real |
 | b2 | **Cadastro com os campos da folha**: CPF (restrito), código da empresa, nome, centro de custo, departamento e turno; chave CPF + empresa; ajustes nas telas, listas, planilha e histórico | G | 16 – 32 | — | Médio: muda a chave do cadastro |
 | b3 | **Importador lendo Excel** direto (escolha da biblioteca registrada como decisão técnica, com limites de tamanho e de segurança do arquivo) | M | 8 – 16 | — | Médio |
 | b4 | **Carga dos colaboradores**: tudo ou nada; conferência humana de 20% sorteada por empresa, linha a linha contra o PDF, com registro de quem conferiu; aprovação cruzada (Meire gera, Ivonilda aprova, e o contrário); gravação com "Carga inicial" na trilha; reenviar não duplica | G+ | 24 – 48 | Arquivo convertido pelo DP; registro LGPD completo (retenção) | **Alto**: primeira gravação de dado real |
-| b5 | **Gestão de usuários**: o TI cria o login (e-mail corporativo); e-mail com link e senha provisória; troca no 1º acesso; "esqueci a senha"; senha forte; troca a cada 90 dias; login ligado ao cadastro | GG | 32 – 56 | **Serviço de e-mail do TI** (proposta 30/10) | **Alto**: sem o e-mail, ninguém entra |
-| b6 | **Grupos de usuários**: perfis passam a se chamar grupos; sai COLABORADOR; entram DIRETORIA e Gestor de área; permissão "ver salário" dada a grupos; ADMIN sem salário; troca de membros dos grupos de salário passa pela dupla checagem | G | 16 – 32 | Membros do grupo de salário (Tadeu, proposta 30/10); quem aprova a inclusão do Gestor de área (proposta: AAV) | Médio |
+| b5 | **Gestão de usuários**: o TI cria o login (e-mail corporativo); e-mail com link e senha provisória; troca no 1º acesso; "esqueci a senha"; senha forte; troca a cada 90 dias; login ligado ao cadastro | GG | 32 – 56 | **Serviço de e-mail do TI** | **Alto**: sem o e-mail, ninguém entra |
+| b6 | **Grupos de usuários**: perfis passam a se chamar grupos; sai COLABORADOR; entram DIRETORIA e Gestor de área; permissão "ver salário" dada a grupos; ADMIN sem salário; troca de membros dos grupos de salário passa pela dupla checagem | G | 16 – 32 | Membros do grupo de salário; quem aprova a inclusão do Gestor de área (proposta: AAV) | Médio |
 | b7 | **Mínimo de LGPD** (D56): base legal registrada por tipo de dado, sigilo por grupo (CPF e salário), trilha de quem acessou dado sensível | M | 8 – 16 | **Retenção dos dados** (em aberto, C9) | **Alto**: sem ele não entra dado real |
 | b8 | **eSocial com a chave CPF + empresa** | P | 4 – 8 | — | Baixo |
 | b9 | **Leitor de arquivo real do eSocial** (o atual só aceita arquivos de teste): biblioteca aprovada, proteções de segurança, versão do leiaute | M | 8 – 16 | Versão do leiaute e assinatura (P-29) | Médio |
@@ -71,86 +74,116 @@ fictícios.
 ### (c) Entrega 1.1 para os testes de 05/11 (Ivonilda) e 09/11 (gestores e AAV)
 | # | O que é | Tam. | Horas | Dependência externa | Risco |
 |---|---|---|---|---|---|
-| c1 | Cópia dos centros de custo do Vértice (03), só leitura, atualizada pela API | G | 16 – 32 | **API da Alessandra (D26)**: contrato 16/10, endpoint 23/10 | **Alto**: sem a API não há estrutura |
+| c1 | Cópia dos centros de custo do Vértice (03), só leitura, atualizada pela API | G | 16 – 32 | **API da Alessandra (D26)** | **Alto**: sem a API não há estrutura |
 | c2 | Posições e **organograma gráfico em cascata** (01): abrir e fechar, nome até a liderança, quantidades, atalho para o colaborador, cores e etiquetas | GG | 32 – 56 | c1 | Alto |
 | c3 | Cargos e salários (02), com sigilo por "ver salário" | G | 16 – 32 | Média de mercado (D3) preenchida à mão | Médio |
-| c4 | Gestor por centro de custo e vínculo das pessoas (42) | G | 16 – 32 | Gestores da área piloto (Ivonilda, até 04/11) | Médio |
-| c5 | Calendário de feriados e dias emendados (43) | M | 8 – 16 | Valores iniciais (RH, 30/10) | Baixo |
+| c4 | Gestor por centro de custo e vínculo das pessoas (42) | G | 16 – 32 | Gestores da área piloto | Médio |
+| c5 | Calendário de feriados e dias emendados (43) | M | 8 – 16 | Valores iniciais (RH) | Baixo |
 | c6 | Tipos de efeito da emenda (44) | P | 4 – 8 | Jurídico valida os valores | Baixo |
 | c7 | **Emenda de feriados** (45): campanha, formulário por gestor, totais, aprovação gestor → RH → diretor, resumo | GG | 32 – 56 | Central (c11); canal de divulgação (D49) | Alto |
 | c8 | Etiquetas de regime (46), ligadas ao cadastro e aos filtros | M | 8 – 16 | — | Baixo |
-| c9 | Procuração de gestor (47) e conceder procuração (33) | G | 16 – 32 | **Regras da procuração do Vértice (D50)**; F33 × F47 (seção 5) | Médio |
-| c10 | Faixas salariais (48) e a comparação de salário no eSocial | M | 8 – 16 | Valores iniciais (RH, 30/10); depende de c3 | Médio |
-| c11 | **Central de Interações e matriz de aprovadores** (32): aprovar, questionar, revisar, reprovar, prazos e escalonamento, por processo e centro de custo | GG | 32 – 56 | Central única (D40, time a definir); aprovador padrão (seção 5) | **Alto** |
+| c9 | Procuração de gestor (47) e conceder procuração (33) | G | 16 – 32 | **Regras da procuração do Vértice (D50)**; F33 × F47 (seção 6) | Médio |
+| c10 | Faixas salariais (48) e a comparação de salário no eSocial | M | 8 – 16 | Valores iniciais das faixas (RH); depende de c3 | Médio |
+| c11 | **Central de Interações e matriz de aprovadores** (32): aprovar, questionar, revisar, reprovar, prazos e escalonamento, por processo e centro de custo | GG | 32 – 56 | Central única (D40, time a definir); aprovador padrão (seção 6) | **Alto** |
 | c12 | Parametrização pelo RH (36): a tela comum dos cadastros c5, c6, c8 e c10 | M | 8 – 16 | — | Baixo |
 | | **Subtotal (c)** | | **196 – 368 h** | | |
 
-## 3. Totais e comparação com o tempo disponível (1 pessoa, 30 h/semana)
+## 3. Totais: cenário principal (ritmo observado) × cenário conservador (escala)
 
-| Bloco | Horas | Precisa estar pronto até | Horas disponíveis | Situação |
+| Bloco | Precisa estar pronto até | **Principal** (escala × fator) | **Conservador** (escala) | Horas disponíveis até a data (com H_sem) | Cabe? principal | Cabe? conservador |
+|---|---|---|---|---|---|---|
+| (a) + (b): entrega 1.0 com dados reais | 03/11 (teste da Meire em 04/11) | [160 × fator] – [308 × fator] h | 160 – 308 h | [13 × H_sem ÷ 5] h (exemplo 30 h/sem: 78 h) | [preencher] | Não (exemplo) |
+| (c): entrega 1.1 — parte do teste de 05/11 (c1, c3, c4, c5, c6, c8, c10, c12) | 04/11 | [84 × fator] – [168 × fator] h | 84 – 168 h | [14 × H_sem ÷ 5] h, menos o que a 1.0 usou | [preencher] | Não (exemplo) |
+| (c): entrega 1.1 — parte do teste de 09/11 (c2, c7, c9, c11) | 06/11 | [112 × fator] – [200 × fator] h | 112 – 200 h | [16 × H_sem ÷ 5] h, menos o que já foi usado | [preencher] | Não (exemplo) |
+| **Onda 1 completa** | 11/11 (aceite em 12/11) | [356 × fator] – [676 × fator] h | 356 – 676 h | [19 × H_sem ÷ 5] h (exemplo: 114 h) | [preencher] | Não (exemplo) |
+
+**Data em que cada bloco fica pronto** (dias úteis = horas ÷ (H_sem ÷ 5), contados a partir de 15/10, sem os feriados
+nacionais):
+
+| Bloco | Principal | Conservador, exemplo 30 h/semana | Conservador, exemplo 60 h/semana |
+|---|---|---|---|
+| Entrega 1.0 com dados reais | [preencher] | 24/11 a 30/12 | 04/11 a 23/11 |
+| Entrega 1.1 (depois da 1.0) | [preencher] | 12/01 a 26/03/2027 | 27/11 a 07/01/2027 |
+
+## 4. O que depende do desenvolvimento e o que depende de terceiros, data a data
+
+"Precisa chegar até" = véspera do teste menos os dias úteis para integrar e testar no sistema (indicados em cada
+linha). Se chegar depois, aquela parte do teste atrasa ou cai para dados fictícios, **qualquer que seja o ritmo do
+desenvolvimento**.
+
+### Teste da Meire em 04/11 (entrega 1.0 com dados reais)
+- **Depende do desenvolvimento:** a1 a a7 e b1 a b10.
+- **Depende de terceiros:**
+
+| Dependência | Responsável | Prazo proposto hoje | Precisa chegar até | Folga para integrar |
 |---|---|---|---|---|
-| (a) + (b): entrega 1.0 com dados reais | **160 – 308 h** | 03/11 (teste da Meire em 04/11) | **78 h** | Faltam **82 a 230 h** |
-| (c): entrega 1.1 | **196 – 368 h** | 04/11 e 06/11 (testes de 05/11 e 09/11) | — (o tempo já foi usado pela 1.0) | Não cabe |
-| **Onda 1 completa** | **356 – 676 h** | 11/11 (aceite em 12/11) | **114 h** | Faltam **242 a 562 h** |
+| Serviço de e-mail (link, senha provisória, "esqueci a senha") | TI | 30/10 | **29/10** | 3 dias úteis |
+| Máquina ou servidor para a homologação com dados reais | TI | — | **27/10** | 5 dias úteis |
+| Retenção dos dados da IA (completa o registro LGPD) | Tadeu (encarregado) | sem data | **27/10** | 5 dias úteis (antes de o DP converter e conferir) |
+| Membros do grupo "ver salário" | Tadeu | 30/10 | **30/10** | 1 dia útil (é cadastro) |
+| Arquivo dos colaboradores convertido pelo DP | Meire (Tadeu aprova o uso da IA) | 30/10 | **29/10** | 3 dias úteis para carregar, conferir 20% e aprovar |
 
-Tempo necessário com 1 pessoa a 30 h/semana: **12 a 23 semanas**. Mesmo pelo ritmo observado (seção 1), com fator 0,30
-a Onda 1 completa pede cerca de 107 a 203 h, ou seja, **4 a 7 semanas** — ainda além de 12/11 no caso intermediário,
-e sempre sujeita às dependências externas da seção 5, que não andam mais rápido com IA.
+### Teste da Ivonilda em 05/11 (estrutura e cadastros da 1.1)
+- **Depende do desenvolvimento:** c1, c3, c4, c5, c6, c8, c10 e c12.
+- **Depende de terceiros:**
 
-## 4. Opções para o Tadeu decidir
+| Dependência | Responsável | Prazo proposto hoje | Precisa chegar até | Folga para integrar |
+|---|---|---|---|---|
+| API de centros de custo testada e cadastro completo no Vértice (D26) | Alessandra | 23/10 | **23/10** | 8 dias úteis (centros de custo, posições e organograma dependem dela) — **sem folga** |
+| Gestores dos centros de custo da área piloto (D48) | Ivonilda | 04/11 | **30/10** | 3 dias úteis |
+| Valores iniciais das faixas salariais, do calendário e dos tipos de efeito (Jurídico valida os tipos) | RH com o DP | 30/10 | **30/10** | 3 dias úteis |
 
-### Opção A — Manter as datas e cortar escopo
-Com 78 h até 03/11, só cabe (e no melhor caso) o núcleo da carga, **com dados fictícios**:
-- **04/11 (Meire):** cadastro com os campos novos (b2), importador lendo Excel (b3), carga com conferência de 20% e
-  aprovação cruzada (b4) e eSocial com a nova chave (b8) — 52 a 104 h — **testado com dados fictícios**.
-- **05/11 e 09/11:** sem teste da 1.1; no máximo os cadastros simples de feriados e tipos de efeito, se sobrar tempo.
-- **12/11:** aceite parcial da 1.0.
-- **Sai da Onda 1:** dados reais; dupla checagem com fila (b1); gestão de usuários com e-mail (b5); grupos e "ver
-  salário" (b6); mínimo de LGPD (b7); leitor de eSocial real (b9); homologação (b10); **toda a entrega 1.1** (c1 a c12).
-- **Avaliação:** na prática a Onda 1 não entrega o que foi combinado; o teste com dados reais é impossível porque a
-  própria v2.4 (D57) o condiciona às decisões D51 a D56 implementadas.
+### Teste dos gestores e do AAV em 09/11 (organograma, primeira aprovação e emenda)
+- **Depende do desenvolvimento:** c2, c7, c9 e c11.
+- **Depende de terceiros:**
 
-### Opção B — Manter o escopo e mover as datas
-Com 1 pessoa a 30 h/semana:
-- **Entrega 1.0 com dados reais pronta entre 24/11 e 30/12** → teste da Meire com dados reais em **25/11** (data alvo,
-  pelo mínimo da faixa) e reteste conforme o ritmo real.
-- **Entrega 1.1 pronta entre 12/01 e 26/03/2027** → testes da Ivonilda e dos gestores a partir de **13/01/2027** (data
-  alvo pelo mínimo da faixa).
-- As Ondas 2 e 3 andam junto: os aceites de 10/12 e 26/01 precisam ser refeitos.
-- **Avaliação:** entrega tudo o que foi decidido, na ordem certa (primeiro a 1.0 com dados reais, depois a 1.1), mas
-  empurra a Fase 1 para 2027.
+| Dependência | Responsável | Prazo proposto hoje | Precisa chegar até | Folga para integrar |
+|---|---|---|---|---|
+| Canal de divulgação do resumo da emenda (D49) | Tadeu, com o AAV | antes de 09/11 | **30/10** | 5 dias úteis |
+| Regras da procuração do Vértice (D50) | Bruno e Priscila, com a Alessandra | a definir | **30/10** | 5 dias úteis |
 
-### Opção C — Reforçar a equipe
-Com mais **30 h/semana** de outra pessoa (Priscila ou outro desenvolvedor; total de 60 h/semana):
-- **Entrega 1.0 com dados reais pronta entre 04/11 e 23/11** (04/11 só no melhor caso).
-- **Entrega 1.1 pronta entre 27/11 e 07/01/2027.**
-- Para cumprir 04/11 no meio da faixa (234 h em 13 dias úteis = 90 h/semana) seriam precisos cerca de **+60 h/semana**
-  (duas pessoas a mais em tempo integral do projeto), o que não é
-  realista: quem entra agora precisa aprender o sistema e as regras, e a Priscila divide o tempo com o Vértice.
-- **Avaliação:** encurta o prazo, mas sozinha não garante as datas atuais.
+### Aceite em 12/11
+- **Depende do desenvolvimento:** correção do que os três testes apontarem (10 e 11/11).
+- **Depende de terceiros:** nada novo.
 
-### Recomendação: **Opção B**, com reavaliação em 23/10
-- A data de 04/11 com dados reais depende de coisas que não estão nas mãos do desenvolvimento e vencem perto dela: o
-  e-mail do TI (30/10), os membros do grupo de salário (30/10), as faixas salariais (30/10), a retenção dos dados (sem
-  data), a API de centros de custo (23/10) e os gestores da área piloto (04/11). Se qualquer uma atrasar, o teste cai
-  para dados fictícios de qualquer jeito (a própria v2.4 diz isso, Seção 11).
-- Cortar escopo (A) não resolve: o teste com dados reais exige justamente a dupla checagem, o acesso, os grupos e a
-  LGPD, que são o que mais pesa.
-- Reforçar (C) ajuda e pode ser somado à B, mas não substitui a decisão de datas.
-- **Proposta prática:** fixar agora o teste da Meire com dados reais em **25/11**, e em **23/10** refazer esta conta com
-  as horas reais da primeira semana (calibração da seção 1). Se o ritmo for melhor, a data volta para mais perto de
-  04/11; se houver reforço (C), também.
+## 5. Opções e como escolher
 
-## 5. Precisamos do Tadeu para cumprir qualquer opção
+Os números de cada opção saem da seção 3 com H_obs e H_sem preenchidos. Os valores entre parênteses são do cenário
+conservador com 30 h/semana, só como referência.
+
+- **A) Manter as datas e cortar escopo.** Entra até cada data o que cabe nas horas disponíveis, na ordem: b2, b3, b4,
+  b8 (núcleo da carga), depois b7, b6, b1, b5, b10, b9; e na 1.1, c12, c5, c6, c8, c10, c4, c1, c3, c2, c11, c9, c7.
+  O que não couber sai da Onda 1. **Dados reais em 04/11 só se b1, b5, b6, b7 e b10 couberem** (a v2.4, D57, condiciona
+  o teste com dados reais às decisões D51 a D56). [Lista do que sai: preencher.] (Conservador: só b2, b3, b4 e b8, com
+  dados fictícios; sai todo o resto, inclusive a 1.1 inteira.)
+- **B) Manter o escopo e mover as datas.** Novas datas = a data em que cada bloco fica pronto (seção 3) mais os dias de
+  teste e correção. [Datas: preencher.] (Conservador: Meire com dados reais em 25/11; Ivonilda e gestores a partir de
+  13/01/2027.)
+- **C) Reforçar a equipe.** Horas a mais por semana = (horas do bloco − horas disponíveis) ÷ semanas até a data.
+  [Horas e de quem: preencher.] (Conservador: +60 h/semana para a 1.0 em 04/11, o que não é realista; com +30 h/semana,
+  1.0 entre 04/11 e 23/11.)
+
+**Regra de escolha (a recomendação sai dos números):**
+
+| Situação no cenário principal | Recomendação |
+|---|---|
+| A Onda 1 completa cabe até 11/11 **e** as dependências da seção 4 chegam nas datas "precisa chegar até" | **Manter as datas** (nenhuma opção é necessária) |
+| A entrega 1.0 cabe até 03/11, mas a 1.1 não cabe até 06/11 | **A**, cortando da Onda 1 só o que não cabe na 1.1 (testar a 1.0 com dados reais em 04/11) |
+| A entrega 1.0 não cabe até 03/11, e o reforço necessário (C) é de até [preencher: horas que a Priscila ou outra pessoa podem dar] h/semana | **C** |
+| A entrega 1.0 não cabe até 03/11, e o reforço necessário passa disso | **B**, com as datas da seção 3 |
+| Qualquer dependência da seção 4 sem data ou atrasada | Aquela parte cai para dados fictícios ou muda de data, **em qualquer opção** |
+
+**Recomendação:** [preencher depois dos números, aplicando a regra acima].
+
+## 6. Precisamos do Tadeu para cumprir qualquer opção
 1. **Retenção dos dados (LGPD)** — por quanto tempo guardar o PDF, a planilha convertida e o relatório da carga, e quem
-   apaga. Sem isso o registro LGPD fica incompleto e **nenhum dado real entra**, em nenhuma opção. Precisa estar definido
-   **antes do teste com dados reais**.
-2. **Prazo do TI para o envio de e-mail** (proposta 30/10): sem ele, ninguém recebe login nem recupera a senha.
+   apaga. Sem isso o registro LGPD fica incompleto e **nenhum dado real entra**. Precisa chegar até **27/10**.
+2. **Prazo do TI para o envio de e-mail** — precisa chegar até **29/10** (a proposta atual é 30/10).
 3. **Três contradições da v2.4**, para não construirmos duas vezes:
    - **Salário:** a funcionalidade 41 e a D54 dizem "só grupos com a permissão ver salário"; a D39 e a Seção 11 ainda
      dizem "salário só para o perfil DP". Qual vale? (Sugestão: a dos grupos.)
    - **Primeiro aprovador:** a Seção 9.1 diz "o superior imediato, buscado no organograma"; a regra E9 diz "o gestor do
      centro de custo". Qual vale? (Sugestão: o gestor do centro de custo.)
    - **Procuração:** a 33 ("conceder procuração") e a 47 ("procuração de gestor") parecem a mesma coisa. São uma só?
-4. **Procuração do Vértice:** quem nos mostra como ela funciona (regras e, se possível, o componente), para a 47 seguir
-   o mesmo conceito (D50).
+4. **Procuração do Vértice:** quem nos mostra como ela funciona (regras e, se possível, o componente) até **30/10**,
+   para a 47 seguir o mesmo conceito (D50).
