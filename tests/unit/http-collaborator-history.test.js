@@ -115,3 +115,18 @@ test('F37-TC-034 salvar sem mudança: 200 com semMudanca, mesma versão e nenhum
     { writable: true },
   );
 });
+
+test('P-111 pronto e desligado: o RH recebe 403 hoje; com "Auditoria × ver" dada ao grupo (pela matriz) lê o histórico, só leitura', async () => {
+  await withCollaboratorServer(
+    async ({ get, send, world }) => {
+      const id = (await (await get('/api/colaboradores?tamanho=5', 'rh')).json()).itens[0].id;
+      assert.equal((await get(`/api/colaboradores/${id}/historico`, 'rh')).status, 403); // desligado até a decisão (P-40/P-111)
+      // A decisão, se vier, é só marcar "Auditoria × ver" no grupo RH (tela Grupos, com dupla checagem). Aqui direto no repositório.
+      await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'audit', action: 'view' });
+      assert.equal((await get(`/api/colaboradores/${id}/historico`, 'rh')).status, 200);
+      // Só leitura: continua sem poder alterar o cadastro.
+      assert.equal((await send('PUT', `/api/colaboradores/${id}`, 'rh', { turno: 'outro', versao: 1 })).status, 403);
+    },
+    { writable: true },
+  );
+});

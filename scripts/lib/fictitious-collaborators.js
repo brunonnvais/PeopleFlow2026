@@ -137,8 +137,8 @@ export const FICTITIOUS_COMPANY_REGISTRY = Object.freeze([
  * @returns {Promise<boolean>} true se cadastrou
  */
 export async function seedFictitiousCompanies({ prisma, environment }) {
-  if (!['development', 'test', 'homologacao'].includes(environment)) {
-    throw new Error('Empresas fictícias só em development, test ou homologacao.');
+  if (!['development', 'test'].includes(environment)) {
+    throw new Error('Empresas fictícias só em development ou test (na homologação, as empresas reais vêm do DP, P-107).');
   }
 
   const existing = await prisma.parameterValue.findUnique({ where: { key: 'companies.registry' } });

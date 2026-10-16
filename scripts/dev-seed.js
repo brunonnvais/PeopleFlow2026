@@ -10,9 +10,10 @@ import { seedFictitiousUsers } from './lib/fictitious-users.js';
 import { seedFictitiousCompanies } from './lib/fictitious-collaborators.js';
 
 const config = loadConfig();
-// b10: também na homologação (primeiro acesso de quem administra; senha própria do .env da homologação).
-if (config.environment !== 'development' && config.environment !== 'homologacao') {
-  console.error('ABORTADO: o seed de usuários fictícios só roda com PF_ENV=development ou homologacao.');
+// b10: NUNCA na homologação (lá não há usuários fictícios; o primeiro administrador é criado por comando:
+// scripts/criar-primeiro-admin.js).
+if (config.environment !== 'development') {
+  console.error('ABORTADO: o seed de usuários fictícios só roda com PF_ENV=development.');
   process.exit(1);
 }
 

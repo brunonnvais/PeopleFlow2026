@@ -28,7 +28,7 @@ before(async () => {
     password,
     newId: randomUUID,
   });
-  await seedFictitiousCompanies({ prisma: database.prisma, environment: 'homologacao' });
+  await seedFictitiousCompanies({ prisma: database.prisma, environment: 'test' }); // o banco deste teste é de teste
 });
 
 after(async () => {
@@ -51,7 +51,9 @@ test('B10-TC-050 homologação: faixa com a versão (pública); sem ferramentas 
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     // Pública: a faixa aparece já no login.
-    const banner = await (await fetch(`${base}/api/ambiente`)).json();
+    const response = await fetch(`${base}/api/ambiente`);
+    assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000'); // HSTS na homologação
+    const banner = await response.json();
     assert.deepEqual(banner, { ambiente: 'homologacao', faixa: 'HOMOLOGAÇÃO', versao: 'checkpoint/m0-b10-homologacao-approved' });
 
     const login = await fetch(`${base}/api/login`, {
@@ -114,7 +116,9 @@ test('B10-TC-051 fora da homologação a faixa não existe', async () => {
   const server = createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
-    const info = await (await fetch(`http://127.0.0.1:${server.address().port}/api/ambiente`)).json();
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/ambiente`);
+    assert.equal(response.headers.get('strict-transport-security'), null);
+    const info = await response.json();
     assert.deepEqual(info, { ambiente: 'test', faixa: null, versao: null });
   } finally {
     await new Promise((resolve) => server.close(resolve));

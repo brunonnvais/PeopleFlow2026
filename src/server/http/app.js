@@ -10,6 +10,9 @@ import { legacyRedirect } from '../../web/js/routes.js';
 const PUBLIC_ROOT = fileURLToPath(new URL('../../web/', import.meta.url));
 const JSON_TYPE = 'application/json; charset=utf-8';
 
+/** b10: ambientes servidos sempre por HTTPS (atrás do proxy), que recebem HSTS. */
+const STRICT_TRANSPORT_ENVIRONMENTS = new Set(['homologacao', 'production']);
+
 /** Cabeçalhos de segurança aplicados a toda resposta. */
 export const SECURITY_HEADERS = Object.freeze({
   'Content-Security-Policy':
@@ -44,6 +47,8 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy =
     response.locals.correlationId = correlationId;
     response.locals.path = path;
     response.set({ ...SECURITY_HEADERS, 'X-Correlation-Id': correlationId, 'Cache-Control': 'no-store' });
+    // b10: atrás de HTTPS (homologação e produção), o navegador passa a só usar HTTPS neste endereço (HSTS, 1 ano).
+    if (STRICT_TRANSPORT_ENVIRONMENTS.has(environmentInfo?.environment)) response.set('Strict-Transport-Security', 'max-age=31536000');
     response.on('finish', () => {
       const ms = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
       logger.info('http', { method: request.method, path, status: response.statusCode, ms, correlationId });
