@@ -1,3 +1,4 @@
+/* global process, console -- script Node avulso (.mjs), fora da configuração do ESLint para src/ */
 // b10 — SÓ PARA A CÓPIA LOCAL DE HOMOLOGAÇÃO (QA na máquina do Bruno): proxy HTTPS mínimo no lugar do Nginx, com o mesmo
 // papel — escuta 127.0.0.1:8443 com o certificado do mkcert e encaminha para o Node em 127.0.0.1:5090, informando o IP do
 // cliente (X-Forwarded-For) e o esquema (X-Forwarded-Proto). Não acrescenta nem remove cabeçalhos. No servidor do TI usa-se
