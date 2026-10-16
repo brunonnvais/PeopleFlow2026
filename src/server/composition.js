@@ -190,6 +190,8 @@ export function composeApp({ prisma, logger, config }) {
     requestLimiter: createAttemptLimiter({ maxAttempts: 5 }), // "esqueci a senha": por origem e por e-mail
     resetLimiter: createAttemptLimiter({ maxAttempts: 10 }), // redefinir pelo link: por origem
     logger,
+    audit, // F37: a troca de senha altera o cadastro do usuário (sem a senha nem o hash na trilha)
+    transaction: context.transaction,
   });
   const userService = createUserAdminService({
     accessStore,

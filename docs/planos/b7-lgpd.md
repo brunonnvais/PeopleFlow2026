@@ -29,6 +29,8 @@ O que já existe e continua: perfis com sigilo (grupos; CPF e salário restritos
      de **90 dias** (valor provisório, alterável no registro);
    - ficam só os totais, a impressão digital do arquivo e quem gerou, conferiu e aprovou (C8);
    - a limpeza roda todo dia e quando o servidor inicia, e cada execução vai para a trilha.
+     *Correção (16/10/2026, QA do b10):* vai para a trilha só a execução que apaga linhas. A que não apaga nada não altera
+     dado (F37) e fica só no log técnico, com a contagem.
 3. **Trilha de acesso a dado restrito** (Seção 11; P4):
    - cada vez que alguém **vê o CPF sem máscara ou um salário**, fica na trilha: quem, quando, qual dado, em que tela
      (lista, detalhe, exportação, histórico, conferência da carga, checagem do eSocial) e de quantos registros;

@@ -1,9 +1,11 @@
 // b5 — Senha da própria pessoa (v2.4 6.6): troca (obrigatória na provisória — L4 — e a cada 90 dias — L7), "esqueci a
 // senha" (L5) e redefinição pelo link. É a própria pessoa cuidando da credencial dela: não passa pela fila de aprovação
-// (a D10 trata de alteração de dados do sistema; a senha nunca vira dado visível a ninguém).
+// (a D10 trata de alteração de dados do sistema; a senha nunca vira dado visível a ninguém). Mas a troca ALTERA o cadastro
+// do usuário, e a F37 manda registrar toda alteração de dado: cada troca (pela pessoa ou pelo link) vai para a trilha na
+// mesma transação, com quem, quando e o que mudou — nunca a senha nem o hash (QA da homologação, b10).
 // Segurança: o link é de uso único, vale 30 min (P-95) e só o hash SHA-256 fica no banco; a resposta do "esqueci a senha"
 // é sempre a mesma (não revela se o e-mail existe) e o trabalho acontece depois da resposta; tentativas limitadas.
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { AccessDeniedError, ValidationError } from '../shared/errors.js';
 import { TooManyAttemptsError, normalizeLogin } from './authentication-service.js';
 import { hashPassword, verifyPassword } from './password.js';
@@ -18,8 +20,9 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 /**
  * @param {{ credentials: object, resetTokens: object, emailSender: { send(message: object): Promise<void> }|null,
  *           clock?: () => Date, appOrigin: string, requestLimiter: object, resetLimiter: object,
- *           logger?: { warn: Function, error: Function }, random?: (size: number) => Buffer }} deps
- *   clock — relógio das regras de senha (data simulada só em desenvolvimento/teste).
+ *           logger?: { warn: Function, error: Function }, random?: (size: number) => Buffer,
+ *           audit: { record(entry: object): Promise<object> }, transaction?: (work: () => Promise<any>) => Promise<any> }} deps
+ *   clock — relógio das regras de senha (data simulada só em desenvolvimento/teste). A trilha usa o relógio real dela.
  */
 export function createAccountService({
   credentials,
@@ -31,9 +34,16 @@ export function createAccountService({
   resetLimiter,
   logger = { warn() {}, error() {} },
   random = randomBytes,
+  audit,
+  transaction = (work) => work(),
 }) {
-  /** Grava a senha nova depois das regras (força e as 5 últimas) e encerra as outras sessões. */
-  async function storeNewPassword(account, next) {
+  if (!audit) throw new TypeError('createAccountService exige a trilha de auditoria (F37).');
+
+  /**
+   * Grava a senha nova depois das regras (força e as 5 últimas), encerra as outras sessões e registra na trilha, tudo na
+   * mesma transação. via: 'troca' (a própria pessoa, logada) ou 'link' ("esqueci a senha").
+   */
+  async function storeNewPassword(account, next, { via, correlationId }) {
     assertStrongPassword(next, { login: account.login });
     if (await isRecentPassword(next, [account.passwordHash, ...account.passwordHistory])) {
       throw new ValidationError('reused-password', `A nova senha não pode ser igual a nenhuma das ${PASSWORD_HISTORY_SIZE} últimas.`, {
@@ -41,14 +51,29 @@ export function createAccountService({
       });
     }
 
-    await credentials.setPassword(account.userId, {
-      passwordHash: await hashPassword(next),
-      passwordHistory: [account.passwordHash, ...account.passwordHistory].slice(0, PASSWORD_HISTORY_SIZE - 1),
-      passwordChangedAt: clock().toISOString(),
-      mustChangePassword: false,
-      temporaryPasswordExpiresAt: null,
+    const passwordHash = await hashPassword(next);
+    const passwordChangedAt = clock().toISOString();
+    await transaction(async () => {
+      await credentials.setPassword(account.userId, {
+        passwordHash,
+        passwordHistory: [account.passwordHash, ...account.passwordHistory].slice(0, PASSWORD_HISTORY_SIZE - 1),
+        passwordChangedAt,
+        mustChangePassword: false,
+        temporaryPasswordExpiresAt: null,
+      });
+      await credentials.bumpSessionVersion(account.userId); // senha nova: as sessões antigas caem
+      await audit.record({
+        actorUserId: account.userId,
+        operation: 'update',
+        entityType: 'user',
+        entityId: account.userId,
+        // Só o que muda no cadastro, sem a senha nem o hash.
+        before: { mustChangePassword: account.mustChangePassword === true, passwordChangedAt: account.passwordChangedAt ?? null },
+        after: { mustChangePassword: false, passwordChangedAt, password: via === 'link' ? 'redefinida pelo link' : 'trocada' },
+        correlationId: correlationId || `senha-${randomUUID()}`,
+        context: { actorLogin: account.login },
+      });
     });
-    await credentials.bumpSessionVersion(account.userId); // senha nova: as sessões antigas caem
   }
 
   /** O trabalho do "esqueci a senha", feito depois da resposta (o tempo não revela se o e-mail existe). */
@@ -100,14 +125,14 @@ export function createAccountService({
 
   return Object.freeze({
     /** Troca pela própria pessoa logada: exige a senha atual. */
-    async changePassword(identity, { current, next }) {
+    async changePassword(identity, { current, next, correlationId }) {
       const account = identity?.userId ? await credentials.findAccount(identity.userId) : null;
       if (!account || account.active !== true) throw new AccessDeniedError();
       if (!(await verifyPassword(typeof current === 'string' ? current : '', account.passwordHash))) {
         throw new ValidationError('wrong-password', 'A senha atual não confere.', { field: 'senhaAtual' });
       }
 
-      await storeNewPassword(account, next);
+      await storeNewPassword(account, next, { via: 'troca', correlationId });
       return { userId: account.userId };
     },
 
@@ -137,7 +162,7 @@ export function createAccountService({
       await usableLink(token);
     },
 
-    async resetPassword({ token, next, clientKey }) {
+    async resetPassword({ token, next, clientKey, correlationId }) {
       if (!resetLimiter.tryAcquire(clientKey)) throw new TooManyAttemptsError(resetLimiter.retryAfterSeconds(clientKey));
       const invalid = () => new ValidationError('invalid-link', INVALID_LINK_MESSAGE, { field: 'token' });
       const { found, account, now } = await usableLink(token);
@@ -150,7 +175,7 @@ export function createAccountService({
       }
 
       if (!(await resetTokens.markUsed(found.tokenHash, now.toISOString()))) throw invalid(); // corrida: um só usa
-      await storeNewPassword(account, next);
+      await storeNewPassword(account, next, { via: 'link', correlationId });
       resetLimiter.reset(clientKey);
     },
   });

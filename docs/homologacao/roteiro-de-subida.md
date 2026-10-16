@@ -167,7 +167,23 @@ sistema.
   - Só vale como aprovado se terminar com "Restauração conferida: todas as tabelas com a mesma quantidade". Anotar a
     data na seção 5.
   - Com a chave errada ou o arquivo alterado, a cópia **não abre**: é o esperado.
-- **Retenção LGPD** (P-104): roda sozinha ao iniciar e a cada 24 h. Cada execução fica na trilha.
+- **Retenção LGPD** (P-104): roda sozinha ao iniciar e a cada 24 h.
+  - Vai para a trilha **só a execução que apaga linhas**, com a contagem e nunca os dados.
+  - A execução que não encontra nada para apagar não altera dado e fica só no log técnico: "LGPD: limpeza por
+    retenção.", com os dias e a quantidade apagada.
+
+**O que vai para a trilha** (F37: toda alteração de dado, com usuário, data e valores antes e depois):
+- o primeiro administrador criado por comando (seção 4);
+- tudo o que passa pela fila de aprovação: pedido, decisão e a alteração aplicada (usuários, grupos, colaboradores,
+  carga inicial, registro LGPD, empresas, gestores);
+- a **troca de senha** pela própria pessoa e a **redefinição pelo link**: quem, quando e que a senha mudou, **nunca a
+  senha nem o hash**;
+- a limpeza por retenção que apagou linhas;
+- o acesso a dado restrito (CPF sem máscara, salário; P-105).
+
+**O que não vai para a trilha** (não altera dado): subir ou reiniciar o servidor, retenção sem nada a apagar, login,
+recusas (importação com origem real recusada, criar usuário com 503 sem e-mail, permissão negada) e erros. Isso fica
+só no log técnico (`logs/`), sem dado pessoal.
 
 **Contas do banco e permissões mínimas:**
 

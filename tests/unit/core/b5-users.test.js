@@ -64,6 +64,8 @@ async function setup() {
     appOrigin: 'http://peopleflow.test',
     requestLimiter: createAttemptLimiter({ maxAttempts: 5 }),
     resetLimiter: createAttemptLimiter({ maxAttempts: 10 }),
+    audit: env.world.audit,
+    transaction: env.world.transaction,
   });
   const auth = createAuthenticationService({
     credentials: env.credentials,

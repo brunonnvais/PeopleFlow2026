@@ -124,3 +124,107 @@ test('B10-TC-051 fora da homologação a faixa não existe', async () => {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+/** Composição real num ambiente, com login e chamadas JSON (mesma origem). */
+async function startApp(environment) {
+  const app = composeApp({
+    prisma: database.prisma,
+    logger: createLogger({ sink: () => {} }),
+    config: {
+      environment,
+      trustProxy: 'loopback',
+      auth: { jwtSecret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10, publicOrigin: null },
+    },
+  });
+  const server = createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (cookie, method, path, body) =>
+    fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', origin: base, ...(cookie ? { cookie } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const login = async (user, secret = password) =>
+    (await call(null, 'POST', '/api/login', { login: user, password: secret })).headers.getSetCookie()[0].split(';')[0];
+  return { app, base, call, login, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+const query = (sql, ...params) => database.prisma.$queryRawUnsafe(sql, ...params);
+const trailCount = async () => Number((await query('SELECT COUNT(*) AS n FROM `audit_entries`'))[0].n);
+const asJson = (value) => (typeof value === 'string' ? JSON.parse(value) : value);
+
+test('B10-TC-060 trilha (F37): troca de senha e redefinição pelo link ficam na trilha, sem a senha nem o hash; recusas, 503 e limpeza sem nada a apagar não', async () => {
+  // Homologação: troca pela própria pessoa.
+  const homolog = await startApp('homologacao');
+  try {
+    const userId = (await query('SELECT `id` FROM `users` WHERE `login` = ?', 'gestor.ficticio'))[0].id;
+    const [{ password_hash: oldHash }] = await query('SELECT `password_hash` FROM `users` WHERE `id` = ?', userId);
+    const cookie = await homolog.login('gestor.ficticio');
+    const before = await trailCount();
+    const changed = await homolog.call(cookie, 'POST', '/api/senha', { senhaAtual: password, novaSenha: 'Trilha-Homolog-2026!' });
+    assert.equal(changed.status, 204);
+    assert.equal(await trailCount(), before + 1);
+    const [row] = await query(
+      'SELECT `operation`, `entity_type`, `entity_id`, `actor_user_id`, `correlation_id`, `before`, `after`, `context` FROM `audit_entries` ORDER BY `seq` DESC LIMIT 1',
+    );
+    assert.deepEqual([row.operation, row.entity_type, row.entity_id, row.actor_user_id], ['update', 'user', userId, userId]);
+    assert.equal(row.correlation_id, changed.headers.get('x-correlation-id'));
+    assert.deepEqual([asJson(row.before).mustChangePassword, asJson(row.after).mustChangePassword], [false, false]);
+    assert.equal(asJson(row.after).password, 'trocada');
+    const [{ password_hash: newHash }] = await query('SELECT `password_hash` FROM `users` WHERE `id` = ?', userId);
+    const stored = JSON.stringify(row);
+    for (const secret of [password, 'Trilha-Homolog-2026!', oldHash, newHash]) assert.ok(!stored.includes(secret), 'sem senha nem hash');
+
+    // Não alteram dado: não vão para a trilha.
+    const quiet = await trailCount();
+    const admin = await homolog.login('admin.ficticio');
+    const groups = await (await homolog.call(admin, 'GET', '/api/usuarios/grupos')).json();
+    assert.equal(
+      (await homolog.call(admin, 'POST', '/api/usuarios', { email: 'outra@empresa.example', grupos: [groups.itens[0].id] })).status,
+      503,
+    );
+    const sample = importSamples().find((item) => item.name === '11-excel-valido-50-linhas.xlsx');
+    const refused = await fetch(`${homolog.base}/api/importacoes/colaboradores/previa`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/octet-stream',
+        'x-nome-arquivo': sample.name,
+        'x-origem': 'alterdata-ia',
+        origin: homolog.base,
+        cookie: await homolog.login('dp.ficticio'),
+      },
+      body: sample.bytes,
+    });
+    assert.equal(refused.status, 422);
+    assert.equal((await homolog.app.locals.retentionJob.run()).purged, 0);
+    assert.equal(await trailCount(), quiet);
+  } finally {
+    await homolog.close();
+  }
+
+  // Teste (com caixa de saída): redefinição pelo link.
+  const local = await startApp('test');
+  try {
+    const userId = (await query('SELECT `id` FROM `users` WHERE `login` = ?', 'rh.ficticio'))[0].id;
+    assert.equal((await local.call(null, 'POST', '/api/senha/esqueci', { email: 'rh.ficticio' })).status, 202);
+    let mail;
+    for (let i = 0; i < 50 && !mail; i++) {
+      [mail] = await query("SELECT `body` FROM `email_outbox` WHERE `to_address` = ? AND `kind` = 'redefinir-senha'", 'rh.ficticio');
+      if (!mail) await new Promise((resolve) => setTimeout(resolve, 50)); // o envio acontece depois da resposta
+    }
+    const token = /#token=(\S+)/.exec(mail.body)[1];
+    const before = await trailCount();
+    const reset = await local.call(null, 'POST', '/api/senha/redefinir', { token, novaSenha: 'Trilha-Link-2026!' });
+    assert.equal(reset.status, 204);
+    assert.equal(await trailCount(), before + 1);
+    const [row] = await query(
+      'SELECT `operation`, `entity_id`, `correlation_id`, `after` FROM `audit_entries` ORDER BY `seq` DESC LIMIT 1',
+    );
+    assert.deepEqual([row.operation, row.entity_id, asJson(row.after).password], ['update', userId, 'redefinida pelo link']);
+    assert.equal(row.correlation_id, reset.headers.get('x-correlation-id'));
+    assert.ok(!JSON.stringify(row).includes('Trilha-Link-2026!') && !JSON.stringify(row).includes(token));
+  } finally {
+    await local.close();
+  }
+});

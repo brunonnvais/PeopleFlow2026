@@ -208,7 +208,11 @@ export function createAuthMiddleware({
     const body = await readJson(request, response);
     if (!body) return;
     try {
-      await accountService.changePassword(identity, { current: body.senhaAtual, next: body.novaSenha });
+      await accountService.changePassword(identity, {
+        current: body.senhaAtual,
+        next: body.novaSenha,
+        correlationId: response.locals.correlationId,
+      });
     } catch (error) {
       passwordError(error, response);
       return;
@@ -238,7 +242,12 @@ export function createAuthMiddleware({
     const body = await readJson(request, response);
     if (!body) return;
     try {
-      await accountService.resetPassword({ token: body.token, next: body.novaSenha, clientKey: request.ip ?? 'desconhecido' });
+      await accountService.resetPassword({
+        token: body.token,
+        next: body.novaSenha,
+        clientKey: request.ip ?? 'desconhecido',
+        correlationId: response.locals.correlationId,
+      });
       logger.info('Senha redefinida pelo link.', { correlationId: response.locals.correlationId });
       response.status(204).end();
     } catch (error) {

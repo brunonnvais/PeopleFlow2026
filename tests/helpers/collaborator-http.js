@@ -137,6 +137,8 @@ export async function withCollaboratorServer(
     appOrigin: 'http://peopleflow.test',
     requestLimiter: createAttemptLimiter({ maxAttempts: 5 }),
     resetLimiter: createAttemptLimiter({ maxAttempts: 10 }),
+    audit: world.audit,
+    transaction: world.transaction,
   });
   const adminService = createAccessAdminService({
     store: world.store,

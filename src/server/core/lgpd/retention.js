@@ -1,7 +1,8 @@
 // b7 — Retenção das linhas lidas das prévias e cargas do importador (C9 e P-27 [EM ABERTO] → P-104: 90 dias provisórios,
 // alteráveis no registro LGPD). As prévias/cargas guardam as linhas normalizadas do arquivo (dados pessoais); depois do
 // prazo, as linhas são apagadas e ficam só os totais, a impressão digital do arquivo e quem gerou, conferiu e aprovou (C8).
-// Carga em conferência não é tocada. Cada execução da limpeza vai para a trilha (com a contagem, nunca os dados).
+// Carga em conferência não é tocada. A limpeza que APAGA linhas vai para a trilha (com a contagem, nunca os dados); a que
+// não encontra nada para apagar não altera dado e fica só no log técnico ("LGPD: limpeza por retenção.", com a contagem).
 import { randomUUID } from 'node:crypto';
 
 export const RETENTION_ENTITY = 'lgpd-retention';
