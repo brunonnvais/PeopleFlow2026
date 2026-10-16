@@ -4,6 +4,42 @@
 a D58).* Este documento responde ao pedido "confirmar até 16/10 que o pacote da Onda 1 cabe sem mover os aceites, com
 a estimativa de horas".
 
+## Atualização de 16/10 (reunião do projeto; `decisoes-em-aberto.md`, seção H)
+
+**Datas.** O aceite em **12/11** fica confirmado (já era a data da v2.4). Testes:
+
+| Teste | Data | Devolução em até 3 dias úteis | Correção possível antes do aceite |
+|---|---|---|---|
+| DP (Meire) | 04/11 | até **09/11** | sim (10 e 11/11) |
+| RH (Ivonilda) | 05/11 | até **10/11** | sim (10 e 11/11) |
+| Gestores e Diretoria | 09/11 | até **12/11** | **só o que chegar até 11/11** |
+
+O que o grupo de 09/11 devolver em 12/11 **não tem como ser corrigido antes do aceite** (P-117: reteste depois do
+aceite, melhoria, ou devolução em 1 dia útil). As horas disponíveis não mudam: 114 h até 11/11.
+
+**Escopo.** Nada da reunião entra na conta da Onda 1 sem decisão:
+
+| Decisão | Efeito nas horas (cenário principal) | Situação |
+|---|---|---|
+| Organograma com nome até coordenador (R-03) | Nenhum: já é o item c2 | — |
+| Centro de custo inativo não aparece (R-05) | Nenhum: cabe na fatia CC3 | — |
+| Aprovação da vaga e regras de reposição (R-04) | **Se** entrarem na 1.1: M da escala, **+1,5 a 2,9 h**, e dependem da Central (c11) | P-113 a P-116 |
+| Embaralhar dados na carga (P-112) | **Se** escolhido: M da escala, **+1,5 a 2,9 h** | P-112 |
+| VA/VT × cobrança do fornecedor (R-06) | Fora da Onda 1 (entrega 1.2) | P-119 |
+| Feriado simulado (R-08) | Fora da Onda 1 (testes da Onda 2); é dado de teste | — |
+
+**Com os dois "se" no caso máximo**, a Onda 1 vai de 65–124 h para **68–130 h** contra 114 h disponíveis. No máximo,
+faltam cerca de **16 h** no aceite (antes eram 10 h); a saída continua sendo a da seção 3.
+
+**Dependência nova:**
+
+| Dependência | Responsável | Precisa chegar até | Para qual teste |
+|---|---|---|---|
+| Resposta da P-112 (dado real ou embaralhado) | Tadeu | **27/10**, junto com a retenção | 04/11 |
+
+Sem a resposta, **nenhum dado real é carregado** e o teste de 04/11 acontece com dados fictícios (regra da seção
+"Resposta curta").
+
 ## Resposta curta
 
 **O desenvolvimento cabe; o risco está nas dependências de terceiros.**
@@ -86,7 +122,9 @@ item). Três prazos propostos hoje chegam depois do necessário: o e-mail do TI 
 | b10 | **Homologação na rede local já com dados reais**: endereço próprio, conexão segura, acesso só na rede interna, faixa de aviso, senha própria, cópia de segurança e controle de acesso | M | 8 – 16 | **Máquina/servidor do TI** (rodar dados reais no computador do Bruno não é recomendado) | **Alto** |
 | | **Subtotal (b)** | | **156 – 296 h** | | |
 
-### (c) Entrega 1.1 para os testes de 05/11 (Ivonilda) e 09/11 (gestores e AAV)
+### (c) Entrega 1.1 para os testes de 05/11 (Ivonilda) e 09/11 (gestores e Diretoria)
+
+*16/10: o teste de 09/11 passou a ser de "gestores e Diretoria" (reunião, R-01); a v2.4 diz "gestores e AAV" (P-117).*
 | # | O que é | Tam. | Horas | Dependência externa | Teste |
 |---|---|---|---|---|---|
 | c1 | Cópia dos centros de custo do Vértice (03), só leitura, atualizada pela API | G | 16 – 32 | **API da Alessandra (D26)** | 05/11 |
@@ -134,7 +172,7 @@ regras ainda em aberto — D49 e D50).
 |---|---|---|
 | **04/11 — Meire** (1.0 com dados reais) | a1 a a7, b1 a b10 | Retenção LGPD (27/10), servidor do TI (27/10), e-mail do TI (29/10), arquivo convertido pelo DP (29/10), membros do grupo de salário (30/10) |
 | **05/11 — Ivonilda** (estrutura e cadastros) | c1, c3, c4, c5, c6, c8, c10, c12 | API da Alessandra (23/10), gestores da área piloto (30/10), valores de faixas, calendário e tipos de efeito (30/10) |
-| **09/11 — gestores e AAV** (organograma, primeira aprovação, emenda) | c2, c7, c9, c11 | Canal de divulgação da emenda (30/10), regras da procuração do Vértice (30/10) |
+| **09/11 — gestores e Diretoria** (organograma, primeira aprovação, emenda) | c2, c7, c9, c11 | Canal de divulgação da emenda (30/10), regras da procuração do Vértice (30/10) |
 | **12/11 — aceite** | Correção do que os testes apontarem (10 e 11/11) | Nada novo |
 
 **Regra:** se uma dependência não chegar até a data, **o teste daquela data acontece com dados fictícios** (v2.4,

@@ -34,11 +34,18 @@ Tamanhos da escala da estimativa de 16/10: P = 4–8 h, M = 8–16 h, G = 16–3
 
 ### 2.1 API de centros de custo (03; Seção 7.1; D26) — Onda 1, teste de 05/11
 
+**Reunião de 16/10 (R-05):** o centro de custo vem **só do Vértice**, e o inativo lá **não aparece** no PeopleFlow.
+
+- O plano já cobria a origem única: cópia somente leitura, carregada só pela API, sem cadastro manual.
+- Também cobria o recebimento do inativo, que vem como INATIVO e nunca é excluído.
+- Faltava dizer que o inativo some das telas: está agora na CC3.
+- **Em aberto:** o que acontece com pessoas ou posições ligadas a um centro de custo que for inativado (P-118).
+
 | # | Fatia | Tam. | Entregável e critério de pronto | Depende de |
 |---|---|---|---|---|
 | CC1 | Contrato + adaptador + simulador | P | Contrato da Seção 7.1 escrito como documento técnico (filtro por situação e por "alterados desde", dicionários de Empresa, Filial, Local e Atividade); simulador com centros de custo fictícios, inclusive inativos | — (começa já) |
 | CC2 | Sincronização incremental e conciliação diária | M | Lê "alterados desde" a cada hora e faz a conciliação completa uma vez por dia; nunca exclui (inativo vem como INATIVO); código nunca reaproveitado; registro de cada sincronização | CC1 |
-| CC3 | Cópia somente leitura na tela | M | Lista padrão (F38) e uso pelo registro de gestores (b1) e, depois, pelo organograma (01) | CC2 |
+| CC3 | Cópia somente leitura na tela | M | Lista padrão (F38) e uso pelo registro de gestores (b1) e, depois, pelo organograma (01). **Só centros de custo ativos aparecem** em listas, filtros e escolhas (reunião de 16/10, R-05; 03: só ativos recebem posições). O inativo fica guardado na cópia, só para o histórico e os vínculos antigos | CC2 |
 | CC4 | Ligação com a homologação do Vértice | P | Credencial de sistema; o teste de contrato passa contra o endpoint real; carga do cadastro completo | **Endpoint testado e cadastro completo (Alessandra, 23/10)** |
 
 ### 2.2 Ponto pelo AEJ (05; Portaria 671; D28) — Onda 2, início em 11/11
