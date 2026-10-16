@@ -29,6 +29,8 @@ export const MAX_UPLOAD_BYTES = 1024 * 1024;
 const readRawBody = express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
 const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'application/json' });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+/** b7: origens que a tela pode declarar (a regra de dado real fica no núcleo). */
+const ORIGINS = Object.freeze({ ficticio: 'synthetic', 'alterdata-ia': 'alterdata-ai-conversion' });
 const ACCEPTED_TYPES = ['text/csv', 'application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
 /** b3: planilha do Excel (zip "PK" ou o .xls antigo, recusado com mensagem própria pelo leitor) ou CSV. Pelos bytes, nunca pelo nome. */
@@ -136,7 +138,10 @@ const toApiSummary = (id, result) => ({
  * @param {{ previewEngine: object|null, reportService: object|null, authorizer: { ensure: Function }, logger: object }} deps
  *   previewEngine/reportService null = fora de development/test (503).
  */
-export function createImportRoutes({ previewEngine, reportService, authorizer, logger }) {
+// b7: trilha de acesso a dado restrito (CPF sem máscara); sem ela (testes antigos), nada é registrado.
+const NO_ACCESS_LOG = Object.freeze({ record: async () => null });
+
+export function createImportRoutes({ previewEngine, reportService, authorizer, logger, restrictedAccess = NO_ACCESS_LOG }) {
   if (!authorizer) {
     throw new Error('Rotas de importação: autorizador obrigatório.');
   }
@@ -205,7 +210,11 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
     const format = formatOf(bytes);
     // CSV: UTF-8 estrito também no servidor (nunca confia só na tela). Excel: os bytes vão ao leitor de planilha.
     const content = format === 'csv' ? decodeCsvBytes(bytes) : new Uint8Array(bytes);
-    const result = await previewEngine.preview(identity, { fileName: readFileName(request), format, origin: 'synthetic', content });
+    // b7: origem declarada (cabeçalho X-Origem): dados fictícios (padrão) ou o relatório do Alterdata convertido por IA, aceito
+    // só com o registro LGPD completo (o núcleo confere).
+    const origin = ORIGINS[request.headers['x-origem'] ?? 'ficticio'];
+    if (!origin) throw new ValidationError('unknown-origin', 'Origem do arquivo inválida.', { field: 'origem' });
+    const result = await previewEngine.preview(identity, { fileName: readFileName(request), format, origin, content });
     // Log técnico: quem, nome do arquivo JÁ TRATADO e contagens; nunca o conteúdo nem nomes de colunas do arquivo.
     logger.info('Importação de colaboradores: prévia.', {
       userId: identity.userId,
@@ -289,6 +298,17 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
     const view = await previewEngine.reviewView(identity, id);
     // CPF por inteiro só para quem pode vê-lo (P-83); quem confere compara com o PDF de origem.
     const showCpf = await authorizer.can(identity, 'collaborator-cpf', 'view');
+    const withData = view.lines.filter((line) => line.data).length;
+    if (showCpf && withData > 0) {
+      await restrictedAccess.record(identity, {
+        data: 'cpf',
+        where: 'Conferência da carga',
+        entityId: id,
+        count: withData,
+        correlationId: response.locals.correlationId,
+      });
+    }
+
     sendJson(response, 200, toApiReview(view, { showCpf }));
   }
 

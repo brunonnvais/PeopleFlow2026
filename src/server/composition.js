@@ -26,6 +26,11 @@ import { createImportRoutes } from './http/import-routes.js';
 import { createPrismaImportExecutionStore } from './adapters/prisma/prisma-import-execution-store.js';
 import { createCollaboratorImportPreview } from './collaborator-import-preview.js';
 import { initialLoadExecutor } from './core/import/import-engine.js';
+import { createLgpdService, lgpdExecutor } from './core/lgpd/lgpd-service.js';
+import { createRestrictedAccessListService, createRestrictedAccessLog } from './core/lgpd/restricted-access.js';
+import { createRetentionJob } from './core/lgpd/retention.js';
+import { createLgpdRoutes } from './http/lgpd-routes.js';
+import { createPrismaParameterStore } from './adapters/prisma/prisma-parameter-store.js';
 import { createEsocialRoutes } from './http/esocial-routes.js';
 import { createEsocialCheckPreview } from './esocial-check-preview.js';
 import { createApprovalService } from './core/approvals/approval-service.js';
@@ -76,6 +81,17 @@ export function composeApp({ prisma, logger, config }) {
     transaction: context.transaction,
   });
   const gate = createApprovalQueueGate({ approvals });
+  // b7 (D56): registro LGPD (base legal confirmada pelo encarregado, retenção provisória P-104) e trilha de acesso a dado
+  // restrito (Seção 11). O registro completo libera a origem com dado real na importação.
+  const lgpdService = createLgpdService({
+    store: createPrismaParameterStore(context),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  approvals.registerExecutor('lgpd', lgpdExecutor(lgpdService));
+  const restrictedAccess = createRestrictedAccessLog({ audit });
   const policies = collaboratorPoliciesFor(config.environment);
   const writeService = policies
     ? createCollaboratorService({
@@ -100,6 +116,7 @@ export function composeApp({ prisma, logger, config }) {
         audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
         transaction: context.transaction,
         logger,
+        realDataGate: () => lgpdService.readiness(),
       })
     : { previewEngine: null, reportService: null };
   // F41 fase A: checagem eSocial só na leitura, com o leitor SINTÉTICO (não aprovado para XML real) e políticas de TESTE —
@@ -173,11 +190,21 @@ export function composeApp({ prisma, logger, config }) {
     return { ...user, permissions, d10 };
   };
 
-  return createApp({
+  // b7 (P-104): limpeza diária das linhas lidas das prévias e cargas; quem agenda é o index.js (os testes rodam à mão).
+  const retentionJob = createRetentionJob({
+    executions: createPrismaImportExecutionStore(context),
+    lgpd: lgpdService,
+    audit,
+    logger,
+    systemActor: 'sistema-retencao-lgpd',
+  });
+
+  const app = createApp({
     logger,
     trustProxy: config.trustProxy,
     apiRoutes: [
       createCollaboratorRoutes({
+        restrictedAccess,
         listService: createCollaboratorListService({ store: collaboratorStore, authorizer }),
         writeService,
         approvals,
@@ -203,10 +230,12 @@ export function composeApp({ prisma, logger, config }) {
         authorizer,
         logger,
       }),
-      createImportRoutes({ ...importPreview, authorizer, logger }),
+      createImportRoutes({ ...importPreview, authorizer, logger, restrictedAccess }),
+      createLgpdRoutes({ lgpdService, accessList: createRestrictedAccessListService({ audit, authorizer }), authorizer, logger }),
       createEsocialRoutes({ checkService: esocialCheck, authorizer, logger }),
       createApprovalRoutes({
         approvals,
+        restrictedAccess,
         listService: createApprovalListService({ approvals }),
         managers: costCenterManagers,
         authorizer,
@@ -246,4 +275,6 @@ export function composeApp({ prisma, logger, config }) {
       passwordClock,
     },
   });
+  app.locals.retentionJob = retentionJob;
+  return app;
 }

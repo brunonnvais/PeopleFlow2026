@@ -24,6 +24,19 @@ export function createMemoryImportExecutionStore() {
 
       executions.set(execution.id, copy({ version: 1, ...execution }));
     },
+    /** b7: apaga as linhas lidas das execuções anteriores ao corte (fora de conferência); devolve quantas. */
+    async purgeRowsBefore(cutoffIso, purgedAtIso) {
+      let purged = 0;
+      for (const [id, execution] of executions) {
+        const busy = execution.status === 'in-review' || execution.status === 'committing';
+        if (execution.createdAt < cutoffIso && !busy && execution.rows.length > 0) {
+          executions.set(id, { ...execution, rows: [], totals: { ...execution.totals, purgedAt: purgedAtIso } });
+          purged += 1;
+        }
+      }
+
+      return purged;
+    },
     async findCommittedByFingerprint(fingerprint, layout) {
       const found = [...executions.values()].find((e) => e.fingerprint === fingerprint && e.layout === layout && e.status === 'committed');
       return found ? copy(found) : null;

@@ -27,6 +27,11 @@ server.listen(config.port, '127.0.0.1', () => {
   logger.info('PeopleFlow iniciado.', { environment: config.environment, port: config.port });
 });
 
+// b7 (LGPD, P-104): limpeza por retenção ao iniciar e a cada 24 h. Falha não derruba o servidor (fica no log).
+const runRetention = () => app.locals.retentionJob.run().catch((error) => logger.error('LGPD: falha na limpeza por retenção.', { error }));
+runRetention();
+setInterval(runRetention, 24 * 60 * 60 * 1000).unref();
+
 const shutdown = (signal) => {
   logger.info('Encerrando.', { signal });
   server.close(async () => {

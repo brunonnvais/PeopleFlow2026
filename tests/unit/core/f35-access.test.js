@@ -290,7 +290,12 @@ test('F35-TC-019 seed só em repositório vazio; identidade técnica (systemKey)
 
 test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE ÁREA vê os dados do DP e a parametrização (S7/S8, P-86)', async () => {
   const { authorizer, identity } = await createAccessWorld();
-  assert.deepEqual(await authorizer.permissionsOf(identity('diretoria')), ['collaborators:view', 'approvals-access:approve']); // P-93 (b1)
+  assert.deepEqual(await authorizer.permissionsOf(identity('diretoria')), [
+    'collaborators:view',
+    'approvals-access:approve',
+    'lgpd:view',
+    'lgpd:approve',
+  ]); // P-93 (b1); P-103 (b7)
   assert.deepEqual((await authorizer.permissionsOf(identity('gestorArea'))).sort(), [
     'audit:view',
     'collaborator-cpf:view',

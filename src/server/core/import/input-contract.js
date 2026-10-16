@@ -37,8 +37,9 @@ export function safeFileName(raw) {
  * @typedef {{ fileName: string, format: 'csv'|'xlsx', origin: keyof typeof SOURCE_ORIGINS, content: string|Uint8Array }} ImportSource
  * content: texto (CSV) ou os bytes da planilha (b3: Excel .xlsx).
  * @param {ImportSource} source
+ * @param {{ allowRealData?: boolean }} [options] b7: dados reais só com o registro LGPD completo (quem chama confere).
  */
-export function acceptImportSource(source) {
+export function acceptImportSource(source, { allowRealData = false } = {}) {
   const { format, origin, content } = source ?? {};
   const fileName = safeFileName(source?.fileName);
   if (fileName === '') {
@@ -53,7 +54,7 @@ export function acceptImportSource(source) {
     throw new ValidationError('unknown-origin', 'Informe a origem do arquivo.', { field: 'origem' });
   }
 
-  if (SOURCE_ORIGINS[origin].realData) {
+  if (SOURCE_ORIGINS[origin].realData && !allowRealData) {
     throw new PendingDecisionError('real-data-lgpd-pending', 'Dados reais só depois do registro LGPD da carga (P-25, P-26).', 'P-26');
   }
 

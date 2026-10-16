@@ -5,6 +5,7 @@ import { MODULES, ACTIONS } from '../access/catalog.js';
 import { presentHistoryEntry } from '../collaborators/collaborator-history.js';
 import { formatDateTime } from '../audit/entity-history.js';
 import { STATUS_LABELS } from './approval-service.js';
+import { LEGAL_BASES } from '../lgpd/lgpd-catalog.js';
 
 export const OPERATION_LABELS = Object.freeze({
   create: 'Cadastro',
@@ -96,6 +97,27 @@ export function presentChanges(request, viewer = {}) {
       { campo: 'Colaboradores novos', antes: null, depois: text(after?.toCreate) },
       { campo: 'Amostra para conferir (20% por empresa)', antes: null, depois: text(after?.sample) },
     ];
+  }
+
+  if (request.module === 'lgpd') {
+    // b7: base legal (rótulos do art. 7º), retenção do tratamento ou retenção das linhas das prévias e cargas.
+    const bases = (codes) =>
+      Array.isArray(codes) && codes.length > 0
+        ? codes.map((code) => LEGAL_BASES.find((base) => base.code === code)?.label ?? code).join('; ')
+        : EMPTY;
+    const fields = [
+      ['treatment', 'Tratamento', text],
+      ['legalBases', 'Base legal', bases],
+      ['retention', 'Retenção', text],
+      ['importRetentionDays', 'Retenção das linhas das prévias e cargas (dias)', text],
+    ];
+    return fields
+      .filter(([field]) => (after && field in after) || (before && field in before))
+      .map(([field, label, format]) => ({
+        campo: label,
+        antes: before === null ? null : format(before?.[field]),
+        depois: format(after?.[field]),
+      }));
   }
 
   if (request.module === 'parameters') {

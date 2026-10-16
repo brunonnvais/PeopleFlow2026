@@ -1,0 +1,70 @@
+// b7 — Catálogo do registro LGPD (v2.4: D56, P4, C9). O que o sistema trata, por tipo de dado; a BASE LEGAL é escolhida
+// pelo encarregado entre os incisos do art. 7º (P-106) — nada vem preenchido. Textos de dados e finalidade vêm das
+// funcionalidades da v2.4 citadas em cada item.
+
+/** Incisos do art. 7º da Lei 13.709/2018 (hipóteses de tratamento de dados pessoais). */
+export const LEGAL_BASES = Object.freeze([
+  Object.freeze({ code: 'art7-I', label: 'Consentimento do titular (art. 7º, I)' }),
+  Object.freeze({ code: 'art7-II', label: 'Cumprimento de obrigação legal ou regulatória (art. 7º, II)' }),
+  Object.freeze({ code: 'art7-III', label: 'Execução de políticas públicas pela administração pública (art. 7º, III)' }),
+  Object.freeze({ code: 'art7-IV', label: 'Estudos por órgão de pesquisa (art. 7º, IV)' }),
+  Object.freeze({ code: 'art7-V', label: 'Execução de contrato ou procedimentos preliminares (art. 7º, V)' }),
+  Object.freeze({ code: 'art7-VI', label: 'Exercício regular de direitos em processo (art. 7º, VI)' }),
+  Object.freeze({ code: 'art7-VII', label: 'Proteção da vida ou da incolumidade física (art. 7º, VII)' }),
+  Object.freeze({ code: 'art7-VIII', label: 'Tutela da saúde (art. 7º, VIII)' }),
+  Object.freeze({ code: 'art7-IX', label: 'Legítimo interesse do controlador ou de terceiro (art. 7º, IX)' }),
+  Object.freeze({ code: 'art7-X', label: 'Proteção do crédito (art. 7º, X)' }),
+]);
+
+/** Tratamentos registrados (um por tipo de dado). */
+export const LGPD_TREATMENTS = Object.freeze([
+  Object.freeze({
+    key: 'collaborators',
+    label: 'Cadastro do colaborador',
+    data: 'Nome, CPF, código da empresa, matrícula, admissão, função, vínculo, centro de custo, departamento, turno, unidade e situação.',
+    purpose: 'Cadastro central do colaborador (39) e conferência com o eSocial (41).',
+    origin: 'v2.4: 39, 41; 6.8 C2',
+  }),
+  Object.freeze({
+    key: 'access',
+    label: 'Acesso ao sistema',
+    data: 'E-mail corporativo, grupos, senha (só o resumo criptográfico), datas de troca de senha e sessões.',
+    purpose: 'Login e permissões por grupo (35; 6.6).',
+    origin: 'v2.4: 35; 6.6',
+  }),
+  Object.freeze({
+    key: 'audit',
+    label: 'Trilha de auditoria',
+    data: 'Quem alterou, aprovou ou viu dado restrito, quando e o quê (valores anteriores e novos, com mascaramento).',
+    purpose: 'Dupla checagem e rastreabilidade de toda alteração e de todo acesso a dado restrito (37; D10; D51; P4).',
+    origin: 'v2.4: 37; P4; Seção 11',
+  }),
+  Object.freeze({
+    key: 'salary',
+    label: 'Remuneração',
+    data: 'Salário (S-1200 do eSocial na checagem; cargos, salários e faixas a partir da 1.1).',
+    purpose: 'Conferência do cadastro com o eSocial (41) e política salarial (02, 48), com acesso só por "Salário × ver".',
+    origin: 'v2.4: 41, 02, 48; S1; P4',
+  }),
+  Object.freeze({
+    key: 'initial-load',
+    label: 'Carga inicial por IA',
+    data: 'Relatórios do Alterdata em PDF convertidos por IA em planilha (os mesmos dados do cadastro).',
+    purpose: 'Carga inicial dos colaboradores, conferida e aprovada por duas pessoas (40; 6.8).',
+    origin: 'v2.4: 6.8 C1, C8, C9',
+  }),
+]);
+
+/**
+ * Configuração do registro. Encarregado, ferramenta de IA e responsável pelo uso vêm da v2.4 ([DEF]); a retenção das linhas
+ * lidas das prévias e cargas é PROVISÓRIA (C9 e P-27 [EM ABERTO] → P-104 pendente com o Tadeu).
+ */
+export const LGPD_SETTINGS_DEFAULTS = Object.freeze({
+  officer: 'Antonio Tadeu', // D56: encarregado (representante legal da LGPD)
+  aiTool: 'Claude (IA da Anthropic)', // 6.8 C1
+  aiResponsible: 'Antonio Tadeu', // 6.8 C9: aprova o uso da IA
+  importRetentionDays: 90, // P-104 [EM ABERTO — provisório]
+});
+
+export const RETENTION_LIMITS = Object.freeze({ min: 1, max: 3650 });
+export const MAX_RETENTION_TEXT = 300;

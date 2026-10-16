@@ -82,6 +82,10 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('ADMIN', 'users', ['view', 'create', 'edit'], 'L1'),
   // b5 (D53): caixa de saída de e-mails e data simulada, só desenvolvimento/teste, visíveis só ao ADMIN.
   ...grants('ADMIN', 'dev-tools', ['view'], 'D53 (dev/teste)'),
+  // b7 (D56; P-103 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]): o ADMIN (TI) registra o que o encarregado decidiu; a DIRETORIA, onde
+  // está o encarregado (Antonio Tadeu), confirma (aprova) e vê a trilha de acesso a dado restrito.
+  ...grants('ADMIN', 'lgpd', ['view', 'edit'], 'D56; P-103'),
+  ...grants('DIRETORIA', 'lgpd', ['view', 'approve'], 'D56; P-103'),
   // "Salário × ver" (S1): nenhum grupo no seed — os membros iniciais são definidos pelo Tadeu antes de 04/11 (S6).
 ]);
 

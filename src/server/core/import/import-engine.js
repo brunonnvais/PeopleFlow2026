@@ -2,7 +2,7 @@
 // e gravação só depois da conferência do DP; pode ser reexecutado sem duplicar". Seção 11: conferência por contagem e amostra obrigatória.
 // Fluxo: fonte estruturada → leitor (adaptador) → tabela → normalização → prévia/validação → relatório → conferência → gravação.
 import { createHash, randomInt, randomUUID } from 'node:crypto';
-import { acceptImportSource } from './input-contract.js';
+import { SOURCE_ORIGINS, acceptImportSource } from './input-contract.js';
 import { applyChange } from '../shared/apply-change.js';
 import {
   AccessDeniedError,
@@ -112,6 +112,7 @@ export function createImportEngine({
   logger = noopLogger,
   previewSize = 20,
   pickIndex = randomInt, // b4: sorteio da amostra (injetável nos testes)
+  realDataGate = null, // b7: () => Promise<{ ready: boolean, missing: string[] }> — registro LGPD completo?
   tableReader,
   tableReaders = tableReader ? [tableReader] : [],
 }) {
@@ -373,7 +374,22 @@ export function createImportEngine({
     /** Prévia: lê, normaliza e valida linha a linha. NADA é gravado no destino. */
     async preview(identity, source) {
       await authorizer.ensure(identity, MODULE, 'create');
-      const accepted = acceptImportSource(source);
+      // b7 (D56): origem com dado real só com o registro LGPD completo (base legal confirmada em todo tratamento).
+      let allowRealData = false;
+      if (SOURCE_ORIGINS[source?.origin]?.realData && realDataGate) {
+        const readiness = await realDataGate();
+        if (!readiness.ready) {
+          throw new PendingDecisionError(
+            'real-data-lgpd-pending',
+            `Dados reais só com o registro LGPD completo. Falta: ${readiness.missing.join('; ')}.`,
+            'D56',
+          );
+        }
+
+        allowRealData = true;
+      }
+
+      const accepted = acceptImportSource(source, { allowRealData });
       const { header, records, blankLines } = readTable(accepted);
       const { columns, ignoredColumns } = mapHeader(header); // problema no cabeçalho é apontado primeiro
       if (records.length === 0) {

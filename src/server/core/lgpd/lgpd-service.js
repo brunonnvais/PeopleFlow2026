@@ -1,0 +1,201 @@
+// b7 — Registro LGPD (D56; C9; P-103 a P-106). Ver: "LGPD × ver". Registrar: "LGPD × editar" (o TI registra o que o
+// encarregado decidiu). Toda alteração passa pela fila (D10/D51) e só vale quando aprovada por quem tem "LGPD × aprovar"
+// (a confirmação do encarregado, P-103); a linha fica "confirmada", com quem aprovou e quando. Guardado como parâmetros
+// ("lgpd.*") no mesmo repositório da parametrização (F36): valor, versão e histórico pela trilha.
+import { applyChange } from '../shared/apply-change.js';
+import { ConcurrencyError, NotFoundError, ValidationError } from '../shared/errors.js';
+import { normalizeText } from '../shared/values.js';
+import { LEGAL_BASES, LGPD_SETTINGS_DEFAULTS, LGPD_TREATMENTS, MAX_RETENTION_TEXT, RETENTION_LIMITS } from './lgpd-catalog.js';
+
+const MODULE = 'lgpd';
+const SETTINGS_KEY = 'lgpd.settings';
+const treatmentKey = (key) => `lgpd.treatment.${key}`;
+const BASE_CODES = new Set(LEGAL_BASES.map((base) => base.code));
+
+/**
+ * @param {{ store: { get(key: string): Promise<object|null>, save(record: object, expectedVersion: number): Promise<void> },
+ *           authorizer: object, gate: object, audit: object, transaction?: Function, clock?: () => Date }} deps
+ */
+export function createLgpdService({ store, authorizer, gate, audit, transaction, clock = () => new Date() }) {
+  async function treatment(definition) {
+    const stored = await store.get(treatmentKey(definition.key));
+    const value = stored?.value ?? {};
+    return {
+      ...definition,
+      legalBases: value.legalBases ?? [],
+      retention: value.retention ?? null,
+      confirmedBy: value.confirmedBy ?? null,
+      confirmedAt: value.confirmedAt ?? null,
+      version: stored?.version ?? 0,
+    };
+  }
+
+  async function settings() {
+    const stored = await store.get(SETTINGS_KEY);
+    const value = stored?.value ?? {};
+    return {
+      ...LGPD_SETTINGS_DEFAULTS,
+      importRetentionDays: value.importRetentionDays ?? LGPD_SETTINGS_DEFAULTS.importRetentionDays,
+      retentionConfirmedBy: value.confirmedBy ?? null,
+      retentionConfirmedAt: value.confirmedAt ?? null,
+      version: stored?.version ?? 0,
+    };
+  }
+
+  /** Registro completo para dados reais? Base legal confirmada em todo tratamento (a retenção segue provisória, P-104). */
+  async function readiness() {
+    const treatments = await Promise.all(LGPD_TREATMENTS.map(treatment));
+    const missing = treatments
+      .filter((item) => item.legalBases.length === 0 || !item.confirmedAt)
+      .map((item) => `base legal confirmada de "${item.label}"`);
+    const current = await settings();
+    return { ready: missing.length === 0, missing, retentionProvisional: !current.retentionConfirmedAt };
+  }
+
+  function requireTreatment(key) {
+    const definition = LGPD_TREATMENTS.find((item) => item.key === key);
+    if (!definition) throw new NotFoundError();
+    return definition;
+  }
+
+  function validateBases(legalBases) {
+    if (!Array.isArray(legalBases) || legalBases.length === 0 || legalBases.some((code) => !BASE_CODES.has(code))) {
+      throw new ValidationError('invalid-legal-basis', 'Escolha ao menos uma base legal do art. 7º.', { field: 'basesLegais' });
+    }
+
+    return LEGAL_BASES.map((base) => base.code).filter((code) => legalBases.includes(code)); // ordem do artigo, sem repetir
+  }
+
+  function validateRetention(retention) {
+    if (retention === undefined || retention === null) return null;
+    const text = normalizeText(String(retention));
+    if (text.length > MAX_RETENTION_TEXT) {
+      throw new ValidationError('too-long', `A retenção pode ter no máximo ${MAX_RETENTION_TEXT} caracteres.`, { field: 'retencao' });
+    }
+
+    return text === '' ? null : text;
+  }
+
+  const write = (identity, change, persist) =>
+    applyChange(
+      { gate, audit, transaction },
+      { actorUserId: identity.userId, actorLogin: identity.login, module: MODULE, entityType: 'lgpd-record', ...change },
+      persist,
+    );
+
+  return Object.freeze({
+    readiness,
+
+    /** Dias de retenção das linhas lidas das prévias e cargas (limpeza diária). */
+    async importRetentionDays() {
+      return (await settings()).importRetentionDays;
+    },
+
+    async view(identity) {
+      await authorizer.ensure(identity, MODULE, 'view');
+      const [treatments, current, ready] = await Promise.all([Promise.all(LGPD_TREATMENTS.map(treatment)), settings(), readiness()]);
+      return {
+        settings: current,
+        treatments,
+        legalBases: LEGAL_BASES,
+        readiness: ready,
+        canEdit: await authorizer.can(identity, MODULE, 'edit'),
+      };
+    },
+
+    /** Base legal e retenção de um tratamento (vira pedido; aprovado = confirmado pelo encarregado). */
+    async updateTreatment(identity, key, { legalBases, retention }, expectedVersion, correlationId, { approval } = {}) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      const definition = requireTreatment(key);
+      const before = await treatment(definition);
+      if (before.version !== expectedVersion) throw new ConcurrencyError();
+      const next = { legalBases: validateBases(legalBases), retention: validateRetention(retention) };
+      const snapshot = (item) => ({ treatment: definition.label, legalBases: item.legalBases, retention: item.retention });
+      const unchanged = JSON.stringify(next.legalBases) === JSON.stringify(before.legalBases) && next.retention === before.retention;
+      if (unchanged && before.confirmedAt) return { unchanged: true, record: before };
+      return write(
+        identity,
+        {
+          operation: 'update',
+          entityId: treatmentKey(key),
+          correlationId,
+          approval,
+          proposal: {
+            label: `LGPD: base legal de "${definition.label}"`,
+            lockKey: treatmentKey(key),
+            before: before.version === 0 ? null : snapshot(before),
+            after: snapshot(next),
+            routing: { steps: [{ kind: 'lgpd' }] },
+            replay: { action: 'treatment', args: { key, legalBases, retention, expectedVersion } },
+          },
+        },
+        async () => {
+          const value = { ...next, confirmedBy: approval?.approvedBy ?? null, confirmedAt: approval ? clock().toISOString() : null };
+          await store.save({ key: treatmentKey(key), value, active: true, version: before.version + 1 }, before.version);
+          return { before: before.version === 0 ? null : snapshot(before), after: snapshot(next), result: { unchanged: false } };
+        },
+      );
+    },
+
+    /** Retenção das linhas das prévias e cargas, em dias (P-104 provisório). */
+    async updateRetention(identity, { importRetentionDays }, expectedVersion, correlationId, { approval } = {}) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      const before = await settings();
+      if (before.version !== expectedVersion) throw new ConcurrencyError();
+      const days = Number(importRetentionDays);
+      if (!Number.isInteger(days) || days < RETENTION_LIMITS.min || days > RETENTION_LIMITS.max) {
+        throw new ValidationError(
+          'invalid-retention',
+          `Informe a retenção em dias (de ${RETENTION_LIMITS.min} a ${RETENTION_LIMITS.max}).`,
+          {
+            field: 'retencaoDias',
+          },
+        );
+      }
+
+      if (days === before.importRetentionDays && before.retentionConfirmedAt) return { unchanged: true };
+      return write(
+        identity,
+        {
+          operation: 'update',
+          entityId: SETTINGS_KEY,
+          correlationId,
+          approval,
+          proposal: {
+            label: 'LGPD: retenção das linhas das prévias e cargas',
+            lockKey: SETTINGS_KEY,
+            before: { importRetentionDays: before.importRetentionDays },
+            after: { importRetentionDays: days },
+            routing: { steps: [{ kind: 'lgpd' }] },
+            replay: { action: 'retention', args: { importRetentionDays: days, expectedVersion } },
+          },
+        },
+        async () => {
+          const value = {
+            importRetentionDays: days,
+            confirmedBy: approval?.approvedBy ?? null,
+            confirmedAt: approval ? clock().toISOString() : null,
+          };
+          await store.save({ key: SETTINGS_KEY, value, active: true, version: before.version + 1 }, before.version);
+          return {
+            before: { importRetentionDays: before.importRetentionDays },
+            after: { importRetentionDays: days },
+            result: { unchanged: false },
+          };
+        },
+      );
+    },
+  });
+}
+
+/** Executor da fila (b1): reaplica a alteração aprovada como quem pediu. */
+export const lgpdExecutor = (service) => (request, approval) => {
+  const identity = { userId: request.requestedBy, login: request.requestedByLogin };
+  const { action, args } = request.replay;
+  if (action === 'treatment') {
+    return service.updateTreatment(identity, args.key, args, args.expectedVersion, request.correlationId, { approval });
+  }
+
+  if (action === 'retention') return service.updateRetention(identity, args, args.expectedVersion, request.correlationId, { approval });
+  throw new TypeError(`Ação desconhecida na fila: ${action}`);
+};

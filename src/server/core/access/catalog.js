@@ -59,6 +59,12 @@ export const MODULES = Object.freeze({
     feature: 'F37',
     actions: Object.freeze(['view', 'edit']),
   }),
+  // b7 (D56; P4): registro LGPD (base legal, retenção) e a trilha de acesso a dado restrito — parte da trilha (37).
+  lgpd: Object.freeze({
+    label: 'LGPD (registro e acessos a dados restritos)',
+    feature: 'F37',
+    actions: Object.freeze(['view', 'edit', 'approve']),
+  }),
   parameters: Object.freeze({ label: 'Parametrização', feature: 'F36', actions: Object.freeze(['view', 'edit']) }),
   imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create', 'approve']) }),
   esocial: Object.freeze({ label: 'Checagem eSocial', feature: 'F41', actions: Object.freeze(['view', 'create']) }),

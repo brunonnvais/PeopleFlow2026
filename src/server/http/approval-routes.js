@@ -39,7 +39,10 @@ const toApiColumn = (column) => ({
 /**
  * @param {{ approvals: object, listService: object, managers: object, managerList?: object, authorizer: object, logger: object }} deps
  */
-export function createApprovalRoutes({ approvals, listService, managers, authorizer, logger }) {
+// b7: trilha de acesso a dado restrito (CPF sem máscara); sem ela (testes antigos), nada é registrado.
+const NO_ACCESS_LOG = Object.freeze({ record: async () => null });
+
+export function createApprovalRoutes({ approvals, listService, managers, authorizer, logger, restrictedAccess = NO_ACCESS_LOG }) {
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
     if (error instanceof UnsupportedMediaError) {
@@ -139,7 +142,22 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
   }
 
   async function detail(_request, response, identity, id) {
-    sendJson(response, 200, await detailBody(identity, id));
+    const body = await detailBody(identity, id);
+    // b7: pedido com o CPF sem máscara (cadastro de colaborador, para quem pode vê-lo) — trilha de acesso (P-105).
+    const cpfShown = body.mudancas.some(
+      (change) => change.campo === 'CPF' && /^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(String(change.depois ?? change.antes ?? '')),
+    );
+    if (cpfShown) {
+      await restrictedAccess.record(identity, {
+        data: 'cpf',
+        where: 'Pedido de aprovação',
+        entityId: id,
+        count: 1,
+        correlationId: response.locals.correlationId,
+      });
+    }
+
+    sendJson(response, 200, body);
   }
 
   async function decide(request, response, identity, id) {

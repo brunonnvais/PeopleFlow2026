@@ -136,17 +136,25 @@ function readVersion(body) {
  *   writeService: casos de uso de escrita (F39); null quando as políticas obrigatórias (P-24/P-34) não estão definidas
  *   para o ambiente — a escrita fica indisponível (falha fechada).
  */
+// b7: trilha de acesso a dado restrito (CPF sem máscara); sem ela (testes antigos), nada é registrado.
+const NO_ACCESS_LOG = Object.freeze({ record: async () => null });
+
 export function createCollaboratorRoutes({
   listService,
   writeService = null,
   historyService = null,
   approvals = null,
+  restrictedAccess = NO_ACCESS_LOG,
   authorizer,
   logger,
 }) {
   if (!authorizer) {
     throw new Error('Rotas de colaboradores: autorizador obrigatório.');
   }
+
+  /** b7 (Seção 11; P-105): quem viu o CPF sem máscara, onde e de quantos registros. */
+  const logCpf = (identity, response, where, { entityId = null, count = 1 } = {}) =>
+    restrictedAccess.record(identity, { data: 'cpf', where, entityId, count, correlationId: response.locals.correlationId });
 
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return; // b1: 202 (pedido) ou 409 (pendência no mesmo registro)
@@ -226,6 +234,7 @@ export function createCollaboratorRoutes({
 
   async function list(request, response, identity) {
     const result = await listService.list(identity, searchParams(request));
+    if (await seesCpf(identity)) await logCpf(identity, response, 'Lista de colaboradores', { count: result.rows.length });
     sendJson(response, 200, {
       colunas: result.columns.map(toApiColumn),
       itens: result.rows,
@@ -238,11 +247,14 @@ export function createCollaboratorRoutes({
   }
 
   async function exportCsv(request, response, identity) {
-    await sendCsv(response, await listService.exportCsv(identity, searchParams(request)), { logger, identity, list: 'colaboradores' });
+    const exported = await listService.exportCsv(identity, searchParams(request));
+    if (await seesCpf(identity)) await logCpf(identity, response, 'Exportação da lista de colaboradores', { count: exported.total });
+    await sendCsv(response, exported, { logger, identity, list: 'colaboradores' });
   }
 
   async function detail(_request, response, identity, id) {
     const { record, canEdit, canSeeCpf } = await listService.get(identity, id);
+    if (canSeeCpf && record.cpf) await logCpf(identity, response, 'Detalhe do colaborador', { entityId: id });
     // b1: há alteração deste colaborador esperando aprovação? (a tela avisa; uma nova alteração seria recusada — P-92)
     const pending = approvals ? await approvals.pendingFor(`collaborator:${id}`) : null;
     sendJson(response, 200, { ...toApiDetail(record, canEdit, canSeeCpf), aprovacaoPendente: pending ? pending.id : null });
@@ -292,7 +304,12 @@ export function createCollaboratorRoutes({
 
     const raw = params.get('pagina') ?? '1';
     const page = /^[1-9]\d{0,4}$/.test(raw) ? Number(raw) : Number.NaN;
-    sendJson(response, 200, await historyService.history(identity, id, page));
+    const result = await historyService.history(identity, id, page);
+    // Histórico com CPF sem máscara (só para quem pode vê-lo) também é acesso a dado restrito.
+    const cpfShown =
+      (await seesCpf(identity)) && (result.itens ?? []).some((item) => item.mudancas.some((change) => change.campo === 'CPF'));
+    if (cpfShown) await logCpf(identity, response, 'Histórico do colaborador', { entityId: id });
+    sendJson(response, 200, result);
   }
 
   /** Rota pelo caminho normalizado (comparação exata) e método. */

@@ -1,0 +1,167 @@
+// b7 — Mínimo de LGPD sobre HTTP (sessão real, fila de aprovação, repositórios em memória). Dados FICTÍCIOS.
+// Registro (encarregado, IA da carga, base legal escolhida pelo encarregado e confirmada pela fila, retenção provisória),
+// dados reais só com o registro completo, trilha de acesso ao CPF sem máscara e limpeza por retenção.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { importSamples } from '../../scripts/lib/import-samples.js';
+import { withCollaboratorServer } from '../helpers/collaborator-http.js';
+
+const PREVIEW = '/api/importacoes/colaboradores/previa';
+const VALID = importSamples().find((sample) => sample.name === '11-excel-valido-50-linhas.xlsx');
+
+const decide = async ({ get, send }, key, id, decisao = 'aprovar') => {
+  const { versao } = await (await get(`/api/aprovacoes/${id}`, key)).json();
+  return send('POST', `/api/aprovacoes/${id}/decisao`, key, { decisao, versao });
+};
+
+/** O ADMIN registra a base legal de um tratamento e a DIRETORIA (encarregado) confirma. */
+async function confirmTreatment(ctx, chave, basesLegais = ['art7-II', 'art7-V']) {
+  const registry = await (await ctx.get('/api/lgpd', 'admin')).json();
+  const { versao } = registry.tratamentos.find((item) => item.chave === chave);
+  const sent = await ctx.send('PUT', `/api/lgpd/tratamentos/${chave}`, 'admin', { basesLegais, versao });
+  assert.equal(sent.status, 202, chave);
+  const { aprovacao } = await sent.json();
+  assert.equal((await decide(ctx, 'diretoria', aprovacao)).status, 200, chave);
+}
+
+test('B7-TC-001 registro: encarregado Antonio Tadeu (D56), IA da carga (C9), base legal vazia, retenção provisória de 90 dias; só ADMIN e DIRETORIA veem', async () => {
+  await withCollaboratorServer(
+    async ({ get }) => {
+      const registry = await (await get('/api/lgpd', 'admin')).json();
+      assert.equal(registry.encarregado, 'Antonio Tadeu');
+      assert.deepEqual(registry.ia, { ferramenta: 'Claude (IA da Anthropic)', responsavel: 'Antonio Tadeu' });
+      assert.deepEqual([registry.retencao.dias, registry.retencao.provisoria], [90, true]);
+      assert.equal(registry.basesLegais.length, 10); // incisos do art. 7º
+      assert.deepEqual(
+        registry.tratamentos.map((item) => [item.chave, item.basesLegais, item.confirmadoPor]),
+        [
+          ['collaborators', [], null],
+          ['access', [], null],
+          ['audit', [], null],
+          ['salary', [], null],
+          ['initial-load', [], null],
+        ],
+      );
+      assert.equal(registry.prontoParaDadosReais, false);
+      assert.equal(registry.falta.length, 5);
+      assert.equal((await get('/api/lgpd', 'diretoria')).status, 200);
+      for (const key of ['rh', 'dp', 'gestor']) assert.equal((await get('/api/lgpd', key)).status, 403, key);
+    },
+    { writable: true, queue: true },
+  );
+});
+
+test('B7-TC-002 base legal: o ADMIN registra (vira pedido), não aprova o próprio; a DIRETORIA confirma; base fora do art. 7º recusada', async () => {
+  await withCollaboratorServer(
+    async (ctx) => {
+      const { get, send } = ctx;
+      assert.equal((await send('PUT', '/api/lgpd/tratamentos/collaborators', 'admin', { basesLegais: ['art99'], versao: 0 })).status, 400);
+      assert.equal((await send('PUT', '/api/lgpd/tratamentos/collaborators', 'admin', { basesLegais: [], versao: 0 })).status, 400);
+      assert.equal((await send('PUT', '/api/lgpd/tratamentos/collaborators', 'rh', { basesLegais: ['art7-II'], versao: 0 })).status, 403);
+      const sent = await send('PUT', '/api/lgpd/tratamentos/collaborators', 'admin', { basesLegais: ['art7-V', 'art7-II'], versao: 0 });
+      assert.equal(sent.status, 202);
+      const { aprovacao } = await sent.json();
+      assert.equal((await decide(ctx, 'admin', aprovacao)).status, 403); // D51
+      const pending = await (await get('/api/lgpd', 'admin')).json();
+      assert.deepEqual(pending.tratamentos[0].basesLegais, []); // nada muda antes da aprovação
+      assert.equal((await decide(ctx, 'diretoria', aprovacao)).status, 200);
+      const confirmed = (await (await get('/api/lgpd', 'admin')).json()).tratamentos[0];
+      assert.deepEqual([confirmed.basesLegais, confirmed.confirmadoPor], [['art7-II', 'art7-V'], 'diretoria.ficticio']);
+    },
+    { writable: true, queue: true },
+  );
+});
+
+test('B7-TC-003 dados reais só com o registro completo: a origem "Alterdata convertido por IA" é recusada com o que falta; completo, é aceita', async () => {
+  await withCollaboratorServer(
+    async (ctx) => {
+      const send = () => ctx.upload(PREVIEW, 'dp', VALID.bytes, { fileName: VALID.name, headers: { 'x-origem': 'alterdata-ia' } });
+      const refused = await send();
+      assert.equal(refused.status, 422);
+      assert.match(
+        (await refused.json()).error,
+        /^Dados reais só com o registro LGPD completo\. Falta: base legal confirmada de "Cadastro do colaborador"/,
+      );
+      assert.equal((await ctx.upload(PREVIEW, 'dp', VALID.bytes, { fileName: VALID.name })).status, 200); // fictício segue
+      for (const chave of ['collaborators', 'access', 'audit', 'salary', 'initial-load']) await confirmTreatment(ctx, chave);
+      assert.equal((await (await ctx.get('/api/lgpd', 'admin')).json()).prontoParaDadosReais, true);
+      assert.equal((await send()).status, 200);
+      const badOrigin = await ctx.upload(PREVIEW, 'dp', VALID.bytes, {
+        fileName: VALID.name,
+        headers: { 'x-origem': 'planilha-qualquer' },
+      });
+      assert.equal(badOrigin.status, 400);
+    },
+    { writable: true, queue: true },
+  );
+});
+
+test('B7-TC-004 trilha de acesso: ver o CPF sem máscara (lista, detalhe, exportação) fica registrado; quem vê mascarado não; só LGPD × ver consulta', async () => {
+  await withCollaboratorServer(
+    async ({ get }) => {
+      const list = await (await get('/api/colaboradores?tamanho=5', 'dp')).json();
+      await get(`/api/colaboradores/${list.itens[0].id}`, 'dp');
+      await get('/api/colaboradores/exportar.csv', 'dp');
+      await get('/api/colaboradores?tamanho=5', 'diretoria'); // DIRETORIA vê o CPF mascarado: não é acesso a dado restrito
+      const accesses = await (await get('/api/lgpd/acessos?tamanho=25', 'diretoria')).json();
+      assert.deepEqual(accesses.itens.map((item) => [item.quem, item.dado, item.tela]).sort(), [
+        ['dp.ficticio', 'cpf', 'Detalhe do colaborador'],
+        ['dp.ficticio', 'cpf', 'Exportação da lista de colaboradores'],
+        ['dp.ficticio', 'cpf', 'Lista de colaboradores'],
+      ]);
+      const listed = accesses.itens.find((item) => item.tela === 'Lista de colaboradores');
+      assert.equal(listed.quantidade, list.itens.length);
+      assert.ok(!JSON.stringify(accesses).match(/\d{3}\.\d{3}\.\d{3}-\d{2}/)); // nunca o CPF visto
+      const filtered = await (await get('/api/lgpd/acessos?filtro.tela=Detalhe', 'diretoria')).json();
+      assert.equal(filtered.total, 1);
+      assert.equal((await get('/api/lgpd/acessos.csv', 'diretoria')).status, 200);
+      assert.equal((await get('/api/lgpd/acessos', 'rh')).status, 403);
+    },
+    { writable: true, queue: true },
+  );
+});
+
+test('B7-TC-005 retenção (P-104): linhas lidas apagadas depois do prazo (fica o resumo; carga em conferência intacta); a nova retenção é confirmada pela fila', async () => {
+  await withCollaboratorServer(
+    async (ctx) => {
+      const { executions, retentionJob, world, get, send } = ctx;
+      const old = (id, status) => ({
+        id,
+        layout: 'colaboradores-cadastro-minimo',
+        fileName: `${id}.xlsx`,
+        origin: 'synthetic',
+        fingerprint: 'f'.repeat(64),
+        createdBy: 'u-dp',
+        createdAt: new Date(Date.now() - 100 * 86_400_000).toISOString(),
+        status,
+        rows: [{ line: 2, status: 'new', data: { name: 'Pessoa Fictícia' }, key: 'k', errors: [] }],
+        totals: { lines: 1, toCreate: 1, unchanged: 0, invalid: 0, blankLines: 0 },
+      });
+      await executions.insert(old('antiga', 'previewed'));
+      await executions.insert({
+        ...old('em-conferencia', 'in-review'),
+        review: { sampleLines: [2], newLines: [2], checks: {}, full: false },
+      });
+      const result = await retentionJob.run();
+      assert.deepEqual([result.days, result.purged], [90, 1]);
+      const purged = await executions.get('antiga');
+      assert.deepEqual([purged.rows, typeof purged.totals.purgedAt, purged.totals.lines], [[], 'string', 1]);
+      assert.equal((await executions.get('em-conferencia')).rows.length, 1);
+      const [entry] = await world.audit.list({ entityType: 'lgpd-retention' });
+      assert.deepEqual([entry.operation, entry.after.purged, entry.after.days], ['purge', 1, 90]);
+      assert.equal((await retentionJob.run()).purged, 0); // nada novo para apagar
+
+      // Nova retenção: pedido do ADMIN, confirmado pela DIRETORIA; deixa de ser provisória.
+      const sent = await send('PUT', '/api/lgpd/retencao', 'admin', { dias: 180, versao: 0 });
+      assert.equal(sent.status, 202);
+      assert.equal((await decide(ctx, 'diretoria', (await sent.json()).aprovacao)).status, 200);
+      const registry = await (await get('/api/lgpd', 'admin')).json();
+      assert.deepEqual(
+        [registry.retencao.dias, registry.retencao.provisoria, registry.retencao.confirmadaPor],
+        [180, false, 'diretoria.ficticio'],
+      );
+      assert.equal((await send('PUT', '/api/lgpd/retencao', 'admin', { dias: 0, versao: 1 })).status, 400);
+    },
+    { writable: true, queue: true },
+  );
+});

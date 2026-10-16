@@ -62,6 +62,16 @@ export function createPrismaImportExecutionStore({ db }) {
       }
     },
 
+    /** b7: apaga as linhas lidas das execuções anteriores ao corte (fora de conferência); devolve quantas (P-104). */
+    async purgeRowsBefore(cutoffIso, purgedAtIso) {
+      return db().$executeRawUnsafe(
+        "UPDATE `import_executions` SET `rows` = JSON_ARRAY(), `totals` = JSON_SET(`totals`, '$.purgedAt', ?) " +
+          "WHERE `created_at` < ? AND `status` NOT IN ('in-review', 'committing') AND JSON_LENGTH(`rows`) > 0",
+        purgedAtIso,
+        new Date(cutoffIso),
+      );
+    },
+
     async findCommittedByFingerprint(fingerprint, layout) {
       const row = await db().importExecution.findFirst({
         where: { fingerprint, layout, status: 'committed' },

@@ -20,9 +20,15 @@ export const STEP_PERMISSIONS = Object.freeze({
   hr: Object.freeze({ module: 'approvals-hr', action: 'approve' }),
   access: Object.freeze({ module: 'approvals-access', action: 'approve' }),
   load: Object.freeze({ module: 'imports', action: 'approve' }),
+  lgpd: Object.freeze({ module: 'lgpd', action: 'approve' }),
 });
 
-export const STEP_LABELS = Object.freeze({ hr: 'RH', access: 'Aprovação de acesso sensível', load: 'Conferência e aprovação da carga' });
+export const STEP_LABELS = Object.freeze({
+  hr: 'RH',
+  access: 'Aprovação de acesso sensível',
+  load: 'Conferência e aprovação da carga',
+  lgpd: 'Confirmação do encarregado (LGPD)',
+});
 export const STATUS_LABELS = Object.freeze({ pending: 'Pendente', approved: 'Aprovada', rejected: 'Reprovada' });
 export const MAX_REASON_LENGTH = 500;
 

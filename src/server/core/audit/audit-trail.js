@@ -20,6 +20,8 @@ export const AUDIT_OPERATIONS = Object.freeze([
   'import',
   'add-member',
   'remove-member',
+  'view', // b7: acesso a dado restrito (CPF sem máscara, salário) — Seção 11; P-105
+  'purge', // b7: limpeza por retenção (LGPD, P-104)
 ]);
 
 /** Copia o retrato mascarando os campos sensíveis. Não altera o original. */

@@ -241,7 +241,12 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
   const rh = await world.authorizer.permissionsOf(world.identity('rh'));
   assert.ok(rh.includes('collaborators:view') && !rh.includes('collaborators:export'));
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('gestor')), []);
-  assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), ['collaborators:view', 'approvals-access:approve']);
+  assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), [
+    'collaborators:view',
+    'approvals-access:approve',
+    'lgpd:view',
+    'lgpd:approve',
+  ]);
   await world.store.saveUser({ id: 'u-dp', active: false, profileIds: [world.profileIds.get('DP')] });
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('dp')), []);
   assert.deepEqual(await world.authorizer.permissionsOf({ userId: 'nao-existe' }), []);

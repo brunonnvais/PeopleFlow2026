@@ -27,6 +27,11 @@ import { createEsocialRoutes } from '../../src/server/http/esocial-routes.js';
 import { createEsocialCheckPreview } from '../../src/server/esocial-check-preview.js';
 import { createCollaboratorImportPreview } from '../../src/server/collaborator-import-preview.js';
 import { initialLoadExecutor } from '../../src/server/core/import/import-engine.js';
+import { createLgpdService, lgpdExecutor } from '../../src/server/core/lgpd/lgpd-service.js';
+import { createRestrictedAccessListService, createRestrictedAccessLog } from '../../src/server/core/lgpd/restricted-access.js';
+import { createRetentionJob } from '../../src/server/core/lgpd/retention.js';
+import { createLgpdRoutes } from '../../src/server/http/lgpd-routes.js';
+import { createMemoryParameterStore } from '../../src/server/adapters/memory/memory-parameter-store.js';
 import { createMemoryImportExecutionStore } from '../../src/server/adapters/memory/memory-import-execution-store.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
@@ -149,18 +154,36 @@ export async function withCollaboratorServer(
   });
   const lines = [];
   const logger = createLogger({ sink: (line) => lines.push(line) });
+  // b7: registro LGPD, trilha de acesso a dado restrito e limpeza por retenção (como na composição).
+  const lgpdService = createLgpdService({
+    store: world.track(createMemoryParameterStore()),
+    authorizer: world.authorizer,
+    gate: gate ?? world.gate,
+    audit: world.audit,
+    transaction: world.transaction,
+  });
+  const restrictedAccess = createRestrictedAccessLog({ audit: world.audit });
+  const executions = world.track(createMemoryImportExecutionStore());
+  const retentionJob = createRetentionJob({
+    executions,
+    lgpd: lgpdService,
+    audit: world.audit,
+    logger,
+    systemActor: 'sistema-retencao-lgpd',
+  });
   // F40: importador só com a escrita montada (políticas de TESTE), como na composição real.
   const importPreview = writeService
     ? createCollaboratorImportPreview({
         collaborators: writeService,
         keyLabel: 'Chave (CPF + empresa)', // v2.4, D55
         keyField: 'cpf',
-        executions: world.track(createMemoryImportExecutionStore()),
+        executions,
         authorizer: world.authorizer,
         gate: gate ?? world.gate,
         audit: world.audit,
         transaction: world.transaction,
         logger,
+        realDataGate: () => lgpdService.readiness(),
         ...(pickIndex ? { pickIndex } : {}),
       })
     : { previewEngine: null, reportService: null };
@@ -168,6 +191,7 @@ export async function withCollaboratorServer(
     approvals.registerExecutor('access-profiles', accessAdminExecutor(adminService));
     approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(managers));
     approvals.registerExecutor('users', userAdminExecutor(userService));
+    approvals.registerExecutor('lgpd', lgpdExecutor(lgpdService));
     if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
     if (importPreview.previewEngine) {
       const load = initialLoadExecutor(importPreview.previewEngine);
@@ -192,6 +216,7 @@ export async function withCollaboratorServer(
     },
     apiRoutes: [
       createCollaboratorRoutes({
+        restrictedAccess,
         listService: createCollaboratorListService({ store, authorizer: world.authorizer }),
         writeService,
         approvals,
@@ -218,6 +243,13 @@ export async function withCollaboratorServer(
       }),
       createImportRoutes({
         ...importPreview,
+        authorizer: world.authorizer,
+        logger,
+        restrictedAccess,
+      }),
+      createLgpdRoutes({
+        lgpdService,
+        accessList: createRestrictedAccessListService({ audit: world.audit, authorizer: world.authorizer }),
         authorizer: world.authorizer,
         logger,
       }),
@@ -250,6 +282,7 @@ export async function withCollaboratorServer(
         ? [
             createApprovalRoutes({
               approvals,
+              restrictedAccess,
               listService: createApprovalListService({ approvals }),
               managers,
               authorizer: world.authorizer,
@@ -299,7 +332,23 @@ export async function withCollaboratorServer(
       body: bytes,
     });
   try {
-    await run({ get, send, upload, lines, store, world, base, approvals, managerStore, credentials, outbox, password });
+    await run({
+      get,
+      send,
+      upload,
+      lines,
+      store,
+      world,
+      base,
+      approvals,
+      managerStore,
+      credentials,
+      outbox,
+      password,
+      executions,
+      retentionJob,
+      lgpdService,
+    });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
