@@ -800,3 +800,14 @@ test('B4-TC-005 e o contrário (C7): o RH gera e o DP confere e aprova; gravado 
   const rows = await ctx.world.audit.list({ entityType: 'collaborator' });
   assert.ok(rows.every((entry) => entry.context.actorLogin === 'rh.ficticio' && entry.context.approvedBy === 'dp.ficticio'));
 });
+
+test('B10-TC-001 (P-110) admissão em data futura: aviso na prévia, sem bloquear a carga', async () => {
+  const ctx = await setup();
+  const preview = await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Conferente;CLT;U', 'S-2;10/01/2099;Porteiro;CLT;U')));
+  assert.equal(preview.totals.toCreate, 2);
+  assert.deepEqual(
+    preview.report.map((item) => [item.line, item.kind, item.code, item.column]),
+    [[3, 'warning', 'future-admission', 'admissão']],
+  );
+  assert.ok(await submit(ctx, preview.executionId)); // o aviso não impede o envio para conferência
+});

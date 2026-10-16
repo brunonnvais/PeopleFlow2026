@@ -69,7 +69,10 @@ test('B8-TC-011 Empresas do grupo: o DP inclui (vira pedido) e o RH aprova; erro
       const [request] = await (await get('/api/aprovacoes/decidir', 'rh')).json().then((body) => body.itens);
       assert.equal((await decide(ctx, 'rh', request.id)).status, 200);
       const after = await (await get('/api/empresas', 'rh')).json();
-      assert.deepEqual(after.itens.at(-1), { codigo: 'FIC-03', cnpjRaiz: '99999993', nome: 'Empresa Fictícia 03' });
+      const { codigo, cnpjRaiz, nome } = after.itens.at(-1); // lista no padrão F38 (b10)
+      assert.deepEqual({ codigo, cnpjRaiz, nome }, { codigo: 'FIC-03', cnpjRaiz: '99999993', nome: 'Empresa Fictícia 03' });
+      assert.equal((await get('/api/empresas.csv', 'rh')).status, 200);
+      assert.equal((await (await get('/api/empresas?busca=03', 'rh')).json()).total, 1);
     },
     { writable: true, queue: true },
   );

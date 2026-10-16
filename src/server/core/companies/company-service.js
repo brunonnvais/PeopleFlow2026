@@ -5,6 +5,20 @@
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey, normalizeText } from '../shared/values.js';
+import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
+import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
+import { countMatching, pageOf } from '../grid/in-memory.js';
+
+/** QA do b8: a lista segue o padrão (F38): busca, filtros, ordenação e CSV, em memória (poucas empresas). */
+export const COMPANY_GRID = defineGrid({
+  id: 'empresas-do-grupo',
+  columns: [
+    { key: 'codigo', label: 'Código', type: 'text', field: 'code', filter: true, searchable: true, principal: true },
+    { key: 'cnpjraiz', label: 'Raiz do CNPJ', type: 'text', field: 'cnpjRoot', filter: true, searchable: true, nowrap: true },
+    { key: 'nome', label: 'Nome', type: 'text', field: 'name', filter: true, searchable: true },
+  ],
+  defaultSort: { key: 'codigo', direction: 'asc' },
+});
 
 const MODULE = 'companies';
 const KEY = 'companies.registry';
@@ -63,6 +77,42 @@ export function createCompanyService({ store, authorizer, gate, audit, transacti
       await authorizer.ensure(identity, MODULE, 'view');
       const { companies, version } = await current();
       return { companies, version, canEdit: await authorizer.can(identity, MODULE, 'edit') };
+    },
+
+    /** Lista no grid padrão (F38), com a versão e se pode editar (para o formulário da tela). */
+    async grid(identity, entries) {
+      const { companies, version, canEdit } = await this.list(identity);
+      const columns = COMPANY_GRID.columns;
+      const rows = companies.map((company) => ({ id: company.code, ...company }));
+      const query = parseGridQuery(entries, columns, { defaultSort: COMPANY_GRID.defaultSort });
+      return {
+        columns,
+        rows: pageOf(rows, { ...query, fields: columns.map((column) => column.field) }).map((row) => projectRow(row, columns)),
+        page: query.page,
+        pageSize: query.pageSize,
+        total: countMatching(rows, query),
+        sort: { key: query.sort.key, direction: query.sort.direction },
+        version,
+        canEdit,
+      };
+    },
+
+    async exportCsv(identity, entries, { now = new Date() } = {}) {
+      const { companies } = await this.list(identity);
+      const columns = COMPANY_GRID.columns;
+      const rows = companies.map((company) => ({ id: company.code, ...company }));
+      const query = parseGridQuery(entries, columns, { defaultSort: COMPANY_GRID.defaultSort, paged: false });
+      const total = countMatching(rows, query);
+      if (total > CSV_MAX_ROWS) throw new ExportTooLargeError(total, CSV_MAX_ROWS);
+      const selected = pageOf(rows, { ...query, fields: columns.map((column) => column.field), offset: 0, limit: total });
+      return {
+        fileName: csvFileName(COMPANY_GRID.id, now),
+        total,
+        async *chunks() {
+          yield csvHeader(columns);
+          yield selected.map((row) => csvRow(projectRow(row, columns), columns)).join('');
+        },
+      };
     },
 
     /** Inclui ou altera uma empresa (pelo código). Vira pedido; o RH aprova. */

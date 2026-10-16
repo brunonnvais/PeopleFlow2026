@@ -4,6 +4,7 @@ import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { requestJson } from '../api.js';
+import { createGrid } from '../components/grid.js';
 
 const SENT = 'Enviado para aprovação (RH). A lista só muda depois de aprovada.';
 
@@ -76,40 +77,25 @@ export function companiesPage({ navigate, takeFlash }) {
   }
 
   async function load() {
-    const { status: code, body: data } = await requestJson('GET', '/api/empresas');
+    const { status: code, body: data } = await requestJson('GET', '/api/empresas?tamanho=5'); // versão e permissão do formulário
     if (code !== 200) {
       body.replaceChildren(stateView(code === 403 ? 'denied' : 'error', data?.error ?? 'Não foi possível carregar as empresas.'));
       return;
     }
 
-    const rows = data.itens.map((item) =>
-      el('tr', {}, [
-        el('td', { 'data-label': 'Código', class: 'pf-grid-principal' }, [item.codigo]),
-        el('td', { 'data-label': 'Raiz do CNPJ' }, [item.cnpjRaiz]),
-        el('td', { 'data-label': 'Nome' }, [item.nome]),
-      ]),
-    );
     body.replaceChildren(
       el('p', { class: 'pf-d10', role: 'note' }, [
         'O XML do eSocial identifica a empresa pela raiz do CNPJ; o cadastro, pelo código da empresa. Esta lista liga os dois (chave CPF + código da empresa, D55). Os valores reais vêm do DP (P-107).',
       ]),
-      data.itens.length === 0
-        ? stateView('empty', 'Nenhuma empresa cadastrada: a checagem do eSocial recusa os arquivos até haver as empresas.')
-        : el('section', { class: 'pf-grid' }, [
-            el('div', { class: 'pf-grid-table-wrap' }, [
-              el('table', { class: 'pf-grid-table' }, [
-                el('caption', { class: 'pf-visually-hidden' }, ['Empresas do grupo']),
-                el('thead', {}, [
-                  el(
-                    'tr',
-                    {},
-                    ['Código', 'Raiz do CNPJ', 'Nome'].map((label) => el('th', { scope: 'col', class: 'pf-grid-th-static' }, [label])),
-                  ),
-                ]),
-                el('tbody', {}, rows),
-              ]),
-            ]),
-          ]),
+      // QA do b8: a lista segue o padrão das outras (busca, filtros, ordenação, CSV; cartões no celular).
+      createGrid({
+        endpoint: '/api/empresas',
+        exportEndpoint: '/api/empresas.csv',
+        label: 'empresas',
+        singular: 'empresa',
+        gender: 'f',
+        emptyText: 'Nenhuma empresa cadastrada: a checagem do eSocial recusa os arquivos até haver as empresas.',
+      }),
       ...(data.podeEditar ? [form(data.versao)] : []),
     );
   }

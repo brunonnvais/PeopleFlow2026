@@ -75,6 +75,7 @@ export function defineGrid({ id, columns, defaultSort }) {
       principal: column.principal === true,
       digitsOnly: column.digitsOnly === true,
       nowrap: column.nowrap === true,
+      secondary: column.secondary === true, // QA do b8: some em telas médias (a coluna Ações fixa não cobre outras)
       options: type === 'list' ? Object.freeze(column.options.map((option) => Object.freeze({ ...option }))) : undefined,
       requires: column.requires ? Object.freeze({ ...column.requires }) : undefined,
     });

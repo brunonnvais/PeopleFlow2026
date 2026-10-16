@@ -12,10 +12,10 @@ export const APPROVAL_GRID = defineGrid({
   id: 'aprovacoes',
   columns: [
     { key: 'oque', label: 'O quê', type: 'text', field: 'label', filter: true, searchable: true, principal: true },
-    { key: 'operacao', label: 'Operação', type: 'text', field: 'operationLabel', filter: true, searchable: true },
+    { key: 'operacao', label: 'Operação', type: 'text', field: 'operationLabel', filter: true, searchable: true, secondary: true },
     { key: 'solicitante', label: 'Pedido por', type: 'text', field: 'requester', filter: true, searchable: true },
     { key: 'pedidoem', label: 'Pedido em', type: 'date', field: 'requestedDate', filter: true },
-    { key: 'aprovacao', label: 'Aprovação', type: 'text', field: 'steps', filter: true, searchable: true },
+    { key: 'aprovacao', label: 'Aprovação', type: 'text', field: 'steps', filter: true, searchable: true, secondary: true },
     {
       key: 'situacao',
       label: 'Situação',

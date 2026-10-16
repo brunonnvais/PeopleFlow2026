@@ -250,7 +250,7 @@ export function composeApp({ prisma, logger, config }) {
         logger,
       }),
       createImportRoutes({ ...importPreview, authorizer, logger, restrictedAccess }),
-      createCompanyRoutes({ companyService, authorizer }),
+      createCompanyRoutes({ companyService, authorizer, logger }),
       createLgpdRoutes({ lgpdService, accessList: createRestrictedAccessListService({ audit, authorizer }), authorizer, logger }),
       createEsocialRoutes({ checkService: esocialCheck, authorizer, logger }),
       createApprovalRoutes({

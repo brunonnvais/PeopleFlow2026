@@ -33,6 +33,7 @@ const toApiColumn = (column) => ({
   filtro: column.filter,
   pesquisavel: column.searchable,
   principal: column.principal,
+  secundaria: column.secondary === true,
   ...(column.options ? { opcoes: column.options.map((option) => ({ valor: option.value, rotulo: option.label })) } : {}),
 });
 

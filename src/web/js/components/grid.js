@@ -25,6 +25,7 @@ const cellClass = (column) =>
   [
     column.principal ? 'pf-grid-principal' : '',
     column.semQuebra || ['data', 'lista', 'numero'].includes(column.tipo) ? 'pf-grid-nowrap' : '',
+    column.secundaria ? 'pf-grid-secondary' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -307,7 +308,8 @@ export function createGrid({
   }
 
   function headerCell(column, sort) {
-    if (!column.classificavel) return el('th', { scope: 'col', class: 'pf-grid-th-static' }, [column.rotulo]);
+    const secondary = column.secundaria ? ' pf-grid-secondary' : '';
+    if (!column.classificavel) return el('th', { scope: 'col', class: `pf-grid-th-static${secondary}` }, [column.rotulo]);
     const active = sort.coluna === column.chave;
     const next = active && sort.direcao === 'asc' ? 'desc' : 'asc';
     const button = el('button', { type: 'button', class: 'pf-grid-sort', 'data-sort': column.chave }, [
@@ -317,7 +319,11 @@ export function createGrid({
     button.addEventListener('click', () =>
       go(withParam({ ordem: column.chave, direcao: next, pagina: null }), { focus: `[data-sort="${column.chave}"]` }),
     );
-    return el('th', { scope: 'col', 'aria-sort': active ? (sort.direcao === 'asc' ? 'ascending' : 'descending') : 'none' }, [button]);
+    return el(
+      'th',
+      { scope: 'col', class: secondary.trim(), 'aria-sort': active ? (sort.direcao === 'asc' ? 'ascending' : 'descending') : 'none' },
+      [button],
+    );
   }
 
   function pager(body, summary, lastPage) {

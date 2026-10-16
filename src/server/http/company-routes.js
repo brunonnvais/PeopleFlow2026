@@ -5,6 +5,8 @@
 import express from 'express';
 import { AccessDeniedError, ConcurrencyError, ValidationError } from '../core/shared/errors.js';
 import { sendApprovalOutcome } from './approval-responses.js';
+import { sendCsv } from './csv-response.js';
+import { ExportTooLargeError } from '../core/grid/grid.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
@@ -12,11 +14,24 @@ const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'applica
 
 class UnsupportedMediaError extends Error {}
 
-/** @param {{ companyService: object, authorizer: object }} deps */
-export function createCompanyRoutes({ companyService, authorizer }) {
+const toApiColumn = (column) => ({
+  chave: column.key,
+  rotulo: column.label,
+  tipo: 'texto',
+  classificavel: column.sortable,
+  filtro: column.filter,
+  pesquisavel: column.searchable,
+  principal: column.principal,
+  semQuebra: column.nowrap,
+});
+
+/** @param {{ companyService: object, authorizer: object, logger?: object }} deps */
+export function createCompanyRoutes({ companyService, authorizer, logger = { info() {}, error() {} } }) {
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
-    if (error instanceof UnsupportedMediaError) {
+    if (error instanceof ExportTooLargeError) {
+      sendJson(response, 413, { error: error.message });
+    } else if (error instanceof UnsupportedMediaError) {
       sendJson(response, 415, { error: 'Envie os dados em JSON.' });
     } else if (error instanceof ValidationError) {
       const erros = (error.details.errors ?? [{ field: error.details.field, message: error.message }]).map((item) => ({
@@ -46,12 +61,30 @@ export function createCompanyRoutes({ companyService, authorizer }) {
     return body;
   }
 
-  async function list(_request, response, identity) {
-    const result = await companyService.list(identity);
+  const searchParams = (request) => new URL(request.originalUrl, 'http://localhost').searchParams;
+
+  /** Lista no contrato do grid padrão (F38), com a versão e "pode editar" para o formulário. */
+  async function list(request, response, identity) {
+    const result = await companyService.grid(identity, searchParams(request));
     sendJson(response, 200, {
-      itens: result.companies.map((company) => ({ codigo: company.code, cnpjRaiz: company.cnpjRoot, nome: company.name })),
+      colunas: result.columns.map(toApiColumn),
+      // as chaves das colunas (para a lista padrão) e cnpjRaiz (para quem lê a API pelo nome do campo)
+      itens: result.rows.map((row) => ({ ...row, cnpjRaiz: row.cnpjraiz })),
+      pagina: result.page,
+      tamanho: result.pageSize,
+      total: result.total,
+      ordem: { coluna: result.sort.key, direcao: result.sort.direction },
+      podeExportar: true,
       versao: result.version,
       podeEditar: result.canEdit,
+    });
+  }
+
+  async function exportCsv(request, response, identity) {
+    await sendCsv(response, await companyService.exportCsv(identity, searchParams(request)), {
+      logger,
+      identity,
+      list: 'empresas-do-grupo',
     });
   }
 
@@ -67,13 +100,10 @@ export function createCompanyRoutes({ companyService, authorizer }) {
   }
 
   return async function companyRoutes(request, response, next) {
-    if (response.locals.path !== '/api/empresas') {
-      next();
-      return;
-    }
-
+    const path = response.locals.path;
     const read = request.method === 'GET' || request.method === 'HEAD';
-    if (!read && request.method !== 'PUT') {
+    const isCsv = path === '/api/empresas.csv' && read;
+    if (!isCsv && (path !== '/api/empresas' || (!read && request.method !== 'PUT'))) {
       next();
       return;
     }
@@ -86,7 +116,7 @@ export function createCompanyRoutes({ companyService, authorizer }) {
 
     try {
       await authorizer.ensure(identity, 'companies', read ? 'view' : 'edit');
-      await (read ? list : save)(request, response, identity);
+      await (isCsv ? exportCsv : read ? list : save)(request, response, identity);
     } catch (error) {
       handleError(error, response);
     }

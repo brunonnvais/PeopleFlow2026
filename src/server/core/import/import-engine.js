@@ -50,6 +50,8 @@ const isCellMeta = (item) =>
 export const ALREADY_REGISTERED_WARNING = 'Já cadastrado, igual: não será importado de novo.';
 /** Aviso do relatório: coluna do arquivo que não faz parte do leiaute. */
 export const IGNORED_COLUMN_WARNING = 'Coluna fora do cadastro: foi ignorada.';
+/** Aviso (não bloqueia) — b10, P-110: admissão depois de hoje. */
+export const FUTURE_ADMISSION_WARNING = 'Admissão em data futura: confira (não impede a carga; P-110).';
 
 /** [DECISÃO TÉCNICA DE SEGURANÇA] máximo de linhas de dados por arquivo (o mesmo limite do CSV do F38, P-52). */
 export const MAX_IMPORT_ROWS = 10_000;
@@ -284,7 +286,10 @@ export function createImportEngine({
 
     try {
       const { data, key } = target.validate(input);
-      return { line, status: 'valid', data, key, signature: values.join('\u0001'), errors: [] };
+      // b10 (P-110, assunção): admissão em data futura é aviso, não erro (pode ser admissão já lançada para começar depois).
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(clock());
+      const warnings = data.admissionDate && data.admissionDate > today ? [{ code: 'future-admission', column: 'admissão' }] : [];
+      return { line, status: 'valid', data, key, signature: values.join('\u0001'), errors: [], warnings };
     } catch (error) {
       if (error instanceof DomainError) {
         return { line, status: 'invalid', errors: [rowError(line, error.details.field ?? null, error.code, error.message)] };
@@ -706,6 +711,12 @@ export function createImportEngine({
 
       if (row.status === 'unchanged') {
         items.push({ line: row.line, column: null, kind: 'warning', code: 'already-registered', message: ALREADY_REGISTERED_WARNING });
+      }
+
+      if (row.status !== 'invalid') {
+        for (const warning of row.warnings ?? []) {
+          items.push({ line: row.line, column: warning.column, kind: 'warning', code: warning.code, message: FUTURE_ADMISSION_WARNING });
+        }
       }
     }
 

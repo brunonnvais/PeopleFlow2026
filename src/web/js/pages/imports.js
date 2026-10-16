@@ -455,7 +455,9 @@ export function importReviewPage(id, { navigate, takeFlash }) {
     const items = data.linhas.map((row) => {
       const fields = el('dl', { class: 'pf-review-fields' });
       for (const [label, value] of REVIEW_COLUMNS.slice(1)) {
-        fields.append(el('div', { class: 'pf-review-field' }, [el('dt', {}, [label]), el('dd', {}, [value(row)])]));
+        // QA do b8: CPF, matrícula e datas nunca quebram no meio.
+        const nowrap = ['CPF', 'Matrícula', 'Admissão'].includes(label) ? 'pf-review-field pf-review-field--nowrap' : 'pf-review-field';
+        fields.append(el('div', { class: nowrap }, [el('dt', {}, [label]), el('dd', {}, [value(row)])]));
       }
 
       const buttons = [];

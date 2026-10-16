@@ -1423,7 +1423,11 @@ body[data-layout='login'] .pf-main {
 
 .pf-review-field dd {
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; /* QA do b8: só quebra palavra que não cabe sozinha na coluna (nunca "Departament / o") */
+}
+
+.pf-review-field--nowrap dd {
+  white-space: nowrap;
 }
 
 .pf-review-actions {
@@ -1443,7 +1447,8 @@ body[data-layout='login'] .pf-main {
   }
 
   .pf-review-fields {
-    grid-template-columns: repeat(6, minmax(0, 1fr)); /* 12 campos = duas linhas */
+    /* QA do b8: cada campo tem largura mínima; com pouco espaço caem colunas, em vez de quebrar palavras */
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   }
 
   .pf-review-actions {
@@ -1507,5 +1512,13 @@ body[data-layout='login'] .pf-main {
 
   .pf-grid-table tbody tr:hover td.pf-grid-row-action {
     background: var(--pf-bg-page);
+  }
+}
+
+/* QA do b8 (Aprovações em ~1060 px): colunas secundárias saem nas telas médias, para a coluna Ações fixa não cobrir as demais.
+   No celular (cartões) e em telas largas, aparecem. */
+@media (min-width: 48.0625rem) and (max-width: 80rem) {
+  .pf-grid-table .pf-grid-secondary {
+    display: none;
   }
 }

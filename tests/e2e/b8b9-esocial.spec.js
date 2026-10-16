@@ -51,9 +51,16 @@ test('1. Empresas do grupo: o DP vê FIC-01 e FIC-02, inclui a FIC-03 (vira pedi
   await page.getByRole('navigation').getByRole('link', { name: 'Empresas do grupo' }).click();
   await expect(page.locator('tbody')).toContainText('FIC-01');
   await expect(page.locator('tbody')).toContainText('99999992');
+  // Ajuste 3 (QA do b8): a lista segue o padrão — busca, CSV e ordenação.
+  await expect(page.getByRole('searchbox', { name: 'Buscar empresas' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'CSV' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Buscar empresas' }).fill('02');
+  await page.getByRole('searchbox', { name: 'Buscar empresas' }).press('Enter');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await page.goto('/empresas');
   await page.getByLabel('Código da empresa (o mesmo do cadastro e da carga)').fill('FIC-03');
   await page.getByLabel('Raiz do CNPJ (8 primeiros dígitos)').fill('123');
-  await page.getByLabel('Nome').fill('Empresa Fictícia 03');
+  await page.locator('#pf-empresa-nome').fill('Empresa Fictícia 03');
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
   await expect(page.locator('#pf-empresa-cnpj-erro')).toHaveText('Informe a raiz do CNPJ: os 8 primeiros dígitos.');
   await page.getByLabel('Raiz do CNPJ (8 primeiros dígitos)').fill('99.999.993');

@@ -120,6 +120,18 @@ test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de 
     await expect(openAction).toBeInViewport();
     expect((await openAction.boundingBox()).x + (await openAction.boundingBox()).width).toBeLessThanOrEqual(1120);
     expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    // Ajuste 2 (QA do b8): em ~1060 px a coluna Ações fixa não cobre a anterior (as secundárias saem).
+    await rh.page.setViewportSize({ width: 1060, height: 800 });
+    await expect(rh.page.locator('th.pf-grid-secondary').first()).toBeHidden();
+    const lastVisible = await rh.page
+      .locator('tbody tr')
+      .first()
+      .evaluate((row) => {
+        const cells = [...row.cells].filter((cell) => getComputedStyle(cell).display !== 'none');
+        const action = cells.pop().getBoundingClientRect();
+        return { previousRight: cells.at(-1).getBoundingClientRect().right, actionLeft: action.left };
+      });
+    expect(lastVisible.previousRight).toBeLessThanOrEqual(lastVisible.actionLeft + 1);
     await rh.page.setViewportSize({ width: 1366, height: 800 });
     await rh.page.goto(new URL(requestUrl).pathname);
     await expect(rh.page.locator('main')).toContainText('Origem do arquivo'); // ajuste 3: no pedido de aprovação
@@ -141,6 +153,18 @@ test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de 
     const back = await rh.page.getByRole('link', { name: '‹ Enviar outro arquivo' }).boundingBox();
     const request = await rh.page.getByRole('link', { name: 'Ver o pedido de aprovação' }).boundingBox();
     expect(request.x - (back.x + back.width)).toBeGreaterThanOrEqual(12);
+    // Ajuste 1 (QA do b8): em ~1060 px, CPF, matrícula e data numa linha; nenhum rótulo quebrado no meio.
+    await rh.page.setViewportSize({ width: 1060, height: 800 });
+    for (const dd of await rh.page.locator('.pf-review-item').first().locator('.pf-review-field--nowrap dd').all()) {
+      expect(await dd.evaluate((node) => getComputedStyle(node).whiteSpace)).toBe('nowrap');
+      expect((await dd.boundingBox()).height).toBeLessThan(30);
+    }
+
+    for (const dt of await rh.page.locator('.pf-review-item').first().locator('.pf-review-field dt').all()) {
+      expect((await dt.boundingBox()).height, await dt.innerText()).toBeLessThan(26);
+    }
+
+    expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     // Em 390 px: cartões empilhados, sem rolagem lateral.
     await rh.page.setViewportSize({ width: 390, height: 844 });
     expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
