@@ -9,6 +9,8 @@ services:
       - '127.0.0.1:3311:3306'
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina MYSQL_ROOT_PASSWORD no .env da homologação}
+      # root só DENTRO do container (socket; scripts usam docker exec), nunca pela porta 3311. Vale na criação do volume.
+      MYSQL_ROOT_HOST: localhost
       PF_DB_NAME: ${PF_DB_NAME:-pf_homolog}
       PF_DB_USER: ${PF_DB_USER:?defina PF_DB_USER no .env da homologação}
       PF_DB_PASSWORD: ${PF_DB_PASSWORD:?defina PF_DB_PASSWORD no .env da homologação}
@@ -17,7 +19,9 @@ services:
       - ./mysql-init:/docker-entrypoint-initdb.d:ro
     restart: unless-stopped
     healthcheck:
-      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent']
+      # Consulta real por TCP com a conta da aplicação: só passa depois da inicialização (o servidor temporário do
+      # entrypoint não abre TCP) e não depende do root, que só existe para localhost.
+      test: ['CMD-SHELL', 'mysql -h127.0.0.1 -u"$${PF_DB_USER}" -p"$${PF_DB_PASSWORD}" -N -e "SELECT 1" > /dev/null']
       interval: 5s
       timeout: 5s
       retries: 30

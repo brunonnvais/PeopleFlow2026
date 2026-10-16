@@ -137,7 +137,8 @@ com o registro LGPD completo".
 - Bruno;
 - os gestores das áreas piloto (nomes: __________, preenchidos pelo Bruno antes do primeiro acesso).
 
-**Qualquer outra pessoa** só entra por **pedido registrado e aprovado pelo Bruno**. O pedido diz quem é, por quê e até
+**Qualquer outra pessoa** só entra por **pedido registrado e aprovado pelo Bruno** (confirmado pelo Bruno em
+16/10/2026). O pedido diz quem é, por quê e até
 quando, e entra na tabela abaixo antes da criação do usuário. A criação pela tela ainda passa pela dupla checagem do
 sistema.
 
@@ -178,10 +179,17 @@ sistema.
 - Na cópia local, o `conferir` e o `restaurar` rodaram como `root`, porque o script usa essa conta.
 - A senha do `root` só vai para o processo do `docker exec`, pela variável de ambiente; nunca aparece na linha de
   comando.
-- **Endurecimento recomendado ao TI**: o container cria o `root` também para `'%'`, o que o deixa acessível em
-  127.0.0.1:3311 a partir da própria máquina. Para que o `root` só funcione **dentro** do container (por `docker
-  exec`), acrescentar `MYSQL_ROOT_HOST: localhost` ao `environment` do `docker-compose.homolog.yml` **antes** de criar o
-  volume. Isso vale só para um volume novo.
+- **`root` só dentro do container (já configurado):** o `docker-compose.homolog.yml` traz `MYSQL_ROOT_HOST: localhost`.
+  - Efeito: o `root` só entra pelo socket, dentro do container, que é o caminho do `docker exec` usado pelo script.
+  - Pela porta 3311 ele é recusado. O MySQL vê o IP da rede do Docker:
+    `Access denied for user 'root'@'172.31.0.1'`.
+  - A configuração vale **na criação do volume**. Num volume já existente, o `root@'%'` continua até o volume ser
+    recriado: cópia → `down -v` → `up` → `restaurar`.
+  - O teste de saúde do container usa a **conta da aplicação** por TCP. Ele só passa depois da inicialização e não
+    depende do `root`.
+  - **Testado na cópia local em 16/10/2026**, com o volume recriado do zero: `restaurar`, `backup` e `conferir` sem
+    erro, 14 tabelas iguais, 3 triggers recriados com o `DEFINER` da conta da aplicação, só `root@localhost`, e a
+    conta da aplicação com acesso só ao `pf_homolog`.
 - **Alternativa sem `root`**, se o TI preferir: uma conta `pf_backup` com
   - `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, PROCESS` em `pf_homolog.*`;
   - `ALL` em `pf_homolog_restauracao.*`;
