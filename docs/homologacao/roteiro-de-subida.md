@@ -1,16 +1,18 @@
 # PeopleFlow — Roteiro de subida da homologação (b10)
 
-*Rascunho para revisão do Bruno · 16/10/2026.* **Ninguém além do Bruno acessa a homologação antes desta revisão.** O
+*Versão para revisão do Bruno · 16/10/2026.* **Ninguém além do Bruno acessa a homologação antes desta revisão.** O
 roteiro vale para a máquina ou o servidor que o TI entregar (Windows; se for Linux, os passos são os mesmos, com os
-comandos equivalentes). Arquivos de apoio em `deploy/homologacao/`.
+comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `scripts/`.
 
-> **Dados reais:** a homologação nasce **vazia** e só com usuários e empresas **fictícios**. Dado real (a carga dos 493 e o
-> XML do eSocial) só entra quando, nesta ordem:
-> 1. o registro LGPD estiver completo e confirmado pelo encarregado (b7; a tela "LGPD" mostra "Registro completo");
-> 2. o Tadeu autorizar;
-> 3. você aprovar por escrito.
->
-> Até lá, o sistema recusa a origem com dado real sozinho.
+> **Regras que valem do primeiro ao último dia**
+> 1. **Nenhum usuário fictício** na homologação e **nenhuma senha de desenvolvimento** reaproveitada. A senha dos
+>    usuários fictícios de desenvolvimento apareceu em chat em 15/10: foi tratada como exposta e **trocada no dev em
+>    16/10** (seção 2.6).
+> 2. **Dado real só depois do passo LGPD da seção 5** (registro completo **dentro da homologação**, confirmado pelo
+>    Tadeu, com data e responsável) **e** da cópia de segurança com restauração testada (seção 7). Até lá, o sistema
+>    recusa sozinho a origem com dado real.
+> 3. **Só as pessoas da seção 6 acessam.** Qualquer outra, só por pedido aprovado.
+> 4. Nenhum segredo (senha, chave, `.env`) vai para Git, e-mail, chat, print ou relatório.
 
 ## 0. O que depende do TI (e até quando)
 
@@ -18,95 +20,251 @@ comandos equivalentes). Arquivos de apoio em `deploy/homologacao/`.
 |---|---|---|---|---|
 | T1 | **Máquina ou servidor** dedicado, ligado 24 h nos dias de teste: Windows 10/11 Pro ou Server, 4 núcleos, 8 GB de RAM, 40 GB livres, **sem suspensão automática** | **27/10** | Rodar a homologação (rodar dados reais no computador do Bruno não é recomendado) | Teste de 04/11 com dados fictícios na máquina do Bruno (Seção 11 da v2.4) |
 | T2 | **Nome fixo na rede interna** (ex.: `peopleflow-homolog`) e **IP fixo** | 27/10 | Endereço dos testadores e do certificado | Idem |
-| T3 | **Certificado HTTPS** para esse nome (da autoridade interna da empresa) **ou** autorização para usar o mkcert, com a raiz instalada pelo TI nas máquinas dos testadores | 27/10 | Conexão segura; o login exige HTTPS | Idem |
+| T3 | **Certificado HTTPS** para esse nome (da autoridade interna da empresa, preferível) **ou** autorização para usar o mkcert, com a raiz instalada pelo TI nas máquinas dos testadores (seção 3.4) | 27/10 | Conexão segura; o login exige HTTPS | Idem |
 | T4 | **Regra de firewall**: entrada **só na TCP 8443**, só da rede interna (perfil de domínio/privado). Nada para 5090 nem 3311 | 27/10 | Só o proxy HTTPS fica visível na rede | Idem |
-| T5 | **Instalação** na máquina: Docker Desktop (ou MySQL 8.4 como serviço), Node.js 24 LTS, Git, Nginx para Windows e PM2 (`npm i -g pm2`); conta de serviço para rodar o PM2 | 27/10 | Executar o sistema | Idem |
-| T6 | **Destino da cópia de segurança** (pasta de rede ou sistema de backup da casa), **cifrado** | 27/10 | Cópia diária do banco | Sem dado real enquanto não houver cópia |
-| T7 | **Serviço de e-mail** (D53): servidor SMTP (ou API da casa), porta, usuário técnico, remetente (ex.: `peopleflow@...`) e se exige TLS | **29/10** | Senha provisória, "esqueci a senha" e criação dos logins da Meire e da Ivonilda | Sem e-mail, criar usuário responde 503 e só os usuários fictícios entram. **O adaptador de envio é feito quando o TI disser o tipo de serviço** |
-| T8 | Como o código chega à máquina: um **remoto Git da casa** (Azure DevOps, GitHub da empresa) **ou** cópia por arquivo (`git bundle`) | 27/10 | Atualizar a versão de forma rastreável | Cópia por arquivo |
+| T5 | **Instalação**: Docker Desktop (ou MySQL 8.4 como serviço), Node.js 24 LTS, Git, Nginx para Windows e PM2 (`npm i -g pm2`); **conta de serviço** para rodar o PM2 | 27/10 | Executar o sistema | Idem |
+| T6 | **Destino da cópia de segurança** (pasta de rede ou sistema de backup da casa), com guarda de 14 dias | 27/10 | Cópia diária cifrada | **Sem dado real** enquanto não houver cópia e restauração testada |
+| T7 | **Serviço de e-mail** (D53): servidor SMTP (ou API da casa), porta, usuário técnico, remetente (ex.: `peopleflow@...`) e se exige TLS | **29/10** | Senha provisória, "esqueci a senha" e criação dos logins de quem testa | Sem e-mail, criar usuário responde 503: **só o primeiro administrador entra**. O adaptador de envio é feito quando o TI disser o tipo de serviço |
+| T8 | Como o código chega à máquina: **remoto Git da casa** (Azure DevOps, GitHub da empresa) **ou** cópia por arquivo (`git bundle`) | 27/10 | Atualizar a versão de forma rastreável | Cópia por arquivo |
+| T9 | **Quem administra a máquina** (console, RDP/SSH): nomes, para o registro da seção 11 | 27/10 | Saber quem pode ver o banco e o `.env` | Bruno não sobe a homologação sem essa lista |
 
 ## 1. Preparar a pasta e o código (na tag aprovada)
-1. Criar `C:\peopleflow-homolog\` com as subpastas `app`, `certificados` e `logs`.
+1. Criar `C:\peopleflow-homolog\` com as subpastas `app`, `certificados`, `logs` e `segredos`.
+   - `segredos` guarda só a senha provisória do primeiro administrador, por pouco tempo (seção 4).
+   - Ela recebe a mesma proteção do `.env` (seção 2.3).
 2. Trazer o código **na tag aprovada** (ex.: `checkpoint/m0-b10-homologacao-approved`). Nunca a partir de uma branch.
    - Sem remoto: na máquina do Bruno, `git bundle create peopleflow.bundle --all`; na homologação,
      `git clone peopleflow.bundle C:\peopleflow-homolog\app`.
    - Depois: `git checkout checkpoint/m0-b10-homologacao-approved`.
 3. `npm ci`, depois `npx prisma generate`.
 
-## 2. Banco (só local, usuário próprio)
-1. Copiar `deploy/homologacao/env.homologacao.example` para `C:\peopleflow-homolog\app\.env`.
-2. Preencher **na máquina**, sem colar em lugar nenhum:
-   - `PF_PUBLIC_ORIGIN=https://<nome-da-maquina>:8443`;
-   - `PF_DB_USER` e as senhas, todas novas e diferentes das de desenvolvimento;
+## 2. Segredos e banco
+1. Copiar `deploy/homologacao/env.homologacao.example` para `C:\peopleflow-homolog\app\.env`. O `.env` está no
+   `.gitignore` e **nunca** é versionado; o modelo só tem nomes.
+2. Preencher **na máquina**, sem colar em lugar nenhum. **Todos os valores são novos e diferentes dos de
+   desenvolvimento**:
+   - `PF_PUBLIC_ORIGIN=https://<nome-da-maquina>:8443` (obrigatório e em `https`; sem ele o servidor não sobe);
+   - `PF_DB_USER`, `PF_DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`;
    - `PF_JWT_SECRET` (48 bytes);
-   - `PF_DEV_USERS_PASSWORD`.
-3. Subir o banco: `docker compose -f deploy/homologacao/docker-compose.homolog.yml --env-file .env up -d`. A porta 3311 só
-   escuta em 127.0.0.1.
-4. Migrações: `node --env-file=.env scripts/db-migrate.js`. A trava recusa qualquer banco que não seja `pf_homolog`.
-5. Acesso inicial: `node --env-file=.env scripts/dev-seed.js`. Cria só os usuários e as empresas **fictícios**; nenhum
-   colaborador.
+   - `PF_BACKUP_KEY` (32 bytes). **Uma cópia dessa chave fica com o TI, fora da máquina** (cofre de senhas da casa):
+     sem ela, nenhuma cópia de segurança pode ser restaurada.
+   - Gerar cada valor com o comando do próprio modelo. Não existe `PF_DEV_USERS_PASSWORD` na homologação.
+3. **Proteger o `.env`** (o equivalente a permissão 600: só o dono lê e escreve):
+   - Windows: `icacls .env /inheritance:r /grant:r "<conta-de-serviço>:(R,W)" "<Bruno>:(R,W)"`. Conferir com
+     `icacls .env`: só essas duas contas podem aparecer.
+   - Linux: `chmod 600 .env` e `chown <conta-de-serviço> .env`.
+   - Aplicar o mesmo à pasta `segredos`.
+4. Subir o banco: `docker compose -f deploy/homologacao/docker-compose.homolog.yml --env-file .env up -d`. A porta 3311
+   só escuta em 127.0.0.1.
+5. Migrações: `node --env-file=.env scripts/db-migrate.js`.
+   - A trava recusa qualquer banco que não seja `pf_homolog`.
+   - O servidor da homologação **se recusa a subir** se o `.env` apontar para o banco de desenvolvimento
+     ("ABORTADO: homologação exige o banco pf_homolog").
+   - O desenvolvimento e os testes, por sua vez, recusam `pf_homolog`.
+6. **Senha de desenvolvimento exposta (feito em 16/10, registrado aqui):**
+   - a senha dos usuários fictícios do dev foi trocada no `.env` de desenvolvimento por um valor novo, aleatório e não
+     exibido;
+   - os 6 usuários fictícios de dev foram atualizados (`npm run db:seed:dev`);
+   - na homologação ela **não existe**: o `scripts/dev-seed.js` só roda em desenvolvimento e recusa a homologação.
 
-## 3. Aplicação (PM2) e proxy (Nginx)
-1. `pm2 start deploy/homologacao/ecosystem.config.cjs`, depois `pm2 save`.
+## 3. Aplicação (PM2) e proxy HTTPS (Nginx)
+1. `pm2 start deploy/homologacao/ecosystem.config.cjs`, depois `pm2 save` (com a conta de serviço).
    - O processo **só sobe numa tag `checkpoint/...-approved`**.
    - A versão aparece na faixa.
    - O Node escuta só em 127.0.0.1:5090.
-2. Copiar `deploy/homologacao/nginx-peopleflow-homolog.conf` para a configuração do Nginx, trocando o nome da máquina e os
-   caminhos do certificado (T3). Iniciar o Nginx.
+2. Copiar `deploy/homologacao/nginx-peopleflow-homolog.conf` para a configuração do Nginx, trocando o nome da máquina e
+   os caminhos do certificado (T3). Iniciar o Nginx.
 3. Firewall (T4): conferir que a única regra de entrada nova é a TCP 8443.
+4. **Se o certificado for do mkcert** (só se o TI não tiver autoridade interna):
+   1. Na máquina da homologação, `mkcert -install` e `mkcert -cert-file certificados\homolog.pem -key-file
+      certificados\homolog-key.pem <nome-da-maquina>`. A raiz é **própria desta máquina**; não é a da máquina do
+      Bruno.
+   2. `mkcert -CAROOT` mostra a pasta da raiz. Dela, **só o `rootCA.pem`** (certificado público) sai da máquina.
+      **O `rootCA-key.pem` nunca sai da máquina** e fica com a mesma proteção do `.env`: quem tem essa chave consegue
+      falsificar certificados que as máquinas dos testadores aceitariam.
+   3. O TI instala o `rootCA.pem` **nas máquinas da Meire e da Ivonilda** (e nas das demais pessoas da seção 6) em
+      "Autoridades de Certificação Raiz Confiáveis" do computador:
+      - por GPO (Configuração do Computador → Políticas → Configurações do Windows → Configurações de Segurança →
+        Políticas de Chave Pública), ou
+      - na máquina, como administrador: `certutil -addstore -f Root rootCA.pem`.
+      Chrome e Edge usam esse repositório; nada a fazer no navegador.
+   4. O `rootCA.pem` vai ao TI por pasta interna ou pendrive, nunca por e-mail externo ou chat. Mesmo sendo público,
+      isso evita que alguém troque o arquivo no caminho.
+   5. Ao fim da homologação, o TI remove a raiz dessas máquinas (seção 10).
 
-## 4. Conferência antes de qualquer acesso (Bruno)
+## 4. Primeiro administrador (comando no servidor)
+Sem e-mail e sem nenhum administrador, ninguém poderia aprovar o primeiro pedido. Por isso o primeiro administrador é
+criado **por comando, na máquina**. É a **única exceção à dupla checagem**, e fica na trilha como
+"comando de inicialização no servidor".
+
+```
+node --env-file=.env scripts/criar-primeiro-admin.js --email <e-mail corporativo do Bruno> --arquivo C:\peopleflow-homolog\segredos\senha-provisoria.txt
+```
+
+- Cria os grupos oficiais, se ainda não existirem.
+- Cria o usuário no grupo ADMIN. Para dar mais grupos: `--grupos ADMIN,DP`.
+- A senha provisória:
+  - é gerada aleatoriamente e vale 24 h;
+  - **não aparece na tela**: vai só para o arquivo, criado com acesso restrito e sem sobrescrever outro;
+  - o sistema **exige a troca no primeiro acesso**.
+- **Recusa** se já houver administrador ativo. A partir daí, todo usuário é criado pela tela Usuários, com dupla
+  checagem e e-mail.
+- Quem opera a máquina abre o arquivo **localmente**, faz o primeiro acesso (ou entrega a senha pessoalmente) e
+  **apaga o arquivo** no mesmo dia.
+
+## 5. Passo LGPD dentro da homologação (antes de qualquer dado real)
+O registro LGPD feito no desenvolvimento **não vale** aqui: a homologação nasce com "Registro incompleto". **Refazer
+nela**, pela tela "LGPD", e registrar abaixo:
+
+| Etapa | Responsável | Data | Feito |
+|---|---|---|---|
+| Base legal (art. 7º) de cada tratamento preenchida na homologação | Bruno | __/__/____ | [ ] |
+| Retenção preenchida na homologação (P-104, provisória de 90 dias até a decisão) | Bruno | __/__/____ | [ ] |
+| Base legal e retenção **confirmadas pelo Tadeu** (encarregado); a confirmação passa pela fila de aprovação e fica na trilha | Tadeu | __/__/____ | [ ] |
+| A tela "LGPD" mostra "Registro completo" | Bruno | __/__/____ | [ ] |
+| Cópia de segurança e restauração testadas (seção 7) | Bruno | __/__/____ | [ ] |
+| Tadeu autoriza o primeiro dado real | Tadeu | __/__/____ | [ ] |
+| Bruno aprova por escrito a primeira carga real | Bruno | __/__/____ | [ ] |
+
+Enquanto a linha "Registro completo" não estiver marcada, a importação com origem real é recusada com "Dados reais só
+com o registro LGPD completo".
+
+## 6. Quem acessa
+**Lista fechada:**
+- Meire;
+- Ivonilda;
+- Tadeu;
+- Bruno;
+- os gestores das áreas piloto (nomes: __________, preenchidos pelo Bruno antes do primeiro acesso).
+
+**Qualquer outra pessoa** só entra por **pedido registrado e aprovado pelo Bruno**. O pedido diz quem é, por quê e até
+quando, e entra na tabela abaixo antes da criação do usuário. A criação pela tela ainda passa pela dupla checagem do
+sistema.
+
+- **Até o e-mail do TI (T7):** só o primeiro administrador (seção 4) entra. Criar usuário responde 503, de propósito.
+- **Depois do e-mail:** o ADMIN cria os logins pela tela Usuários (dupla checagem). A senha provisória chega por e-mail
+  e é trocada no primeiro acesso.
+- Quem sai da lista é **inativado** no mesmo dia.
+
+| Pessoa | Papel no teste | Grupos | Pedido/aprovação | Liberado em | Inativado em |
+|---|---|---|---|---|---|
+| Bruno | Responsável | ADMIN | Seção 4 | __/__ | |
+| Meire | Piloto DP | | | | |
+| Ivonilda | Piloto RH | | | | |
+| Tadeu | Encarregado LGPD | | | | |
+
+## 7. Cópia de segurança cifrada e teste de restauração
+- **Diária**, pelo Agendador de Tarefas (conta de serviço):
+  `node --env-file=.env scripts/homolog-backup.js backup --destino <T6>`.
+  - Gera o dump do banco **cifrado** (AES-256-GCM, chave `PF_BACKUP_KEY`).
+  - Na tela aparecem só os nomes das tabelas e as contagens.
+  - A guarda de 14 dias é do destino do TI; o script não apaga cópias antigas.
+- **Teste de restauração obrigatório antes do primeiro dado real** (e depois uma vez por mês):
+  `node --env-file=.env scripts/homolog-backup.js conferir --arquivo <copia.pfbak>`.
+  - Decifra a cópia e a restaura num banco **temporário** (`pf_homolog_restauracao`).
+  - Compara a quantidade de linhas de cada tabela com o banco em uso e apaga o temporário.
+  - Só vale como aprovado se terminar com "Restauração conferida: todas as tabelas com a mesma quantidade". Anotar a
+    data na seção 5.
+  - Com a chave errada ou o arquivo alterado, a cópia **não abre**: é o esperado.
+- **Retenção LGPD** (P-104): roda sozinha ao iniciar e a cada 24 h. Cada execução fica na trilha.
+
+## 8. Conferência antes de qualquer acesso (Bruno)
 **De outra máquina da rede:**
 - [ ] `https://<nome-da-maquina>:8443` abre **sem aviso de certificado**;
 - [ ] as portas 5090 e 3311 **não respondem**.
 
 **Na tela:**
-- [ ] aparece a faixa "HOMOLOGAÇÃO — ambiente de teste · versão checkpoint/…-approved", no login e depois do login;
-- [ ] entrar com `admin.ficticio` pede a troca de senha só se ela estiver vencida;
-- [ ] a tela "LGPD" mostra "Registro incompleto" (a homologação nasce sem base legal confirmada);
-- [ ] "Ferramentas de teste" **não aparece** no menu, e `/api/dev/caixa-de-saida` responde 404;
-- [ ] a importação de `11-excel-valido-50-linhas.xlsx` com a origem **fictícia** funciona; com a origem **Alterdata**,
-  é recusada com "Dados reais só com o registro LGPD completo".
+- [ ] a faixa "HOMOLOGAÇÃO — ambiente de teste · versão checkpoint/…-approved" aparece no login e em todas as telas;
+- [ ] o primeiro acesso do administrador pede a troca da senha provisória;
+- [ ] a tela "LGPD" mostra "Registro incompleto";
+- [ ] "Ferramentas de teste" **não aparece**, e `/api/dev/caixa-de-saida` responde 404;
+- [ ] criar usuário pela tela responde 503 enquanto não houver e-mail (T7);
+- [ ] importar `11-excel-valido-50-linhas.xlsx` com a origem **Alterdata** é recusado com "Dados reais só com o registro
+  LGPD completo".
 
 **Por baixo:**
 - [ ] o cookie de sessão é `__Host-`, **Secure**, **HttpOnly**, **SameSite=Strict** (DevTools → Application);
-- [ ] o `logs/homolog-out.log` não tem senha, CPF nem conteúdo de arquivo;
-- [ ] a primeira cópia de segurança roda (`backup-pf-homolog.ps1 -Destino <T6>`), e **uma restauração de teste** num banco
-  descartável funciona.
+- [ ] a resposta traz `Strict-Transport-Security: max-age=31536000` (HSTS; DevTools → Network);
+- [ ] `icacls .env` mostra só a conta de serviço e o Bruno;
+- [ ] a primeira cópia cifrada e o `conferir` passam (seção 7).
 
-## 5. Quem acessa
-- **Até o e-mail do TI (T7):** só os usuários fictícios (`admin.ficticio`, `rh.ficticio`, `dp.ficticio`…), com a senha
-  da homologação entregue **pessoalmente** pelo Bruno a quem for testar. Nunca por e-mail, chat ou print.
-- **Depois do e-mail:** o ADMIN cria os logins reais (Meire, Ivonilda) pela tela Usuários (dupla checagem). A senha
-  provisória chega por e-mail e é trocada no primeiro acesso. Os usuários fictícios são **inativados** antes do primeiro
-  dado real.
-- Lista de quem recebeu acesso, com data, mantida pelo Bruno.
+**Amostra de log, depois do primeiro teste** (e de novo depois da primeira carga real):
+- [ ] procurar CPF, valores e senhas nos logs. Os dois comandos devem responder **0**:
+  - `Select-String -Path logs\*.log -Pattern '\d{3}\.?\d{3}\.?\d{3}-?\d{2}' | Measure-Object`;
+  - `Select-String -Path logs\*.log -Pattern 'R\$ ?\d','salari','senha','password' | Measure-Object`.
+- [ ] abrir as 50 últimas linhas e conferir a olho. O log de acesso grava só método, caminho (sem a query string),
+  status, tempo e id de correlação.
+- Anotar a data e o resultado aqui: __/__/____ · ______.
+- Se aparecer dado pessoal: parar o PM2, apagar o log, corrigir antes de seguir e registrar como incidente LGPD com o
+  Tadeu.
 
-## 6. Cópia de segurança e retenção
-- **Diária**, pelo Agendador de Tarefas: `powershell -File deploy\homologacao\backup-pf-homolog.ps1 -Destino <T6>`.
-  Guarda 14 dias.
-- **Retenção LGPD** (P-104, provisória de 90 dias): roda sozinha ao iniciar e a cada 24 h. Cada execução fica na trilha.
-
-## 7. Atualizar a versão
+## 9. Atualizar a versão e voltar atrás
+**Atualizar:**
 1. `pm2 stop peopleflow-homolog`.
-2. Cópia de segurança (passo 6).
+2. Cópia de segurança **antes** de atualizar: `scripts/homolog-backup.js backup` (seção 7). Anotar o nome do arquivo.
 3. `git fetch`, depois `git checkout checkpoint/<nova>-approved`. Sem remoto: `git fetch peopleflow.bundle` antes.
 4. `npm ci`, depois `npx prisma generate`, depois `node --env-file=.env scripts/db-migrate.js`.
 5. `pm2 start deploy/homologacao/ecosystem.config.cjs --update-env`, e conferir a versão na faixa.
 
-**Voltar à versão anterior:** checkout da tag anterior e restauração da cópia de segurança feita no passo 2.
+**Voltar à versão anterior (rollback):**
+1. `pm2 stop peopleflow-homolog`.
+2. Cópia de segurança do estado atual. Ela serve para entender o problema, não para voltar.
+3. `git checkout checkpoint/<anterior>-approved`, depois `npm ci` e `npx prisma generate`.
+4. Restaurar o banco com a cópia feita no passo 2 da atualização:
+   `node --env-file=.env scripts/homolog-backup.js restaurar --arquivo <copia-anterior.pfbak> --confirmar pf_homolog`.
+   O comando recusa sem `--confirmar pf_homolog`.
+5. `pm2 start ...` e conferir a versão na faixa.
 
-## 8. Desligar
+**O que acontece com os dados:**
+- As migrações só andam para frente. A versão anterior **não roda** sobre o banco já migrado, por isso o banco volta
+  junto com o código.
+- **Tudo o que foi lançado entre a cópia anterior e o rollback é perdido** no banco restaurado: aprovações, cargas,
+  usuários criados e registros da trilha.
+- O que foi perdido fica guardado na cópia do passo 2 do rollback.
+- O Bruno avisa as pessoas da seção 6 do período perdido, e o rollback é anotado na seção 11 (data, de qual versão para
+  qual, motivo).
+
+## 10. Desligar
 - Fora das janelas de teste: `pm2 stop peopleflow-homolog` e parar o Nginx.
-- Ao fim da homologação: remover a regra de firewall, a raiz do mkcert das máquinas dos testadores (se usada) e os
-  usuários fictícios.
+- Ao fim da homologação:
+  - remover a regra de firewall;
+  - remover a raiz do mkcert das máquinas dos testadores, se usada;
+  - inativar todos os usuários;
+  - guardar a última cópia cifrada com o TI pelo prazo da retenção;
+  - apagar o volume do banco (`docker compose ... down -v`) **só** depois da autorização do Tadeu.
+
+## 11. Acesso ao servidor (console, RDP/SSH) e onde fica registrado
+- **Quem pode entrar na máquina:** só as pessoas listadas abaixo (T9).
+  - Quem entra na máquina consegue ler o `.env`, o banco e as cópias. Por isso a lista é curta e nominal.
+  - Nenhuma conta compartilhada: cada pessoa entra com a própria conta do domínio.
+- **Onde fica registrado:**
+  1. nesta tabela, versionada no Git (só nomes e datas, nunca senhas). Mudar a tabela é commit com a data;
+  2. no log de segurança do Windows da máquina: eventos 4624 (logon; tipo 10 = RDP) e 4625 (falha). O Bruno confere
+     uma vez por semana durante a homologação: Visualizador de Eventos → Logs do Windows → Segurança;
+  3. no Linux: `/var/log/auth.log` e `last`.
+
+| Pessoa | Tipo de acesso | Para quê | Liberado em | Retirado em |
+|---|---|---|---|---|
+| Bruno | Console/RDP | Subida, atualização, cópias, rollback | __/__ | |
+| (TI — nome) | Console/RDP (administrador) | Sistema operacional, firewall, certificado | __/__ | |
+
+**Rollbacks e incidentes:**
+
+| Data | O quê | Quem | Observação |
+|---|---|---|---|
+| | | | |
 
 ## Riscos
 | Risco | Mitigação |
 |---|---|
-| Dado real digitado ou enviado antes da hora | Faixa fixa; origem real recusada sem o registro LGPD; roteiro dos testadores repete a regra |
+| Dado real digitado ou enviado antes da hora | Faixa fixa; origem real recusada sem o registro LGPD completo na homologação (seção 5); a regra é repetida às pessoas da seção 6 |
+| Senha ou segredo de dev reaproveitado | Sem usuários fictícios; todos os valores novos (seção 2); senha de dev exposta já trocada |
 | Versão errada no ar | PM2 só sobe numa tag aprovada; versão na faixa |
-| Exposição na rede | Só a 8443, só da rede interna; Node e banco só em 127.0.0.1; sem túnel para fora |
+| Banco errado | Trava em `pf_homolog`; o servidor não sobe apontando para o dev |
+| Exposição na rede | Só a 8443, só da rede interna; Node e banco só em 127.0.0.1; HSTS; cookie `__Host-` Secure; sem túnel para fora |
+| Chave da raiz do mkcert vazada | `rootCA-key.pem` nunca sai da máquina; preferir certificado da autoridade interna |
 | Máquina desligada ou suspensa | Máquina dedicada do TI, sem suspensão (T1) |
-| Perda de dados | Cópia diária cifrada (T6) e restauração testada antes do primeiro uso |
-| Limitador de tentativas e sessões | O limitador zera ao reiniciar; trocar `PF_JWT_SECRET` derruba todas as sessões (usar se houver suspeita) |
+| Perda de dados | Cópia diária cifrada (T6), restauração testada antes do primeiro dado real e todo mês; chave com o TI |
+| Dado pessoal em log | Log sem query string; amostra conferida (seção 8) |
+| Acesso indevido à máquina | Lista nominal e log de segurança conferido toda semana (seção 11) |
+| Suspeita de sessão comprometida | Trocar `PF_JWT_SECRET` e reiniciar: derruba todas as sessões |
