@@ -161,6 +161,7 @@ export async function withCollaboratorServer(
     gate: gate ?? world.gate,
     audit: world.audit,
     transaction: world.transaction,
+    approvals,
   });
   const restrictedAccess = createRestrictedAccessLog({ audit: world.audit });
   const executions = world.track(createMemoryImportExecutionStore());

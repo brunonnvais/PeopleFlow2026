@@ -421,7 +421,7 @@ test('F40-TC-013 trilha: o lote e cada registro passam pelo portão com o id do 
       [entry.context.origin, entry.context.fileName, entry.context.approvalRef, entry.context.approvedBy, entry.context.actorLogin],
       ['initial-load', 'colaboradores.csv', requestId, 'rh.ficticio', 'dp.ficticio'],
     );
-    assert.deepEqual(historyItemBase(entry, 'dp.ficticio').cargaInicial, { arquivo: 'colaboradores.csv' });
+    assert.deepEqual(historyItemBase(entry, 'dp.ficticio').cargaInicial, { arquivo: 'colaboradores.csv', origem: 'Dados fictícios' });
   }
 });
 

@@ -93,6 +93,7 @@ export function presentChanges(request, viewer = {}) {
     // b4: a carga inteira (6.8 C6) — arquivo, linhas, novos e o tamanho da amostra; nunca os dados das linhas.
     return [
       { campo: 'Arquivo', antes: null, depois: text(after?.fileName) },
+      { campo: 'Origem do arquivo', antes: null, depois: text(after?.origin) },
       { campo: 'Linhas do arquivo', antes: null, depois: text(after?.lines) },
       { campo: 'Colaboradores novos', antes: null, depois: text(after?.toCreate) },
       { campo: 'Amostra para conferir (20% por empresa)', antes: null, depois: text(after?.sample) },

@@ -30,6 +30,9 @@ const toApiColumn = (column) => ({
   ...(column.options ? { opcoes: column.options.map((option) => ({ valor: option.value, rotulo: option.label })) } : {}),
 });
 
+const toApiPending = (pending) =>
+  pending ? { aprovacao: pending.requestId, pedidoEm: pending.requestedAt, pedidoPor: pending.requestedByLogin } : null;
+
 const toApiRegistry = (view) => ({
   encarregado: view.settings.officer,
   ia: { ferramenta: view.settings.aiTool, responsavel: view.settings.aiResponsible },
@@ -39,6 +42,7 @@ const toApiRegistry = (view) => ({
     confirmadaPor: view.settings.retentionConfirmedBy,
     confirmadaEm: view.settings.retentionConfirmedAt,
     versao: view.settings.version,
+    pendente: toApiPending(view.settings.pending),
   },
   basesLegais: view.legalBases.map((base) => ({ codigo: base.code, rotulo: base.label })),
   tratamentos: view.treatments.map((item) => ({
@@ -52,6 +56,7 @@ const toApiRegistry = (view) => ({
     confirmadoPor: item.confirmedBy,
     confirmadoEm: item.confirmedAt,
     versao: item.version,
+    pendente: toApiPending(item.pending),
   })),
   prontoParaDadosReais: view.readiness.ready,
   falta: view.readiness.missing,

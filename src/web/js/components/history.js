@@ -58,6 +58,7 @@ function historyItem(item) {
   const head = el('p', { class: 'pf-history-head' }, [
     el('strong', {}, [item.cargaInicial ? 'Carga inicial' : item.operacao]),
     ...(item.cargaInicial?.arquivo ? [' · arquivo ', item.cargaInicial.arquivo] : []),
+    ...(item.cargaInicial?.origem ? [' · origem ', item.cargaInicial.origem] : []),
     ' · ',
     el('time', { datetime: item.quandoIso }, [item.quando]),
     ' · por ',

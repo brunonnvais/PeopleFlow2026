@@ -14,9 +14,17 @@ const BASE_CODES = new Set(LEGAL_BASES.map((base) => base.code));
 
 /**
  * @param {{ store: { get(key: string): Promise<object|null>, save(record: object, expectedVersion: number): Promise<void> },
- *           authorizer: object, gate: object, audit: object, transaction?: Function, clock?: () => Date }} deps
+ *           authorizer: object, gate: object, audit: object, transaction?: Function, clock?: () => Date,
+ *           approvals?: { pendingFor(lockKey: string): Promise<object|null> } }} deps
+ *   approvals: para mostrar o pedido pendente de cada linha (QA do b7); sem ele, nenhuma pendência é mostrada.
  */
-export function createLgpdService({ store, authorizer, gate, audit, transaction, clock = () => new Date() }) {
+export function createLgpdService({ store, authorizer, gate, audit, transaction, clock = () => new Date(), approvals = null }) {
+  /** Pedido pendente de uma linha do registro (quem pediu e quando), ou null. */
+  async function pendingOf(lockKey) {
+    const request = approvals ? await approvals.pendingFor(lockKey) : null;
+    return request ? { requestId: request.id, requestedAt: request.requestedAt, requestedByLogin: request.requestedByLogin } : null;
+  }
+
   async function treatment(definition) {
     const stored = await store.get(treatmentKey(definition.key));
     const value = stored?.value ?? {};
@@ -27,6 +35,7 @@ export function createLgpdService({ store, authorizer, gate, audit, transaction,
       confirmedBy: value.confirmedBy ?? null,
       confirmedAt: value.confirmedAt ?? null,
       version: stored?.version ?? 0,
+      pending: await pendingOf(treatmentKey(definition.key)),
     };
   }
 
@@ -39,6 +48,7 @@ export function createLgpdService({ store, authorizer, gate, audit, transaction,
       retentionConfirmedBy: value.confirmedBy ?? null,
       retentionConfirmedAt: value.confirmedAt ?? null,
       version: stored?.version ?? 0,
+      pending: await pendingOf(SETTINGS_KEY),
     };
   }
 

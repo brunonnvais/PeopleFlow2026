@@ -96,10 +96,12 @@ test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de 
   await signIn(page, 'e2e.dp');
   await uploadFile(page, sample(VALID));
   await expect(page.locator('.pf-details')).toContainText('Novas50');
+  await expect(page.locator('.pf-details')).toContainText('Origem do arquivoDados fictícios'); // ajuste 3 (QA do b7)
   await expect(page.getByText('Pessoa Fictícia 0001').first()).toBeVisible(); // nome por fórmula, pelo valor salvo
   await page.getByRole('button', { name: 'Enviar a carga para conferência' }).click();
   await expect(page).toHaveURL(/\/conferencia$/);
   await expect(page.locator('.pf-flash')).toContainText('Carga enviada para conferência');
+  await expect(page.locator('.pf-details')).toContainText('Origem do arquivoDados fictícios');
   await expect(page.getByText('Você gerou esta carga')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Correta/ })).toHaveCount(0);
   const summary = await page.locator('.pf-details').innerText();
@@ -111,7 +113,16 @@ test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de 
 
   const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
   try {
+    // Ajuste 5 (QA do b7): em ~1120 px, "Para eu decidir" com a ação visível e sem rolagem lateral da página.
+    await rh.page.setViewportSize({ width: 1120, height: 800 });
+    await rh.page.goto('/aprovacoes');
+    const openAction = rh.page.locator('td.pf-grid-row-action').first().getByRole('link');
+    await expect(openAction).toBeInViewport();
+    expect((await openAction.boundingBox()).x + (await openAction.boundingBox()).width).toBeLessThanOrEqual(1120);
+    expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await rh.page.setViewportSize({ width: 1366, height: 800 });
     await rh.page.goto(new URL(requestUrl).pathname);
+    await expect(rh.page.locator('main')).toContainText('Origem do arquivo'); // ajuste 3: no pedido de aprovação
     // Aprovar antes de conferir: recusado.
     await approveOnScreen(rh.page);
     await expect(rh.page.locator('dialog[open]')).toContainText('Falta conferir');
@@ -161,6 +172,7 @@ test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de 
     .click();
   await expect(page.locator('.pf-history-head').first()).toContainText(`Carga inicial · arquivo ${VALID}`);
   await expect(page.locator('.pf-history-head').first()).toContainText('por e2e.dp · aprovada por e2e.rh');
+  await expect(page.locator('.pf-history-head').first()).toContainText('origem Dados fictícios'); // ajuste 3
 });
 
 test('3. reenviar o mesmo arquivo depois de gravado não duplica: "Nada novo para gravar"', async ({ page }) => {

@@ -10,10 +10,17 @@ export const MAX_SOURCE_LENGTH = 5_000_000;
  * Nenhuma origem com dado real é aceita: relatório do Alterdata convertido por IA ou planilha do DP.
  */
 export const SOURCE_ORIGINS = Object.freeze({
-  synthetic: { label: 'Dados sintéticos de teste', realData: false },
-  'alterdata-ai-conversion': { label: 'Relatório do Alterdata convertido por IA', realData: true },
-  'dp-spreadsheet': { label: 'Planilha do DP', realData: true },
+  synthetic: { label: 'Dados sintéticos de teste', shortLabel: 'Dados fictícios', realData: false },
+  'alterdata-ai-conversion': {
+    label: 'Relatório do Alterdata convertido por IA',
+    shortLabel: 'Alterdata convertido por IA',
+    realData: true,
+  },
+  'dp-spreadsheet': { label: 'Planilha do DP', shortLabel: 'Planilha do DP', realData: true },
 });
+
+/** b8 (QA do b7): rótulo curto da origem para as telas (prévia, conferência, pedido, histórico). */
+export const originLabel = (origin) => SOURCE_ORIGINS[origin]?.shortLabel ?? origin ?? '—';
 
 /** [DECISÃO TÉCNICA DE SEGURANÇA] tamanho máximo do nome do arquivo guardado, exibido e registrado no log. */
 export const MAX_FILE_NAME_LENGTH = 120;

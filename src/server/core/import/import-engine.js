@@ -2,7 +2,7 @@
 // e gravação só depois da conferência do DP; pode ser reexecutado sem duplicar". Seção 11: conferência por contagem e amostra obrigatória.
 // Fluxo: fonte estruturada → leitor (adaptador) → tabela → normalização → prévia/validação → relatório → conferência → gravação.
 import { createHash, randomInt, randomUUID } from 'node:crypto';
-import { SOURCE_ORIGINS, acceptImportSource } from './input-contract.js';
+import { SOURCE_ORIGINS, acceptImportSource, originLabel } from './input-contract.js';
 import { applyChange } from '../shared/apply-change.js';
 import {
   AccessDeniedError,
@@ -430,6 +430,7 @@ export function createImportEngine({
       return {
         executionId: execution.id,
         fileName: execution.fileName,
+        origin: originLabel(execution.origin),
         totals,
         ignoredColumns,
         errors: execution.rows.flatMap((row) => row.errors),
@@ -454,6 +455,7 @@ export function createImportEngine({
       const { ignoredColumns = [], ...totals } = execution.totals;
       return {
         fileName: execution.fileName,
+        origin: originLabel(execution.origin),
         totals,
         ignoredColumns,
         previewRows: previewRowsOf(execution),
@@ -492,7 +494,13 @@ export function createImportEngine({
         label: `Carga inicial: ${execution.fileName} (${newRows.length} colaboradores novos)`,
         lockKey: `import-file:${execution.fingerprint}`, // o mesmo arquivo não tem dois pedidos pendentes
         before: null,
-        after: { fileName: execution.fileName, lines: execution.totals.lines, toCreate: newRows.length, sample: sampleLines.length },
+        after: {
+          fileName: execution.fileName,
+          origin: originLabel(execution.origin),
+          lines: execution.totals.lines,
+          toCreate: newRows.length,
+          sample: sampleLines.length,
+        },
         routing: { steps: [{ kind: 'load' }] },
         replay: { action: 'commit-load', args: { executionId } },
       };
@@ -541,6 +549,7 @@ export function createImportEngine({
       return {
         executionId,
         fileName: execution.fileName,
+        origin: originLabel(execution.origin),
         status: execution.status,
         generatedBy: execution.createdBy,
         generatedByLogin: review.submittedByLogin,
@@ -656,7 +665,7 @@ export function createImportEngine({
           }
 
           await executions.update({ ...current, status: 'committing', version: current.version + 1 }, 'in-review', current.version);
-          const origin = { kind: INITIAL_LOAD_ORIGIN, fileName: current.fileName };
+          const origin = { kind: INITIAL_LOAD_ORIGIN, fileName: current.fileName, dataOrigin: originLabel(current.origin) };
           const committed = await commitRows(identity, { ...current, version: current.version + 1 }, request.correlationId, {
             approval,
             origin,

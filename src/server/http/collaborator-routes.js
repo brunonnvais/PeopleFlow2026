@@ -153,8 +153,9 @@ export function createCollaboratorRoutes({
   }
 
   /** b7 (Seção 11; P-105): quem viu o CPF sem máscara, onde e de quantos registros. */
-  const logCpf = (identity, response, where, { entityId = null, count = 1 } = {}) =>
-    restrictedAccess.record(identity, { data: 'cpf', where, entityId, count, correlationId: response.locals.correlationId });
+  const logCpf = (identity, response, where, { entityId = null, label = null, count = 1 } = {}) =>
+    restrictedAccess.record(identity, { data: 'cpf', where, entityId, label, count, correlationId: response.locals.correlationId });
+  const labelOf = (record) => `${record.registration} — ${record.name ?? 'sem nome'}`;
 
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return; // b1: 202 (pedido) ou 409 (pendência no mesmo registro)
@@ -254,7 +255,7 @@ export function createCollaboratorRoutes({
 
   async function detail(_request, response, identity, id) {
     const { record, canEdit, canSeeCpf } = await listService.get(identity, id);
-    if (canSeeCpf && record.cpf) await logCpf(identity, response, 'Detalhe do colaborador', { entityId: id });
+    if (canSeeCpf && record.cpf) await logCpf(identity, response, 'Detalhe do colaborador', { entityId: id, label: labelOf(record) });
     // b1: há alteração deste colaborador esperando aprovação? (a tela avisa; uma nova alteração seria recusada — P-92)
     const pending = approvals ? await approvals.pendingFor(`collaborator:${id}`) : null;
     sendJson(response, 200, { ...toApiDetail(record, canEdit, canSeeCpf), aprovacaoPendente: pending ? pending.id : null });
@@ -308,7 +309,10 @@ export function createCollaboratorRoutes({
     // Histórico com CPF sem máscara (só para quem pode vê-lo) também é acesso a dado restrito.
     const cpfShown =
       (await seesCpf(identity)) && (result.itens ?? []).some((item) => item.mudancas.some((change) => change.campo === 'CPF'));
-    if (cpfShown) await logCpf(identity, response, 'Histórico do colaborador', { entityId: id });
+    if (cpfShown) {
+      const { record } = await listService.get(identity, id);
+      await logCpf(identity, response, 'Histórico do colaborador', { entityId: id, label: labelOf(record) });
+    }
     sendJson(response, 200, result);
   }
 

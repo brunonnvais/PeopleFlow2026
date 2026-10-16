@@ -34,7 +34,10 @@ export function historyItemBase(entry, who) {
     // b1 (D51): quem aprovou o pedido — o login gravado no momento da aprovação (quem gerou é o "quem").
     aprovadoPor: entry.context?.approvedBy ?? null,
     // b4 (R2 do F40): gravado pela carga inicial — o histórico mostra "Carga inicial · arquivo X".
-    cargaInicial: entry.context?.origin === 'initial-load' ? { arquivo: entry.context.fileName ?? null } : null,
+    cargaInicial:
+      entry.context?.origin === 'initial-load'
+        ? { arquivo: entry.context.fileName ?? null, origem: entry.context.dataOrigin ?? null } // b8: origem do arquivo
+        : null,
   };
 }
 

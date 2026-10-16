@@ -110,6 +110,15 @@ test('2. 1º acesso pelo e-mail: só a troca de senha; política recusa senha fr
     await page.getByRole('button', { name: 'Trocar a senha' }).click();
     await expect(page.locator('.pf-form-summary')).toContainText('12');
     await expect(page.locator('.pf-form-summary')).toContainText(/A nova senha não atende a \d+ regras:/); // QA do b5
+    // Ajuste 1 (QA do b7): link de cada item em bloco (marcador na 1ª linha), com 44 px de toque.
+    const errorLink = page.locator('.pf-form-errors li a').first();
+    expect(await errorLink.evaluate((link) => getComputedStyle(link).display)).toBe('block');
+    expect((await errorLink.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const [itemTop, linkTop] = await page
+      .locator('.pf-form-errors li')
+      .first()
+      .evaluate((item) => [item.getBoundingClientRect().top, item.querySelector('a').getBoundingClientRect().top]);
+    expect(Math.abs(itemTop - linkTop)).toBeLessThanOrEqual(2);
     // Embaixo do campo, a PRIMEIRA regra violada (ajuste 4); marcadores das regras alinhados ao texto.
     await expect(page.locator('#pf-senha-nova-erro')).toHaveText('A senha precisa ter pelo menos 12 caracteres.');
     expect(

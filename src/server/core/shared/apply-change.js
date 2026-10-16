@@ -39,7 +39,13 @@ export async function applyChange({ gate, audit, transaction = (work) => work() 
       ...(approvedBy ? { approvedBy } : {}),
       ...(batchId ? { batchId } : {}),
       // b4: origem da gravação (ex.: "Carga inicial" com o nome do arquivo — R2 do F40), para o histórico.
-      ...(origin ? { origin: origin.kind, ...(origin.fileName ? { fileName: origin.fileName } : {}) } : {}),
+      ...(origin
+        ? {
+            origin: origin.kind,
+            ...(origin.fileName ? { fileName: origin.fileName } : {}),
+            ...(origin.dataOrigin ? { dataOrigin: origin.dataOrigin } : {}),
+          }
+        : {}),
     };
     const recordedId = entityId ?? result?.id;
     await audit.record({

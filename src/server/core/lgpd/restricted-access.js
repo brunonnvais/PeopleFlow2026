@@ -15,9 +15,10 @@ export function createRestrictedAccessLog({ audit }) {
   return Object.freeze({
     /**
      * @param {{ userId: string, login?: string }} identity
-     * @param {{ data: 'cpf'|'salary', where: string, entityId?: string|null, count?: number, correlationId: string }} access
+     * @param {{ data: 'cpf'|'salary', where: string, entityId?: string|null, label?: string|null, count?: number, correlationId: string }} access
+     *   label: o registro em texto legível (ex.: matrícula e nome; nome do arquivo) — a lista mostra o texto; o id vai só no CSV.
      */
-    async record(identity, { data, where, entityId = null, count = 1, correlationId }) {
+    async record(identity, { data, where, entityId = null, label = null, count = 1, correlationId }) {
       if (!RESTRICTED_DATA[data]) throw new TypeError(`Dado restrito desconhecido: ${data}`);
       if (!count) return null; // tela sem nenhum registro restrito: nada foi visto
       return audit.record({
@@ -25,7 +26,7 @@ export function createRestrictedAccessLog({ audit }) {
         operation: 'view',
         entityType: RESTRICTED_ACCESS_ENTITY,
         entityId: entityId ?? where,
-        after: { data, where, record: entityId, count },
+        after: { data, where, record: entityId, recordLabel: label, count },
         correlationId,
         context: identity.login ? { actorLogin: identity.login } : {},
       });
@@ -74,7 +75,9 @@ export function createRestrictedAccessListService({ audit, authorizer }) {
       who: entry.context?.actorLogin ?? 'usuário não identificado',
       data: entry.after?.data ?? null,
       where: entry.after?.where ?? null,
-      record: entry.after?.record ?? null,
+      // Texto legível (QA do b7); entradas antigas, sem texto, mostram o id.
+      record: entry.after?.recordLabel ?? entry.after?.record ?? null,
+      recordId: entry.after?.record ?? null,
       count: entry.after?.count ?? null,
     }));
   }
@@ -98,13 +101,15 @@ export function createRestrictedAccessListService({ audit, authorizer }) {
       const query = parseGridQuery(entries, columns, { defaultSort: RESTRICTED_ACCESS_GRID.defaultSort, paged: false });
       const total = countMatching(all, query);
       if (total > CSV_MAX_ROWS) throw new ExportTooLargeError(total, CSV_MAX_ROWS);
-      const selected = pageOf(all, { ...query, fields, offset: 0, limit: total });
+      const selected = pageOf(all, { ...query, fields: [...fields, 'recordId'], offset: 0, limit: total });
+      // O id do registro só na planilha (QA do b7), na última coluna.
+      const csvColumns = [...columns, { key: 'idregistro', label: 'Id do registro', type: 'text', field: 'recordId' }];
       return {
         fileName: csvFileName(RESTRICTED_ACCESS_GRID.id, now),
         total,
         async *chunks() {
-          yield csvHeader(columns);
-          yield selected.map((row) => csvRow(projectRow(row, columns), columns)).join('');
+          yield csvHeader(csvColumns);
+          yield selected.map((row) => csvRow({ ...projectRow(row, columns), idregistro: row.recordId ?? '' }, csvColumns)).join('');
         },
       };
     },

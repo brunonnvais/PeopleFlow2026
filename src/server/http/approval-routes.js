@@ -152,6 +152,7 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
         data: 'cpf',
         where: 'Pedido de aprovação',
         entityId: id,
+        label: body.oQue,
         count: 1,
         correlationId: response.locals.correlationId,
       });

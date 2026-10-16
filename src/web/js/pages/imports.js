@@ -164,6 +164,7 @@ export function importPreviewPage(id, { user, navigate }) {
     const summary = el('dl', { class: 'pf-details' });
     for (const [label, value] of [
       ['Arquivo', data.arquivo],
+      ['Origem do arquivo', data.origem ?? '—'],
       ['Linhas de dados', totals.linhas],
       ['Novas', totals.novas],
       ['Já cadastradas, iguais (aviso)', totals.jaCadastradas],
@@ -394,6 +395,7 @@ export function importReviewPage(id, { navigate, takeFlash }) {
     const summary = el('dl', { class: 'pf-details' });
     for (const [label, value] of [
       ['Arquivo', data.arquivo],
+      ['Origem do arquivo', data.origem ?? '—'],
       ['Situação', LOAD_STATUS[data.situacao] ?? data.situacao],
       ['Gerada por', data.geradaPor ?? '—'],
       ['Enviada em', formatDateTime(data.enviadaEm)],

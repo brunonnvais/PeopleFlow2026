@@ -89,6 +89,7 @@ export function composeApp({ prisma, logger, config }) {
     gate,
     audit,
     transaction: context.transaction,
+    approvals, // b8: pedido pendente de cada linha do registro
   });
   approvals.registerExecutor('lgpd', lgpdExecutor(lgpdService));
   const restrictedAccess = createRestrictedAccessLog({ audit });

@@ -67,7 +67,7 @@ test('B4-TC-040 DP envia a planilha → 202; RH confere a amostra (CPF por intei
       const history = await (await get(`/api/colaboradores/${first.id}/historico`, 'dp')).json();
       assert.deepEqual(
         [history.itens[0].cargaInicial, history.itens[0].quem, history.itens[0].aprovadoPor],
-        [{ arquivo: VALID }, 'dp.ficticio', 'rh.ficticio'],
+        [{ arquivo: VALID, origem: 'Dados fictícios' }, 'dp.ficticio', 'rh.ficticio'],
       );
 
       // Reenviar o mesmo arquivo depois de gravado: tudo "já cadastrado, igual"; nada a enviar (nem pela API).

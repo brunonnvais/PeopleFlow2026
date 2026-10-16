@@ -9,6 +9,14 @@ import { requestJson } from '../api.js';
 
 const SENT = 'Enviado para confirmação do encarregado (dupla checagem). O registro só muda depois de aprovado.';
 const formatDateTime = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const formatDay = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+
+/** QA do b7: enquanto houver pedido pendente, a linha mostra quem pediu e quando, e não aceita outro envio. */
+const pendingNote = (pending) =>
+  el('p', { class: 'pf-d10', role: 'note' }, [
+    `Aguardando confirmação (pedido de ${formatDay(pending.pedidoEm)} por ${pending.pedidoPor ?? '—'}). `,
+    el('a', { href: `/aprovacoes/${encodeURIComponent(pending.aprovacao)}`, 'data-link': '' }, ['Ver o pedido']),
+  ]);
 
 /** @param {{ navigate: Function, takeFlash: () => string|null }} context */
 export function lgpdPage({ navigate, takeFlash }) {
@@ -47,7 +55,9 @@ export function lgpdPage({ navigate, takeFlash }) {
     }
 
     const children = [el('h3', {}, [item.nome]), details];
-    if (canEdit) {
+    if (item.pendente) {
+      children.push(pendingNote(item.pendente));
+    } else if (canEdit) {
       const fieldset = el('fieldset', { class: 'pf-picker-results', id: `pf-lgpd-${item.chave}-bases` }, [
         el('legend', {}, ['Base legal (art. 7º) — escolhida pelo encarregado']),
         ...bases.map((base) => {
@@ -94,7 +104,9 @@ export function lgpdPage({ navigate, takeFlash }) {
         : `Confirmada por ${data.retencao.confirmadaPor} em ${formatDateTime(data.retencao.confirmadaEm)}.`,
     ]);
     const children = [el('h2', { id: 'pf-lgpd-retencao-titulo' }, ['Retenção das prévias e cargas']), info];
-    if (data.podeEditar) {
+    if (data.retencao.pendente) {
+      children.push(pendingNote(data.retencao.pendente));
+    } else if (data.podeEditar) {
       const days = el('input', {
         id: 'pf-lgpd-retencao-dias',
         type: 'number',

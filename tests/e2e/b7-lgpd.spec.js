@@ -58,6 +58,9 @@ test('1. registro: encarregado e IA da carga; incompleto; o ADMIN registra a bas
   await card.getByRole('button', { name: 'Enviar para confirmação' }).click();
   await expect(page.locator('.pf-flash')).toContainText('Enviado para confirmação do encarregado');
   await expect(page.locator('#pf-lgpd-collaborators')).toContainText('Não confirmada');
+  // Ajuste 4 (QA do b7): pendente → "Aguardando confirmação (pedido de dd/mm por X)", sem permitir outro envio.
+  await expect(page.locator('#pf-lgpd-collaborators')).toContainText(/Aguardando confirmação \(pedido de \d{2}\/\d{2} por e2e\.admin\)/);
+  await expect(page.locator('#pf-lgpd-collaborators').getByText('Registrar base legal e retenção')).toHaveCount(0);
 
   const diretoria = await openSession(browser, 'e2e.diretoria', testInfo.project.use.baseURL);
   try {
@@ -106,6 +109,7 @@ test('3. trilha: o DP vê o CPF sem máscara (lista e detalhe) e a DIRETORIA vê
     await expect(trail).toContainText('Detalhe do colaborador');
     await expect(trail).toContainText('Lista de colaboradores');
     await expect(trail).not.toContainText(/\d{3}\.\d{3}\.\d{3}-\d{2}/);
+    await expect(trail).toContainText(/F-0001 — /); // ajuste 2: registro legível (matrícula — nome), sem o id
   } finally {
     await diretoria.close();
   }

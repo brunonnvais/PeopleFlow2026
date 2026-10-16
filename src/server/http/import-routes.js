@@ -87,6 +87,7 @@ const LOAD_STATUS = { previewed: 'previa', ...REVIEW_STATUS };
 const toApiReview = (view, { showCpf }) => ({
   id: view.executionId,
   arquivo: view.fileName,
+  origem: view.origin,
   situacao: REVIEW_STATUS[view.status],
   geradaPor: view.generatedByLogin,
   enviadaEm: view.submittedAt,
@@ -113,6 +114,7 @@ const toApiReview = (view, { showCpf }) => ({
 const toApiSummary = (id, result) => ({
   id,
   arquivo: result.fileName,
+  origem: result.origin ?? null, // b8: origem declarada no envio
   totais: {
     linhas: result.totals.lines,
     novas: result.totals.toCreate,
@@ -306,6 +308,7 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
         data: 'cpf',
         where: 'Conferência da carga',
         entityId: id,
+        label: view.fileName,
         count: withData,
         correlationId: response.locals.correlationId,
       });

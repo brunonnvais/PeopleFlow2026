@@ -1040,9 +1040,10 @@ body[data-layout='login'] .pf-main {
 }
 
 .pf-form-errors a {
-  display: inline-flex;
-  align-items: center;
+  display: block; /* QA do b7: em bloco, o marcador da lista fica na primeira linha do texto */
   min-height: var(--pf-touch); /* alvo de toque de 44 px (P2) */
+  padding: 0.6rem 0;
+  line-height: 1.4;
   color: var(--pf-danger-text);
 }
 
@@ -1485,4 +1486,26 @@ body[data-layout='login'] .pf-main {
   padding: 0.6rem 0;
   cursor: pointer;
   font-weight: 600;
+}
+
+/* QA do b7 (Aprovações em ~1120 px): a coluna Ações fica fixa à direita da tabela; se a tabela não couber, ela rola por
+   dentro e o botão continua visível. No celular a lista já vira cartões. */
+@media (min-width: 48.0625rem) {
+  .pf-grid-table th.pf-grid-actions-head,
+  .pf-grid-table td.pf-grid-row-action {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--pf-bg-page);
+    box-shadow: -1px 0 0 var(--pf-shell-border);
+  }
+
+  .pf-grid-table th.pf-grid-actions-head {
+    background: var(--pf-bg-table-head);
+    padding: 0 0.75rem;
+  }
+
+  .pf-grid-table tbody tr:hover td.pf-grid-row-action {
+    background: var(--pf-bg-page);
+  }
 }
