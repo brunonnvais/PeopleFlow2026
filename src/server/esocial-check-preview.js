@@ -1,17 +1,16 @@
-// F41 fase A — Montagem da CHECAGEM eSocial só na leitura (motor + leitor sintético + POLÍTICAS DE TESTE), fora do núcleo
-// porque liga o leitor de XML (adaptador). Usada pela composição real e pelos testes, e SÓ em development/test: o leitor é
-// sintético, não aprovado para XML real (F41-RN-001), e as políticas abaixo não são decisão.
+// F41 / b8+b9 — Montagem da CHECAGEM eSocial (motor + leitor de XML real + políticas), fora do núcleo porque liga o leitor
+// (adaptador). Usada pela composição real e pelos testes, e SÓ em development/test até a homologação (b10). Correspondência
+// XML × cadastro por CPF + código da empresa (D55; o código vem da raiz do CNPJ do XML, em "Empresas do grupo").
 import { createEsocialPreviewService } from './core/esocial/esocial-preview-service.js';
-import { syntheticEsocialEventReader } from './adapters/esocial-xml/synthetic-esocial-reader.js';
+import { esocialXmlEventReader } from './adapters/esocial-xml/esocial-xml-reader.js';
 import { caseInsensitiveKey } from './core/shared/values.js';
 
-/**
- * POLÍTICA DE TESTE (P-45 em aberto, depende da P-24): XML × cadastro pela matrícula, sem diferenciar maiúsculas (a regra
- * da chave do cadastro, P-62). [ASSUNÇÃO TÉCNICA TEMPORÁRIA]
- */
-export const TEST_MATCH_BY_REGISTRATION = Object.freeze({
-  ofCollaborator: (collaborator) => caseInsensitiveKey(collaborator.registration),
-  ofReference: (reference) => caseInsensitiveKey(reference.registration),
+const digits = (value) => String(value ?? '').replace(/\D/g, '');
+
+/** D55 (P-45 respondida): CPF (só os dígitos) + código da empresa, sem diferenciar maiúsculas. */
+export const MATCH_BY_CPF_AND_COMPANY = Object.freeze({
+  ofCollaborator: (collaborator) => `${digits(collaborator.cpf)}|${caseInsensitiveKey(collaborator.companyCode ?? '')}`,
+  ofReference: (reference) => `${digits(reference.cpf)}|${caseInsensitiveKey(reference.companyCode ?? '')}`,
 });
 
 /**
@@ -24,18 +23,23 @@ export function testScopeCitedInUpload(registry, events, matchKey) {
   const cited = new Set();
   for (const event of events) {
     const registrations = event.type === 'S-1200' ? event.items.map((item) => item.registration) : [event.registration];
-    for (const registration of registrations) cited.add(matchKey.ofReference({ registration, cpf: event.cpf, employer: event.employer }));
+    for (const registration of registrations) {
+      cited.add(matchKey.ofReference({ registration, cpf: event.cpf, employer: event.employer, companyCode: event.companyCode ?? null }));
+    }
   }
 
   return registry.filter((collaborator) => cited.has(matchKey.ofCollaborator(collaborator)));
 }
 
-/** @param {{ collaborators: object, executions: object, authorizer: object, logger?: object, clock?: () => Date, newId?: () => string }} deps */
+/**
+ * @param {{ collaborators: object, executions: object, authorizer: object, logger?: object, clock?: () => Date, newId?: () => string,
+ *           employerCodes: () => Promise<Map<string, string>>, realDataGate?: () => Promise<object> }} deps
+ */
 export function createEsocialCheckPreview(deps) {
   return createEsocialPreviewService({
     ...deps,
-    eventReader: syntheticEsocialEventReader,
-    matchKey: TEST_MATCH_BY_REGISTRATION,
+    eventReader: esocialXmlEventReader,
+    matchKey: MATCH_BY_CPF_AND_COMPANY,
     scope: testScopeCitedInUpload,
   });
 }

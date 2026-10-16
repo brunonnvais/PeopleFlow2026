@@ -3,7 +3,8 @@
 
 const NS = 'http://www.esocial.gov.br/schema/evt';
 const SIGNATURE = '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>U0lOVEVUSUNP</SignatureValue></Signature>';
-const EMPLOYER = '<ideEmpregador><tpInsc>1</tpInsc><nrInsc>00000000</nrInsc></ideEmpregador>';
+// b8: raiz de CNPJ fictícia da FIC-01 ("Empresas do grupo" dos testes); outra empresa: troque com employerOf().
+const EMPLOYER = '<ideEmpregador><tpInsc>1</tpInsc><nrInsc>99999991</nrInsc></ideEmpregador>';
 
 export function s2200({ id, cpf, registration, admissionDate, jobTitle, salary }) {
   return `<?xml version="1.0" encoding="UTF-8"?>

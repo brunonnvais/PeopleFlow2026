@@ -30,6 +30,8 @@ import { createLgpdService, lgpdExecutor } from './core/lgpd/lgpd-service.js';
 import { createRestrictedAccessListService, createRestrictedAccessLog } from './core/lgpd/restricted-access.js';
 import { createRetentionJob } from './core/lgpd/retention.js';
 import { createLgpdRoutes } from './http/lgpd-routes.js';
+import { companyExecutor, createCompanyService } from './core/companies/company-service.js';
+import { createCompanyRoutes } from './http/company-routes.js';
 import { createPrismaParameterStore } from './adapters/prisma/prisma-parameter-store.js';
 import { createEsocialRoutes } from './http/esocial-routes.js';
 import { createEsocialCheckPreview } from './esocial-check-preview.js';
@@ -93,6 +95,15 @@ export function composeApp({ prisma, logger, config }) {
   });
   approvals.registerExecutor('lgpd', lgpdExecutor(lgpdService));
   const restrictedAccess = createRestrictedAccessLog({ audit });
+  // b8 (D55; P-107): empresas do grupo (código × raiz do CNPJ) para a chave CPF + código da empresa na checagem eSocial.
+  const companyService = createCompanyService({
+    store: createPrismaParameterStore(context),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  approvals.registerExecutor('companies', companyExecutor(companyService));
   const policies = collaboratorPoliciesFor(config.environment);
   const writeService = policies
     ? createCollaboratorService({
@@ -123,7 +134,14 @@ export function composeApp({ prisma, logger, config }) {
   // F41 fase A: checagem eSocial só na leitura, com o leitor SINTÉTICO (não aprovado para XML real) e políticas de TESTE —
   // por isso só onde existem as políticas de teste do cadastro (development/test). Nos demais ambientes: 503.
   const esocialCheck = writeService
-    ? createEsocialCheckPreview({ collaborators: writeService, executions: createPrismaImportExecutionStore(context), authorizer, logger })
+    ? createEsocialCheckPreview({
+        collaborators: writeService,
+        executions: createPrismaImportExecutionStore(context),
+        authorizer,
+        logger,
+        employerCodes: () => companyService.employerCodes(),
+        realDataGate: () => lgpdService.readiness(),
+      })
     : null;
   const readUser = createCurrentUserReader({ accessStore, credentials, authorizer });
   // A tela mostra o aviso da D10 conforme o servidor (nunca por suposição do navegador): b1 = fila de aprovação.
@@ -232,6 +250,7 @@ export function composeApp({ prisma, logger, config }) {
         logger,
       }),
       createImportRoutes({ ...importPreview, authorizer, logger, restrictedAccess }),
+      createCompanyRoutes({ companyService, authorizer }),
       createLgpdRoutes({ lgpdService, accessList: createRestrictedAccessListService({ audit, authorizer }), authorizer, logger }),
       createEsocialRoutes({ checkService: esocialCheck, authorizer, logger }),
       createApprovalRoutes({

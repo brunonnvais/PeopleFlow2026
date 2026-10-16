@@ -8,7 +8,8 @@ import { EVENT_TYPES, normalizeEsocialEvent, withoutSalaryValues } from './esoci
 import { safeFileName } from '../import/input-contract.js';
 import { defineGrid } from '../grid/grid.js';
 import { createReportService } from '../grid/report.js';
-import { NotFoundError, ValidationError, requirePolicy } from '../shared/errors.js';
+import { NotFoundError, PendingDecisionError, ValidationError, requirePolicy } from '../shared/errors.js';
+import { cnpjRoot } from '../companies/company-service.js';
 
 const MODULE = 'esocial';
 /** Leiaute da checagem em import_executions [DECISÃO TÉCNICA]: guarda só o relatório (P-27: retenção antes de XML real). */
@@ -23,17 +24,34 @@ const DIVERGENCE_MESSAGES = Object.freeze({
   'admission-date-mismatch': 'Data de admissão diferente entre o cadastro e o S-2200 (confira no cadastro e no XML).',
 });
 export const SALARY_PENDING_WARNING = 'S-1200 recebido: comparação de salário pendente (P-28); os valores não são lidos nesta fase.';
-const UNMATCHED_WARNING = 'Evento sem colaborador correspondente no cadastro (classificação em aberto, P-46).';
+const UNMATCHED_WARNING = 'Colaborador não encontrado no cadastro (CPF + empresa); classificação em aberto (P-46).';
+/** b8 (P-107): CNPJ do XML sem código em "Empresas do grupo" — o arquivo não é comparado. A raiz do CNPJ é da empresa (não é dado pessoal). */
+const unknownEmployer = (root) =>
+  root
+    ? `Empresa do XML (CNPJ raiz ${root}) sem código cadastrado em "Empresas do grupo" (P-107); o arquivo não foi comparado.`
+    : 'Evento sem o CNPJ do empregador (ideEmpregador/nrInsc); o arquivo não foi comparado.';
+const unknownVersion = (version) =>
+  `Versão do leiaute ${version ? `não reconhecida (${version})` : 'não identificada'}: o arquivo foi lido; confira (P-29, P-108).`;
+/** b9: origens do envio — XML fictício de teste ou baixado do portal (dado real: exige o registro LGPD completo, b7). */
+export const ESOCIAL_ORIGINS = Object.freeze({
+  synthetic: { label: 'XML fictício de teste', realData: false },
+  'esocial-portal': { label: 'XML baixado do portal do eSocial', realData: true },
+});
 const TERMINATION_OF_ACTIVE_WARNING = 'S-2299 para colaborador ativo ou afastado no cadastro (classificação em aberto, P-46).';
 const repeatedWarning = (first) => `Evento repetido no envio (mesmo Id do arquivo ${first}); considerado uma vez.`;
 
 /** Pendências mostradas em toda checagem (o que a fase A não decide). */
 export const CHECK_PENDING = Object.freeze([
-  { topic: 'Comparação de salário (os valores do S-1200 não são lidos)', question: 'P-28' },
-  { topic: 'Assinatura digital do XML não verificada; versão do leiaute', question: 'P-29' },
+  {
+    topic: 'Comparação de salário só depois de cargos e salários e das faixas (02 e 48, entrega 1.1); valores não são lidos',
+    question: 'P-28',
+  },
+  { topic: 'Assinatura digital do XML não verificada', question: 'P-29' },
   { topic: 'Data de desligamento (o cadastro não guarda)', question: 'P-38' },
   { topic: 'Conjunto comparado: só os colaboradores citados nos arquivos (política de teste)', question: 'P-44' },
-  { topic: 'Correspondência XML × cadastro pela matrícula (política de teste)', question: 'P-45' },
+  { topic: 'Raiz do CNPJ de cada empresa ("Empresas do grupo")', question: 'P-107' },
+  { topic: 'Formato do arquivo baixado e versão do leiaute; só celetista', question: 'P-108' },
+  { topic: 'Função do cadastro comparada com o cargo (nmCargo) do S-2200', question: 'P-109' },
 ]);
 
 export const ESOCIAL_REPORT_GRID = defineGrid({
@@ -77,6 +95,8 @@ export function createEsocialPreviewService({
   clock = () => new Date(),
   newId = randomUUID,
   logger = noopLogger,
+  employerCodes = null, // b8: () => Promise<Map<raiz do CNPJ, código da empresa>> ("Empresas do grupo")
+  realDataGate = null, // b9: () => Promise<{ ready: boolean, missing: string[] }> — registro LGPD completo?
 }) {
   if (typeof eventReader?.read !== 'function') {
     throw new TypeError('Leitor de eventos do eSocial não informado.');
@@ -109,10 +129,33 @@ export function createEsocialPreviewService({
     /**
      * Checa os arquivos enviados. "Checagem eSocial × criar" + "Cadastro de colaboradores × ver" (a comparação lê o cadastro).
      * @param {{ fileName: string, content: string }[]} files
+     * @param {{ origin?: keyof typeof ESOCIAL_ORIGINS }} [options]
      */
-    async check(identity, files) {
+    async check(identity, files, { origin = 'synthetic' } = {}) {
       await authorizer.ensure(identity, MODULE, 'create');
       await authorizer.ensure(identity, 'collaborators', 'view');
+      if (!Object.hasOwn(ESOCIAL_ORIGINS, origin)) {
+        throw new ValidationError('unknown-origin', 'Origem dos arquivos inválida.', { field: 'origem' });
+      }
+
+      // b9: XML do portal é dado real — só com o leitor aprovado e o registro LGPD completo (b7).
+      if (ESOCIAL_ORIGINS[origin].realData) {
+        if (eventReader.approvedForRealData !== true) {
+          throw new PendingDecisionError('real-xml-reader-pending', 'O leitor de XML não está aprovado para arquivos reais.', 'P-29');
+        }
+
+        const readiness = realDataGate ? await realDataGate() : { ready: false, missing: ['registro LGPD'] };
+        if (!readiness.ready) {
+          throw new PendingDecisionError(
+            'real-data-lgpd-pending',
+            `Dados reais só com o registro LGPD completo. Falta: ${readiness.missing.join('; ')}.`,
+            'D56',
+          );
+        }
+      }
+
+      const companies = employerCodes ? await employerCodes() : null;
+      const knownVersions = eventReader.knownVersions ?? null;
       if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES_PER_CHECK) {
         throw new ValidationError('file-count', `Envie de 1 a ${MAX_FILES_PER_CHECK} arquivos XML.`, { field: 'arquivos' });
       }
@@ -127,13 +170,19 @@ export function createEsocialPreviewService({
         }
 
         const { event, error } = readFile(file.content);
+        const root = event ? cnpjRoot(event.employer) : null;
         if (error) {
           items.push({ kind: 'error', registration: null, message: error, file: fileName });
+        } else if (companies && !companies.has(root)) {
+          items.push({ kind: 'error', registration: null, message: unknownEmployer(root), file: fileName });
         } else if (fileOfEvent.has(event.eventId)) {
           items.push({ kind: 'warning', registration: null, message: repeatedWarning(fileOfEvent.get(event.eventId)), file: fileName });
         } else {
           fileOfEvent.set(event.eventId, fileName);
-          events.push(event);
+          events.push(companies ? { ...event, companyCode: companies.get(root) } : event);
+          if (knownVersions && !knownVersions.includes(event.layoutVersion)) {
+            items.push({ kind: 'warning', registration: null, message: unknownVersion(event.layoutVersion), file: fileName });
+          }
         }
       }
 
@@ -176,7 +225,7 @@ export function createEsocialPreviewService({
         id: newId(),
         layout: ESOCIAL_CHECK_LAYOUT,
         fileName: files.length === 1 ? safeFileName(files[0].fileName) : `${files.length} arquivos`,
-        origin: 'synthetic',
+        origin,
         fingerprint: fingerprint.digest('hex'),
         createdBy: identity.userId,
         createdAt: clock().toISOString(),
@@ -192,13 +241,19 @@ export function createEsocialPreviewService({
         warnings: totals.warnings,
         rejected: totals.rejected,
       });
-      return { id: check.id, fileName: check.fileName, totals, pending: CHECK_PENDING };
+      return { id: check.id, fileName: check.fileName, origin: ESOCIAL_ORIGINS[origin].label, totals, pending: CHECK_PENDING };
     },
 
     /** Resumo de uma checagem (só de quem a enviou). */
     async summary(identity, id) {
       const check = await requireOwnCheck(identity, id);
-      return { id: check.id, fileName: check.fileName, totals: check.totals, pending: CHECK_PENDING };
+      return {
+        id: check.id,
+        fileName: check.fileName,
+        origin: ESOCIAL_ORIGINS[check.origin]?.label ?? null,
+        totals: check.totals,
+        pending: CHECK_PENDING,
+      };
     },
 
     /** Itens do relatório (só de quem a enviou). */

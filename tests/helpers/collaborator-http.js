@@ -31,6 +31,8 @@ import { createLgpdService, lgpdExecutor } from '../../src/server/core/lgpd/lgpd
 import { createRestrictedAccessListService, createRestrictedAccessLog } from '../../src/server/core/lgpd/restricted-access.js';
 import { createRetentionJob } from '../../src/server/core/lgpd/retention.js';
 import { createLgpdRoutes } from '../../src/server/http/lgpd-routes.js';
+import { companyExecutor, createCompanyService } from '../../src/server/core/companies/company-service.js';
+import { createCompanyRoutes } from '../../src/server/http/company-routes.js';
 import { createMemoryParameterStore } from '../../src/server/adapters/memory/memory-parameter-store.js';
 import { createMemoryImportExecutionStore } from '../../src/server/adapters/memory/memory-import-execution-store.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
@@ -164,6 +166,29 @@ export async function withCollaboratorServer(
     approvals,
   });
   const restrictedAccess = createRestrictedAccessLog({ audit: world.audit });
+  // b8: empresas do grupo. As duas fictícias do ajudante (FIC-01 e FIC-02) já vêm cadastradas com raízes de CNPJ fictícias.
+  const companyStore = world.track(createMemoryParameterStore());
+  await companyStore.save(
+    {
+      key: 'companies.registry',
+      value: {
+        companies: [
+          { code: 'FIC-01', cnpjRoot: '99999991', name: 'Empresa Fictícia 01' },
+          { code: 'FIC-02', cnpjRoot: '99999992', name: 'Empresa Fictícia 02' },
+        ],
+      },
+      active: true,
+      version: 1,
+    },
+    0,
+  );
+  const companyService = createCompanyService({
+    store: companyStore,
+    authorizer: world.authorizer,
+    gate: gate ?? world.gate,
+    audit: world.audit,
+    transaction: world.transaction,
+  });
   const executions = world.track(createMemoryImportExecutionStore());
   const retentionJob = createRetentionJob({
     executions,
@@ -193,6 +218,7 @@ export async function withCollaboratorServer(
     approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(managers));
     approvals.registerExecutor('users', userAdminExecutor(userService));
     approvals.registerExecutor('lgpd', lgpdExecutor(lgpdService));
+    approvals.registerExecutor('companies', companyExecutor(companyService));
     if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
     if (importPreview.previewEngine) {
       const load = initialLoadExecutor(importPreview.previewEngine);
@@ -248,6 +274,7 @@ export async function withCollaboratorServer(
         logger,
         restrictedAccess,
       }),
+      createCompanyRoutes({ companyService, authorizer: world.authorizer }),
       createLgpdRoutes({
         lgpdService,
         accessList: createRestrictedAccessListService({ audit: world.audit, authorizer: world.authorizer }),
@@ -262,6 +289,8 @@ export async function withCollaboratorServer(
               executions: world.track(createMemoryImportExecutionStore()),
               authorizer: world.authorizer,
               logger,
+              employerCodes: () => companyService.employerCodes(),
+              realDataGate: () => lgpdService.readiness(),
             })
           : null,
         authorizer: world.authorizer,

@@ -7,21 +7,30 @@ import { esocialSamples, FICTITIOUS_CPF } from '../../scripts/lib/esocial-sample
 import { fictitiousCollaborators } from '../../scripts/lib/fictitious-collaborators.js';
 import { isValidCpf } from '../../src/server/core/shared/values.js';
 import { withCollaboratorServer } from './../helpers/collaborator-http.js';
+import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
+import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
 
 const CHECKS = '/api/esocial/checagens';
 const samples = Object.fromEntries(esocialSamples().map((sample) => [sample.folder, sample]));
 const payload = (files) => ({ arquivos: files.map(({ name, bytes }) => ({ nome: name, conteudo: bytes.toString('base64') })) });
 const SALARY_VALUES = ['1234.56', '1234,56', '2345.67', '2345,67', '321.09', '321,09', 'vrRubr', 'vrSalFx'];
-const leaks = (text) => [...SALARY_VALUES, FICTITIOUS_CPF, 'Pessoa Fictícia'].filter((needle) => text.includes(needle));
+const SEED_CPFS = fictitiousCollaborators(30).map(({ input }) => input.cpf);
+const leaks = (text) => [...SALARY_VALUES, FICTITIOUS_CPF, ...SEED_CPFS, 'Pessoa Fictícia'].filter((needle) => text.includes(needle));
 
-/** O cadastro do servidor de teste recebe os 30 colaboradores do seed fictício (F-0009, F-0018 e F-0027 desligados). */
-async function seedRegistry(store) {
+/**
+ * Cadastro do servidor de teste: SÓ os 30 colaboradores do seed fictício (F-0009, F-0018 e F-0027 desligados), com a chave
+ * CPF + empresa (D55). Os colaboradores próprios do ajudante (T-00x) usam os mesmos CPFs fictícios e confundiriam a chave.
+ */
+async function seededStore() {
+  const store = createMemoryCollaboratorStore();
   for (const { input, terminate } of fictitiousCollaborators(30)) {
     await store.insert(
       { id: `seed-${input.registration}`, ...input, status: terminate ? 'terminated' : input.status, version: 1 },
-      input.registration,
+      collaboratorKey(input),
     );
   }
+
+  return store;
 }
 
 async function runCheck({ send, get }, folder) {
@@ -32,12 +41,14 @@ async function runCheck({ send, get }, folder) {
   return { status: 200, body, items: report.itens.map((item) => [item.tipo, item.matricula, item.ocorrencia, item.arquivo]) };
 }
 
-test('F41-TC-040 exemplos: CPF com dígito inválido e matrículas do seed (ou FIC-)', () => {
+test('F41-TC-040 exemplos: CPF do seed fictício (faixa 000.0xx) ou com dígito inválido; matrículas do seed (ou FIC-)', () => {
   assert.equal(isValidCpf(FICTITIOUS_CPF), false);
   for (const sample of esocialSamples()) {
     for (const { bytes } of sample.files) {
       const text = bytes.toString('latin1');
-      for (const cpf of text.match(/<cpfTrab>(\d+)<\/cpfTrab>/g) ?? []) assert.ok(cpf.includes(FICTITIOUS_CPF), sample.folder);
+      for (const [, cpf] of text.matchAll(/<cpfTrab>(\d+)<\/cpfTrab>/g)) {
+        assert.ok(cpf === FICTITIOUS_CPF || (SEED_CPFS.includes(cpf) && cpf.startsWith('0000')), sample.folder);
+      }
       for (const [, registration] of text.matchAll(/<matricula>([^<]+)<\/matricula>/g)) {
         assert.match(registration, /^(F-00\d\d|FIC-\d+)$/, sample.folder);
       }
@@ -48,10 +59,9 @@ test('F41-TC-040 exemplos: CPF com dígito inválido e matrículas do seed (ou F
 test('F41-TC-041 cada cenário da v2.1 dá a divergência esperada; nada gravado; nenhum valor, CPF ou nome sai', async () => {
   await withCollaboratorServer(
     async (server) => {
-      await seedRegistry(server.store);
       const before = JSON.stringify(await server.store.list());
       const results = {};
-      for (const folder of Object.keys(samples).filter((name) => /^0[1-8]-/.test(name))) {
+      for (const folder of Object.keys(samples).filter((name) => /^(0[1-8]|1[2-6])-/.test(name))) {
         results[folder] = await runCheck(server, folder);
       }
 
@@ -86,7 +96,41 @@ test('F41-TC-041 cada cenário da v2.1 dá a divergência esperada; nada gravado
       ]);
       assert.deepEqual(results['07-avisos-p46'].items, [
         ['aviso', 'F-0008', 'S-2299 para colaborador ativo ou afastado no cadastro (classificação em aberto, P-46).', 's2299-F-0008.xml'],
-        ['aviso', null, 'Evento sem colaborador correspondente no cadastro (classificação em aberto, P-46).', 's2200-FIC-9999.xml'],
+        ['aviso', null, 'Colaborador não encontrado no cadastro (CPF + empresa); classificação em aberto (P-46).', 's2200-FIC-9999.xml'],
+      ]);
+      // b8/b9: empresa sem código, mesmo CPF em outra empresa, formato do portal embrulhado (S-1.2), versão nova, não celetista.
+      assert.deepEqual(results['12-empresa-sem-codigo'].items, [
+        [
+          'erro',
+          null,
+          'Empresa do XML (CNPJ raiz 99999999) sem código cadastrado em "Empresas do grupo" (P-107); o arquivo não foi comparado.',
+          's2200-empresa-sem-codigo.xml',
+        ],
+      ]);
+      assert.deepEqual(results['13-mesmo-cpf-outra-empresa'].items, [
+        [
+          'aviso',
+          null,
+          'Colaborador não encontrado no cadastro (CPF + empresa); classificação em aberto (P-46).',
+          's2200-F-0002-outra-empresa.xml',
+        ],
+      ]);
+      assert.deepEqual(results['14-portal-embrulhado-s1-2'].items, []);
+      assert.deepEqual(results['15-versao-desconhecida'].items, [
+        [
+          'aviso',
+          null,
+          'Versão do leiaute não reconhecida (v_S_01_09_00): o arquivo foi lido; confira (P-29, P-108).',
+          's2200-F-0002-versao-nova.xml',
+        ],
+      ]);
+      assert.deepEqual(results['16-nao-celetista'].items, [
+        [
+          'erro',
+          null,
+          'S-2200 sem dados de celetista (infoCeletista): outros regimes ainda não são tratados (P-108).',
+          's2200-F-0002-estatutario.xml',
+        ],
       ]);
       assert.deepEqual(results['08-recusados-por-arquivo'].items, [
         ['erro', null, 'XML com DOCTYPE ou ENTITY não é aceito.', 'xxe-entidade-externa.xml'],
@@ -108,14 +152,13 @@ test('F41-TC-041 cada cenário da v2.1 dá a divergência esperada; nada gravado
 
       assert.deepEqual(leaks(server.lines.join('\n')), [], 'log sem valores, CPF ou nome');
     },
-    { writable: true },
+    { writable: true, store: await seededStore() },
   );
 });
 
 test('F41-TC-042 recusas do envio: codificação, tamanho, quantidade, base64 inválido, tipo e corpo; mensagem clara', async () => {
   await withCollaboratorServer(
     async (server) => {
-      await seedRegistry(server.store);
       const iso = await runCheck(server, '09-codificacao-iso-8859-1');
       assert.equal(iso.status, 400);
       assert.equal(iso.body.error, 'O arquivo "s2200-iso-8859-1.xml" não está em UTF-8. Salve o XML em UTF-8.');
@@ -155,7 +198,7 @@ test('F41-TC-042 recusas do envio: codificação, tamanho, quantidade, base64 in
       const withBom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), samples['01-sem-divergencia'].files[0].bytes]);
       assert.equal((await server.send('POST', CHECKS, 'dp', payload([{ name: 'bom.xml', bytes: withBom }]))).status, 200);
     },
-    { writable: true },
+    { writable: true, store: await seededStore() },
   );
 });
 
@@ -181,8 +224,7 @@ test('F41-TC-043 permissões com os 5 perfis: só o DP envia e vê; 403 ANTES de
 
 test('F41-TC-044 só "Checagem eSocial — ver": não envia (403); checagem de outra pessoa → 404, mesmo com "criar"', async () => {
   await withCollaboratorServer(
-    async ({ send, get, world, store }) => {
-      await seedRegistry(store);
+    async ({ send, get, world }) => {
       const { id } = await (await send('POST', CHECKS, 'dp', payload(samples['04-funcao-diferente'].files))).json();
       await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'esocial', action: 'view' });
       assert.equal((await send('POST', CHECKS, 'rh', payload(samples['04-funcao-diferente'].files))).status, 403);
@@ -192,7 +234,7 @@ test('F41-TC-044 só "Checagem eSocial — ver": não envia (403); checagem de o
       const summary = await (await get(`${CHECKS}/${id}`, 'dp')).json();
       assert.equal(summary.totais.divergencias, 1);
     },
-    { writable: true },
+    { writable: true, store: await seededStore() },
   );
 });
 
@@ -208,8 +250,7 @@ test('F41-TC-045 fora de development/test: 503 para o DP; 403 para quem não tem
 
 test('F41-TC-046 nome do arquivo não confiável: sem caminho; no CSV, nome que começa com "=" sai neutralizado', async () => {
   await withCollaboratorServer(
-    async ({ send, get, store }) => {
-      await seedRegistry(store);
+    async ({ send, get }) => {
       const [s2200] = samples['04-funcao-diferente'].files;
       const sent = await (await send('POST', CHECKS, 'dp', payload([{ name: 'C:\\pasta\\=1+1.xml', bytes: s2200.bytes }]))).json();
       assert.equal(sent.arquivo, '=1+1.xml');
@@ -221,6 +262,6 @@ test('F41-TC-046 nome do arquivo não confiável: sem caminho; no CSV, nome que 
         '',
       ]);
     },
-    { writable: true },
+    { writable: true, store: await seededStore() },
   );
 });

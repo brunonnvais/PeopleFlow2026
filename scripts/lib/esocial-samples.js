@@ -1,13 +1,19 @@
-// F41 fase A — XML FICTÍCIOS de eventos do eSocial gerados pelo projeto (nenhum dado real; estrutura mínima do leiaute S-1.x
-// usada pelo leitor sintético). CPF sempre com dígito INVÁLIDO; empregador e valores inventados; matrículas do seed
-// fictício de desenvolvimento (fictitious-collaborators.js). Um cenário (pasta) por divergência da v2.1, um sem
-// divergência e os de recusa. Os valores do S-1200 existem só para o XML ser completo: o sistema os descarta (P-72).
+// F41 / b8+b9 — XML FICTÍCIOS de eventos do eSocial gerados pelo projeto, no formato do portal (namespace do leiaute,
+// assinatura fictícia; também embrulhado e na versão S-1.2). Nenhum dado real: CPF e empresa dos colaboradores do seed
+// fictício (fictitious-collaborators.js: CPFs na faixa fictícia 000.0xx), raízes de CNPJ fictícias das empresas FIC-01 e
+// FIC-02 ("Empresas do grupo" de dev/teste), valores inventados. Um cenário (pasta) por divergência, um sem divergência e
+// os de recusa. Os valores do S-1200 existem só para o XML ser completo: o sistema os descarta (P-72).
 import { fictitiousCollaborators } from './fictitious-collaborators.js';
+
+/** b8: raízes de CNPJ FICTÍCIAS das empresas do seed (cadastradas em "Empresas do grupo" em dev/teste). */
+export const FICTITIOUS_EMPLOYERS = Object.freeze({ 'FIC-01': '99999991', 'FIC-02': '99999992' });
+/** Raiz de CNPJ fictícia SEM código em "Empresas do grupo" (cenário de recusa). */
+export const UNKNOWN_EMPLOYER = '99999999';
 
 /** CPF fictício com dígito verificador inválido (nunca pertence a ninguém). */
 export const FICTITIOUS_CPF = '12345678900';
 const NS = 'http://www.esocial.gov.br/schema/evt';
-const EMPLOYER = '<ideEmpregador><tpInsc>1</tpInsc><nrInsc>00000000</nrInsc></ideEmpregador>';
+const employerXml = (root) => `<ideEmpregador><tpInsc>1</tpInsc><nrInsc>${root}</nrInsc></ideEmpregador>`;
 const SIGNATURE = '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>RklDVElDSU8=</SignatureValue></Signature>';
 const seed = Object.fromEntries(fictitiousCollaborators(30).map(({ input }) => [input.registration, input]));
 const shiftDay = (iso) => {
@@ -16,17 +22,28 @@ const shiftDay = (iso) => {
   return date.toISOString().slice(0, 10);
 };
 
-function s2200({ id, registration, admissionDate, jobTitle, padding = '' }) {
+function s2200({
+  id,
+  registration,
+  admissionDate,
+  jobTitle,
+  cpf = FICTITIOUS_CPF,
+  employer = FICTITIOUS_EMPLOYERS['FIC-01'],
+  version = 'v_S_01_03_00',
+  regime,
+  padding = '',
+}) {
+  const regimeXml = regime ?? `<infoCeletista><dtAdm>${admissionDate}</dtAdm></infoCeletista>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
-<eSocial xmlns="${NS}/evtAdmissao/v_S_01_03_00">
+<eSocial xmlns="${NS}/evtAdmissao/${version}">
   <evtAdmissao Id="${id}">
     <ideEvento><indRetif>1</indRetif><tpAmb>2</tpAmb></ideEvento>
-    ${EMPLOYER}
-    <trabalhador><cpfTrab>${FICTITIOUS_CPF}</cpfTrab><nmTrab>Pessoa Fictícia</nmTrab></trabalhador>
+    ${employerXml(employer)}
+    <trabalhador><cpfTrab>${cpf}</cpfTrab><nmTrab>Pessoa Fictícia</nmTrab></trabalhador>
     <vinculo>
       <matricula>${registration}</matricula>
       <tpRegTrab>1</tpRegTrab>
-      <infoRegimeTrab><infoCeletista><dtAdm>${admissionDate}</dtAdm></infoCeletista></infoRegimeTrab>
+      <infoRegimeTrab>${regimeXml}</infoRegimeTrab>
       <infoContrato>
         <nmCargo>${jobTitle}</nmCargo>
         <CBOCargo>000000</CBOCargo>
@@ -39,13 +56,13 @@ function s2200({ id, registration, admissionDate, jobTitle, padding = '' }) {
 `;
 }
 
-function s2299({ id, registration, terminationDate = '2026-09-30' }) {
+function s2299({ id, registration, terminationDate = '2026-09-30', cpf = FICTITIOUS_CPF, employer = FICTITIOUS_EMPLOYERS['FIC-01'] }) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <eSocial xmlns="${NS}/evtDeslig/v_S_01_03_00">
   <evtDeslig Id="${id}">
     <ideEvento><indRetif>1</indRetif><tpAmb>2</tpAmb></ideEvento>
-    ${EMPLOYER}
-    <ideVinculo><cpfTrab>${FICTITIOUS_CPF}</cpfTrab><matricula>${registration}</matricula></ideVinculo>
+    ${employerXml(employer)}
+    <ideVinculo><cpfTrab>${cpf}</cpfTrab><matricula>${registration}</matricula></ideVinculo>
     <infoDeslig><mtvDeslig>02</mtvDeslig><dtDeslig>${terminationDate}</dtDeslig></infoDeslig>
   </evtDeslig>
   ${SIGNATURE}
@@ -53,13 +70,13 @@ function s2299({ id, registration, terminationDate = '2026-09-30' }) {
 `;
 }
 
-function s1200({ id, registration, period = '2026-09' }) {
+function s1200({ id, registration, period = '2026-09', cpf = FICTITIOUS_CPF, employer = FICTITIOUS_EMPLOYERS['FIC-01'] }) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <eSocial xmlns="${NS}/evtRemun/v_S_01_03_00">
   <evtRemun Id="${id}">
     <ideEvento><indRetif>1</indRetif><indApuracao>1</indApuracao><perApur>${period}</perApur><tpAmb>2</tpAmb></ideEvento>
-    ${EMPLOYER}
-    <ideTrabalhador><cpfTrab>${FICTITIOUS_CPF}</cpfTrab></ideTrabalhador>
+    ${employerXml(employer)}
+    <ideTrabalhador><cpfTrab>${cpf}</cpfTrab></ideTrabalhador>
     <dmDev>
       <ideDmDev>D1</ideDmDev><codCateg>101</codCateg>
       <infoPerApur><ideEstabLot><tpInsc>1</tpInsc><nrInsc>00000000000000</nrInsc><codLotacao>L1</codLotacao>
@@ -75,9 +92,28 @@ function s1200({ id, registration, period = '2026-09' }) {
 `;
 }
 
+/** CPF e empresa (raiz do CNPJ) do colaborador do seed: a chave da checagem (D55). */
+const keyOf = (registration) => ({ cpf: seed[registration].cpf, employer: FICTITIOUS_EMPLOYERS[seed[registration].companyCode] });
+
 /** S-2200 igual ao cadastro do seed (ou com função/data trocadas). */
 const admissionOf = (registration, id, overrides = {}) =>
-  s2200({ id, registration, admissionDate: seed[registration].admissionDate, jobTitle: seed[registration].jobFunction, ...overrides });
+  s2200({
+    id,
+    registration,
+    admissionDate: seed[registration].admissionDate,
+    jobTitle: seed[registration].jobFunction,
+    ...keyOf(registration),
+    ...overrides,
+  });
+
+/** b9: "embrulho" genérico com recibo, como um pacote de download (formato a confirmar com o DP, P-108). */
+const wrapped = (xml) =>
+  `<?xml version="1.0" encoding="UTF-8"?>
+<pacoteDownloadFicticio>
+  <evento>${xml.replace(/^<\?xml[^>]*>\s*/, '')}</evento>
+  <recibo><nrRecibo>1.1.0000000000000000001</nrRecibo></recibo>
+</pacoteDownloadFicticio>
+`;
 
 const utf8 = (text) => Buffer.from(text, 'utf8');
 const file = (name, text) => ({ name, bytes: utf8(text) });
@@ -92,14 +128,14 @@ export function esocialSamples() {
       files: [
         file('s2200-F-0002.xml', admissionOf('F-0002', 'ID-FIC-01-A')),
         file('s2200-F-0009.xml', admissionOf('F-0009', 'ID-FIC-01-B')),
-        file('s2299-F-0009.xml', s2299({ id: 'ID-FIC-01-C', registration: 'F-0009' })),
+        file('s2299-F-0009.xml', s2299({ id: 'ID-FIC-01-C', registration: 'F-0009', ...keyOf('F-0009') })),
       ],
     },
     {
       folder: '02-admitido-sem-s2200',
       description: 'Só o S-1200 de F-0003 (sem o S-2200 dele).',
       expected: 'Divergência "Admitido sem S-2200" (F-0003) e aviso de salário pendente (P-28).',
-      files: [file('s1200-F-0003.xml', s1200({ id: 'ID-FIC-02-A', registration: 'F-0003' }))],
+      files: [file('s1200-F-0003.xml', s1200({ id: 'ID-FIC-02-A', registration: 'F-0003', ...keyOf('F-0003') }))],
     },
     {
       folder: '03-desligado-sem-s2299',
@@ -125,20 +161,20 @@ export function esocialSamples() {
       expected: 'Nenhuma divergência; aviso "comparação de salário pendente (P-28)". Nenhum valor aparece.',
       files: [
         file('s2200-F-0006.xml', admissionOf('F-0006', 'ID-FIC-06-A')),
-        file('s1200-F-0006.xml', s1200({ id: 'ID-FIC-06-B', registration: 'F-0006' })),
+        file('s1200-F-0006.xml', s1200({ id: 'ID-FIC-06-B', registration: 'F-0006', ...keyOf('F-0006') })),
       ],
     },
     {
       folder: '07-avisos-p46',
-      description: 'S-2200 de FIC-9999 (fora do cadastro); S-2200 e S-2299 de F-0008 (ativo no cadastro).',
-      expected: 'Avisos P-46: evento sem colaborador no cadastro e S-2299 para colaborador ativo.',
+      description: 'S-2200 de um CPF fora do cadastro (FIC-9999); S-2200 e S-2299 de F-0008 (ativo no cadastro).',
+      expected: 'Avisos P-46: colaborador não encontrado (CPF + empresa) e S-2299 para colaborador ativo.',
       files: [
         file(
           's2200-FIC-9999.xml',
           s2200({ id: 'ID-FIC-07-A', registration: 'FIC-9999', admissionDate: '2024-01-10', jobTitle: 'Porteiro' }),
         ),
         file('s2200-F-0008.xml', admissionOf('F-0008', 'ID-FIC-07-B')),
-        file('s2299-F-0008.xml', s2299({ id: 'ID-FIC-07-C', registration: 'F-0008' })),
+        file('s2299-F-0008.xml', s2299({ id: 'ID-FIC-07-C', registration: 'F-0008', ...keyOf('F-0008') })),
       ],
     },
     {
@@ -158,7 +194,7 @@ export function esocialSamples() {
         ),
         file(
           'evento-nao-suportado-s2206.xml',
-          `<?xml version="1.0" encoding="UTF-8"?>\n<eSocial xmlns="${NS}/evtAltContratual/v_S_01_03_00"><evtAltContratual Id="ID-FIC-08-X">${EMPLOYER}</evtAltContratual></eSocial>\n`,
+          `<?xml version="1.0" encoding="UTF-8"?>\n<eSocial xmlns="${NS}/evtAltContratual/v_S_01_03_00"><evtAltContratual Id="ID-FIC-08-X">${employerXml(FICTITIOUS_EMPLOYERS['FIC-01'])}</evtAltContratual></eSocial>\n`,
         ),
         file('xml-malformado.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<eSocial><evtAdmissao Id="ID-FIC-08-Y">\n'),
         file('s2200-F-0002.xml', admissionOf('F-0002', 'ID-FIC-08-A')),
@@ -197,6 +233,48 @@ export function esocialSamples() {
       files: Array.from({ length: 51 }, (_, index) =>
         file(`s2200-${String(index + 1).padStart(2, '0')}.xml`, admissionOf('F-0002', `ID-FIC-11-${index + 1}`)),
       ),
+    },
+    {
+      folder: '12-empresa-sem-codigo',
+      description: 'S-2200 com a raiz de CNPJ 99999999, que não está em "Empresas do grupo".',
+      expected: 'Arquivo recusado: "Empresa do XML (CNPJ raiz 99999999) sem código cadastrado em Empresas do grupo (P-107)".',
+      files: [file('s2200-empresa-sem-codigo.xml', admissionOf('F-0002', 'ID-FIC-12-A', { employer: UNKNOWN_EMPLOYER }))],
+    },
+    {
+      folder: '13-mesmo-cpf-outra-empresa',
+      description: 'S-2200 com o CPF de F-0002 (da FIC-01), mas com o CNPJ da FIC-02: a chave é CPF + empresa (D55).',
+      expected: 'Aviso: colaborador não encontrado no cadastro (CPF + empresa). Nenhuma divergência para F-0002.',
+      files: [
+        file(
+          's2200-F-0002-outra-empresa.xml',
+          admissionOf('F-0002', 'ID-FIC-13-A', {
+            employer: FICTITIOUS_EMPLOYERS[seed['F-0002'].companyCode === 'FIC-01' ? 'FIC-02' : 'FIC-01'],
+          }),
+        ),
+      ],
+    },
+    {
+      folder: '14-portal-embrulhado-s1-2',
+      description: 'S-2200 de F-0002 na versão S-1.2, dentro de um pacote com recibo (como o download do portal, P-108).',
+      expected: 'Lido normalmente: nenhuma divergência, nenhum aviso.',
+      files: [file('pacote-s2200-F-0002-s1-2.xml', wrapped(admissionOf('F-0002', 'ID-FIC-14-A', { version: 'v_S_01_02_00' })))],
+    },
+    {
+      folder: '15-versao-desconhecida',
+      description: 'S-2200 de F-0002 com uma versão de leiaute que o sistema não conhece (v_S_01_09_00).',
+      expected: 'Lido, com aviso "Versão do leiaute não reconhecida" (P-29, P-108).',
+      files: [file('s2200-F-0002-versao-nova.xml', admissionOf('F-0002', 'ID-FIC-15-A', { version: 'v_S_01_09_00' }))],
+    },
+    {
+      folder: '16-nao-celetista',
+      description: 'S-2200 de F-0002 sem infoCeletista (regime estatutário fictício).',
+      expected: 'Arquivo recusado: "S-2200 sem dados de celetista … (P-108)".',
+      files: [
+        file(
+          's2200-F-0002-estatutario.xml',
+          admissionOf('F-0002', 'ID-FIC-16-A', { regime: '<infoEstatutario><dtExercicio>2024-01-10</dtExercicio></infoEstatutario>' }),
+        ),
+      ],
     },
   ];
 }

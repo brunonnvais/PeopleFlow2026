@@ -100,6 +100,18 @@ export function presentChanges(request, viewer = {}) {
     ];
   }
 
+  if (request.module === 'companies') {
+    // b8: empresa do grupo (código, raiz do CNPJ e nome).
+    const fields = [
+      ['code', 'Código da empresa'],
+      ['cnpjRoot', 'Raiz do CNPJ'],
+      ['name', 'Nome'],
+    ];
+    return fields
+      .filter(([field]) => before === null || before?.[field] !== after?.[field])
+      .map(([field, label]) => ({ campo: label, antes: before === null ? null : text(before?.[field]), depois: text(after?.[field]) }));
+  }
+
   if (request.module === 'lgpd') {
     // b7: base legal (rótulos do art. 7º), retenção do tratamento ou retenção das linhas das prévias e cargas.
     const bases = (codes) =>

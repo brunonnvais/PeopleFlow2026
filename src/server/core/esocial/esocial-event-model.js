@@ -53,6 +53,7 @@ export function normalizeEsocialEvent(input) {
     type,
     eventId: text(event.eventId, 'eventId'),
     employer: optionalText(event.employer, 'employer'),
+    layoutVersion: optionalText(event.layoutVersion, 'layoutVersion'), // b9: versão do leiaute (P-29)
     signatureVerified: event.signatureVerified === true,
     cpf: text(event.cpf, 'cpf'),
   };
@@ -97,10 +98,16 @@ export function normalizeEsocialEvent(input) {
 export function eventReferences(event) {
   if (event.type === 'S-1200') {
     const registrations = [...new Set(event.items.map((item) => item.registration))];
-    return registrations.map((registration) => ({ cpf: event.cpf, registration, employer: event.employer }));
+    return registrations.map((registration) => ({
+      cpf: event.cpf,
+      registration,
+      employer: event.employer,
+      companyCode: event.companyCode ?? null,
+    }));
   }
 
-  return [{ cpf: event.cpf, registration: event.registration, employer: event.employer }];
+  // b8 (D55): companyCode = código da empresa do cadastro, achado pela raiz do CNPJ do XML ("Empresas do grupo").
+  return [{ cpf: event.cpf, registration: event.registration, employer: event.employer, companyCode: event.companyCode ?? null }];
 }
 
 /**

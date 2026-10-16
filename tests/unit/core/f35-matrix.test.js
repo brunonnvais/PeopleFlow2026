@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 30 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 32 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    30,
+    32,
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
@@ -47,6 +47,8 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'collaborators:edit',
     'collaborators:export',
     'collaborators:view',
+    'companies:edit',
+    'companies:view',
     'esocial:create',
     'esocial:view',
     'imports:approve',
@@ -75,6 +77,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'approvals-hr', action: 'approve' }, // já tinha (b1, D51)
       { module: 'cost-center-managers', action: 'view' }, // já tinha (b1, P-89)
       ...['view', 'create', 'approve'].map((action) => ({ module: 'imports', action })), // já tinha (b4, 6.8 C7)
+      { module: 'companies', action: 'view' }, // já tinha (b8, P-107)
       { module: 'collaborators', action: 'export' }, // nova
       { module: 'audit', action: 'view' }, // nova
     ], // "parâmetros × editar" foi desmarcada → retirada
@@ -214,6 +217,8 @@ test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × 
     { module: 'imports', action: 'view' },
     { module: 'imports', action: 'create' },
     { module: 'imports', action: 'approve' },
+    { module: 'companies', action: 'view' },
+    { module: 'companies', action: 'edit' },
     { module: 'esocial', action: 'view' },
     { module: 'esocial', action: 'create' },
     { module: 'salary', action: 'view' },

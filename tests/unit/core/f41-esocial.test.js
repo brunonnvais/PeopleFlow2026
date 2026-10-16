@@ -2,12 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { parseXml } from '../../../src/server/adapters/esocial-xml/synthetic-xml-reader.js';
+import { parseXml } from '../../../src/server/adapters/esocial-xml/esocial-xml-reader.js'; // b9: leitor real (@xmldom/xmldom)
 import {
   APPROVED_FOR_REAL_ESOCIAL_XML,
   parseEsocialEvent,
-  syntheticEsocialEventReader,
-} from '../../../src/server/adapters/esocial-xml/synthetic-esocial-reader.js';
+  esocialXmlEventReader,
+} from '../../../src/server/adapters/esocial-xml/esocial-xml-reader.js';
 import { normalizeEsocialEvent } from '../../../src/server/core/esocial/esocial-event-model.js';
 import { compareRegistryWithEsocial } from '../../../src/server/core/esocial/esocial-comparison.js';
 import { createEsocialCheckService } from '../../../src/server/core/esocial/esocial-check-service.js';
@@ -141,7 +141,7 @@ async function setup() {
     authorizer: world.authorizer,
     gate: world.gate,
     audit: world.audit,
-    eventReader: syntheticEsocialEventReader,
+    eventReader: esocialXmlEventReader,
     environment: 'test',
     matchKey: MATCH_BY_REGISTRATION,
     comparisonScope: WHOLE_REGISTRY,
@@ -149,7 +149,7 @@ async function setup() {
   return { world, service, eventStore, collaboratorStore, collaborators, dp };
 }
 
-test('F41-TC-001 lê os XML sintéticos S-2200, S-2299 e S-1200 (assinatura presente, não verificada)', () => {
+test('F41-TC-001 leitor real (b9) lê S-2200, S-2299 e S-1200 de exemplo (versão do leiaute; assinatura presente, não verificada)', () => {
   const admission = parseEsocialEvent(fixture('s2200-admissao-sintetica.xml'));
   assert.deepEqual(
     { ...admission },
@@ -157,6 +157,7 @@ test('F41-TC-001 lê os XML sintéticos S-2200, S-2299 e S-1200 (assinatura pres
       type: 'S-2200',
       eventId: 'ID1000000000000002026010100000000000001',
       employer: '00000000',
+      layoutVersion: 'S-1.3', // b9: versão do leiaute pelo namespace
       hasSignature: true,
       signatureVerified: false,
       cpf: '11111111111',
@@ -191,10 +192,11 @@ test('F41-TC-002 XML seguro: DOCTYPE/ENTITY recusados; malformado recusado; enti
 
   assert.throws(() => parseXml(`<a>${'x'.repeat(2_000_001)}</a>`), { code: 'xml-too-large' });
   const parsed = parseXml('<ns:raiz xmlns:ns="u" ns:id="1"><!-- c --><ns:v>a &amp; b &#65;<![CDATA[<c>]]></ns:v><vazio/></ns:raiz>');
-  assert.equal(parsed.name, 'raiz');
-  assert.equal(parsed.attributes.id, '1');
-  assert.equal(parsed.children[0].text, 'a & b A<c>');
-  assert.equal(parsed.children[1].name, 'vazio');
+  assert.equal(parsed.localName, 'raiz');
+  assert.equal(parsed.getAttributeNS('u', 'id'), '1');
+  const [value, empty] = [...parsed.childNodes].filter((node) => node.nodeType === 1);
+  assert.equal(value.textContent, 'a & b A<c>');
+  assert.equal(empty.localName, 'vazio');
 });
 
 test('F41-TC-003 evento não suportado, elemento obrigatório ausente e data inválida: erro sem o valor', () => {
@@ -373,7 +375,7 @@ test('F41-TC-011 conjunto comparado é política obrigatória (P-44): sem ela o 
     authorizer: world.authorizer,
     gate: world.gate,
     audit: world.audit,
-    eventReader: syntheticEsocialEventReader,
+    eventReader: esocialXmlEventReader,
     environment: 'test',
   };
   assert.throws(
@@ -389,7 +391,7 @@ test('F41-TC-011 conjunto comparado é política obrigatória (P-44): sem ela o 
     authorizer: scenario.authorizer,
     gate: scenario.gate,
     audit: scenario.audit,
-    eventReader: syntheticEsocialEventReader,
+    eventReader: esocialXmlEventReader,
     environment: 'test',
     matchKey: MATCH_BY_REGISTRATION,
     salaryPolicy: SALARY_POLICY,
@@ -408,8 +410,8 @@ test('F41-TC-012 XML: referência a caractere inválido, controle, aninhamento e
   }
 
   assert.throws(() => parseXml('<a>'.repeat(100) + '</a>'.repeat(100)), { code: 'xml-too-deep' });
-  assert.equal(parseXml('<x:a xmlns:x="u"></x:a>').name, 'a');
-  assert.equal(Object.getPrototypeOf(parseXml('<a __proto__="x"/>').attributes), null);
+  assert.equal(parseXml('<x:a xmlns:x="u"></x:a>').localName, 'a');
+  assert.equal(parseXml('<a __proto__="x"/>').getAttribute('__proto__'), 'x'); // atributo é dado, nunca protótipo
 });
 
 test('F41-TC-013 eventos sem correspondência aparecem uma vez; S-1200 sem itens não é descartado', () => {
@@ -431,9 +433,9 @@ test('F41-TC-013 eventos sem correspondência aparecem uma vez; S-1200 sem itens
   assert.deepEqual(result.unmatchedEvents.map((event) => event.eventId).sort(), ['ID-M', 'ID-V']);
 });
 
-test('F41-TC-016 fronteira XML: o leitor sintético é marcado como não aprovado para XML real; o núcleo funciona sem XML', async () => {
-  assert.equal(APPROVED_FOR_REAL_ESOCIAL_XML, false);
-  assert.equal(syntheticEsocialEventReader.approvedForRealData, false);
+test('F41-TC-016 fronteira XML: o leitor real (b9) é marcado como aprovado; o núcleo funciona sem XML', async () => {
+  assert.equal(APPROVED_FOR_REAL_ESOCIAL_XML, true);
+  assert.equal(esocialXmlEventReader.approvedForRealData, true);
 
   // Um leitor qualquer (aqui, JSON) que entregue o evento normalizado basta: o comparador não depende do XML.
   const { world, eventStore, collaborators, dp } = await setup();
@@ -542,7 +544,8 @@ test('F41-TC-019 leitor não aprovado para XML real só monta em development/tes
     comparisonScope: WHOLE_REGISTRY,
   };
   for (const environment of ['production', undefined, 'Test']) {
-    assert.throws(() => createEsocialCheckService({ ...deps, eventReader: syntheticEsocialEventReader, environment }), /não aprovado/);
+    const unapproved = { approvedForRealData: false, read: parseEsocialEvent }; // um leitor não aprovado continua recusado
+    assert.throws(() => createEsocialCheckService({ ...deps, eventReader: unapproved, environment }), /não aprovado/);
   }
 
   const approved = { approvedForRealData: true, read: () => ({}) };

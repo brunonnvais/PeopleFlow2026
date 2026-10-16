@@ -38,9 +38,12 @@ const toApiColumn = (column) => ({
   ...(column.options ? { opcoes: column.options.map((option) => ({ valor: option.value, rotulo: option.label })) } : {}),
 });
 
-const toApiSummary = ({ id, fileName, totals, pending }) => ({
+const ESOCIAL_ORIGIN_HEADERS = Object.freeze({ ficticio: 'synthetic', portal: 'esocial-portal' });
+
+const toApiSummary = ({ id, fileName, origin, totals, pending }) => ({
   id,
   arquivo: fileName,
+  origem: origin ?? null, // b9: XML fictício de teste ou baixado do portal
   totais: {
     arquivos: totals.files,
     eventos: Object.fromEntries(Object.entries(totals.events).map(([type, count]) => [EVENT_LABELS[type], count])),
@@ -117,7 +120,11 @@ export function createEsocialRoutes({ checkService, authorizer, logger }) {
       return;
     }
 
-    const result = await checkService.check(identity, await readFiles(request, response));
+    // b9: origem declarada (cabeçalho X-Origem): XML fictício (padrão) ou baixado do portal (dado real: o núcleo exige o
+    // leitor aprovado e o registro LGPD completo).
+    const origin = ESOCIAL_ORIGIN_HEADERS[request.headers['x-origem'] ?? 'ficticio'];
+    if (!origin) throw new ValidationError('unknown-origin', 'Origem dos arquivos inválida.', { field: 'origem' });
+    const result = await checkService.check(identity, await readFiles(request, response), { origin });
     // Log técnico: quem e contagens; nunca o conteúdo, o CPF, valores ou nomes de arquivo.
     logger.info('Checagem eSocial: enviada.', {
       userId: identity.userId,

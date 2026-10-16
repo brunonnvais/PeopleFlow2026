@@ -86,6 +86,11 @@ export const INITIAL_GRANTS = Object.freeze([
   // está o encarregado (Antonio Tadeu), confirma (aprova) e vê a trilha de acesso a dado restrito.
   ...grants('ADMIN', 'lgpd', ['view', 'edit'], 'D56; P-103'),
   ...grants('DIRETORIA', 'lgpd', ['view', 'approve'], 'D56; P-103'),
+  // b8 (P-107 [DECISÃO NECESSÁRIA]; assunção provisória): o DP mantém as empresas do grupo (código × CNPJ); RH e ADMIN
+  // consultam. Toda alteração passa pela dupla checagem (o RH aprova, D51).
+  ...grants('DP', 'companies', ['view', 'edit'], 'D55; P-107'),
+  ...grants('RH', 'companies', ['view'], 'D55; P-107'),
+  ...grants('ADMIN', 'companies', ['view'], 'D55; P-107'),
   // "Salário × ver" (S1): nenhum grupo no seed — os membros iniciais são definidos pelo Tadeu antes de 04/11 (S6).
 ]);
 
