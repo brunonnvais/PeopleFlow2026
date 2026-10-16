@@ -54,7 +54,10 @@ import { createUserRoutes } from './http/user-routes.js';
  * Em qualquer outro ambiente: null → a escrita do cadastro fica indisponível (falha fechada) até a decisão.
  */
 function collaboratorPoliciesFor(environment) {
-  return DIRECT_GATE_ENVIRONMENTS.includes(environment) ? { keyOf: collaboratorKey, unitRequired: false } : null;
+  // b10: a homologação usa as mesmas políticas: chave CPF + empresa (D55, decidida) e unidade opcional (P-34 em aberto).
+  return DIRECT_GATE_ENVIRONMENTS.includes(environment) || environment === 'homologacao'
+    ? { keyOf: collaboratorKey, unitRequired: false }
+    : null;
 }
 
 /**
@@ -219,6 +222,7 @@ export function composeApp({ prisma, logger, config }) {
   });
 
   const app = createApp({
+    environmentInfo: { environment: config.environment, version: config.version ?? null },
     logger,
     trustProxy: config.trustProxy,
     apiRoutes: [

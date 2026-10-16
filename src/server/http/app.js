@@ -30,7 +30,7 @@ const sendJson = (response, status, body) => response.status(status).type(JSON_T
  *   apiRoutes: rotas de módulo em /api/ (middlewares Express), depois da sessão e da proteção de origem.
  *   trustProxy: de quem aceitar X-Forwarded-For para obter o IP do cliente (padrão: só do próprio servidor, como o Nginx local).
  */
-export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy = 'loopback', apiRoutes = [] }) {
+export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy = 'loopback', apiRoutes = [], environmentInfo = null }) {
   const app = express();
   app.disable('x-powered-by');
   app.disable('etag');
@@ -78,6 +78,14 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy =
     const { path } = response.locals;
     if (path === '/health/live') {
       sendJson(response, 200, { status: 'ok' });
+    } else if (path === '/api/ambiente') {
+      // b10: público (vale até no login): a tela mostra a faixa da homologação com a versão. Nada sensível.
+      const environment = environmentInfo?.environment ?? null;
+      sendJson(response, 200, {
+        ambiente: environment,
+        faixa: environment === 'homologacao' ? 'HOMOLOGAÇÃO' : null,
+        versao: environment === 'homologacao' ? (environmentInfo?.version ?? 'versão não informada') : null,
+      });
     } else if (path.startsWith('/api/')) {
       // Recurso de API inexistente (padrão da casa: prefixo /api/).
       sendJson(response, 404, { error: 'Recurso não encontrado.' });

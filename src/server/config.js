@@ -2,7 +2,9 @@
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] formato das variáveis até o padrão da casa (docs/padrao-imobgest-pendente.md).
 import { assertDatabaseMatchesEnvironment } from './db-guard.js';
 
-const ENVIRONMENTS = new Set(['development', 'test', 'production']);
+const ENVIRONMENTS = new Set(['development', 'test', 'homologacao', 'production']);
+/** b10: versão em uso (a tag aprovada), mostrada na faixa da homologação. Só caracteres de nome de tag. */
+const VERSION = /^[A-Za-z0-9._/-]{1,80}$/;
 
 /**
  * Lê e valida a configuração. Falha cedo, sem expor valores secretos na mensagem.
@@ -13,7 +15,7 @@ export function loadConfig(env = process.env) {
   // "development" (que, por exemplo, aceitaria o portão D10 que aplica direto). Falha fechada.
   const environment = env.PF_ENV;
   if (!ENVIRONMENTS.has(environment)) {
-    throw new Error(`PF_ENV ausente ou inválido: use development, test ou production.`);
+    throw new Error(`PF_ENV ausente ou inválido: use development, test, homologacao ou production.`);
   }
 
   const port = parsePort(env.PF_HTTP_PORT ?? '5080', 'PF_HTTP_PORT');
@@ -37,11 +39,17 @@ export function loadConfig(env = process.env) {
 
   // Origem pública (ex.: https://peopleflow.exemplo): com ela, a proteção CSRF compara a origem completa.
   const publicOrigin = env.PF_PUBLIC_ORIGIN ? parseOrigin(env.PF_PUBLIC_ORIGIN) : null;
+  // b10: a homologação roda atrás do proxy HTTPS da rede interna — o endereço público é obrigatório e precisa ser https.
+  if (environment === 'homologacao' && !publicOrigin?.startsWith('https://')) {
+    throw new Error('Homologação exige PF_PUBLIC_ORIGIN com https:// (o endereço do proxy na rede interna).');
+  }
+
+  const version = env.PF_VERSION && VERSION.test(env.PF_VERSION) ? env.PF_VERSION : null;
   // De quem aceitar X-Forwarded-For (IP real do cliente atrás do Nginx). Padrão: só do próprio servidor (loopback).
   const trustProxy = env.PF_TRUST_PROXY || 'loopback';
 
   const auth = Object.freeze({ jwtSecret, sessionMinutes: 30, maxSessionHours: 10, publicOrigin });
-  return Object.freeze({ environment, port, database, auth, trustProxy });
+  return Object.freeze({ environment, port, database, auth, trustProxy, version });
 }
 
 function parseOrigin(value) {

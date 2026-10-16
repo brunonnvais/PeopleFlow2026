@@ -11,7 +11,7 @@ import { ValidationError } from '../core/shared/errors.js';
  * b5 (L4, L7): enquanto a senha precisa ser trocada, só estas chamadas passam (o resto responde 403). A data simulada
  * (só existe em desenvolvimento/teste, ADMIN) também passa: avançar 90 dias vence a senha do próprio ADMIN.
  */
-const ALLOWED_DURING_PASSWORD_CHANGE = new Set(['/api/usuarios/me', '/api/logout', '/api/senha', '/api/dev/relogio']);
+const ALLOWED_DURING_PASSWORD_CHANGE = new Set(['/api/usuarios/me', '/api/logout', '/api/senha', '/api/dev/relogio', '/api/ambiente']);
 
 /** Prefixo __Host-: só aceito com Secure, Path=/ e sem Domain — outro subdomínio não consegue gravar nem trocar o cookie. */
 export const SESSION_COOKIE = '__Host-pf_session';

@@ -50,6 +50,7 @@
 
   /* Layout (guia, seção 4) */
   --pf-header-height: 64px;
+  --pf-env-banner: 0px; /* b10: altura da faixa da homologação (0 fora dela) */
   --pf-sidebar-width: 256px;
   --pf-content-padding: 24px;
   --pf-radius-control: 6px; /* 4-6 px em controles */

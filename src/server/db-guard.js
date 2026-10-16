@@ -11,7 +11,7 @@ export function isTestDatabaseName(name) {
 
 /**
  * Lança se o banco não corresponder ao ambiente.
- * @param {'development'|'test'|'production'} environment
+ * @param {'development'|'test'|'homologacao'|'production'} environment
  * @param {string} databaseName
  */
 export function assertDatabaseMatchesEnvironment(environment, databaseName) {
@@ -25,6 +25,15 @@ export function assertDatabaseMatchesEnvironment(environment, databaseName) {
 
   if (environment !== 'test' && isTestDatabaseName(databaseName)) {
     throw abort(`ambiente '${environment}' não pode usar banco de teste '${databaseName}'`);
+  }
+
+  // b10: a homologação usa SÓ o banco próprio (pf_homolog), nunca o de desenvolvimento, de teste ou de produção.
+  if (environment === 'homologacao' && !/^pf_homolog(_[a-z0-9]+)?$/.test(databaseName)) {
+    throw abort(`homologação exige o banco pf_homolog; recebido '${databaseName}'`);
+  }
+
+  if (environment !== 'homologacao' && /^pf_homolog/.test(databaseName)) {
+    throw abort(`ambiente '${environment}' não pode usar o banco da homologação '${databaseName}'`);
   }
 
   if (environment === 'production' && /_dev$/.test(databaseName)) {

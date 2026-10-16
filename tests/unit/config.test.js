@@ -35,3 +35,21 @@ test('PF_ENV é obrigatório: sem ele a configuração não carrega (nunca cai e
   assert.throws(() => loadConfig({ PF_ENV: '', PF_DB_NAME: 'peopleflow_dev' }), /PF_ENV ausente ou inválido/);
   assert.throws(() => loadConfig({ PF_ENV: 'Development', PF_DB_NAME: 'peopleflow_dev' }), /PF_ENV ausente ou inválido/);
 });
+
+test('B10-TC-001 homologação: exige PF_PUBLIC_ORIGIN https e o banco pf_homolog; versão só com caracteres de tag', () => {
+  const base = { PF_ENV: 'homologacao', PF_DB_NAME: 'pf_homolog', PF_PUBLIC_ORIGIN: 'https://peopleflow-homolog.interno:8443' };
+  const config = loadConfig({ ...base, PF_VERSION: 'checkpoint/m0-b10-homologacao-approved' });
+  assert.deepEqual(
+    [config.environment, config.auth.publicOrigin, config.version],
+    ['homologacao', 'https://peopleflow-homolog.interno:8443', 'checkpoint/m0-b10-homologacao-approved'],
+  );
+  assert.throws(() => loadConfig({ ...base, PF_PUBLIC_ORIGIN: undefined }), /exige PF_PUBLIC_ORIGIN com https/);
+  assert.throws(() => loadConfig({ ...base, PF_PUBLIC_ORIGIN: 'http://maquina:8080' }), /exige PF_PUBLIC_ORIGIN com https/);
+  assert.equal(loadConfig({ ...base, PF_VERSION: '<script>' }).version, null);
+  for (const name of ['peopleflow_dev', 'pf_test_x', 'peopleflow']) {
+    assert.throws(() => loadConfig({ ...base, PF_DB_NAME: name }), /ABORTADO/, name);
+  }
+
+  assert.throws(() => loadConfig({ PF_ENV: 'development', PF_DB_NAME: 'pf_homolog' }), /não pode usar o banco da homologação/);
+  assert.throws(() => loadConfig({ PF_ENV: 'production', PF_DB_NAME: 'pf_homolog' }), /não pode usar o banco da homologação/);
+});

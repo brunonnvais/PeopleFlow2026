@@ -248,7 +248,27 @@ window.addEventListener('popstate', () => sessionChecked && render());
  * Verifica a sessão no servidor e mostra a tela pedida (ou o login).
  * @param {string} [path] destino explícito (ex.: volta após o login); sem ele, o endereço ATUAL depois da verificação.
  */
+/** b10: faixa da homologação (fixa, com a versão), mostrada uma vez, antes do login. Sem resposta, nada muda. */
+let environmentShown = false;
+async function showEnvironment() {
+  if (environmentShown) return;
+  environmentShown = true;
+  try {
+    const response = await fetch('/api/ambiente', { credentials: 'same-origin', headers: { accept: 'application/json' } });
+    const info = response.ok ? await response.json() : null;
+    if (!info?.faixa) return;
+    const banner = el('div', { class: 'pf-env-banner', role: 'note' }, [
+      `${info.faixa} — ambiente de teste${info.versao ? ` · versão ${info.versao}` : ''}`,
+    ]);
+    document.body.prepend(banner);
+    document.documentElement.style.setProperty('--pf-env-banner', '32px');
+  } catch {
+    // Sem conexão: a tela de erro de conexão já aparece no start().
+  }
+}
+
 async function start(path, { focus = false } = {}) {
+  await showEnvironment();
   try {
     currentUser = await fetchCurrentUser();
   } catch {

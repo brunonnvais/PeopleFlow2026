@@ -99,7 +99,7 @@ h1 {
 /* Header (guia, seção 5): fixo, 64 px, identidade à esquerda, ações globais à direita. */
 .pf-header {
   position: fixed;
-  inset: 0 0 auto 0;
+  inset: var(--pf-env-banner) 0 auto 0;
   z-index: 30;
   display: flex;
   align-items: center;
@@ -156,7 +156,7 @@ h1 {
    vermelho institucional da casa). */
 .pf-sidebar {
   position: fixed;
-  top: var(--pf-header-height);
+  top: calc(var(--pf-header-height) + var(--pf-env-banner));
   bottom: 0;
   left: 0;
   z-index: 20;
@@ -178,7 +178,7 @@ h1 {
    transparente interceptando cliques — lição B13). O Header continua acessível. */
 .pf-backdrop {
   position: fixed;
-  inset: var(--pf-header-height) 0 0 0;
+  inset: calc(var(--pf-header-height) + var(--pf-env-banner)) 0 0 0;
   z-index: 15;
   background: var(--pf-overlay);
 }
@@ -221,7 +221,7 @@ h1 {
 }
 
 .pf-main {
-  padding: calc(var(--pf-header-height) + 1rem) 1rem 1.5rem;
+  padding: calc(var(--pf-header-height) + var(--pf-env-banner) + 1rem) 1rem 1.5rem;
 }
 
 .pf-main:focus {
@@ -406,7 +406,8 @@ h1 {
 
   .pf-main {
     margin-left: var(--pf-sidebar-width);
-    padding: calc(var(--pf-header-height) + var(--pf-content-padding)) var(--pf-content-padding) var(--pf-content-padding);
+    padding: calc(var(--pf-header-height) + var(--pf-env-banner) + var(--pf-content-padding)) var(--pf-content-padding)
+      var(--pf-content-padding);
   }
 }
 
@@ -1521,4 +1522,29 @@ body[data-layout='login'] .pf-main {
   .pf-grid-table .pf-grid-secondary {
     display: none;
   }
+}
+
+/* b10 — Faixa da homologação: fixa no topo de TODAS as telas (inclusive o login), com a versão; não fecha. */
+.pf-env-banner {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 32px;
+  padding: 0 1rem;
+  background: #8a5a00;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body[data-layout='login'] .pf-main {
+  padding-top: calc(var(--pf-env-banner) + 1.5rem);
 }

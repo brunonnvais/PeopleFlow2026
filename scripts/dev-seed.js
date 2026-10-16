@@ -10,8 +10,9 @@ import { seedFictitiousUsers } from './lib/fictitious-users.js';
 import { seedFictitiousCompanies } from './lib/fictitious-collaborators.js';
 
 const config = loadConfig();
-if (config.environment !== 'development') {
-  console.error('ABORTADO: o seed de usuários fictícios só roda com PF_ENV=development.');
+// b10: também na homologação (primeiro acesso de quem administra; senha própria do .env da homologação).
+if (config.environment !== 'development' && config.environment !== 'homologacao') {
+  console.error('ABORTADO: o seed de usuários fictícios só roda com PF_ENV=development ou homologacao.');
   process.exit(1);
 }
 
