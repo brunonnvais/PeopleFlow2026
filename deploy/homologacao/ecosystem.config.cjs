@@ -1,3 +1,4 @@
+/* global __dirname -- arquivo CommonJS lido pelo PM2 */
 // b10 — PM2 (padrão da casa) para a homologação. Roda da pasta da cópia da homologação, parada numa tag aprovada; a versão
 // mostrada na faixa vem da tag (git describe --exact-match). Se a pasta não estiver numa tag, o processo NÃO sobe.
 const { execSync } = require('node:child_process');
