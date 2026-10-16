@@ -45,3 +45,43 @@ test('2. fora da homologação (este ambiente de teste) a faixa não aparece', a
   await expect(page.locator('.pf-login-card')).toBeVisible();
   await expect(page.locator('.pf-env-banner')).toHaveCount(0);
 });
+
+// QA b10 (item 2): criar usuário sem e-mail responde 503. Erro do servidor NUNCA é tratado como sessão expirada: a tela
+// mostra a mensagem e a sessão continua. Só 401 (ou 403 "troca-de-senha") leva ao login.
+const NO_MAIL = { error: 'Envio de e-mail ainda não configurado neste ambiente (D53).', pergunta: null };
+
+async function fillNewUser(page) {
+  await page.getByRole('navigation').getByRole('link', { name: 'Usuários', exact: true }).click();
+  await page.getByRole('link', { name: 'Novo usuário' }).click();
+  await page.getByLabel('E-mail corporativo').fill('e2e.b10.sem-email@empresa.example');
+  await page.getByLabel('Departamento Pessoal (DP)').check();
+}
+
+test('3. criar usuário com 503 (sem e-mail): mostra a mensagem, fica na tela e a sessão continua', async ({ page }) => {
+  await page.route('**/api/usuarios', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 503, json: NO_MAIL }) : route.continue(),
+  );
+  await page.goto('/login');
+  await signIn(page, 'e2e.admin');
+  await fillNewUser(page);
+  await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
+  await expect(page.getByText(NO_MAIL.error)).toBeVisible();
+  await expect(page).toHaveURL(/\/usuarios\/novo$/);
+  await page.getByRole('navigation').getByRole('link', { name: 'Usuários', exact: true }).click();
+  await expect(page).toHaveURL(/\/usuarios$/);
+  await expect(page.locator('.pf-login-card')).toHaveCount(0);
+});
+
+test('4. "Sair" em outra aba encerra a sessão das duas: o envio seguinte recebe 401 e leva ao login (comportamento esperado)', async ({
+  page,
+}) => {
+  await page.goto('/login');
+  await signIn(page, 'e2e.admin');
+  await fillNewUser(page);
+  const other = await page.context().newPage(); // mesma sessão (mesmo cookie), como uma segunda aba
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Sair' }).click();
+  await expect(other).toHaveURL(/\/login$/);
+  await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
+  await expect(page.locator('.pf-login-card')).toBeVisible();
+});

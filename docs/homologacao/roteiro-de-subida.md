@@ -18,7 +18,7 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
 
 | # | O que o TI entrega | Precisa chegar até | Para quê | Se atrasar |
 |---|---|---|---|---|
-| T1 | **Máquina ou servidor** dedicado, ligado 24 h nos dias de teste: Windows 10/11 Pro ou Server, 4 núcleos, 8 GB de RAM, 40 GB livres, **sem suspensão automática** | **27/10** | Rodar a homologação (rodar dados reais no computador do Bruno não é recomendado) | Teste de 04/11 com dados fictícios na máquina do Bruno (Seção 11 da v2.4) |
+| T1 | **Máquina ou servidor** dedicado, ligado 24 h nos dias de teste: Windows 10/11 Pro ou Server, 4 núcleos, 8 GB de RAM, 40 GB livres, **sem suspensão automática** | **27/10** | Rodar a homologação (rodar dados reais no computador do Bruno não é recomendado) | Teste de 04/11 com dados fictícios na máquina do Bruno (Especificação Funcional v2.4, `PeopleFlow_Especificacao_Funcional_v2.4.pdf`, Seção 11) |
 | T2 | **Nome fixo na rede interna** (ex.: `peopleflow-homolog`) e **IP fixo** | 27/10 | Endereço dos testadores e do certificado | Idem |
 | T3 | **Certificado HTTPS** para esse nome (da autoridade interna da empresa, preferível) **ou** autorização para usar o mkcert, com a raiz instalada pelo TI nas máquinas dos testadores (seção 3.4) | 27/10 | Conexão segura; o login exige HTTPS | Idem |
 | T4 | **Regra de firewall**: entrada **só na TCP 8443**, só da rede interna (perfil de domínio/privado). Nada para 5090 nem 3311 | 27/10 | Só o proxy HTTPS fica visível na rede | Idem |
@@ -168,6 +168,27 @@ sistema.
   - Com a chave errada ou o arquivo alterado, a cópia **não abre**: é o esperado.
 - **Retenção LGPD** (P-104): roda sozinha ao iniciar e a cada 24 h. Cada execução fica na trilha.
 
+**Contas do banco e permissões mínimas:**
+
+| Conta | Usada por | Permissões | Por quê |
+|---|---|---|---|
+| `PF_DB_USER` (criada pelo `mysql-init/01-pf-homolog.sh`) | Aplicação e migrações | `ALL PRIVILEGES ON pf_homolog.*`, e nada fora desse banco | As migrações criam tabelas, índices, chaves e triggers; a aplicação lê e grava. **Não** consegue criar outro banco: `CREATE DATABASE pf_homolog_restauracao` é recusado (conferido na cópia local em 16/10) |
+| `root` do MySQL do container (`MYSQL_ROOT_PASSWORD`) | `homolog-backup.js` (backup, conferir, restaurar), sempre por `docker exec` na própria máquina | Todas | O `conferir` cria e apaga o banco temporário `pf_homolog_restauracao`. O `restaurar` apaga e recria o `pf_homolog`. Os triggers da trilha têm `DEFINER` da conta da aplicação, e recriá-los com outra conta exige o privilégio `SET_ANY_DEFINER` |
+
+- Na cópia local, o `conferir` e o `restaurar` rodaram como `root`, porque o script usa essa conta.
+- A senha do `root` só vai para o processo do `docker exec`, pela variável de ambiente; nunca aparece na linha de
+  comando.
+- **Endurecimento recomendado ao TI**: o container cria o `root` também para `'%'`, o que o deixa acessível em
+  127.0.0.1:3311 a partir da própria máquina. Para que o `root` só funcione **dentro** do container (por `docker
+  exec`), acrescentar `MYSQL_ROOT_HOST: localhost` ao `environment` do `docker-compose.homolog.yml` **antes** de criar o
+  volume. Isso vale só para um volume novo.
+- **Alternativa sem `root`**, se o TI preferir: uma conta `pf_backup` com
+  - `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, PROCESS` em `pf_homolog.*`;
+  - `ALL` em `pf_homolog_restauracao.*`;
+  - `SET_ANY_DEFINER` global.
+  O `restaurar` dessa forma exige também `ALL` em `pf_homolog.*`. O script hoje usa o `root`, e trocar de conta é
+  uma mudança pequena, a pedir.
+
 ## 8. Conferência antes de qualquer acesso (Bruno)
 **De outra máquina da rede:**
 - [ ] `https://<nome-da-maquina>:8443` abre **sem aviso de certificado**;
@@ -189,9 +210,14 @@ sistema.
 - [ ] a primeira cópia cifrada e o `conferir` passam (seção 7).
 
 **Amostra de log, depois do primeiro teste** (e de novo depois da primeira carga real):
-- [ ] procurar CPF, valores e senhas nos logs. Os dois comandos devem responder **0**:
-  - `Select-String -Path logs\*.log -Pattern '\d{3}\.?\d{3}\.?\d{3}-?\d{2}' | Measure-Object`;
-  - `Select-String -Path logs\*.log -Pattern 'R\$ ?\d','salari','senha','password' | Measure-Object`.
+- [ ] procurar CPF, valores e senhas nos logs. Os três comandos devem responder **Count 0**:
+  - CPF, com limites que excluem dígito, letra e hífen. Só limitar por dígito ainda pega 11 dígitos dentro do id de
+    correlação (UUID em hexadecimal), como apareceu na cópia local:
+    `Select-String -Path logs\*.log -Pattern '(?<![0-9A-Za-z-])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![0-9A-Za-z])' | Measure-Object`;
+  - valores em reais: `Select-String -Path logs\*.log -Pattern 'R\$\s?\d' | Measure-Object`;
+  - senha, salário ou segredo **com valor** (nome seguido de `:` ou `=`), para não pegar rotas como
+    `/api/senha` e `/api/senha/esqueci` no log de acesso:
+    `Select-String -Path logs\*.log -Pattern '(senha|password|salari\w*|secret|token)"?\s*[:=]' | Measure-Object`.
 - [ ] abrir as 50 últimas linhas e conferir a olho. O log de acesso grava só método, caminho (sem a query string),
   status, tempo e id de correlação.
 - Anotar a data e o resultado aqui: __/__/____ · ______.
@@ -202,7 +228,14 @@ sistema.
 **Atualizar:**
 1. `pm2 stop peopleflow-homolog`.
 2. Cópia de segurança **antes** de atualizar: `scripts/homolog-backup.js backup` (seção 7). Anotar o nome do arquivo.
-3. `git fetch`, depois `git checkout checkpoint/<nova>-approved`. Sem remoto: `git fetch peopleflow.bundle` antes.
+3. Trazer a versão nova:
+   - Com remoto: `git fetch --tags`, depois `git checkout checkpoint/<nova>-approved`.
+   - Sem remoto: o bundle é **gerado de novo a cada versão** na máquina do Bruno (`git bundle create peopleflow.bundle
+     --all`), porque o anterior não tem a tag nova. Na homologação:
+     `git fetch <caminho>\peopleflow.bundle "+refs/tags/*:refs/tags/*" "+refs/heads/*:refs/heads/*"`. Sem esse
+     refspec, o `git fetch` não garante trazer a tag nova. Depois:
+     `git checkout checkpoint/<nova>-approved`.
+   - Conferir com `git describe --tags --exact-match`: deve mostrar a tag nova.
 4. `npm ci`, depois `npx prisma generate`, depois `node --env-file=.env scripts/db-migrate.js`.
 5. `pm2 start deploy/homologacao/ecosystem.config.cjs --update-env`, e conferir a versão na faixa.
 
@@ -229,6 +262,11 @@ sistema.
 - Ao fim da homologação:
   - remover a regra de firewall;
   - remover a raiz do mkcert das máquinas dos testadores, se usada;
+    - **atenção ao HSTS de 1 ano:** o navegador lembra que o nome da homologação só aceita HTTPS válido;
+    - depois que a raiz sai, esse nome fica **bloqueado** no Chrome e no Edge dessas máquinas, sem opção de "continuar
+      mesmo assim", até o HSTS vencer;
+    - para reaproveitar o nome, usar um certificado de autoridade confiável ou limpar o HSTS do nome em cada navegador
+      (`chrome://net-internals/#hsts` ou `edge://net-internals/#hsts` → "Delete domain security policies").
   - inativar todos os usuários;
   - guardar a última cópia cifrada com o TI pelo prazo da retenção;
   - apagar o volume do banco (`docker compose ... down -v`) **só** depois da autorização do Tadeu.
