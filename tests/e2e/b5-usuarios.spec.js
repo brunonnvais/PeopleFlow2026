@@ -268,3 +268,37 @@ test('6. inativar o usuário: vira pedido; aprovado, a sessão dele cai na próx
     await user.close();
   }
 });
+
+test('7. data simulada: a leitura inicial que chega atrasada não apaga o que foi digitado nem desfaz o "Aplicar"', async ({ page }) => {
+  // Instabilidade vista no CI de 16/10 (teste 4): o GET inicial respondeu depois do "Aplicar" e voltou o campo para 0.
+  let releaseInitialRead;
+  const initialReadHeld = new Promise((resolve) => {
+    releaseInitialRead = resolve;
+  });
+  await page.route('**/api/dev/relogio', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch(); // o servidor responde já (data real, 0)…
+    await initialReadHeld; // …mas a resposta só chega à tela depois do "Aplicar"
+    return route.fulfill({ response });
+  });
+  await signIn(page, 'e2e.admin');
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto('/ferramentas-de-teste');
+  try {
+    await page.getByLabel('Dias à frente (0 = data real)').fill('3');
+    await page.getByRole('button', { name: 'Aplicar' }).click();
+    await expect(page.getByText(/3 dias à frente/)).toBeVisible();
+    const initialRead = page.waitForResponse(
+      (response) => response.url().endsWith('/api/dev/relogio') && response.request().method() === 'GET',
+    );
+    releaseInitialRead();
+    await initialRead;
+    await expect(page.getByLabel('Dias à frente (0 = data real)')).toHaveValue('3');
+    await expect(page.getByText(/3 dias à frente/)).toBeVisible();
+  } finally {
+    releaseInitialRead();
+    await page.getByLabel('Dias à frente (0 = data real)').fill('0');
+    await page.getByRole('button', { name: 'Aplicar' }).click();
+    await expect(page.getByText('Data real (nenhum avanço).')).toBeVisible();
+  }
+});

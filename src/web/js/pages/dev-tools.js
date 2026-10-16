@@ -27,16 +27,22 @@ export function devToolsPage({ user }) {
   const clockInfo = el('p', { role: 'status' }, ['Carregando…']);
   const days = el('input', { id: 'pf-relogio-dias', type: 'number', min: '0', max: '400', step: '1', value: '0' });
   const apply = el('button', { type: 'button', class: 'pf-button' }, ['Aplicar']);
-  const showClock = (data) => {
+  let edited = false; // a leitura inicial chega depois: não apaga o que a pessoa digitou nem desfaz um "Aplicar" já enviado
+  days.addEventListener('input', () => {
+    edited = true;
+  });
+  const showClock = (data, { initial = false } = {}) => {
+    if (initial && edited) return;
     days.value = String(data.dias);
     clockInfo.textContent =
       data.dias === 0
         ? 'Data real (nenhum avanço).'
         : `Regras de senha usando a data simulada: ${new Date(data.dataSimulada).toLocaleString('pt-BR')} (${data.dias} dias à frente).`;
   };
-  requestJson('GET', '/api/dev/relogio').then(({ status: code, body }) => code === 200 && showClock(body));
+  requestJson('GET', '/api/dev/relogio').then(({ status: code, body }) => code === 200 && showClock(body, { initial: true }));
   apply.addEventListener('click', async () => {
     status.clear();
+    edited = true;
     const { status: code, body } = await requestJson('PUT', '/api/dev/relogio', { dias: Number(days.value) });
     if (code === 200) showClock(body);
     else status.error(body?.error ?? 'Não foi possível mudar a data simulada.');
