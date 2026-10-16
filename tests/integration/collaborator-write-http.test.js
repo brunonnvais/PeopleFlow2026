@@ -95,7 +95,9 @@ test('F39-TC-060 MySQL: cadastrar, editar e desligar viram pedidos; aprovados pe
     assert.equal(await count('collaborators', `WHERE id = '${id}' AND status = 'terminated' AND version = 3`), 1);
     // create, update e terminate do colaborador, cada um na mesma transação da aprovação; e 2 itens por pedido (envio e decisão).
     assert.equal(await count('audit_entries', "WHERE entity_type = 'collaborator'"), 3);
-    assert.equal((await count('audit_entries')) - auditBefore, 9);
+    // b7: visualizações do CPF sem máscara (o RH abrindo o pedido) entram na trilha à parte (restricted-access, P-105).
+    const views = await count('audit_entries', "WHERE entity_type = 'restricted-access'");
+    assert.equal((await count('audit_entries')) - auditBefore - views, 9);
     const [entry] = await database.prisma.$queryRawUnsafe(
       "SELECT CAST(context AS CHAR) AS c, actor_user_id AS a FROM audit_entries WHERE entity_type = 'collaborator' AND operation = 'terminate'",
     );
