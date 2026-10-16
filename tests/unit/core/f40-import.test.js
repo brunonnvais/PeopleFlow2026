@@ -689,7 +689,7 @@ test('B3-TC-010 Excel com as regras do CSV: número do Excel na data, CPF numér
   assert.deepEqual(
     preview.report.map((item) => [item.line, item.column, item.code]),
     [
-      [5, 'nome', 'formula-error'],
+      [5, 'nome', 'formula-no-value'],
       [6, 'empresa', 'merged-cell'],
       [7, 'empresa', 'merged-cell'],
     ],

@@ -104,7 +104,7 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
         ['07-so-cabecalho.csv', 400, /não tem linhas de dados/],
         ['09-acima-de-10000-linhas.csv', 400, /10\.001 linhas de dados; o limite é 10\.000/],
         ['10-acima-de-1-mb.csv', 413, /passa de 1 MB/],
-        ['14-excel-antigo.xls', 400, /formato antigo do Excel \(\.xls\)/],
+        ['14-excel-antigo.xls', 400, /^Formato \.xls não aceito\. Abra no Excel e salve como \.xlsx\.$/],
       ]) {
         const response = await send(name);
         assert.equal(response.status, status, name);
@@ -136,7 +136,7 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
         [
           [3, 'empresa', 'Célula mesclada'],
           [4, 'empresa', 'Célula mesclada'],
-          [5, 'função', 'Fórmula sem valor calculado ou com erro'],
+          [5, 'função', 'Fórmula sem valor calculado — abra no Excel, salve e envie de novo.'],
           [6, 'centro de custo', 'Célula com erro do Excel (ex.'],
         ],
       );

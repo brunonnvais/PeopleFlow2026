@@ -110,6 +110,13 @@ test('2. 1º acesso pelo e-mail: só a troca de senha; política recusa senha fr
     await page.getByRole('button', { name: 'Trocar a senha' }).click();
     await expect(page.locator('.pf-form-summary')).toContainText('12');
     await expect(page.locator('.pf-form-summary')).toContainText(/A nova senha não atende a \d+ regras:/); // QA do b5
+    // Embaixo do campo, a PRIMEIRA regra violada (ajuste 4); marcadores das regras alinhados ao texto.
+    await expect(page.locator('#pf-senha-nova-erro')).toHaveText('A senha precisa ter pelo menos 12 caracteres.');
+    expect(
+      await page
+        .locator('.pf-password-rules')
+        .evaluate((list) => [getComputedStyle(list).listStylePosition, getComputedStyle(list).textAlign]),
+    ).toEqual(['outside', 'left']);
 
     await page.getByLabel('Nova senha', { exact: true }).fill(FIRST);
     await page.getByLabel('Repita a nova senha').fill(FIRST);
@@ -227,6 +234,10 @@ test('6. inativar o usuário: vira pedido; aprovado, a sessão dele cai na próx
     await expect(page).toHaveURL(/\/$/);
     await page.goto(`/usuarios?busca=${encodeURIComponent(email)}`);
     await page.getByRole('link', { name: `Visualizar ${email}` }).click();
+    // "Voltar aos usuários" separado de "Inativar usuário" (ajuste 4).
+    const backLink = await page.getByRole('link', { name: '‹ Voltar aos usuários' }).boundingBox();
+    const deactivate = await page.getByRole('button', { name: 'Inativar usuário' }).boundingBox();
+    expect(deactivate.x - (backLink.x + backLink.width)).toBeGreaterThanOrEqual(12);
     // Confirmação no diálogo (QA do b5): foco em Cancelar; Esc cancela sem enviar.
     await page.getByRole('button', { name: 'Inativar usuário' }).click();
     await expect(page.locator('dialog[open]').getByRole('button', { name: 'Cancelar' })).toBeFocused();

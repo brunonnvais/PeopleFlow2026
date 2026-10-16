@@ -90,8 +90,9 @@ export function importUploadPage({ user, navigate }) {
       return;
     }
 
-    // Só o CSV precisa ser UTF-8; a planilha é conferida pelo servidor (o formato é decidido pelos bytes, não pelo nome).
-    if (!/\.xlsx$/i.test(file.name) && !(await isUtf8(file))) {
+    // Só o CSV precisa ser UTF-8; planilhas (.xlsx, e o .xls antigo, recusado com mensagem própria) são conferidas pelo
+    // servidor, que decide o formato pelos bytes, não pelo nome.
+    if (!/\.xlsx?$/i.test(file.name) && !(await isUtf8(file))) {
       status.error('Salve o arquivo como CSV UTF-8.');
       return;
     }
@@ -425,13 +426,16 @@ export function importReviewPage(id, { navigate, takeFlash }) {
         : []),
     ]);
 
-    const columns = [...REVIEW_COLUMNS, ['Conferência', (row) => checkText(row.conferencia)]];
-    const rows = data.linhas.map((row) => {
-      const cells = columns.map(([label, value], index) =>
-        el('td', { 'data-label': label, class: index === 0 ? 'pf-grid-principal' : '' }, [value(row)]),
-      );
+    // QA do b3/b4: cada linha é um cartão — em tela larga, os campos em duas linhas e as ações sempre visíveis à direita
+    // (sem rolagem lateral em 1366 px); no celular, empilhado. Rótulo e valor separados (nada de cabeçalhos colados).
+    const items = data.linhas.map((row) => {
+      const fields = el('dl', { class: 'pf-review-fields' });
+      for (const [label, value] of REVIEW_COLUMNS.slice(1)) {
+        fields.append(el('div', { class: 'pf-review-field' }, [el('dt', {}, [label]), el('dd', {}, [value(row)])]));
+      }
+
+      const buttons = [];
       if (data.podeConferir) {
-        const buttons = [];
         if (row.conferencia?.correta !== false && row.conferencia?.correta !== true) {
           const ok = el('button', { type: 'button', class: 'pf-button pf-button--confirm pf-button--small' }, [
             'Correta',
@@ -463,32 +467,28 @@ export function importReviewPage(id, { navigate, takeFlash }) {
           });
           buttons.push(wrong);
         }
-
-        cells.push(el('td', { 'data-label': 'Conferir', class: 'pf-grid-actions' }, buttons));
       }
 
-      return el('tr', { id: `pf-conferencia-linha-${row.linha}` }, cells);
+      const state = row.conferencia ? (row.conferencia.correta ? 'correta' : 'errada') : 'pendente';
+      return el('li', { class: 'pf-review-item', id: `pf-conferencia-linha-${row.linha}`, 'data-state': state }, [
+        el('div', { class: 'pf-review-head' }, [
+          el('h3', { class: 'pf-review-title' }, [`Linha ${row.linha}`]),
+          el('p', { class: 'pf-review-check' }, [checkText(row.conferencia)]),
+        ]),
+        fields,
+        ...(buttons.length > 0 ? [el('div', { class: 'pf-review-actions' }, buttons)] : []),
+      ]);
     });
-    const table = el('table', { class: 'pf-grid-table' }, [
-      el('caption', { class: 'pf-visually-hidden' }, [`Linhas para conferir: ${data.linhas.length}.`]),
-      el('thead', {}, [
-        el(
-          'tr',
-          {},
-          [...columns, ...(data.podeConferir ? [['Conferir']] : [])].map(([label]) => el('th', { scope: 'col' }, [label])),
-        ),
-      ]),
-      el('tbody', {}, rows),
-    ]);
+    const list = el('ol', { class: 'pf-review-list', 'aria-label': `Linhas para conferir: ${data.linhas.length}` }, items);
 
     body.replaceChildren(
       actions,
       summary,
       ...notes,
-      el('section', { class: 'pf-grid', 'aria-labelledby': 'pf-conferencia-linhas' }, [
+      el('section', { class: 'pf-block', 'aria-labelledby': 'pf-conferencia-linhas' }, [
         el('h2', { id: 'pf-conferencia-linhas' }, [data.conferirTodas ? 'Todas as linhas novas' : 'Amostra sorteada']),
         el('p', { class: 'pf-muted' }, [LINE_HINT]),
-        el('div', { class: 'pf-grid-table-wrap' }, [table]),
+        list,
       ]),
       wrongDialog,
     );

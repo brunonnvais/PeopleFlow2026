@@ -22,5 +22,19 @@ export function buildXlsx(rows, { merges = [], date1904 = false, extraSheets = {
 export const formula = (expression, value) =>
   value === undefined ? { t: 'n', f: expression } : { t: typeof value === 'number' ? 'n' : 's', f: expression, v: value };
 
+/**
+ * Troca o XML da 1ª aba (ex.: célula com fórmula sem valor salvo, como gravam outros programas; a SheetJS não escreve isso).
+ * @param {Buffer} bytes @param {(xml: string) => string} transform
+ */
+export function withSheetXml(bytes, transform) {
+  const container = XLSX.CFB.read(bytes, { type: 'buffer' });
+  const entry = XLSX.CFB.find(
+    container,
+    container.FullPaths.find((path) => path.endsWith('worksheets/sheet1.xml')),
+  );
+  entry.content = Buffer.from(transform(Buffer.from(entry.content).toString('utf8')));
+  return XLSX.CFB.write(container, { type: 'buffer', fileType: 'zip' });
+}
+
 /** Número com formato de data (como o Excel guarda uma data digitada). */
 export const dateCell = (serial) => ({ t: 'n', v: serial, z: 'dd/mm/yyyy' });

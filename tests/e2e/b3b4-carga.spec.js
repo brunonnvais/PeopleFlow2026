@@ -71,10 +71,18 @@ test('1. Excel com as regras do CSV: mesclagem, fórmula sem valor e #N/D são e
   await signIn(page, 'e2e.dp');
   await uploadFile(page, sample('12-excel-mesclada-formula-e-erro.xlsx'));
   await expect(page.getByText('Célula mesclada: desfaça a mesclagem para cada linha ter o próprio valor.').first()).toBeVisible();
-  await expect(page.getByText('Fórmula sem valor calculado ou com erro: corrija no Excel e salve de novo.')).toBeVisible();
+  await expect(page.getByText('Fórmula sem valor calculado — abra no Excel, salve e envie de novo.')).toBeVisible();
   await expect(page.getByText('Célula com erro do Excel (ex.: #N/D).')).toBeVisible();
   await expect(page.locator('.pf-import-commit-off')).toContainText('O arquivo tem linhas com erro');
   await expect(page.getByRole('button', { name: 'Enviar a carga para conferência' })).toHaveCount(0);
+
+  // Ajuste 2: .xls antigo com a mensagem certa (não a de CSV UTF-8).
+  await page.goto('/importacoes/colaboradores');
+  await page
+    .getByLabel('Planilha (.xlsx) ou arquivo CSV')
+    .setInputFiles({ ...sample('14-excel-antigo.xls'), mimeType: 'application/vnd.ms-excel' });
+  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await expect(page.locator('main').getByRole('alert')).toHaveText('Formato .xls não aceito. Abra no Excel e salve como .xlsx.');
 
   await uploadFile(page, sample('13-excel-uma-linha-errada.xlsx'));
   await expect(page.locator('.pf-details')).toContainText('Com erro1');
@@ -111,7 +119,23 @@ test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de 
 
     await rh.page.getByRole('link', { name: 'Abrir a conferência da carga' }).click();
     await expect(rh.page.getByRole('heading', { name: 'Amostra sorteada' })).toBeVisible();
-    const required = await rh.page.locator('tbody tr').count();
+    const required = await rh.page.locator('.pf-review-item').count();
+    // QA do b3/b4 (ajuste 3): em 1366 px, sem rolagem lateral e com Correta/Errada visíveis; ações separadas.
+    await rh.page.setViewportSize({ width: 1366, height: 800 });
+    expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const firstCorrect = rh.page.getByRole('button', { name: /^Correta/ }).first();
+    await expect(firstCorrect).toBeInViewport();
+    const box = await firstCorrect.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(1366);
+    const back = await rh.page.getByRole('link', { name: '‹ Enviar outro arquivo' }).boundingBox();
+    const request = await rh.page.getByRole('link', { name: 'Ver o pedido de aprovação' }).boundingBox();
+    expect(request.x - (back.x + back.width)).toBeGreaterThanOrEqual(12);
+    // Em 390 px: cartões empilhados, sem rolagem lateral.
+    await rh.page.setViewportSize({ width: 390, height: 844 });
+    expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const card = await rh.page.locator('.pf-review-item').first().boundingBox();
+    expect(card.width).toBeLessThanOrEqual(390);
+    await rh.page.setViewportSize({ width: 1366, height: 800 });
     for (let index = 0; index < required; index += 1) {
       await rh.page
         .getByRole('button', { name: /^Correta/ })
@@ -120,7 +144,7 @@ test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de 
       await expect(rh.page.locator('.pf-flash')).toContainText('conferida: correta');
     }
 
-    await expect(rh.page.locator('tbody')).toContainText('Correta · por e2e.rh');
+    await expect(rh.page.locator('.pf-review-list')).toContainText('Correta · por e2e.rh');
     await expect(rh.page.locator('.pf-details')).toContainText(`Conferidas${required} de ${required} (amostra)`);
     await rh.page.getByRole('link', { name: 'Ver o pedido de aprovação' }).click();
     await approveOnScreen(rh.page);
@@ -198,7 +222,7 @@ test('4. e o contrário: RH gera, DP confere; uma linha errada obriga a conferir
     await dp.page.locator('dialog[open]').getByRole('button', { name: 'Marcar como errada' }).click();
     await expect(dp.page.locator('.pf-flash')).toContainText('Agora é preciso conferir todas as linhas novas');
     await expect(dp.page.getByRole('heading', { name: 'Todas as linhas novas' })).toBeVisible();
-    await expect(dp.page.locator('tbody tr')).toHaveCount(8);
+    await expect(dp.page.locator('.pf-review-item')).toHaveCount(8);
     await expect(dp.page.getByRole('alert')).toContainText('a carga não pode ser aprovada');
 
     await dp.page.getByRole('link', { name: 'Ver o pedido de aprovação' }).click();

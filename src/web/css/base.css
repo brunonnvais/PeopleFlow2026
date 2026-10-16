@@ -1353,3 +1353,117 @@ body[data-layout='login'] .pf-main {
   overflow-wrap: anywhere;
   font-family: inherit;
 }
+
+/* Ações do detalhe (voltar, abrir o pedido, inativar…): separadas e com quebra (QA do b3/b4 e do b5). */
+.pf-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+/* Conferência da carga (b4): um cartão por linha. Tela larga: cabeçalho, campos em grade (duas linhas) e ações à direita,
+   sempre visíveis, sem rolagem lateral em 1366 px. Celular: tudo empilhado. */
+.pf-review-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-review-item {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-left-width: 4px;
+  border-radius: 8px;
+}
+
+.pf-review-item[data-state='correta'] {
+  border-left-color: var(--pf-success);
+}
+
+.pf-review-item[data-state='errada'] {
+  border-left-color: var(--pf-danger);
+}
+
+.pf-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+}
+
+.pf-review-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.pf-review-check {
+  margin: 0;
+  color: var(--pf-text-secondary);
+}
+
+.pf-review-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+.pf-review-field dt {
+  color: var(--pf-text-secondary);
+  font-size: 0.85rem;
+}
+
+.pf-review-field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pf-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (min-width: 64rem) {
+  .pf-review-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pf-review-head,
+  .pf-review-fields {
+    grid-column: 1;
+  }
+
+  .pf-review-fields {
+    grid-template-columns: repeat(6, minmax(0, 1fr)); /* 12 campos = duas linhas */
+  }
+
+  .pf-review-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+/* Lista das regras da senha: marcador alinhado ao texto, também no cartão centralizado do login (QA do b5). */
+.pf-password-rules {
+  list-style-position: outside;
+  text-align: left;
+}
+
+.pf-password-rules li {
+  padding-left: 0.15rem;
+  line-height: 1.4;
+}
+
+.pf-password-rules li + li {
+  margin-top: 0.25rem;
+}

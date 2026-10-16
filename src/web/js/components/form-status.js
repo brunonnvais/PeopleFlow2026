@@ -36,10 +36,13 @@ export function createStatusRegion({ notice = null } = {}) {
     /** title(marcados): título do resumo, quando o padrão "Corrija os N campos" não descreve bem (ex.: regras da senha). */
     fieldErrors({ errors, inputs, idOf, fallback, title: titleOf = null }) {
       const marked = errors.filter((item) => inputs[item.campo]);
+      const shown = new Set();
       for (const item of marked) {
         inputs[item.campo].setAttribute('aria-invalid', 'true');
         const error = document.getElementById(`${idOf(item.campo)}-erro`);
-        if (error) {
+        // Vários erros no mesmo campo: embaixo dele fica o PRIMEIRO (QA do b5); o resumo lista todos.
+        if (error && !shown.has(item.campo)) {
+          shown.add(item.campo);
           error.textContent = item.mensagem;
           error.hidden = false;
         }

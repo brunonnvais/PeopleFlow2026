@@ -32,11 +32,12 @@ const ROW_MESSAGES = Object.freeze({
   'key-other-spelling': 'Chave já cadastrada com outra grafia (maiúsculas/minúsculas).',
   // b3 (P-99): problemas de célula do Excel.
   'merged-cell': 'Célula mesclada: desfaça a mesclagem para cada linha ter o próprio valor.',
-  'formula-error': 'Fórmula sem valor calculado ou com erro: corrija no Excel e salve de novo.',
+  'formula-no-value': 'Fórmula sem valor calculado — abra no Excel, salve e envie de novo.',
+  'formula-error': 'Fórmula com erro do Excel (ex.: #REF!, #DIV/0!) — corrija no Excel e envie de novo.',
   'cell-error': 'Célula com erro do Excel (ex.: #N/D).',
 });
 
-const CELL_PROBLEMS = new Set(['merged-cell', 'formula-error', 'cell-error']);
+const CELL_PROBLEMS = new Set(['merged-cell', 'formula-no-value', 'formula-error', 'cell-error']);
 /** Metadado de célula aceito do leitor (o núcleo não confia no adaptador). */
 const isCellMeta = (item) =>
   typeof item === 'object' &&

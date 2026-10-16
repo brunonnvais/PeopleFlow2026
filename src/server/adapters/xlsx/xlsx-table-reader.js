@@ -2,7 +2,8 @@
 // a mesma porta do CSV: as regras ficam no núcleo. Biblioteca: SheetJS CE 0.20.3, do pacote oficial do fornecedor (T-06;
 // motivo em docs/planos/b3b4-carga-excel.md). Regras (P-99):
 // - só a PRIMEIRA aba; cabeçalho na linha 1 (como no CSV); linhas em branco contam; numeração = linhas do Excel;
-// - fórmula vale pelo valor que o Excel SALVOU (o PeopleFlow nunca calcula); sem valor ou com erro → problema na célula;
+// - fórmula vale pelo valor que o Excel SALVOU (o PeopleFlow nunca calcula); sem valor salvo → "formula-no-value" (texto vazio
+//   ou célula sem valor, que só aparece com sheetStubs); com erro (#REF!, #DIV/0!…) → "formula-error";
 // - célula mesclada na área de dados → problema em cada célula da mesclagem (nunca copia o valor); no cabeçalho → recusa;
 // - número com formato de data → "dd/mm/aaaa"; número inteiro → também a data do Excel equivalente (meta.dateText), que o
 //   núcleo só usa em coluna de data (sistema 1900, com o dia 29/02/1900 inexistente, ou 1904);
@@ -18,7 +19,7 @@ export const XLSX_LIMITS = Object.freeze({ maxEntries: 500, maxEntryBytes: 30 * 
 export const XLSX_MAX_SHEET_ROWS = 10_002;
 
 const NOT_XLSX = 'O arquivo não é uma planilha Excel (.xlsx) válida.';
-const XLS_LEGACY = 'Planilha no formato antigo do Excel (.xls): abra no Excel e salve como "Pasta de Trabalho do Excel (.xlsx)".';
+const XLS_LEGACY = 'Formato .xls não aceito. Abra no Excel e salve como .xlsx.';
 const invalid = (code, message) => new ValidationError(code, message, { field: 'arquivo' });
 
 /**
@@ -81,11 +82,13 @@ function serialToDateText(serial, date1904) {
  * @returns {{ value: string, meta: null|{ number?: number, dateText?: string, problem?: string } }}
  */
 function readCell(cell, date1904) {
-  if (!cell || cell.v === undefined || cell.v === null) {
-    // Fórmula sem valor salvo (nunca calculada) também chega sem "v".
-    return cell?.f ? { value: '', meta: { problem: 'formula-error' } } : { value: '', meta: null };
+  // Fórmula sem valor salvo (nunca calculada, ou gravada por outro programa sem o resultado): célula vazia de "stub", sem
+  // valor, ou texto vazio. O valor nunca é calculado aqui (QA do b3/b4).
+  if (cell?.f && (cell.t === 'z' || cell.v === undefined || cell.v === null || (cell.t === 's' && cell.v === ''))) {
+    return { value: '', meta: { problem: 'formula-no-value' } };
   }
 
+  if (!cell || cell.t === 'z' || cell.v === undefined || cell.v === null) return { value: '', meta: null };
   if (cell.t === 'e') return { value: '', meta: { problem: cell.f ? 'formula-error' : 'cell-error' } };
   if (cell.t === 'n') {
     const dateText = serialToDateText(cell.v, date1904);
@@ -113,6 +116,7 @@ export function parseXlsx(bytes) {
       sheets: 0, // só a primeira aba
       sheetRows: XLSX_MAX_SHEET_ROWS,
       cellFormula: true,
+      sheetStubs: true, // fórmula sem valor salvo chega como célula vazia com a fórmula (senão some)
       cellNF: true,
       cellDates: false,
       cellHTML: false,

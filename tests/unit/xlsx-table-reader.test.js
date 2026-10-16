@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectXlsxZip, parseXlsx, XLSX_LIMITS } from '../../src/server/adapters/xlsx/xlsx-table-reader.js';
-import { buildXlsx, dateCell, formula } from '../helpers/xlsx-fixtures.js';
+import { buildXlsx, dateCell, formula, withSheetXml } from '../helpers/xlsx-fixtures.js';
 
 test('B3-TC-001 cabeçalho na linha 1; valores como texto; fórmula pelo valor salvo; linhas em branco contam; só a 1ª aba', () => {
   const bytes = buildXlsx(
@@ -48,8 +48,33 @@ test('B3-TC-003 fórmula sem valor salvo ou com erro e célula de erro viram pro
   assert.deepEqual(table.records[0].values, ['', '', '']);
   assert.deepEqual(
     table.records[0].meta.map((item) => item.problem),
-    ['formula-error', 'formula-error', 'cell-error'],
+    ['formula-no-value', 'formula-error', 'cell-error'],
   );
+});
+
+test('B3-TC-007 fórmula sem valor salvo como outros programas gravam (texto vazio ou sem <v>) → "formula-no-value", nunca "vazio"', () => {
+  const bytes = withSheetXml(
+    buildXlsx([
+      ['a', 'b', 'c'],
+      ['x', 'y', 'z'],
+    ]),
+    (xml) =>
+      xml.replace(
+        /<row r="2"[\s\S]*?<\/row>/,
+        '<row r="2"><c r="A2" t="str"><f>B9&amp;"x"</f><v></v></c><c r="B2"><f>A9</f></c><c r="C2" t="str"><f>A9</f></c></row>',
+      ),
+  );
+  const [record] = parseXlsx(bytes).records;
+  assert.deepEqual(
+    record.meta.map((item) => item?.problem),
+    ['formula-no-value', 'formula-no-value', 'formula-no-value'],
+  );
+});
+
+test('B3-TC-008 .xls antigo: "Formato .xls não aceito. Abra no Excel e salve como .xlsx."', () => {
+  const legacy = Buffer.alloc(64);
+  legacy.writeUInt32BE(0xd0cf11e0, 0);
+  assert.throws(() => parseXlsx(legacy), { code: 'xls-legacy', message: 'Formato .xls não aceito. Abra no Excel e salve como .xlsx.' });
 });
 
 test('B3-TC-004 célula mesclada na área de dados = problema em cada célula (o valor nunca é copiado); no cabeçalho = recusa', () => {
