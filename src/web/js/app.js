@@ -214,8 +214,12 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-/** focus: move o foco para o conteúdo (navegação dentro do app); na abertura da página o foco fica no início do documento. */
-function navigate(href, { replace = false, focus = true } = {}) {
+/**
+ * focus: move o foco para o conteúdo (navegação dentro do app); na abertura da página o foco fica no início do documento.
+ * closeMenu: navegar fecha o menu do celular; a primeira tela (start) não fecha — quem tocou em "Abrir menu" enquanto a
+ * sessão era verificada não vê o menu fechar sozinho.
+ */
+function navigate(href, { replace = false, focus = true, closeMenu = true } = {}) {
   if (href !== window.location.pathname + window.location.search) {
     window.history[replace ? 'replaceState' : 'pushState']({}, '', href);
   }
@@ -224,7 +228,7 @@ function navigate(href, { replace = false, focus = true } = {}) {
     return; // start() desenha a tela do endereço atual quando a sessão for conhecida
   }
 
-  setMenuOpen(false);
+  if (closeMenu) setMenuOpen(false);
   render();
   if (focus && document.body.dataset.layout === 'app') {
     main.focus();
@@ -268,10 +272,12 @@ async function showEnvironment() {
 }
 
 async function start(path, { focus = false } = {}) {
-  await showEnvironment();
+  // A faixa e a sessão em paralelo: a faixa não atrasa a primeira tela.
+  const banner = showEnvironment();
   try {
     currentUser = await fetchCurrentUser();
   } catch {
+    await banner;
     document.body.dataset.layout = 'login';
     main.replaceChildren(
       stateView('error', 'Não foi possível conectar ao servidor. Verifique a conexão e recarregue a página.', [
@@ -283,7 +289,8 @@ async function start(path, { focus = false } = {}) {
 
   sessionChecked = true;
   const target = path ?? window.location.pathname + window.location.search;
-  navigate(target === LOGIN_PATH ? '/' : target, { replace: true, focus });
+  navigate(target === LOGIN_PATH ? '/' : target, { replace: true, focus, closeMenu: false });
+  await banner;
 }
 
 start();

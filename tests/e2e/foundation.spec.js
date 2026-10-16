@@ -260,6 +260,30 @@ test.describe('com sessão', () => {
       await expect(page.getByRole('button', { name: 'Abrir menu' })).toHaveAttribute('aria-expanded', 'false');
     });
 
+    test('menu aberto enquanto a sessão é verificada não fecha sozinho quando a primeira tela aparece', async ({ page }) => {
+      // Instabilidade do CI de 16/10: o toque em "Abrir menu" antes do fim da carga era desfeito pela primeira tela.
+      let releaseSession;
+      const sessionHeld = new Promise((resolve) => {
+        releaseSession = resolve;
+      });
+      await page.route('**/api/usuarios/me', async (route) => {
+        const response = await route.fetch();
+        await sessionHeld;
+        await route.fulfill({ response });
+      });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Abrir menu' }).tap();
+      await expect(page.getByRole('button', { name: 'Fechar menu' })).toHaveAttribute('aria-expanded', 'true');
+      const sessionRead = page.waitForResponse((response) => response.url().endsWith('/api/usuarios/me'));
+      releaseSession();
+      await sessionRead;
+      await expect(page.locator('.pf-user-name')).toBeVisible(); // a primeira tela já foi desenhada
+      await expect(page.getByRole('button', { name: 'Fechar menu' })).toHaveAttribute('aria-expanded', 'true');
+      await page.getByRole('link', { name: 'Situação do projeto' }).tap();
+      await expect(page).toHaveURL(/\/sobre$/);
+      await expect(page.getByRole('button', { name: 'Abrir menu' })).toHaveAttribute('aria-expanded', 'false'); // navegar fecha
+    });
+
     for (const width of [360, 390]) {
       test(`Header com login longo a ${width} px: menu, logo e "Sair" não encolhem nem quebram; só o nome é cortado`, async ({ page }) => {
         await page.setViewportSize({ width, height: 844 });
