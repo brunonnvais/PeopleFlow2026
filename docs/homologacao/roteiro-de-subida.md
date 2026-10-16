@@ -111,6 +111,10 @@ node --env-file=.env scripts/criar-primeiro-admin.js --email <e-mail corporativo
   checagem e e-mail.
 - Quem opera a máquina abre o arquivo **localmente**, faz o primeiro acesso (ou entrega a senha pessoalmente) e
   **apaga o arquivo** no mesmo dia.
+- **Regra do Bruno (16/10/2026):** no servidor do TI, o admin da homologação recebe uma **senha provisória nova**, gerada
+  por este comando no próprio servidor e trocada no primeiro acesso.
+  - **Nenhuma senha usada na cópia local de QA é reaproveitada**, nem a provisória nem a escolhida depois.
+  - O banco do servidor nasce vazio. Nunca é uma cópia ou restauração do banco da cópia local.
 
 ## 5. Passo LGPD dentro da homologação (antes de qualquer dado real)
 O registro LGPD feito no desenvolvimento **não vale** aqui: a homologação nasce com "Registro incompleto". **Refazer
