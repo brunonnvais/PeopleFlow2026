@@ -131,6 +131,7 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
       collaborators: ['/colaboradores', 'Abrir o colaborador'],
       'access-profiles': ['/grupos', 'Abrir o grupo'],
       users: ['/usuarios', 'Abrir o usuário'],
+      lgpd: ['/lgpd', 'Abrir o registro LGPD'],
     }[data.modulo];
     if (target && data.registro && data.situacao === 'aprovada') {
       children.push(el('p', {}, [el('a', { href: `${target[0]}/${encodeURIComponent(data.registro)}`, 'data-link': '' }, [target[1]])]));

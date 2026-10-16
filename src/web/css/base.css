@@ -1467,3 +1467,22 @@ body[data-layout='login'] .pf-main {
 .pf-password-rules li + li {
   margin-top: 0.25rem;
 }
+
+/* b7 — Registro LGPD: um bloco por tratamento; o formulário de registro abre sob demanda. */
+.pf-lgpd-treatment {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: 8px;
+}
+
+.pf-lgpd-treatment h3 {
+  margin: 0 0 0.5rem;
+}
+
+.pf-lgpd-edit > summary {
+  min-height: var(--pf-touch);
+  padding: 0.6rem 0;
+  cursor: pointer;
+  font-weight: 600;
+}

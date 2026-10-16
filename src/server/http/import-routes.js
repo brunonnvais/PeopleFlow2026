@@ -122,6 +122,8 @@ const toApiSummary = (id, result) => ({
     colunasIgnoradas: result.ignoredColumns.length,
   },
   colunasIgnoradas: result.ignoredColumns,
+  // b7 (P-104): as linhas lidas foram apagadas pela retenção (fica o resumo).
+  linhasApagadasEm: result.totals.purgedAt ?? null,
   previa: result.previewRows.map(toApiPreviewRow),
   // b4: a carga só segue sem erro e com algo novo (tudo ou nada, 6.8 C3); depois de enviada, a situação e o pedido.
   situacao: LOAD_STATUS[result.status ?? 'previewed'],

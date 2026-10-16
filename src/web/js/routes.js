@@ -61,6 +61,8 @@ export const ROUTES = Object.freeze([
   { path: '/usuarios/novo', title: 'Novo usuário', page: 'userNew', section: '/usuarios' },
   { pattern: new RegExp(`^/usuarios/${ID}$`), title: 'Usuário', page: 'userDetail', section: '/usuarios' },
   { path: '/trocar-senha', title: 'Trocar a senha', page: 'changePassword' },
+  // b7: registro LGPD e trilha de acesso a dado restrito (ADMIN e DIRETORIA).
+  { path: '/lgpd', title: 'LGPD', page: 'lgpd', permission: 'lgpd:view' },
   { path: '/ferramentas-de-teste', title: 'Ferramentas de teste', page: 'devTools', permission: 'dev-tools:view' },
   { path: LOGIN_PATH, title: 'Entrar', page: 'login', public: true },
   // public + publicOnly: telas da porta de entrada; com sessão, levam ao início.

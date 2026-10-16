@@ -72,6 +72,8 @@ export default async function globalSetup() {
     // b4: também as cargas fictícias do npm run import:exemplos (FIC-X-…) e as prévias/cargas dos testes.
     await prisma.$executeRawUnsafe("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%' OR `registration` LIKE 'FIC-X-%'");
     await prisma.$executeRawUnsafe('DELETE FROM `import_executions`');
+    // b7: o registro LGPD recomeça vazio (base legal não confirmada) a cada execução.
+    await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` LIKE 'lgpd.%'");
     await seedFictitiousCollaborators({ prisma, environment: 'test', dpUserId: ids.DP, count: 30 });
   } finally {
     await prisma.$disconnect();

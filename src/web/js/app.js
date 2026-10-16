@@ -17,6 +17,7 @@ import { costCenterManagersPage } from './pages/cost-center-managers.js';
 import { changePasswordPage, forgotPasswordPage, resetPasswordPage } from './pages/account.js';
 import { userDetailPage, userNewPage, usersPage } from './pages/users.js';
 import { devToolsPage } from './pages/dev-tools.js';
+import { lgpdPage } from './pages/lgpd.js';
 
 let currentUser = null;
 let returnTo = '/';
@@ -58,6 +59,7 @@ const pages = {
   userDetail: (route, context) => userDetailPage(route.params.id, context),
   changePassword: (_route, context) => changePasswordPage(context),
   devTools: (_route, context) => devToolsPage(context),
+  lgpd: (_route, context) => lgpdPage(context),
   forgotPassword: () => forgotPasswordPage(),
   resetPassword: (_route, context) => resetPasswordPage(context),
   login: (_route, context) => loginPage({ onSuccess: () => start(returnTo, { focus: true }), notice: context.takeFlash() }),

@@ -62,6 +62,19 @@ export function importUploadPage({ user, navigate }) {
     accept: '.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'aria-describedby': 'pf-importacao-arquivo-dica',
   });
+  // b7: origem do arquivo. A origem com dado real só é aceita com o registro LGPD completo (o servidor confere).
+  const origin = el('fieldset', { class: 'pf-picker-results', id: 'pf-importacao-origem' }, [
+    el('legend', {}, ['Origem do arquivo']),
+    ...[
+      ['ficticio', 'Dados fictícios de teste'],
+      ['alterdata-ia', 'Relatório do Alterdata convertido por IA (dados reais: exige o registro LGPD completo)'],
+    ].map(([value, label], index) => {
+      const id = `pf-importacao-origem-${value}`;
+      const radio = el('input', { type: 'radio', name: 'origem', id, value });
+      radio.checked = index === 0;
+      return el('div', { class: 'pf-picker-option' }, [radio, el('label', { for: id }, [label])]);
+    }),
+  ]);
   const send = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Ver prévia']);
   const form = el('form', { class: 'pf-form', novalidate: '' }, [
     el('div', { class: 'pf-field' }, [
@@ -71,6 +84,7 @@ export function importUploadPage({ user, navigate }) {
       ]),
       input,
     ]),
+    origin,
     el('div', { class: 'pf-form-actions' }, [send]),
   ]);
 
@@ -99,7 +113,8 @@ export function importUploadPage({ user, navigate }) {
 
     send.disabled = true;
     send.textContent = 'Lendo o arquivo…';
-    const { status: code, body } = await uploadFile('/api/importacoes/colaboradores/previa', file);
+    const chosenOrigin = origin.querySelector('input:checked')?.value ?? 'ficticio';
+    const { status: code, body } = await uploadFile('/api/importacoes/colaboradores/previa', file, { origin: chosenOrigin });
     send.disabled = false;
     send.textContent = 'Ver prévia';
     if (code === 200) {
@@ -162,6 +177,13 @@ export function importPreviewPage(id, { user, navigate }) {
     body.replaceChildren(
       el('div', { class: 'pf-detail-actions' }, [toUpload()]),
       summary,
+      ...(data.linhasApagadasEm
+        ? [
+            el('p', { class: 'pf-d10', role: 'note' }, [
+              `As linhas lidas deste arquivo foram apagadas pela retenção (LGPD) em ${formatDateTime(data.linhasApagadasEm)}; ficou só o resumo.`,
+            ]),
+          ]
+        : []),
       loadSection(data),
       el('h2', {}, ['Relatório: erros e avisos']),
       el('p', { class: 'pf-muted' }, [LINE_HINT, ' O relatório nunca mostra o valor das células.']),
