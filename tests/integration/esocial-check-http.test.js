@@ -12,7 +12,7 @@ import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/pr
 import { composeApp } from '../../src/server/composition.js';
 import { createLogger } from '../../src/server/logger.js';
 import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
-import { fictitiousCollaborators } from '../../scripts/lib/fictitious-collaborators.js';
+import { fictitiousCollaborators, seedFictitiousCompanies } from '../../scripts/lib/fictitious-collaborators.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
 import { approveSent } from '../helpers/approval-http.js';
 
@@ -32,6 +32,7 @@ before(async () => {
     password,
     newId: randomUUID,
   });
+  await seedFictitiousCompanies({ prisma: database.prisma, environment: 'test' }); // b8: FIC-01/FIC-02 × raízes de CNPJ fictícias
 });
 
 after(async () => {
@@ -139,5 +140,26 @@ test('F41-TC-061 MySQL produção: a checagem responde 503 (registro LGPD penden
     const response = await send('POST', '/api/esocial/checagens', 'dp.ficticio', payload('04-funcao-diferente'));
     assert.equal(response.status, 503);
     assert.equal(await count('import_executions'), checks);
+  });
+});
+
+test('B8-TC-050 MySQL: empresa do grupo pedida pelo DP e aprovada pelo RH fica no banco; a checagem passa a usá-la', async () => {
+  await withApp('test', async ({ get, send, approve }) => {
+    const { versao } = await (await get('/api/empresas', 'dp.ficticio')).json();
+    const sent = await send('PUT', '/api/empresas', 'dp.ficticio', {
+      codigo: 'FIC-03',
+      cnpjRaiz: '99999993',
+      nome: 'Empresa Fictícia 03',
+      versao,
+    });
+    assert.equal(sent.status, 202);
+    await approve(sent);
+    const [stored] = await database.prisma.$queryRawUnsafe("SELECT `value` FROM `parameter_values` WHERE `key` = 'companies.registry'");
+    assert.deepEqual(
+      stored.value.companies.map((company) => company.code),
+      ['FIC-01', 'FIC-02', 'FIC-03'],
+    );
+    const unknown = await send('POST', '/api/esocial/checagens', 'dp.ficticio', payload('12-empresa-sem-codigo'));
+    assert.equal((await unknown.json()).totais.recusados, 1); // 99999999 continua sem código
   });
 });

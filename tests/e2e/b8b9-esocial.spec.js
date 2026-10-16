@@ -1,0 +1,107 @@
+// b8 + b9 — eSocial com a chave CPF + código da empresa e o leitor de XML real, no navegador real (Edge), servidor real
+// (PF_ENV=test) e banco de TESTE pf_test_e2e. Roteiro de QA: Empresas do grupo pela dupla checagem; empresa sem código;
+// mesmo CPF em outra empresa; pacote do download na versão S-1.2; versão desconhecida; não celetista; XML do portal
+// recusado sem o registro LGPD completo. XML FICTÍCIOS (npm run esocial:exemplos). Sem retry.
+import { test, expect } from '@playwright/test';
+import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
+import { openSession } from './e2e-approvals.js';
+
+const samples = Object.fromEntries(esocialSamples().map((sample) => [sample.folder, sample]));
+const filesOf = (folder) => samples[folder].files.map(({ name, bytes }) => ({ name, mimeType: 'text/xml', buffer: bytes }));
+const errors = new WeakMap();
+const expected = new WeakMap();
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeEach(async ({ page }) => {
+  errors.set(page, []);
+  expected.set(page, ['/api/usuarios/me', 'status of 400', 'status of 422']);
+  page.on('console', (message) => {
+    const where = `${message.text()} ${message.location().url}`;
+    if (message.type() === 'error' && !expected.get(page).some((fragment) => where.includes(fragment))) errors.get(page).push(where);
+  });
+  page.on('pageerror', (error) => errors.get(page).push(error.message));
+});
+
+test.afterEach(async ({ page }) => {
+  expect(errors.get(page), 'erros de console/página').toEqual([]);
+});
+
+async function signIn(page, login) {
+  await page.goto('/login');
+  await page.getByLabel('Usuário (e-mail corporativo)').fill(login);
+  await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
+  await page.getByRole('button', { name: 'Acessar' }).click();
+  await expect(page).toHaveURL(/\/$/);
+}
+
+async function check(page, folder) {
+  await page.goto('/esocial');
+  await page.getByLabel('Arquivos XML').setInputFiles(filesOf(folder));
+  await page.getByRole('button', { name: 'Checar' }).click();
+  await expect(page).toHaveURL(/\/esocial\/[A-Za-z0-9-]+$/);
+  return page.locator('section.pf-grid');
+}
+
+test('1. Empresas do grupo: o DP vê FIC-01 e FIC-02, inclui a FIC-03 (vira pedido) e o RH aprova; raiz inválida recusada', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await signIn(page, 'e2e.dp');
+  await page.getByRole('navigation').getByRole('link', { name: 'Empresas do grupo' }).click();
+  await expect(page.locator('tbody')).toContainText('FIC-01');
+  await expect(page.locator('tbody')).toContainText('99999992');
+  await page.getByLabel('Código da empresa (o mesmo do cadastro e da carga)').fill('FIC-03');
+  await page.getByLabel('Raiz do CNPJ (8 primeiros dígitos)').fill('123');
+  await page.getByLabel('Nome').fill('Empresa Fictícia 03');
+  await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
+  await expect(page.locator('#pf-empresa-cnpj-erro')).toHaveText('Informe a raiz do CNPJ: os 8 primeiros dígitos.');
+  await page.getByLabel('Raiz do CNPJ (8 primeiros dígitos)').fill('99.999.993');
+  await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
+  await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação (RH)');
+  await expect(page.locator('tbody')).not.toContainText('FIC-03');
+
+  const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+  try {
+    await rh.approveAll();
+  } finally {
+    await rh.close();
+  }
+
+  await page.reload();
+  await expect(page.locator('tbody')).toContainText('FIC-03');
+  await expect(page.locator('tbody')).toContainText('99999993');
+});
+
+test('2. chave CPF + empresa: CNPJ sem código recusado; mesmo CPF em outra empresa não é o colaborador; origem mostrada', async ({
+  page,
+}) => {
+  await signIn(page, 'e2e.dp');
+  const unknown = await check(page, '12-empresa-sem-codigo');
+  await expect(unknown).toContainText('Empresa do XML (CNPJ raiz 99999999) sem código cadastrado em "Empresas do grupo" (P-107)');
+  await expect(page.locator('.pf-details')).toContainText('OrigemXML fictício de teste');
+  const otherCompany = await check(page, '13-mesmo-cpf-outra-empresa');
+  await expect(otherCompany).toContainText('Colaborador não encontrado no cadastro (CPF + empresa)');
+  await expect(otherCompany).not.toContainText('Função diferente');
+});
+
+test('3. leitor real: pacote do download em S-1.2 lido sem ocorrências; versão desconhecida avisada; não celetista recusado', async ({
+  page,
+}) => {
+  await signIn(page, 'e2e.dp');
+  await check(page, '14-portal-embrulhado-s1-2');
+  await expect(page.getByText('Nenhuma divergência, aviso ou erro.')).toBeVisible();
+  const unknownVersion = await check(page, '15-versao-desconhecida');
+  await expect(unknownVersion).toContainText('Versão do leiaute não reconhecida (v_S_01_09_00)');
+  const notCeletista = await check(page, '16-nao-celetista');
+  await expect(notCeletista).toContainText('S-2200 sem dados de celetista (infoCeletista)');
+});
+
+test('4. XML do portal é dado real: recusado enquanto o registro LGPD estiver incompleto, com o que falta', async ({ page }) => {
+  await signIn(page, 'e2e.dp');
+  await page.goto('/esocial');
+  await page.getByLabel('Arquivos XML').setInputFiles(filesOf('04-funcao-diferente'));
+  await page.getByLabel(/XML baixados do portal do eSocial/).check();
+  await page.getByRole('button', { name: 'Checar' }).click();
+  await expect(page.locator('main').getByRole('alert')).toContainText('Dados reais só com o registro LGPD completo. Falta:');
+});

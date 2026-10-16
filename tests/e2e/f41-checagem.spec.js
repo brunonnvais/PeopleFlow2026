@@ -49,7 +49,7 @@ test.describe('DP checa XML fictícios', () => {
     const before = await page.evaluate(async () => (await (await fetch('/api/colaboradores?tamanho=5')).json()).total);
     await page.getByRole('link', { name: 'Checagem eSocial' }).click();
     await expect(page).toHaveTitle('Checagem eSocial · PeopleFlow');
-    await expect(page.getByText('Só leitura, somente XML fictícios:')).toBeVisible();
+    await expect(page.getByText('Só leitura:')).toBeVisible();
     await sendFolder(page, '04-funcao-diferente');
     await expect(page).toHaveURL(/\/esocial\/[A-Za-z0-9-]+$/);
     await expect(page).toHaveTitle('Resultado da checagem eSocial · PeopleFlow');
@@ -59,7 +59,8 @@ test.describe('DP checa XML fictícios', () => {
     await expect(page.locator('section.pf-grid [aria-live]')).toHaveText('1 ocorrência encontrada.'); // concordância
     await expect(reportRows(page).first()).toContainText('Função diferente entre o cadastro e o S-2200');
     await expect(page.locator('main')).not.toContainText('Supervisor Fictício'); // valor do XML nunca aparece
-    await expect(page.getByText('Comparação de salário (os valores do S-1200 não são lidos) (P-28)')).toBeVisible();
+    await expect(page.getByText(/Comparação de salário só depois de cargos e salários e das faixas/)).toBeVisible();
+    await expect(page.locator('.pf-details')).toContainText('OrigemXML fictício de teste'); // b9
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()]);
     expect(download.suggestedFilename()).toMatch(/^peopleflow-esocial-checagem-\d{4}-\d{2}-\d{2}\.csv$/);
     const csv = (await readFile(await download.path())).subarray(3).toString('utf8');

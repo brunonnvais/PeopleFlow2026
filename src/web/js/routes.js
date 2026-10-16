@@ -55,6 +55,8 @@ export const ROUTES = Object.freeze([
     section: '/importacoes/colaboradores',
   },
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
+  // b8: empresas do grupo (código × raiz do CNPJ) para a chave do eSocial.
+  { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view' },
   { pattern: new RegExp(`^/esocial/${ID}$`), title: 'Resultado da checagem eSocial', page: 'esocialResult', section: '/esocial' },
   // b5: usuários (TI/ADMIN), senha da própria pessoa e ferramentas de teste (só dev/teste; a API não existe fora deles).
   { path: '/usuarios', title: 'Usuários', page: 'users', permission: 'users:view' },

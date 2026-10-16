@@ -15,10 +15,11 @@ const toUpload = () => el('a', { href: '/esocial', 'data-link': '', class: 'pf-b
 
 function rulesNotice() {
   return el('div', { class: 'pf-d10', role: 'note' }, [
-    el('strong', {}, ['Só leitura, somente XML fictícios: ']),
-    'nada é gravado no cadastro. Até o registro LGPD (P-25/P-26) nenhum XML real pode ser enviado. ',
-    'Eventos S-2200, S-2299 e S-1200, em UTF-8; até 50 arquivos de 100 KB por envio. ',
-    'Os valores do S-1200 não são lidos: a comparação de salário está pendente (P-28). A assinatura digital não é verificada (P-29).',
+    el('strong', {}, ['Só leitura: ']),
+    'nada é gravado no cadastro. XML baixado do portal só com o registro LGPD completo (b7); até lá, só XML fictícios. ',
+    'Eventos S-2200, S-2299 e S-1200 do portal (soltos ou no pacote do download), em UTF-8; até 50 arquivos de 100 KB por envio. ',
+    'Ligação com o cadastro por CPF + código da empresa (a empresa vem da raiz do CNPJ do XML, em "Empresas do grupo"). ',
+    'Salário não é comparado na 1.0 (depende de cargos e salários e das faixas, 1.1). A assinatura digital não é verificada (P-29).',
   ]);
 }
 
@@ -67,6 +68,19 @@ export function esocialUploadPage({ user, navigate }) {
     accept: '.xml,text/xml,application/xml',
     'aria-describedby': 'pf-esocial-arquivos-dica',
   });
+  // b9: origem dos arquivos (o XML do portal é dado real: o servidor exige o registro LGPD completo).
+  const origin = el('fieldset', { class: 'pf-picker-results', id: 'pf-esocial-origem' }, [
+    el('legend', {}, ['Origem dos arquivos']),
+    ...[
+      ['ficticio', 'XML fictícios de teste'],
+      ['portal', 'XML baixados do portal do eSocial (dados reais: exige o registro LGPD completo)'],
+    ].map(([value, label], index) => {
+      const id = `pf-esocial-origem-${value}`;
+      const radio = el('input', { type: 'radio', name: 'origem-esocial', id, value });
+      radio.checked = index === 0;
+      return el('div', { class: 'pf-picker-option' }, [radio, el('label', { for: id }, [label])]);
+    }),
+  ]);
   const send = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Checar']);
   const form = el('form', { class: 'pf-form', novalidate: '' }, [
     el('div', { class: 'pf-field' }, [
@@ -76,6 +90,7 @@ export function esocialUploadPage({ user, navigate }) {
       ]),
       input,
     ]),
+    origin,
     el('div', { class: 'pf-form-actions' }, [send]),
   ]);
 
@@ -94,7 +109,8 @@ export function esocialUploadPage({ user, navigate }) {
     send.disabled = true;
     send.textContent = 'Lendo os arquivos…';
     const arquivos = await Promise.all(files.map(async (file) => ({ nome: file.name, conteudo: toBase64(await file.arrayBuffer()) })));
-    const { status: code, body } = await requestJson('POST', '/api/esocial/checagens', { arquivos });
+    const chosen = origin.querySelector('input:checked')?.value ?? 'ficticio';
+    const { status: code, body } = await requestJson('POST', '/api/esocial/checagens', { arquivos }, { 'x-origem': chosen });
     send.disabled = false;
     send.textContent = 'Checar';
     if (code === 200) {
@@ -141,6 +157,7 @@ export function esocialResultPage(id, { user }) {
     const summary = el('dl', { class: 'pf-details' });
     for (const [label, value] of [
       ['Arquivos', data.arquivo],
+      ['Origem', data.origem ?? '—'],
       ['Arquivos enviados', totals.arquivos],
       ['S-2200 lidos', totals.eventos.s2200],
       ['S-2299 lidos', totals.eventos.s2299],

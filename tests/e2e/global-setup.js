@@ -13,7 +13,7 @@ import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/pr
 import { applyInitialAccessSeed } from '../../src/server/core/access/seed.js';
 import { hashPassword } from '../../src/server/core/auth/password.js';
 import { E2E_DATABASE, e2eDatabase } from './e2e-database.js';
-import { seedFictitiousCollaborators } from '../../scripts/lib/fictitious-collaborators.js';
+import { seedFictitiousCollaborators, seedFictitiousCompanies } from '../../scripts/lib/fictitious-collaborators.js';
 
 export default async function globalSetup() {
   assertDatabaseMatchesEnvironment('test', E2E_DATABASE);
@@ -75,6 +75,9 @@ export default async function globalSetup() {
     // b7: o registro LGPD recomeça vazio (base legal não confirmada) a cada execução.
     await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` LIKE 'lgpd.%'");
     await seedFictitiousCollaborators({ prisma, environment: 'test', dpUserId: ids.DP, count: 30 });
+    // b8: empresas fictícias do eSocial (código × raiz do CNPJ), sempre do zero.
+    await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` = 'companies.registry'");
+    await seedFictitiousCompanies({ prisma, environment: 'test' });
   } finally {
     await prisma.$disconnect();
   }

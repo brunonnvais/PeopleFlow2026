@@ -132,9 +132,11 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
       'access-profiles': ['/grupos', 'Abrir o grupo'],
       users: ['/usuarios', 'Abrir o usuário'],
       lgpd: ['/lgpd', 'Abrir o registro LGPD'],
+      companies: ['/empresas', 'Abrir as empresas do grupo'],
     }[data.modulo];
     if (target && data.registro && data.situacao === 'aprovada') {
-      children.push(el('p', {}, [el('a', { href: `${target[0]}/${encodeURIComponent(data.registro)}`, 'data-link': '' }, [target[1]])]));
+      const href = data.modulo === 'companies' || data.modulo === 'lgpd' ? target[0] : `${target[0]}/${encodeURIComponent(data.registro)}`;
+      children.push(el('p', {}, [el('a', { href, 'data-link': '' }, [target[1]])]));
     }
 
     // b4: a carga é conferida ANTES da aprovação (6.8 C5, C6): o caminho para a conferência aparece sempre.

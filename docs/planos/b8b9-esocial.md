@@ -79,3 +79,15 @@ QA do b7 (lista no fim). **Só arquivos de exemplo fictícios**: nenhum XML real
   descartados).
 - **HTTP e MySQL:** a checagem com a chave nova.
 - **E2E:** roteiro de QA do b8+b9 e dos ajustes.
+
+## O que mudou na execução (16/10/2026)
+- **O leitor sintético saiu.** O leitor real, sobre @xmldom/xmldom, recusa também o que a biblioteca só avisaria: atributo
+  sem aspas, "&" solto e referência a caractere inválido. O XML do eSocial é gerado por sistema e deve ser bem formado.
+- **Fórmula da chave:** CPF (só os dígitos) + código da empresa, sem diferenciar maiúsculas. O código vem da raiz do
+  CNPJ do XML (8 primeiros dígitos, aceita também o CNPJ completo).
+- **Exemplos de eSocial** (`npm run esocial:exemplos`) passam a usar o CPF e a empresa dos colaboradores fictícios do seed.
+  Cenários novos 12 a 16: empresa sem código, mesmo CPF em outra empresa, pacote do download em S-1.2, versão
+  desconhecida, não celetista.
+- **Empresas fictícias** (FIC-01 → 99999991, FIC-02 → 99999992) entram pelo `npm run db:seed:dev` e pelos testes, só
+  quando a lista está vazia.
+- **"Empresas do grupo"** é uma tela própria (menu do DP, RH e ADMIN). Só o DP inclui e altera; o RH aprova.

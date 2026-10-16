@@ -7,6 +7,7 @@ import { createPrismaClient, createPrismaContext } from '../src/server/adapters/
 import { createPrismaAccessStore } from '../src/server/adapters/prisma/prisma-access-store.js';
 import { createPrismaCredentialStore } from '../src/server/adapters/prisma/prisma-credential-store.js';
 import { seedFictitiousUsers } from './lib/fictitious-users.js';
+import { seedFictitiousCompanies } from './lib/fictitious-collaborators.js';
 
 const config = loadConfig();
 if (config.environment !== 'development') {
@@ -24,6 +25,9 @@ try {
     newId: randomUUID,
     log: (line) => console.log(line),
   });
+  // b8: empresas fictícias (FIC-01, FIC-02) em "Empresas do grupo", se ainda não houver nenhuma.
+  if (await seedFictitiousCompanies({ prisma, environment: config.environment }))
+    console.log('Empresas fictícias cadastradas (FIC-01, FIC-02).');
   console.log('Senha: a de PF_DEV_USERS_PASSWORD no seu .env (não exibida).');
 } catch (error) {
   console.error('Seed não concluído:', error.message);

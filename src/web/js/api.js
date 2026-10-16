@@ -67,12 +67,12 @@ export async function logout() {
  * @param {string} path
  * @param {object} [body]
  */
-export async function requestJson(method, path, body) {
+export async function requestJson(method, path, body, extraHeaders = {}) {
   try {
     const response = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...extraHeaders },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const result = { status: response.status, body: await response.json().catch(() => ({})) };

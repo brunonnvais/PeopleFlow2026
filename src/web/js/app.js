@@ -18,6 +18,7 @@ import { changePasswordPage, forgotPasswordPage, resetPasswordPage } from './pag
 import { userDetailPage, userNewPage, usersPage } from './pages/users.js';
 import { devToolsPage } from './pages/dev-tools.js';
 import { lgpdPage } from './pages/lgpd.js';
+import { companiesPage } from './pages/companies.js';
 
 let currentUser = null;
 let returnTo = '/';
@@ -60,6 +61,7 @@ const pages = {
   changePassword: (_route, context) => changePasswordPage(context),
   devTools: (_route, context) => devToolsPage(context),
   lgpd: (_route, context) => lgpdPage(context),
+  companies: (_route, context) => companiesPage(context),
   forgotPassword: () => forgotPasswordPage(),
   resetPassword: (_route, context) => resetPasswordPage(context),
   login: (_route, context) => loginPage({ onSuccess: () => start(returnTo, { focus: true }), notice: context.takeFlash() }),

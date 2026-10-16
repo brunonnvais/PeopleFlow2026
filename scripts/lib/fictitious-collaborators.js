@@ -124,3 +124,27 @@ export async function seedFictitiousCollaborators({ prisma, environment, dpUserI
   log(`Colaboradores fictícios: ${created} criados, ${corrected} corrigidos, ${count - created - corrected} sem mudança.`);
   return created;
 }
+
+/** b8: raízes de CNPJ FICTÍCIAS das empresas do seed ("Empresas do grupo" de desenvolvimento e teste; P-107). */
+export const FICTITIOUS_COMPANY_REGISTRY = Object.freeze([
+  Object.freeze({ code: 'FIC-01', cnpjRoot: '99999991', name: 'Empresa Fictícia 01' }),
+  Object.freeze({ code: 'FIC-02', cnpjRoot: '99999992', name: 'Empresa Fictícia 02' }),
+]);
+
+/**
+ * SOMENTE DEVELOPMENT/TESTE: cadastra as empresas fictícias em "Empresas do grupo" se ainda não houver nenhuma (não mexe
+ * no que alguém já cadastrou pela tela). Grava direto, como o seed dos colaboradores: é dado de teste, não alteração.
+ * @returns {Promise<boolean>} true se cadastrou
+ */
+export async function seedFictitiousCompanies({ prisma, environment }) {
+  if (environment !== 'development' && environment !== 'test') {
+    throw new Error('Empresas fictícias só em development/test.');
+  }
+
+  const existing = await prisma.parameterValue.findUnique({ where: { key: 'companies.registry' } });
+  if (existing) return false;
+  await prisma.parameterValue.create({
+    data: { key: 'companies.registry', value: { companies: FICTITIOUS_COMPANY_REGISTRY }, active: true, version: 1 },
+  });
+  return true;
+}
