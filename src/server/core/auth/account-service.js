@@ -86,6 +86,18 @@ export function createAccountService({
     });
   }
 
+  /** Link utilizável: existe, não foi usado, não venceu e a conta está ativa; senão "inválido, usado ou vencido". */
+  async function usableLink(token) {
+    const invalid = () => new ValidationError('invalid-link', INVALID_LINK_MESSAGE, { field: 'token' });
+    if (typeof token !== 'string' || token.length < 20 || token.length > 100) throw invalid();
+    const found = await resetTokens.find(sha256(token));
+    const now = clock();
+    if (!found || found.usedAt || new Date(found.expiresAt).getTime() < now.getTime()) throw invalid();
+    const account = await credentials.findAccount(found.userId);
+    if (!account || account.active !== true) throw invalid();
+    return { found, account, now };
+  }
+
   return Object.freeze({
     /** Troca pela própria pessoa logada: exige a senha atual. */
     async changePassword(identity, { current, next }) {
@@ -116,15 +128,19 @@ export function createAccountService({
     },
 
     /** Redefine pelo link: uso único, validade curta; senha fraca ou repetida não gasta o link. */
+    /**
+     * Confere o link ao abrir a página (QA do b5): inválido, usado ou vencido → a mensagem, sem o formulário. Não gasta o
+     * link e conta no mesmo limite de tentativas da redefinição.
+     */
+    async verifyResetLink({ token, clientKey }) {
+      if (!resetLimiter.tryAcquire(clientKey)) throw new TooManyAttemptsError(resetLimiter.retryAfterSeconds(clientKey));
+      await usableLink(token);
+    },
+
     async resetPassword({ token, next, clientKey }) {
       if (!resetLimiter.tryAcquire(clientKey)) throw new TooManyAttemptsError(resetLimiter.retryAfterSeconds(clientKey));
       const invalid = () => new ValidationError('invalid-link', INVALID_LINK_MESSAGE, { field: 'token' });
-      if (typeof token !== 'string' || token.length < 20 || token.length > 100) throw invalid();
-      const found = await resetTokens.find(sha256(token));
-      const now = clock();
-      if (!found || found.usedAt || new Date(found.expiresAt).getTime() < now.getTime()) throw invalid();
-      const account = await credentials.findAccount(found.userId);
-      if (!account || account.active !== true) throw invalid();
+      const { found, account, now } = await usableLink(token);
 
       assertStrongPassword(next, { login: account.login }); // antes de gastar o link: dá para tentar de novo
       if (await isRecentPassword(next, [account.passwordHash, ...account.passwordHistory])) {

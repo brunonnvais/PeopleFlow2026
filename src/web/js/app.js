@@ -10,7 +10,7 @@ import { loginPage } from './pages/login.js';
 import { collaboratorsPage } from './pages/collaborators.js';
 import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborator.js';
 import { profilesPage, profileDetailPage, profileFormPage } from './pages/profiles.js';
-import { importPreviewPage, importUploadPage } from './pages/imports.js';
+import { importPreviewPage, importReviewPage, importUploadPage } from './pages/imports.js';
 import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
 import { approvalDetailPage, approvalsPage } from './pages/approvals.js';
 import { costCenterManagersPage } from './pages/cost-center-managers.js';
@@ -46,6 +46,7 @@ const pages = {
   profileDetail: (route, context) => profileDetailPage(route.params.id, context),
   importUpload: (_route, context) => importUploadPage(context),
   importPreview: (route, context) => importPreviewPage(route.params.id, context),
+  importReview: (route, context) => importReviewPage(route.params.id, context),
   approvals: () => approvalsPage('decidir'),
   approvalsMine: () => approvalsPage('minhas'),
   approvalDetail: (route, context) => approvalDetailPage(route.params.id, context),

@@ -40,6 +40,9 @@ function showErrors(status, body, inputs) {
     inputs,
     idOf: (campo) => ({ novaSenha: 'pf-senha-nova', senhaAtual: 'pf-senha-atual' })[campo] ?? campo,
     fallback: body?.error ?? 'Não foi possível salvar. Tente novamente.',
+    // Vários erros do mesmo campo são regras da senha, não campos diferentes (QA do b5).
+    title: (marked) =>
+      marked.length > 1 && marked.every((item) => item.campo === 'novaSenha') ? `A nova senha não atende a ${marked.length} regras:` : null,
   });
 }
 
@@ -188,18 +191,32 @@ export function resetPasswordPage({ navigate }) {
     showErrors(status, body, { novaSenha: next.input });
   });
 
+  const newLink = () => el('p', {}, [el('a', { href: '/esqueci-senha', 'data-link': '' }, ['Pedir um novo link'])]);
+  const content = el('div', {}, [el('p', { class: 'pf-muted', role: 'status' }, ['Conferindo o link…'])]);
+  if (!token) {
+    content.replaceChildren(
+      el('p', { class: 'pf-login-alert', role: 'alert' }, ['Link incompleto. Abra o link do e-mail de novo ou peça outro.']),
+      newLink(),
+    );
+  } else {
+    // Link usado ou vencido: a mensagem já ao abrir, sem o formulário (QA do b5). Conferir não gasta o link.
+    requestJson('POST', '/api/senha/redefinir/verificar', { token }).then(({ status: code, body }) => {
+      if (code === 204) {
+        content.replaceChildren(status.node, form);
+        next.input.focus();
+        return;
+      }
+
+      const message =
+        code === 0 ? 'Não foi possível conectar ao servidor. Tente de novo.' : (body?.error ?? 'Não foi possível conferir o link.');
+      content.replaceChildren(el('p', { class: 'pf-login-alert', role: 'alert' }, [message]), newLink());
+    });
+  }
+
   return [
-    el(
-      'section',
-      { class: 'pf-login-card', 'aria-labelledby': 'pf-redefinir-titulo' },
-      [
-        el('h1', { id: 'pf-redefinir-titulo' }, ['Criar uma nova senha']),
-        token
-          ? null
-          : el('p', { class: 'pf-login-alert', role: 'alert' }, ['Link incompleto. Abra o link do e-mail de novo ou peça outro.']),
-        status.node,
-        token ? form : el('p', {}, [el('a', { href: '/esqueci-senha', 'data-link': '' }, ['Pedir um novo link'])]),
-      ].filter(Boolean),
-    ),
+    el('section', { class: 'pf-login-card', 'aria-labelledby': 'pf-redefinir-titulo' }, [
+      el('h1', { id: 'pf-redefinir-titulo' }, ['Criar uma nova senha']),
+      content,
+    ]),
   ];
 }

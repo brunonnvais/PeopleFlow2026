@@ -9,7 +9,7 @@ registro LGPD (b7; P-25, P-26, C9).
 ### b3 — Excel (.xlsx) com as mesmas regras do CSV (40 [DEF]: "o sistema lê Excel direto")
 - **Mesmo leiaute, mesmas validações e mesmo relatório** do CSV: o leitor de Excel só transforma a planilha em tabela;
   as regras continuam no núcleo.
-- **Primeira aba** da pasta de trabalho. O cabeçalho é a primeira linha não vazia. As linhas do relatório são as linhas
+- **Primeira aba** da pasta de trabalho. O cabeçalho fica na linha 1, como no CSV. As linhas do relatório são as linhas
   do Excel.
 - **Fórmulas**: vale o **valor calculado que o Excel salvou** no arquivo. O PeopleFlow nunca calcula fórmulas. Fórmula
   sem valor salvo ou com erro (`#N/D`, `#REF!`…) → erro na linha.
@@ -93,3 +93,18 @@ também gera). O passo da fila "Conferência e aprovação da carga" é decidido
   arquivo.
 - **E2E:** os pontos do roteiro de QA, com arquivos fictícios gerados pelo projeto (`npm run import:exemplos`, que passa
   a gerar também .xlsx).
+
+## O que mudou na execução (16/10/2026)
+- **Cabeçalho na linha 1**, como no CSV (o plano dizia "primeira linha não vazia"): mesma regra nos dois formatos.
+- **Saiu a confirmação antiga do F40** (contagem declarada + "amostra revisada"): foi substituída pela conferência humana
+  de 20% (C5; P-43 respondida). Saiu também a política "grava só as válidas": só existe tudo ou nada (C3).
+- **A gravação da carga exige "Importador × criar" de quem gerou**, não o "Cadastro de colaboradores × criar": o RH
+  (Ivonilda) gera a carga sem poder cadastrar colaborador pela tela. A gravação só acontece com o pedido aprovado.
+- **A aprovação da carga é um passo da fila do b1** ("Conferência e aprovação da carga", decidido por "Importador ×
+  aprovar"). A fila ganhou dois ganchos por módulo: conferir antes de aprovar e efeito da reprovação.
+- **Novas colunas** em `import_executions`: `review` (amostra, quem conferiu cada linha) e `version` (conferências
+  simultâneas sem perder marcação). Migração `20261017090000_initial_load_review`.
+- **Exemplos fictícios novos** (`npm run import:exemplos`): 11 (planilha válida, 50 linhas), 12 (mesclagem, fórmula sem
+  valor, #N/D), 13 (uma linha errada) e 14 (.xls antigo, recusado).
+- **Testes**: leitor .xlsx, motor (amostra, conferência, tudo ou nada, reenvio), HTTP, MySQL (falha forçada pelo banco na
+  25ª linha → nada gravado) e E2E no Edge (`b3b4-carga.spec.js`).

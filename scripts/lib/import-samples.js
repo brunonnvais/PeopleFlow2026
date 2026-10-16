@@ -1,4 +1,5 @@
-// F40 fase A — Arquivos de importação 100% FICTÍCIOS gerados pelo projeto (nenhum dado real; nenhuma pessoa real).
+// F40 — Arquivos de importação 100% FICTÍCIOS gerados pelo projeto (nenhum dado real; nenhuma pessoa real): CSV e, desde o
+// b3, planilhas .xlsx (fórmulas, células mescladas, datas como número do Excel) e um .xls antigo (recusado).
 // Leiaute da v2.4 (b2): CPF, código da empresa, matrícula, nome, admissão, função, vínculo, centro de custo, departamento,
 // turno, unidade e situação; chave = CPF + código da empresa (D55). Matrículas "FIC-…", empresas FIC-01/FIC-02, nomes
 // "Pessoa Fictícia …" e funções/unidades inventadas. CPFs: só a faixa FICTÍCIA 000.0xx.xxx-xx de fictitiousCpf (não existe
@@ -9,6 +10,7 @@
 import { FICTITIOUS_COMPANIES, fictitiousCollaborators, fictitiousCpf } from './fictitious-collaborators.js';
 import { acceptedHeaders } from '../../src/server/core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT } from '../../src/server/core/import/collaborator-import.js';
+import * as XLSX from 'xlsx';
 
 const HEADER = Object.freeze([
   'cpf',
@@ -32,7 +34,38 @@ const SHIFTS = ['1º turno', '2º turno', '3º turno', 'Comercial'];
 const STATUS_LABEL = { active: 'ativo', 'on-leave': 'afastado', terminated: 'desligado' };
 const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
 /** Faixas de CPF fictício por cenário (o seed de desenvolvimento usa 1…N; estas não se cruzam com ele). */
-const CPF_BASE = Object.freeze({ valid: 5000, many: 20_000, errors: 6000, repeated: 7000, quoted: 8000 });
+const CPF_BASE = Object.freeze({ valid: 5000, many: 20_000, errors: 6000, repeated: 7000, quoted: 8000, excel: 9000, excelErrors: 9500 });
+
+/** Número de série do Excel (sistema 1900) de uma data "dd/mm/aaaa". */
+const excelSerial = (br) => {
+  const [day, month, year] = br.split('/').map(Number);
+  return Math.round((Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86_400_000);
+};
+
+/** Planilha .xlsx com a 1ª aba "Colaboradores" (e, opcionalmente, uma aba de instruções que o importador ignora). */
+function workbook(rows, { merges = [], bookType = 'xlsx', instructions = false } = {}) {
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  if (merges.length > 0) sheet['!merges'] = merges.map((range) => XLSX.utils.decode_range(range));
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, 'Colaboradores');
+  if (instructions) {
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Aba ignorada pelo importador (só a 1ª aba é lida).']]), 'Instruções');
+  }
+
+  return XLSX.write(book, { type: 'buffer', bookType });
+}
+
+/** Linha de planilha com os recursos do Excel: nome por fórmula (valor salvo), data como data ou número, CPF numérico. */
+function excelRow(n, cpfBase = CPF_BASE.excel) {
+  const fields = validFields(n, { prefix: 'FIC-X', cpfBase });
+  const row = toRow(fields);
+  const digits = fictitiousCpf(cpfBase + n);
+  row[0] = n % 3 === 0 ? Number(digits) : row[0]; // CPF digitado como número (perde os zeros à esquerda; o sistema devolve)
+  row[3] = { t: 's', f: `CONCATENATE("Pessoa Fictícia ","${String(n).padStart(4, '0')}")`, v: fields.name }; // fórmula com o valor salvo
+  const serial = excelSerial(fields.admissionDate);
+  row[4] = n % 2 === 0 ? { t: 'n', v: serial, z: 'dd/mm/yyyy' } : serial; // data formatada ou o número do Excel
+  return row;
+}
 
 const csvText = (rows) => rows.map((row) => row.join(';')).join('\r\n') + '\r\n';
 /** CSV UTF-8 com BOM (como o "CSV UTF-8" do Excel), ";" e CRLF. */
@@ -189,6 +222,49 @@ export function importSamples() {
       ]),
     },
     {
+      name: '11-excel-valido-50-linhas.xlsx',
+      description:
+        'Planilha com 50 linhas certas em duas empresas: nome por fórmula (vale o valor salvo), admissão como data e como ' +
+        'número do Excel, CPF digitado como número; uma 2ª aba é ignorada. Prévia com 50 novas e relatório vazio: a carga pode ' +
+        'ser enviada para conferência (amostra de 20% por empresa).',
+      bytes: workbook([HEADER, ...Array.from({ length: 50 }, (_, index) => excelRow(index + 1))], { instructions: true }),
+    },
+    {
+      name: '12-excel-mesclada-formula-e-erro.xlsx',
+      description:
+        'Planilha com a empresa mesclada em duas linhas (erro nas duas: o valor não é copiado), fórmula sem valor salvo e uma ' +
+        'célula #N/D: tudo ou nada, a carga não pode seguir.',
+      bytes: workbook(
+        [
+          HEADER,
+          excelRow(1, CPF_BASE.excelErrors),
+          excelRow(2, CPF_BASE.excelErrors),
+          excelRow(3, CPF_BASE.excelErrors).map((value, index) => (index === 1 ? '' : value)),
+          excelRow(4, CPF_BASE.excelErrors).map((value, index) => (index === 5 ? { t: 'n', f: 'B2&"x"' } : value)),
+          excelRow(5, CPF_BASE.excelErrors).map((value, index) => (index === 7 ? { t: 'e', v: 0x2a } : value)),
+          excelRow(6, CPF_BASE.excelErrors),
+        ],
+        { merges: ['B3:B4'] },
+      ),
+    },
+    {
+      name: '13-excel-uma-linha-errada.xlsx',
+      description: 'As 50 linhas do arquivo 11 com uma data inexistente na linha 20: tudo ou nada, nada pode ser enviado nem gravado.',
+      bytes: workbook([
+        HEADER,
+        ...Array.from({ length: 50 }, (_, index) => {
+          const row = excelRow(index + 1);
+          if (index + 2 === 20) row[4] = '31/02/2024';
+          return row;
+        }),
+      ]),
+    },
+    {
+      name: '14-excel-antigo.xls',
+      description: 'Planilha no formato antigo do Excel (.xls): recusada com a orientação de salvar como .xlsx.',
+      bytes: workbook([HEADER, validRow(1)], { bookType: 'biff8' }),
+    },
+    {
       name: '10-acima-de-1-mb.csv',
       description: 'Arquivo com mais de 1 MB: recusado ("passa de 1 MB").',
       bytes: utf8([[...HEADER, 'observação'], ...many(6_000).map((row) => [...row, 'texto fictício de preenchimento '.repeat(3)])]),
@@ -199,7 +275,8 @@ export function importSamples() {
 /** LEIA-ME dos exemplos: o que cada arquivo testa e os nomes de coluna aceitos (vindos do próprio leiaute). */
 export function importSamplesReadme(samples = importSamples()) {
   return [
-    'Arquivos FICTÍCIOS para testar a prévia da importação (F40 fase A). Gerados por npm run import:exemplos.',
+    'Arquivos FICTÍCIOS para testar a importação e a carga (F40; b3 e b4). Gerados por npm run import:exemplos.',
+    'Planilhas (.xlsx): só a 1ª aba; vale o valor que o Excel salvou nas fórmulas; célula mesclada na área de dados é erro.',
     '',
     ...samples.map((sample) => `${sample.name}: ${sample.description}`),
     '',

@@ -109,6 +109,7 @@ test('2. 1º acesso pelo e-mail: só a troca de senha; política recusa senha fr
     await page.getByLabel('Repita a nova senha').fill('curta');
     await page.getByRole('button', { name: 'Trocar a senha' }).click();
     await expect(page.locator('.pf-form-summary')).toContainText('12');
+    await expect(page.locator('.pf-form-summary')).toContainText(/A nova senha não atende a \d+ regras:/); // QA do b5
 
     await page.getByLabel('Nova senha', { exact: true }).fill(FIRST);
     await page.getByLabel('Repita a nova senha').fill(FIRST);
@@ -156,12 +157,10 @@ test('3. esqueci a senha: mesma mensagem exista ou não o e-mail; link de uso ú
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.locator('.pf-login-info')).toHaveText('Senha criada. Entre com a nova senha.');
 
-    // O mesmo link não vale de novo.
+    // O mesmo link não vale de novo: a mensagem já ao abrir, sem o formulário (QA do b5).
     await page.goto(link);
-    await page.getByLabel('Nova senha', { exact: true }).fill(THIRD);
-    await page.getByLabel('Repita a nova senha').fill(THIRD);
-    await page.getByRole('button', { name: 'Criar a senha' }).click();
     await expect(page.getByText('Este link é inválido, já foi usado ou venceu.')).toBeVisible();
+    await expect(page.getByLabel('Nova senha', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Pedir um novo link' })).toBeVisible();
 
     await signIn(page, email, SECOND);
@@ -228,7 +227,14 @@ test('6. inativar o usuário: vira pedido; aprovado, a sessão dele cai na próx
     await expect(page).toHaveURL(/\/$/);
     await page.goto(`/usuarios?busca=${encodeURIComponent(email)}`);
     await page.getByRole('link', { name: `Visualizar ${email}` }).click();
+    // Confirmação no diálogo (QA do b5): foco em Cancelar; Esc cancela sem enviar.
     await page.getByRole('button', { name: 'Inativar usuário' }).click();
+    await expect(page.locator('dialog[open]').getByRole('button', { name: 'Cancelar' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Inativar usuário' })).toBeFocused();
+    await page.getByRole('button', { name: 'Inativar usuário' }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Inativar' }).click();
     await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação');
     await rh.approveAll();
 

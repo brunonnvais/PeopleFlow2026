@@ -136,6 +136,17 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
       children.push(el('p', {}, [el('a', { href: `${target[0]}/${encodeURIComponent(data.registro)}`, 'data-link': '' }, [target[1]])]));
     }
 
+    // b4: a carga é conferida ANTES da aprovação (6.8 C5, C6): o caminho para a conferência aparece sempre.
+    if (data.modulo === 'imports' && data.registro) {
+      children.push(
+        el('p', {}, [
+          el('a', { href: `/importacoes/${encodeURIComponent(data.registro)}/conferencia`, 'data-link': '', class: 'pf-button' }, [
+            'Abrir a conferência da carga',
+          ]),
+        ]),
+      );
+    }
+
     if (data.podeDecidir) children.push(decisionActions(data));
     body.replaceChildren(...children);
   }

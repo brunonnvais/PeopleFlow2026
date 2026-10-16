@@ -144,7 +144,13 @@ test('B5-TC-043 esqueci a senha: 202 com a mesma mensagem exista ou não; link d
         ['esqueci@empresa.example'],
       );
       const token = /#token=(\S+)/.exec(resets[0].texto)[1];
+      // QA do b5: a página confere o link ao abrir; conferir não gasta o link.
+      assert.equal((await call(base, null, 'POST', '/api/senha/redefinir/verificar', { token })).status, 204);
+      assert.equal((await call(base, null, 'POST', '/api/senha/redefinir/verificar', { token })).status, 204);
       assert.equal((await call(base, null, 'POST', '/api/senha/redefinir', { token, novaSenha: 'Redefinida-Nova-2026!' })).status, 204);
+      const usedLink = await call(base, null, 'POST', '/api/senha/redefinir/verificar', { token });
+      assert.equal(usedLink.status, 400);
+      assert.equal((await usedLink.json()).campo, 'token');
       const again = await call(base, null, 'POST', '/api/senha/redefinir', { token, novaSenha: 'Redefinida-Outra-2026!' });
       assert.equal(again.status, 400);
       assert.equal((await again.json()).campo, 'token');

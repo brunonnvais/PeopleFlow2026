@@ -45,7 +45,7 @@ test.describe('DP envia arquivos fictícios', () => {
     await signIn(page, 'e2e.dp');
   });
 
-  test('arquivo válido: prévia com endereço próprio, totais, amostra, relatório vazio e gravação DESLIGADA; nada gravado', async ({
+  test('arquivo válido: prévia com endereço próprio, totais, amostra, relatório vazio e o envio para conferência (b4); nada gravado', async ({
     page,
   }) => {
     const before = await totalCollaborators(page);
@@ -58,9 +58,8 @@ test.describe('DP envia arquivos fictícios', () => {
     const details = page.locator('.pf-details');
     await expect(details).toContainText('01-valido-50-linhas.csv');
     await expect(details.locator('dt:has-text("Novas") + dd')).toHaveText('50');
-    await expect(page.locator('.pf-import-commit-off')).toContainText(
-      'A gravação da carga está desligada. Falta decidir o que fazer com as linhas com erro (pauta do Tadeu, item 9 / P-36)',
-    );
+    // b4: sem erro, a carga pode ser enviada para conferência (a gravação só depois da aprovação por outra pessoa).
+    await expect(page.getByRole('button', { name: 'Enviar a carga para conferência' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Gravar/ })).toHaveCount(0);
     await expect(page.getByText('Nenhum erro ou aviso: todas as linhas estão certas.')).toBeVisible();
     await expect(page.locator('section.pf-grid').last().locator('tbody tr')).toHaveCount(20);
@@ -92,7 +91,7 @@ test.describe('DP envia arquivos fictícios', () => {
     expected.get(page).push('status of 400');
     await page.goto('/importacoes/colaboradores');
     await page.getByRole('button', { name: 'Ver prévia' }).click();
-    await expect(page.locator('main').getByRole('alert')).toHaveText('Escolha o arquivo CSV.');
+    await expect(page.locator('main').getByRole('alert')).toHaveText('Escolha a planilha (.xlsx) ou o arquivo CSV.');
 
     await sendFile(page, '05-separador-virgula.csv');
     await expect(page.locator('main').getByRole('alert')).toContainText('O arquivo usa vírgula como separador.');
@@ -120,7 +119,8 @@ test.describe('DP envia arquivos fictícios', () => {
 });
 
 test.describe('quem não importa', () => {
-  for (const login of ['e2e.rh', 'e2e.gestor', 'e2e.admin']) {
+  // O RH também gera a carga (6.8 C7, b4): só gestor e ADMIN não importam.
+  for (const login of ['e2e.gestor', 'e2e.admin']) {
     test(`${login}: sem o item de menu; a tela diz "sem permissão"; API 403`, async ({ page }) => {
       expected.get(page).push('status of 403');
       await signIn(page, login);

@@ -94,7 +94,12 @@ export async function uploadFile(path, file) {
     const response = await fetch(path, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { accept: 'application/json', 'content-type': 'text/csv', 'x-nome-arquivo': encodeURIComponent(file.name) },
+      headers: {
+        accept: 'application/json',
+        // b3: a planilha vai como binário; o servidor decide o formato pelos bytes, nunca pelo nome.
+        'content-type': /\.xlsx$/i.test(file.name) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv',
+        'x-nome-arquivo': encodeURIComponent(file.name),
+      },
       body: await file.arrayBuffer(),
     });
     return { status: response.status, body: await response.json().catch(() => ({})) };

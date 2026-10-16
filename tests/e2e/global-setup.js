@@ -69,7 +69,9 @@ export default async function globalSetup() {
     process.env.PF_E2E_LOGIN = 'e2e.dp';
     process.env.PF_E2E_PASSWORD = password;
     // Colaboradores criados pelos testes do F39 (matrícula E2E-...) saem a cada execução; os 30 do seed ficam.
-    await prisma.$executeRawUnsafe("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%'");
+    // b4: também as cargas fictícias do npm run import:exemplos (FIC-X-…) e as prévias/cargas dos testes.
+    await prisma.$executeRawUnsafe("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%' OR `registration` LIKE 'FIC-X-%'");
+    await prisma.$executeRawUnsafe('DELETE FROM `import_executions`');
     await seedFictitiousCollaborators({ prisma, environment: 'test', dpUserId: ids.DP, count: 30 });
   } finally {
     await prisma.$disconnect();

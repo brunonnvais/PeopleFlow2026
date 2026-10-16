@@ -14,6 +14,7 @@ export const OPERATION_LABELS = Object.freeze({
   revoke: 'Permissão retirada',
   'add-member': 'Inclusão no grupo',
   'remove-member': 'Retirada do grupo',
+  import: 'Carga inicial', // b4
 });
 
 const EMPTY = '—';
@@ -85,6 +86,16 @@ export function presentChanges(request, viewer = {}) {
         antes: before === null ? null : format(before[field]),
         depois: format(after?.[field]),
       }));
+  }
+
+  if (request.module === 'imports') {
+    // b4: a carga inteira (6.8 C6) — arquivo, linhas, novos e o tamanho da amostra; nunca os dados das linhas.
+    return [
+      { campo: 'Arquivo', antes: null, depois: text(after?.fileName) },
+      { campo: 'Linhas do arquivo', antes: null, depois: text(after?.lines) },
+      { campo: 'Colaboradores novos', antes: null, depois: text(after?.toCreate) },
+      { campo: 'Amostra para conferir (20% por empresa)', antes: null, depois: text(after?.sample) },
+    ];
   }
 
   if (request.module === 'parameters') {

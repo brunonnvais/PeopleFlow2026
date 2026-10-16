@@ -33,7 +33,8 @@ export function createStatusRegion({ notice = null } = {}) {
      * @param {{ errors: Array<{ campo: string, mensagem: string }>, inputs: Record<string, HTMLElement>,
      *           idOf: (campo: string) => string, fallback: string }} options
      */
-    fieldErrors({ errors, inputs, idOf, fallback }) {
+    /** title(marcados): título do resumo, quando o padrão "Corrija os N campos" não descreve bem (ex.: regras da senha). */
+    fieldErrors({ errors, inputs, idOf, fallback, title: titleOf = null }) {
       const marked = errors.filter((item) => inputs[item.campo]);
       for (const item of marked) {
         inputs[item.campo].setAttribute('aria-invalid', 'true');
@@ -57,7 +58,8 @@ export function createStatusRegion({ notice = null } = {}) {
         });
         return el('li', {}, [link]);
       });
-      const title = marked.length === 1 ? 'Corrija o campo indicado:' : `Corrija os ${marked.length} campos indicados:`;
+      const title =
+        titleOf?.(marked) ?? (marked.length === 1 ? 'Corrija o campo indicado:' : `Corrija os ${marked.length} campos indicados:`);
       node.replaceChildren(
         el('div', { class: 'pf-state pf-form-errors', 'data-kind': 'error', role: 'alert' }, [el('p', {}, [title]), el('ul', {}, links)]),
       );

@@ -246,6 +246,18 @@ export function createAuthMiddleware({
     }
   }
 
+  /** POST /api/senha/redefinir/verificar — o link ainda vale? (204 ou 400 "inválido, já foi usado ou venceu"; não o gasta) */
+  async function verifyResetLink(request, response) {
+    const body = await readJson(request, response);
+    if (!body) return;
+    try {
+      await accountService.verifyResetLink({ token: body.token, clientKey: request.ip ?? 'desconhecido' });
+      response.status(204).end();
+    } catch (error) {
+      passwordError(error, response);
+    }
+  }
+
   return async function authMiddleware(request, response, next) {
     await readSession(request, response);
     const { path } = response.locals;
@@ -281,6 +293,8 @@ export function createAuthMiddleware({
       await forgotPassword(request, response);
     } else if (accountService && path === '/api/senha/redefinir' && request.method === 'POST') {
       await resetPassword(request, response);
+    } else if (accountService && path === '/api/senha/redefinir/verificar' && request.method === 'POST') {
+      await verifyResetLink(request, response);
     } else {
       next();
     }

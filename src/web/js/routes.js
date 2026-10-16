@@ -47,6 +47,13 @@ export const ROUTES = Object.freeze([
     page: 'importPreview',
     section: '/importacoes/colaboradores',
   },
+  // b4: conferência da carga (quem gerou acompanha; quem tem "Importador × aprovar" confere). O servidor decide (404).
+  {
+    pattern: new RegExp(`^/importacoes/${ID}/conferencia$`),
+    title: 'Conferência da carga',
+    page: 'importReview',
+    section: '/importacoes/colaboradores',
+  },
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
   { pattern: new RegExp(`^/esocial/${ID}$`), title: 'Resultado da checagem eSocial', page: 'esocialResult', section: '/esocial' },
   // b5: usuários (TI/ADMIN), senha da própria pessoa e ferramentas de teste (só dev/teste; a API não existe fora deles).

@@ -12,15 +12,31 @@ import { collaboratorKey } from '../../src/server/core/collaborators/collaborato
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
 import { filesInScannedDirs, IGNORED_DIRS_SCANNED } from '../../scripts/secret-scan.js';
 import { isValidCpf } from '../../src/server/core/shared/values.js';
+import { parseXlsx } from '../../src/server/adapters/xlsx/xlsx-table-reader.js';
 import { withCollaboratorServer } from './../helpers/collaborator-http.js';
 
 const PREVIEW = '/api/importacoes/colaboradores/previa';
+
+/** CPFs de uma planilha de exemplo, como texto (CPF numérico volta a 11 dígitos, como faz o importador). */
+function parseXlsxSafely(bytes) {
+  try {
+    return parseXlsx(bytes)
+      .records.map((record) => {
+        const [cpf] = record.values;
+        return record.meta?.[0]?.number !== undefined ? cpf.padStart(11, '0') : cpf;
+      })
+      .join('\n');
+  } catch {
+    return ''; // o .xls antigo é recusado pelo leitor (tem uma linha com CPF fictício)
+  }
+}
 const byName = Object.fromEntries(importSamples().map((sample) => [sample.name, sample]));
 
 test('F40-TC-050 exemplos: CPF válido só na faixa fictícia 000.0xx (fictitiousCpf); fora dela, só com dígito inválido', () => {
   let invalid = 0;
   for (const sample of importSamples()) {
-    const text = sample.bytes.toString('latin1'); // só dígitos e pontuação interessam aqui
+    // Planilhas: o CPF é lido da própria planilha (o arquivo é compactado); CSV: o texto.
+    const text = /\.xlsx?$/.test(sample.name) ? parseXlsxSafely(sample.bytes) : sample.bytes.toString('latin1'); // só dígitos e pontuação interessam aqui
     const cpfs = text.match(/(?<![\d.])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![\d.])/g) ?? [];
     for (const cpf of cpfs) {
       if (isValidCpf(cpf)) {
@@ -88,6 +104,7 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
         ['07-so-cabecalho.csv', 400, /não tem linhas de dados/],
         ['09-acima-de-10000-linhas.csv', 400, /10\.001 linhas de dados; o limite é 10\.000/],
         ['10-acima-de-1-mb.csv', 413, /passa de 1 MB/],
+        ['14-excel-antigo.xls', 400, /formato antigo do Excel \(\.xls\)/],
       ]) {
         const response = await send(name);
         assert.equal(response.status, status, name);
@@ -106,6 +123,29 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
           [1, 'aviso', '=1+1'],
           [4, 'erro', 'admissão'], // a 3ª linha de dados continua sendo a linha 4, apesar da quebra dentro de aspas
         ],
+      );
+
+      // b3: planilhas com as mesmas regras do CSV.
+      const excel = await (await send('11-excel-valido-50-linhas.xlsx')).json();
+      assert.deepEqual(excel.totais, { linhas: 50, novas: 50, jaCadastradas: 0, comErro: 0, linhasEmBranco: 0, colunasIgnoradas: 0 });
+      assert.equal(excel.gravacao.disponivel, true);
+      assert.equal(excel.previa[0].nome, 'Pessoa Fictícia 0001'); // fórmula pelo valor salvo
+      const problems = await (await send('12-excel-mesclada-formula-e-erro.xlsx')).json();
+      assert.deepEqual(
+        (await report(problems.id)).map((item) => [item.linha, item.coluna, item.motivo.split(':')[0]]),
+        [
+          [3, 'empresa', 'Célula mesclada'],
+          [4, 'empresa', 'Célula mesclada'],
+          [5, 'função', 'Fórmula sem valor calculado ou com erro'],
+          [6, 'centro de custo', 'Célula com erro do Excel (ex.'],
+        ],
+      );
+      assert.equal(problems.gravacao.disponivel, false);
+      const oneWrong = await (await send('13-excel-uma-linha-errada.xlsx')).json();
+      assert.deepEqual([oneWrong.totais.comErro, oneWrong.gravacao.disponivel], [1, false]);
+      assert.deepEqual(
+        (await report(oneWrong.id)).map((item) => [item.linha, item.coluna]),
+        [[20, 'admissão']],
       );
 
       assert.equal((await store.list()).length, before);

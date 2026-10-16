@@ -16,7 +16,9 @@ export async function deleteE2ECollaborators() {
     database: database.name,
   });
   try {
-    await connection.query("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%'");
+    // b4: as cargas fictícias do npm run import:exemplos (FIC-X-…) também saem; a lista do F38 conta só os 30 do seed.
+    await connection.query("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%' OR `registration` LIKE 'FIC-X-%'");
+    await connection.query('DELETE FROM `import_executions`');
     // b1: pedidos dos testes (a fila é do banco de TESTE; o histórico de auditoria continua).
     await connection.query('DELETE FROM `approval_requests`');
     await connection.query('DELETE FROM `cost_center_managers`');

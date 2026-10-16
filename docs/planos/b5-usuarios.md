@@ -57,3 +57,12 @@ obrigatória, esqueci a senha pela caixa de saída, expiração com data simulad
 - **Usuários sem exportação** (não pedida em L1); a lista segue o grid padrão (F38) e vira cartões no celular.
 - **Testes**: unidade (b5-users, http-users), integração em MySQL (`users-http`: fluxo completo e produção sem
   `/api/dev`), E2E no Edge (`b5-usuarios.spec.js`, os 6 pontos do roteiro de QA).
+
+## Correções do QA (16/10/2026, entregues junto com o b3+b4)
+- **"Esqueci a senha" com o limite de tentativas**: passado o limite, a resposta é **429 "Muitas tentativas"** para
+  qualquer e-mail (não revela se o e-mail existe) e nenhum e-mail é gerado. Antes do limite, a resposta é sempre a mesma
+  mensagem (202). O roteiro anterior dizia que o limite mantinha a mesma mensagem: estava errado.
+- "Inativar usuário" pede confirmação no mesmo diálogo das outras inativações (foco em Cancelar; Esc cancela).
+- Troca de senha: o resumo diz "A nova senha não atende a N regras:" quando os erros são da nova senha.
+- Redefinir senha: link usado ou vencido mostra "inválido, já foi usado ou venceu" ao abrir a página, sem o formulário
+  (`POST /api/senha/redefinir/verificar`, que não gasta o link e conta no mesmo limite de tentativas).

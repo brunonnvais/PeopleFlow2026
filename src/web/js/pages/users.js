@@ -211,8 +211,35 @@ export function userDetailPage(id, { navigate, takeFlash }) {
       const toggle = el('button', { type: 'button', class: `pf-button ${data.ativo ? 'pf-button--danger' : 'pf-button--confirm'}` }, [
         data.ativo ? 'Inativar usuário' : 'Reativar usuário',
       ]);
-      toggle.addEventListener('click', () => send('PUT', `/api/usuarios/${encodeURIComponent(id)}/situacao`, { ativo: !data.ativo }));
-      actions.append(toggle);
+      // Confirmação no mesmo diálogo das outras inativações (QA do b5): foco em Cancelar; Esc cancela; o foco volta ao botão.
+      const confirm = el('button', { type: 'button', class: `pf-button ${data.ativo ? 'pf-button--danger' : 'pf-button--confirm'}` }, [
+        data.ativo ? 'Inativar' : 'Reativar',
+      ]);
+      const cancel = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
+      const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-usuario-situacao-titulo' }, [
+        el('h2', { id: 'pf-usuario-situacao-titulo' }, [
+          data.ativo ? `Inativar o usuário ${data.email}?` : `Reativar o usuário ${data.email}?`,
+        ]),
+        el('p', {}, [
+          data.ativo
+            ? 'Vai para aprovação. Aprovado, a pessoa não entra mais e a sessão dela cai na próxima ação.'
+            : 'Vai para aprovação. Aprovado, a pessoa volta a entrar com a senha dela.',
+        ]),
+        el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
+      ]);
+      toggle.addEventListener('click', () => {
+        dialog.showModal();
+        cancel.focus();
+      });
+      cancel.addEventListener('click', () => dialog.close());
+      dialog.addEventListener('close', () => toggle.focus());
+      confirm.addEventListener('click', async () => {
+        confirm.disabled = true;
+        dialog.close();
+        await send('PUT', `/api/usuarios/${encodeURIComponent(id)}/situacao`, { ativo: !data.ativo });
+        confirm.disabled = false;
+      });
+      actions.append(toggle, dialog);
       const picker = collaboratorPicker('pf-vinculo');
       const saveLink = el('button', { type: 'button', class: 'pf-button' }, ['Enviar o vínculo para aprovação']);
       saveLink.addEventListener('click', () =>
