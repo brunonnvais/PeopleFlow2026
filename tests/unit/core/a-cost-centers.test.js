@@ -335,3 +335,33 @@ test('A-TC-016 configuração PF_CC_SOURCE: simulador por padrão só em dev/tes
   assert.throws(() => loadConfig(env('development', { PF_CC_SOURCE: 'vertice' })), /D26/);
   assert.throws(() => loadConfig(env('development', { PF_CC_SOURCE: 'planilha' })), /inválida/);
 });
+
+test('A-TC-017 registro: duas execuções no mesmo segundo — a mais recente primeiro (o horário tem milissegundos)', async () => {
+  const { store, service, world } = await setup();
+  const base = { trigger: 'manual', actorUserId: 'u-admin', status: 'ok', errors: [], message: null };
+  const counts = { received: 0, inserted: 0, updated: 0, unchanged: 0, inactivated: 0, invalid: 0, absent: 0 };
+  await store.saveRun({
+    ...base,
+    id: 'zz-antiga',
+    mode: 'full',
+    counts,
+    startedAt: '2026-10-17T15:00:00.100Z',
+    finishedAt: '2026-10-17T15:00:00.200Z',
+  });
+  await store.saveRun({
+    ...base,
+    id: 'aa-nova',
+    mode: 'incremental',
+    counts,
+    startedAt: '2026-10-17T15:00:00.900Z',
+    finishedAt: '2026-10-17T15:00:00.950Z',
+  });
+  const runs = await service.runsGrid(world.identity('admin'), new URLSearchParams());
+  assert.deepEqual(
+    runs.rows.map((row) => [row.inicio, row.tipo]),
+    [
+      ['2026-10-17 12:00:00.900', 'incremental'],
+      ['2026-10-17 12:00:00.100', 'full'],
+    ],
+  );
+});

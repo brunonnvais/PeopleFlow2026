@@ -56,7 +56,10 @@ export const SYNC_RUN_GRID = defineGrid({
 const formatCnpj = (digits) => digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 const labelled = (code, name) => `${code} — ${name}`;
 
-/** Data e hora de Brasília, ordenável como texto (aaaa-mm-dd hh:mm:ss). */
+/**
+ * Data e hora de Brasília, ordenável como texto (aaaa-mm-dd hh:mm:ss.mmm). Os milissegundos desempatam execuções no mesmo
+ * segundo (cliques seguidos no QA): sem eles, a ordem do registro ficava ao acaso (visto no CI).
+ */
 const localTimestamp = (iso) =>
   new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'America/Sao_Paulo',
@@ -66,7 +69,10 @@ const localTimestamp = (iso) =>
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-  }).format(new Date(iso));
+    fractionalSecondDigits: 3,
+  })
+    .format(new Date(iso))
+    .replace(',', '.');
 
 function toCopyRow(record) {
   return {
