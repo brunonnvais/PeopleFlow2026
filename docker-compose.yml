@@ -21,6 +21,8 @@ services:
     volumes:
       - pf21-mysql-data:/var/lib/mysql
       - ./db/init:/docker-entrypoint-initdb.d:ro
+    # Volta sozinho depois que a máquina reinicia (o CI e o dev dependem dele); 'docker compose stop' continua parando.
+    restart: unless-stopped
     healthcheck:
       test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent']
       interval: 5s
