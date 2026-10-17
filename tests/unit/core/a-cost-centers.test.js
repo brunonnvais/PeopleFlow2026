@@ -336,7 +336,7 @@ test('A-TC-016 configuração PF_CC_SOURCE: simulador por padrão só em dev/tes
   assert.throws(() => loadConfig(env('development', { PF_CC_SOURCE: 'planilha' })), /inválida/);
 });
 
-test('A-TC-017 registro: duas execuções no mesmo segundo — a mais recente primeiro (o horário tem milissegundos)', async () => {
+test('A-TC-017 registro: duas execuções no mesmo segundo — a mais recente primeiro (o instante completo ordena; a tela mostra sem milissegundos)', async () => {
   const { store, service, world } = await setup();
   const base = { trigger: 'manual', actorUserId: 'u-admin', status: 'ok', errors: [], message: null };
   const counts = { received: 0, inserted: 0, updated: 0, unchanged: 0, inactivated: 0, invalid: 0, absent: 0 };
@@ -360,8 +360,57 @@ test('A-TC-017 registro: duas execuções no mesmo segundo — a mais recente pr
   assert.deepEqual(
     runs.rows.map((row) => [row.inicio, row.tipo]),
     [
-      ['2026-10-17 12:00:00.900', 'incremental'],
-      ['2026-10-17 12:00:00.100', 'full'],
+      ['2026-10-17T15:00:00.900Z', 'incremental'],
+      ['2026-10-17T15:00:00.100Z', 'full'],
     ],
+  );
+});
+
+test('B-TC-001 (QA da A, ajuste 3) a subida do servidor registra "Na inicialização"; de hora em hora, "Agendada"; manual, "Manual — login"', async () => {
+  const { sync, service, world, advance } = await setup({ items: [item('01.001.001.001')] });
+  const startup = await sync.runScheduled({ startup: true });
+  assert.deepEqual([startup.trigger, startup.mode], ['startup', 'full']);
+  advance(60 * 60 * 1000);
+  assert.equal((await sync.runScheduled()).trigger, 'scheduled');
+  advance(1000);
+  await sync.runManual({ mode: 'incremental', actorUserId: 'u-admin', actorLogin: 'admin@ficticio' });
+  const runs = await service.runsGrid(world.identity('admin'), new URLSearchParams());
+  assert.deepEqual(
+    runs.rows.map((row) => row.disparo),
+    ['Manual — u-admin@ficticio', 'Agendada', 'Na inicialização'],
+  );
+  const trail = await world.audit.list({ entityType: 'cost-center' });
+  assert.match(trail[0].context.actorLogin, /na inicialização do servidor/);
+});
+
+test('B-TC-002 (QA da A, ajuste 1) "Dados atualizados em" = última sincronização concluída; a falha da última tentativa vem à parte', async () => {
+  const { sync, source, service, world, advance } = await setup({ items: [item('01.001.001.001')] });
+  const entries = new URLSearchParams();
+  const empty = await service.grid(world.identity('rh'), entries);
+  assert.deepEqual([empty.lastCompleted, empty.lastAttemptFailed], [null, false]);
+  const ok = await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
+  advance(60_000);
+  source.down();
+  await sync.runManual({ mode: 'incremental', actorUserId: 'u-admin' });
+  const grid = await service.grid(world.identity('rh'), entries);
+  assert.deepEqual([grid.lastCompleted.id, grid.lastCompleted.finishedAt, grid.lastAttemptFailed], [ok.id, ok.finishedAt, true]);
+  source.down(false);
+  advance(60_000);
+  await sync.runManual({ mode: 'incremental', actorUserId: 'u-admin' });
+  assert.equal((await service.grid(world.identity('rh'), entries)).lastAttemptFailed, false);
+});
+
+test('B-TC-003 (QA da A, ajuste 2) coluna de data e hora: o CSV e a tela mostram dd/mm/aaaa hh:mm:ss (Brasília); sem filtro', async () => {
+  const { formatDateTime } = await import('../../../src/server/core/grid/csv.js');
+  const { defineGrid } = await import('../../../src/server/core/grid/grid.js');
+  assert.equal(formatDateTime('2026-10-17T23:15:01.607Z'), '17/10/2026 20:15:01');
+  assert.throws(
+    () =>
+      defineGrid({
+        id: 'x',
+        columns: [{ key: 'quando', label: 'Quando', type: 'datetime', field: 'at', filter: true }],
+        defaultSort: { key: 'quando' },
+      }),
+    /não tem filtro/,
   );
 });

@@ -37,7 +37,8 @@ const options = (labels) => Object.entries(labels).map(([stored, label]) => ({ v
 export const SYNC_RUN_GRID = defineGrid({
   id: 'sincronizacoes-centros-de-custo',
   columns: [
-    { key: 'inicio', label: 'Início', type: 'text', field: 'started', principal: true, nowrap: true },
+    // Instante completo (ordena com milissegundos); a tela e o CSV mostram dd/mm/aaaa hh:mm:ss (QA da A).
+    { key: 'inicio', label: 'Início', type: 'datetime', field: 'started', principal: true },
     { key: 'tipo', label: 'Tipo', type: 'list', field: 'mode', filter: true, options: options(MODE_LABELS) },
     { key: 'disparo', label: 'Disparo', type: 'text', field: 'triggeredBy', filter: true, searchable: true },
     { key: 'situacao', label: 'Situação', type: 'list', field: 'status', filter: true, options: options(STATUS_LABELS) },
@@ -55,24 +56,6 @@ export const SYNC_RUN_GRID = defineGrid({
 
 const formatCnpj = (digits) => digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 const labelled = (code, name) => `${code} — ${name}`;
-
-/**
- * Data e hora de Brasília, ordenável como texto (aaaa-mm-dd hh:mm:ss.mmm). Os milissegundos desempatam execuções no mesmo
- * segundo (cliques seguidos no QA): sem eles, a ordem do registro ficava ao acaso (visto no CI).
- */
-const localTimestamp = (iso) =>
-  new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    fractionalSecondDigits: 3,
-  })
-    .format(new Date(iso))
-    .replace(',', '.');
 
 function toCopyRow(record) {
   return {
@@ -102,9 +85,14 @@ export function createCostCenterService({ store, sync, authorizer, loginOf = asy
     for (const userId of new Set(runs.map((run) => run.actorUserId).filter(Boolean))) logins.set(userId, await loginOf(userId));
     return runs.map((run) => ({
       id: run.id,
-      started: localTimestamp(run.startedAt),
+      started: run.startedAt,
       mode: run.mode,
-      triggeredBy: run.trigger === SYNC_TRIGGERS.manual ? `Manual — ${logins.get(run.actorUserId) ?? 'usuário'}` : 'Agendada',
+      triggeredBy:
+        run.trigger === SYNC_TRIGGERS.manual
+          ? `Manual — ${logins.get(run.actorUserId) ?? 'usuário'}`
+          : run.trigger === SYNC_TRIGGERS.startup
+            ? 'Na inicialização'
+            : 'Agendada',
       status: run.status,
       received: run.counts.received,
       inserted: run.counts.inserted,
@@ -140,7 +128,14 @@ export function createCostCenterService({ store, sync, authorizer, loginOf = asy
         canExport: await authorizer.can(identity, COST_CENTER_MODULE, 'export'),
         canSeeRuns: await authorizer.can(identity, COST_CENTER_SYNC_MODULE, 'view'),
         syncEnabled: sync.enabled,
-        lastRun: (await store.listRuns())[0] ?? null,
+        ...(await (async () => {
+          const runs = await store.listRuns();
+          return {
+            lastRun: runs[0] ?? null,
+            lastCompleted: runs.find((run) => run.status !== SYNC_STATUS.failed) ?? null,
+            lastAttemptFailed: runs[0]?.status === SYNC_STATUS.failed,
+          };
+        })()),
       };
     },
 

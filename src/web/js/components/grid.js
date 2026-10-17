@@ -10,12 +10,26 @@ import { handleSessionSignal } from '../api.js';
 const PAGE_SIZES = ['5', '10', '25'];
 const LIST_PARAMS = new Set(['pagina', 'tamanho', 'ordem', 'direcao']);
 const formatDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+/** Instante → "dd/mm/aaaa hh:mm:ss" (horário de Brasília), como nas outras telas. */
+const formatDateTime = (iso) =>
+  new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+    .format(new Date(iso))
+    .replace(',', '');
 const count = (n) => n.toLocaleString('pt-BR');
 
 /** Valor exibido na célula (data dd/mm/aaaa, rótulo da lista, "—" para vazio). */
 function display(column, value) {
   if (value === null || value === undefined || value === '') return '—';
   if (column.tipo === 'data') return formatDate(value);
+  if (column.tipo === 'datahora') return formatDateTime(value);
   if (column.tipo === 'lista') return column.opcoes.find((option) => option.valor === value)?.rotulo ?? value;
   return String(value);
 }
@@ -24,7 +38,7 @@ function display(column, value) {
 const cellClass = (column) =>
   [
     column.principal ? 'pf-grid-principal' : '',
-    column.semQuebra || ['data', 'lista', 'numero'].includes(column.tipo) ? 'pf-grid-nowrap' : '',
+    column.semQuebra || ['data', 'datahora', 'lista', 'numero'].includes(column.tipo) ? 'pf-grid-nowrap' : '',
     column.secundaria ? 'pf-grid-secondary' : '',
   ]
     .filter(Boolean)

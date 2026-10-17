@@ -49,6 +49,10 @@ test('1. ADMIN: registro das sincronizações a partir da lista; conciliação c
   await expect(flash).toContainText('concluída');
   await expect(page.locator('section.pf-grid tbody tr').first()).toContainText('Completa');
   await expect(page.locator('section.pf-grid tbody tr').first()).toContainText('Manual — e2e.admin');
+  // QA da A (ajuste 2): Início em dd/mm/aaaa hh:mm:ss, sem milissegundos.
+  await expect(page.locator('section.pf-grid tbody tr').first().locator('td').first()).toHaveText(
+    /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}$/,
+  );
   await page.getByRole('link', { name: 'Voltar aos centros de custo' }).click();
   await expect(page.locator('section.pf-grid tbody tr')).toHaveCount(10); // 12 no simulador, 2 inativos (R-05)
   await expect(page.locator('tbody')).not.toContainText('02.001.002.005'); // inativo desde o início
@@ -59,6 +63,7 @@ test('2. RH: vê e exporta, sem o registro das sincronizações; busca pela ativ
   await page.goto('/centros-de-custo');
   await expect(page.locator('section.pf-grid tbody tr')).toHaveCount(10);
   await expect(page.getByRole('link', { name: 'Ver o registro das sincronizações' })).toHaveCount(0);
+  await expect(page.getByText(/^Dados atualizados em \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}\.$/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'CSV' })).toBeVisible();
   await page.getByRole('searchbox', { name: 'Buscar centros de custo' }).fill('Tecnologia');
   await page.getByRole('searchbox', { name: 'Buscar centros de custo' }).press('Enter');
@@ -102,6 +107,15 @@ test('4. item fora do contrato e origem fora do ar: ficam no registro (falhas co
   await expect(page.locator('#pf-simulador-titulo ~ p[role="status"]')).toContainText('no ar');
   await page.goto('/centros-de-custo');
   await expect(page.locator('section.pf-grid tbody tr')).toHaveCount(9);
+});
+
+test('4b. RH depois da falha: a data é a da última concluída, com o aviso de que a última tentativa falhou (QA da A, ajuste 1)', async ({
+  page,
+}) => {
+  await signIn(page, 'e2e.rh');
+  await page.goto('/centros-de-custo');
+  await expect(page.getByText('(a última tentativa falhou; o TI já foi avisado no registro)', { exact: false })).toBeVisible();
+  await expect(page.getByText(/^Dados atualizados em /)).toBeVisible();
 });
 
 test.describe('celular 390×844', () => {

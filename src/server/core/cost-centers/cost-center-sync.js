@@ -11,7 +11,8 @@ import { DomainError } from '../shared/errors.js';
 import { COST_CENTER_STATUS, SourceUnavailableError, parseCostCenter, sameContent, snapshotOf } from './cost-center-contract.js';
 
 export const SYNC_MODES = Object.freeze({ incremental: 'incremental', full: 'full' });
-export const SYNC_TRIGGERS = Object.freeze({ scheduled: 'scheduled', manual: 'manual' });
+/** scheduled = de hora em hora; startup = ao subir o servidor (QA da A: aparecia como "Agendada"); manual = "Sincronizar agora". */
+export const SYNC_TRIGGERS = Object.freeze({ scheduled: 'scheduled', startup: 'startup', manual: 'manual' });
 export const SYNC_STATUS = Object.freeze({ ok: 'ok', partial: 'partial', failed: 'failed' });
 export const COST_CENTER_ENTITY = 'cost-center';
 const DAY_MS = 86_400_000;
@@ -159,7 +160,9 @@ export function createCostCenterSync({
       const actorLabel =
         trigger === SYNC_TRIGGERS.manual
           ? `sincronização com a origem (disparada por ${actorLogin ?? 'usuário'})`
-          : 'sincronização com a origem (agendada)';
+          : trigger === SYNC_TRIGGERS.startup
+            ? 'sincronização com a origem (na inicialização do servidor)'
+            : 'sincronização com a origem (agendada)';
       await apply(received, { mode, runId, now: started, actorLabel }, counts);
       if (counts.invalid > 0) {
         status = SYNC_STATUS.partial;
@@ -211,13 +214,17 @@ export function createCostCenterSync({
 
     /**
      * Execução da agenda (de hora em hora): completa se a última completa bem-sucedida tem 24 h ou mais (ou nunca houve);
-     * senão, só os alterados. Sem origem ou com outra em andamento: não faz nada (null).
+     * senão, só os alterados. Sem origem ou com outra em andamento: não faz nada (null). `startup`: a execução da subida do
+     * servidor (mesma regra; registrada como "Na inicialização").
      */
-    async runScheduled() {
+    async runScheduled({ startup = false } = {}) {
       if (!source || running) return null;
       const lastFull = await store.lastSuccessfulRun(SYNC_MODES.full);
       const due = !lastFull || clock().getTime() - new Date(lastFull.startedAt).getTime() >= fullEveryMs;
-      return run({ mode: due ? SYNC_MODES.full : SYNC_MODES.incremental, trigger: SYNC_TRIGGERS.scheduled });
+      return run({
+        mode: due ? SYNC_MODES.full : SYNC_MODES.incremental,
+        trigger: startup ? SYNC_TRIGGERS.startup : SYNC_TRIGGERS.scheduled,
+      });
     },
   });
 }

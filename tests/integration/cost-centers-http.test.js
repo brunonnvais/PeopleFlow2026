@@ -84,7 +84,8 @@ test('A-TC-050 MySQL: sincronização do simulador, só ativos na lista, registr
     const rh = await login('rh.ficticio');
     const list = await (await call(rh, 'GET', '/api/centros-de-custo')).json();
     assert.deepEqual([list.total, list.podeExportar, list.podeVerSincronizacoes, list.sincronizacaoLigada], [10, true, false, true]); // R-05
-    assert.equal(list.ultimaSincronizacao.situacao, undefined); // quem não vê o registro só vê a data
+    // QA da A (ajuste 1): a data dos dados é a da última concluída; quem não vê o registro não recebe a última tentativa.
+    assert.deepEqual([list.atualizadoEm, list.ultimaTentativaFalhou, 'ultimaSincronizacao' in list], [first.finishedAt, false, false]);
     assert.equal((await call(rh, 'GET', '/api/centros-de-custo.csv')).status, 200);
     assert.equal((await call(rh, 'GET', '/api/centros-de-custo/sincronizacoes')).status, 403);
     assert.equal((await call(rh, 'POST', '/api/centros-de-custo/sincronizacoes', { tipo: 'completa' })).status, 403);
@@ -121,6 +122,8 @@ test('A-TC-050 MySQL: sincronização do simulador, só ativos na lista, registr
       [4, true, 'failed', 'Manual — admin.ficticio'],
     );
     assert.equal((await call(admin, 'POST', '/api/centros-de-custo/sincronizacoes', { tipo: 'tudo' })).status, 400);
+    const afterFailure = await (await call(rh, 'GET', '/api/centros-de-custo')).json();
+    assert.deepEqual([afterFailure.atualizadoEm, afterFailure.ultimaTentativaFalhou], [partial.fim, true]);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

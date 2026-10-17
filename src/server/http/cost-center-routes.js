@@ -23,7 +23,7 @@ class UnsupportedMediaError extends Error {}
 const toApiColumn = (column) => ({
   chave: column.key,
   rotulo: column.label,
-  tipo: { text: 'texto', date: 'data', list: 'lista', number: 'numero' }[column.type],
+  tipo: { text: 'texto', date: 'data', list: 'lista', number: 'numero', datetime: 'datahora' }[column.type],
   classificavel: column.sortable,
   filtro: column.filter,
   pesquisavel: column.searchable,
@@ -99,7 +99,10 @@ export function createCostCenterRoutes({ costCenterService, authorizer, logger =
       podeExportar: result.canExport,
       podeVerSincronizacoes: result.canSeeRuns,
       sincronizacaoLigada: result.syncEnabled,
-      ultimaSincronizacao: result.canSeeRuns ? toApiRun(result.lastRun) : result.lastRun && { inicio: result.lastRun.startedAt },
+      // QA da A: "Dados atualizados em" vem da última sincronização CONCLUÍDA; quem vê o registro recebe também a última tentativa.
+      atualizadoEm: result.lastCompleted?.finishedAt ?? null,
+      ultimaTentativaFalhou: result.lastAttemptFailed,
+      ...(result.canSeeRuns ? { ultimaSincronizacao: toApiRun(result.lastRun) } : {}),
     });
   }
 

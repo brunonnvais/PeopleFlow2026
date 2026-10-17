@@ -14,6 +14,21 @@ function quote(text) {
   return /[;"\r\n]/.test(text) || text !== text.trim() ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/** Instante ISO → "dd/mm/aaaa hh:mm:ss" no horário de Brasília (o mesmo das telas; os milissegundos só ordenam). */
+export function formatDateTime(iso) {
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+    .format(new Date(iso))
+    .replace(',', '');
+}
+
 function cell(value, column) {
   if (value === null || value === undefined) {
     return '';
@@ -26,6 +41,10 @@ function cell(value, column) {
 
   if (column.type === 'number') {
     return String(value);
+  }
+
+  if (column.type === 'datetime') {
+    return formatDateTime(value);
   }
 
   if (column.type === 'list') {

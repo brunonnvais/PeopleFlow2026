@@ -7,12 +7,24 @@ import { requestJson } from '../api.js';
 import { createGrid } from '../components/grid.js';
 
 const STATUS_TEXT = Object.freeze({ ok: 'concluída', partial: 'concluída com falhas', failed: 'falhou' });
-const when = (iso) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+const when = (iso) =>
+  new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+    .format(new Date(iso))
+    .replace(',', '');
 
-function lastRunText(run) {
-  if (!run) return 'Ainda não houve sincronização.';
-  const status = run.situacao ? ` (${STATUS_TEXT[run.situacao] ?? run.situacao})` : '';
-  return `Última sincronização: ${when(run.inicio)}${status}.`;
+/** QA da A: a data dos dados é a da última sincronização concluída; a falha da última tentativa aparece ao lado. */
+function freshnessText(data) {
+  const failed = data.ultimaTentativaFalhou ? ' (a última tentativa falhou; o TI já foi avisado no registro)' : '';
+  if (!data.atualizadoEm) return `Ainda não houve sincronização concluída${failed}.`;
+  return `Dados atualizados em ${when(data.atualizadoEm)}${failed}.`;
 }
 
 /** Lista dos centros de custo ativos (grid padrão). */
@@ -29,7 +41,7 @@ export function costCentersPage({ takeFlash }) {
     }
 
     const sync = data.sincronizacaoLigada
-      ? lastRunText(data.ultimaSincronizacao)
+      ? freshnessText(data)
       : 'A sincronização está desligada: nenhuma origem configurada. A lista mostra a última cópia recebida.';
     body.replaceChildren(
       el('p', { class: 'pf-d10', role: 'note' }, [
