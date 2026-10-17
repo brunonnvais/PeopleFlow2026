@@ -73,6 +73,44 @@ export function devToolsPage({ user }) {
   refresh.addEventListener('click', loadOutbox);
   loadOutbox();
 
+  // 1.1-A: simulador da origem dos centros de custo (dados fictícios). Só aparece quando a origem é o simulador.
+  const simulator = el('section', { class: 'pf-block', 'aria-labelledby': 'pf-simulador-titulo', hidden: '' });
+  const simulatorInfo = el('p', { role: 'status' }, ['']);
+  const describe = (data, code) => {
+    const done = code ? ` Último código afetado: ${code}.` : '';
+    simulatorInfo.textContent = `Simulador: ${data.ativos} ativos, ${data.inativos} inativos, ${data.recusados} fora do contrato; origem ${data.foraDoAr ? 'FORA DO AR' : 'no ar'}.${done} A cópia só muda na próxima sincronização.`;
+  };
+  const simulatorButton = (label, acao) => {
+    const button = el('button', { type: 'button', class: 'pf-button' }, [label]);
+    button.addEventListener('click', async () => {
+      status.clear();
+      const { status: code, body } = await requestJson('POST', '/api/dev/simulador-centros-de-custo', { acao });
+      if (code === 200) describe(body, body.codigo);
+      else status.error(body?.error ?? 'Não foi possível usar o simulador.');
+    });
+    return button;
+  };
+  simulator.append(
+    el('h2', { id: 'pf-simulador-titulo' }, ['Simulador dos centros de custo (Vértice)']),
+    el('p', { class: 'pf-muted' }, [
+      'Muda a origem fictícia dos centros de custo. Depois, use "Sincronizar agora" em Centros de custo › Registro das sincronizações (ou espere a sincronização de hora em hora).',
+    ]),
+    el('div', { class: 'pf-form-actions' }, [
+      simulatorButton('Incluir um centro de custo', 'incluir'),
+      simulatorButton('Renomear um', 'renomear'),
+      simulatorButton('Inativar um', 'inativar'),
+      simulatorButton('Incluir um item fora do contrato', 'recusado'),
+      simulatorButton('Origem fora do ar', 'fora-do-ar'),
+      simulatorButton('Origem de volta', 'no-ar'),
+    ]),
+    simulatorInfo,
+  );
+  requestJson('GET', '/api/dev/simulador-centros-de-custo').then(({ status: code, body }) => {
+    if (code !== 200) return;
+    simulator.hidden = false;
+    describe(body);
+  });
+
   return [
     title,
     el('p', { class: 'pf-d10', role: 'note' }, [
@@ -88,6 +126,7 @@ export function devToolsPage({ user }) {
       apply,
       clockInfo,
     ]),
+    simulator, // 1.1-A: antes da caixa de saída (que cresce), para o QA achar
     el('section', { class: 'pf-block', 'aria-labelledby': 'pf-caixa-titulo' }, [
       el('h2', { id: 'pf-caixa-titulo' }, ['Caixa de saída de e-mails']),
       refresh,

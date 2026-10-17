@@ -218,3 +218,43 @@ model EmailOutbox {
 
   @@map("email_outbox")
 }
+
+/// 1.1-A (03; v2.4 E1, E2, E2.1, E2.2; 7.1): cópia SOMENTE LEITURA dos centros de custo do ERP (Vértice). Carregada e
+/// atualizada só pela sincronização; nada é excluído (o inativo fica com status INATIVO). absent_from_source = não veio
+/// na última conciliação completa (sinalizado no registro, nunca excluído).
+model CostCenter {
+  code             String   @id @db.VarChar(64)
+  companyCode      String   @map("company_code") @db.VarChar(20)
+  companyName      String   @map("company_name") @db.VarChar(200)
+  branchCode       String   @map("branch_code") @db.VarChar(20)
+  branchName       String   @map("branch_name") @db.VarChar(200)
+  branchCnpj       String   @map("branch_cnpj") @db.Char(14)
+  locationCode     String   @map("location_code") @db.VarChar(20)
+  locationName     String   @map("location_name") @db.VarChar(200)
+  activityCode     String   @map("activity_code") @db.VarChar(20)
+  activityName     String   @map("activity_name") @db.VarChar(200)
+  status           String   @db.VarChar(8)
+  sourceUpdatedAt  DateTime @map("source_updated_at") @db.DateTime(3)
+  syncedAt         DateTime @map("synced_at") @db.DateTime(3)
+  absentFromSource Boolean  @default(false) @map("absent_from_source")
+
+  @@index([sourceUpdatedAt])
+  @@map("cost_centers")
+}
+
+/// 1.1-A (7.1, "segurança e rastreio"): registro de cada sincronização — quantidades, duração e falhas (sem dado pessoal).
+model CostCenterSyncRun {
+  id          String    @id @db.VarChar(36)
+  mode        String    @db.VarChar(16)
+  trigger     String    @db.VarChar(16)
+  actorUserId String?   @map("actor_user_id") @db.VarChar(36)
+  startedAt   DateTime  @map("started_at") @db.DateTime(3)
+  finishedAt  DateTime? @map("finished_at") @db.DateTime(3)
+  status      String    @db.VarChar(16)
+  counts      Json
+  errors      Json
+  message     String?   @db.VarChar(500)
+
+  @@index([startedAt])
+  @@map("cost_center_sync_runs")
+}

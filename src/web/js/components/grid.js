@@ -70,6 +70,7 @@ export function createGrid({
   let requestId = 0;
   let controller = null;
   let focusAfterRender = null;
+  let serverSort = null; // ordem que o servidor aplicou (a padrão da lista quando a URL não diz)
 
   const currentParams = () => new URLSearchParams(window.location.search);
 
@@ -208,7 +209,7 @@ export function createGrid({
     const sortSelect = el('select', { id: `${idBase}-ordem`, name: 'ordem' });
     for (const column of columns.filter((candidate) => candidate.classificavel)) {
       const option = el('option', { value: column.chave }, [column.rotulo]);
-      option.selected = column.chave === (params.get('ordem') ?? columns.find((c) => c.classificavel)?.chave);
+      option.selected = column.chave === (params.get('ordem') ?? serverSort?.coluna ?? columns.find((c) => c.classificavel)?.chave);
       sortSelect.append(option);
     }
 
@@ -216,7 +217,8 @@ export function createGrid({
       el('option', { value: 'asc' }, ['Crescente']),
       el('option', { value: 'desc' }, ['Decrescente']),
     ]);
-    directionSelect.value = params.get('direcao') ?? 'asc';
+    // 1.1-A: sem direção na URL, vale a do servidor (ex.: registro das sincronizações, mais recente primeiro).
+    directionSelect.value = params.get('direcao') ?? serverSort?.direcao ?? 'asc';
     const apply = (focus) => go(withParam({ ordem: sortSelect.value, direcao: directionSelect.value, pagina: null }), { focus });
     sortSelect.addEventListener('change', () => apply(`#${idBase}-ordem`));
     directionSelect.addEventListener('change', () => apply(`#${idBase}-direcao`));
@@ -385,6 +387,7 @@ export function createGrid({
     if (response?.status === 200) {
       if (!columns) {
         columns = body.colunas;
+        serverSort = body.ordem ?? null;
         toolbar = buildToolbar(body.podeExportar);
         root.insertBefore(toolbar, notice);
       }

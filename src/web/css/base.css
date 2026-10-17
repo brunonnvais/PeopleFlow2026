@@ -1275,6 +1275,11 @@ body[data-layout='login'] .pf-main {
   border-top: 1px solid var(--pf-shell-border);
 }
 
+/* 1.1-A: bloco de ações acima de uma lista (ex.: "Sincronizar agora" sobre o registro): a lista não encosta nos botões. */
+.pf-block + .pf-grid {
+  margin-top: 1.5rem;
+}
+
 /* b5 — Porta de entrada: aviso informativo, link "Esqueci a senha" e regras da senha. */
 .pf-login-info {
   margin: 0.75rem 0 0;

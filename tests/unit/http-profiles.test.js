@@ -19,6 +19,8 @@ const DP_MATRIX_WITHOUT_EXPORT = [
   ['esocial', 'create'],
   ['audit', 'view'],
   ['collaborator-cpf', 'view'], // P-83 (assunção)
+  ['cost-centers', 'view'], // 1.1-A (P-124)
+  ['cost-centers', 'export'],
 ].map(([modulo, acao]) => ({ modulo, acao }));
 
 const profileIdByCode = async (get, code) =>
@@ -70,7 +72,7 @@ test('F35-TC-042 novo perfil: todos os erros de uma vez; nome único sem maiúsc
     assert.equal(created.status, 201);
     const body = await created.json();
     assert.deepEqual([body.codigo, body.ativo, body.oficial, body.podeInativar], ['AUDITORIA', true, false, true]);
-    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 32);
+    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 36);
     assert.ok(body.matriz.flatMap((entry) => entry.acoes).every((item) => item.concedida === false));
     const notes = Object.fromEntries(body.matriz.filter((entry) => entry.sensivel).map((entry) => [entry.modulo, entry.avisoSensivel]));
     assert.match(notes['collaborator-cpf'], /CPF completo.*\(P-83\)/);

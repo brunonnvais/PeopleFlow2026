@@ -91,6 +91,13 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DP', 'companies', ['view', 'edit'], 'D55; P-107'),
   ...grants('RH', 'companies', ['view'], 'D55; P-107'),
   ...grants('ADMIN', 'companies', ['view'], 'D55; P-107'),
+  // 1.1-A (03; 7.1 "registro visível ao administrador"): quem vê a cópia, exporta e sincroniza — P-124 (assunção).
+  ...grants('ADMIN', 'cost-centers', ['view'], 'P-124 (assunção)'),
+  ...grants('RH', 'cost-centers', ['view', 'export'], 'P-124 (assunção)'),
+  ...grants('DP', 'cost-centers', ['view', 'export'], 'P-124 (assunção)'),
+  ...grants('DIRETORIA', 'cost-centers', ['view'], 'P-124 (assunção)'),
+  ...grants('GESTOR_AREA', 'cost-centers', ['view'], 'S7; P-124 (assunção)'),
+  ...grants('ADMIN', 'cost-center-sync', ['view', 'create'], '7.1; P-124 (assunção)'),
   // "Salário × ver" (S1): nenhum grupo no seed — os membros iniciais são definidos pelo Tadeu antes de 04/11 (S6).
 ]);
 

@@ -43,6 +43,9 @@ export default async function globalSetup() {
     for (const table of [
       'approval_requests',
       'cost_center_managers',
+      // 1.1-A: a cópia dos centros de custo e o registro recomeçam; o simulador (memória do servidor) também recomeça.
+      'cost_centers',
+      'cost_center_sync_runs',
       'password_reset_tokens',
       'email_outbox',
       'user_profiles',

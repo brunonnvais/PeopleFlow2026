@@ -57,6 +57,14 @@ export const ROUTES = Object.freeze([
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
   // b8: empresas do grupo (código × raiz do CNPJ) para a chave do eSocial.
   { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view' },
+  // 1.1-A: cópia somente leitura dos centros de custo do ERP e o registro das sincronizações (ADMIN, 7.1).
+  { path: '/centros-de-custo', title: 'Centros de custo', page: 'costCenters', permission: 'cost-centers:view' },
+  {
+    path: '/centros-de-custo/sincronizacoes',
+    title: 'Sincronizações dos centros de custo',
+    page: 'costCenterSync',
+    section: '/centros-de-custo',
+  },
   { pattern: new RegExp(`^/esocial/${ID}$`), title: 'Resultado da checagem eSocial', page: 'esocialResult', section: '/esocial' },
   // b5: usuários (TI/ADMIN), senha da própria pessoa e ferramentas de teste (só dev/teste; a API não existe fora deles).
   { path: '/usuarios', title: 'Usuários', page: 'users', permission: 'users:view' },

@@ -271,9 +271,9 @@ test('F35-TC-014 portão D10 recusando: perfil não é criado nem auditado', asy
   assert.equal((await world.audit.list()).length, 0);
 });
 
-test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entrega 1.0', () => {
+test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entrega 1.0 ou da 1.1 já iniciada (F03, entrega A)', () => {
   for (const module of Object.values(MODULES)) {
-    assert.ok(['F35', 'F36', 'F37', 'F39', 'F40', 'F41'].includes(module.feature), module.label);
+    assert.ok(['F35', 'F36', 'F37', 'F39', 'F40', 'F41', 'F03'].includes(module.feature), module.label);
   }
 });
 
@@ -295,11 +295,13 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
     'approvals-access:approve',
     'lgpd:view',
     'lgpd:approve',
-  ]); // P-93 (b1); P-103 (b7)
+    'cost-centers:view',
+  ]); // P-93 (b1); P-103 (b7); P-124 (1.1-A)
   assert.deepEqual((await authorizer.permissionsOf(identity('gestorArea'))).sort(), [
     'audit:view',
     'collaborator-cpf:view',
     'collaborators:view',
+    'cost-centers:view', // P-124 (1.1-A)
     'esocial:view',
     'imports:view',
     'parameters:view',

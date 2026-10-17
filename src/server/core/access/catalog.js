@@ -66,6 +66,14 @@ export const MODULES = Object.freeze({
     actions: Object.freeze(['view', 'edit', 'approve']),
   }),
   parameters: Object.freeze({ label: 'Parametrização', feature: 'F36', actions: Object.freeze(['view', 'edit']) }),
+  // 1.1-A (03; 7.1): cópia SOMENTE LEITURA dos centros de custo do ERP (não há criar/editar: o dono é o ERP, E2) e o registro
+  // das sincronizações, com o "Sincronizar agora" (criar uma execução). Quem recebe: P-124 (assunção).
+  'cost-centers': Object.freeze({ label: 'Centros de custo (cópia do ERP)', feature: 'F03', actions: Object.freeze(['view', 'export']) }),
+  'cost-center-sync': Object.freeze({
+    label: 'Sincronização dos centros de custo',
+    feature: 'F03',
+    actions: Object.freeze(['view', 'create']),
+  }),
   imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create', 'approve']) }),
   // b8 (D55; P-107): empresas do grupo (código × raiz do CNPJ), para ligar o XML do eSocial ao cadastro.
   companies: Object.freeze({ label: 'Empresas do grupo', feature: 'F41', actions: Object.freeze(['view', 'edit']) }),

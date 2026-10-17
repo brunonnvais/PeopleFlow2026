@@ -32,6 +32,13 @@ const runRetention = () => app.locals.retentionJob.run().catch((error) => logger
 runRetention();
 setInterval(runRetention, 24 * 60 * 60 * 1000).unref();
 
+// 1.1-A (03; 7.1): sincronização dos centros de custo ao iniciar e de hora em hora (completa uma vez por dia; o núcleo decide).
+// Sem origem configurada, não faz nada. Falha fica no registro da sincronização e no log; não derruba o servidor.
+const runCostCenterSync = () =>
+  app.locals.costCenterSync.runScheduled().catch((error) => logger.error('Centros de custo: falha na sincronização agendada.', { error }));
+runCostCenterSync();
+setInterval(runCostCenterSync, 60 * 60 * 1000).unref();
+
 const shutdown = (signal) => {
   logger.info('Encerrando.', { signal });
   server.close(async () => {

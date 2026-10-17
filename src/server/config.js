@@ -49,7 +49,26 @@ export function loadConfig(env = process.env) {
   const trustProxy = env.PF_TRUST_PROXY || 'loopback';
 
   const auth = Object.freeze({ jwtSecret, sessionMinutes: 30, maxSessionHours: 10, publicOrigin });
-  return Object.freeze({ environment, port, database, auth, trustProxy, version });
+  const costCenterSource = parseCostCenterSource(environment, env.PF_CC_SOURCE);
+  return Object.freeze({ environment, port, database, auth, trustProxy, version, costCenterSource });
+}
+
+/**
+ * 1.1-A (03; 7.1): de onde vem a cópia dos centros de custo. 'simulador' (dados fictícios) é o padrão em desenvolvimento e
+ * teste; na homologação só se configurado; em produção é recusado. Sem origem (vazio ou 'nenhuma'), a sincronização fica
+ * desligada. O Vértice real entra com o endpoint e a credencial (CC4). [DECISÃO TÉCNICA DE SEGURANÇA]
+ */
+function parseCostCenterSource(environment, value) {
+  const source = value === undefined ? (environment === 'development' || environment === 'test' ? 'simulador' : null) : value;
+  if (source === null || source === '' || source === 'nenhuma') return null;
+  if (source === 'simulador') {
+    if (environment === 'production') throw new Error('PF_CC_SOURCE=simulador não é permitido em produção (dados fictícios).');
+    return 'simulador';
+  }
+
+  if (source === 'vertice')
+    throw new Error('PF_CC_SOURCE=vertice ainda não está disponível: depende do endpoint e da credencial do Vértice (D26).');
+  throw new Error('PF_CC_SOURCE inválida: use simulador, nenhuma ou deixe vazia.');
 }
 
 function parseOrigin(value) {

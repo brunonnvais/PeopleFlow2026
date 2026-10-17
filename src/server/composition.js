@@ -47,6 +47,11 @@ import { createAccountService } from './core/auth/account-service.js';
 import { createUserAdminService, userAdminExecutor } from './core/users/user-admin-service.js';
 import { createPrismaOutbox, createPrismaResetTokenStore } from './adapters/prisma/prisma-account-stores.js';
 import { createUserRoutes } from './http/user-routes.js';
+import { createPrismaCostCenterStore } from './adapters/prisma/prisma-cost-center-store.js';
+import { createSimulatedCostCenterSource } from './adapters/cost-centers/simulated-cost-center-source.js';
+import { createCostCenterSync } from './core/cost-centers/cost-center-sync.js';
+import { createCostCenterService } from './core/cost-centers/cost-center-service.js';
+import { createCostCenterRoutes } from './http/cost-center-routes.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -223,6 +228,25 @@ export function composeApp({ prisma, logger, config }) {
     systemActor: 'sistema-retencao-lgpd',
   });
 
+  // 1.1-A (03; 7.1): cópia somente leitura dos centros de custo. Origem pela configuração (PF_CC_SOURCE): simulador
+  // (fictício; dev/teste por padrão, homologação só se configurado, nunca produção) ou nenhuma (sincronização desligada).
+  // Quem agenda é o index.js (de hora em hora; completa uma vez por dia); os testes rodam à mão.
+  const costCenterStore = createPrismaCostCenterStore(context);
+  const costCenterSource = config.costCenterSource === 'simulador' ? createSimulatedCostCenterSource() : null;
+  const costCenterSync = createCostCenterSync({
+    source: costCenterSource,
+    store: costCenterStore,
+    audit,
+    transaction: context.transaction,
+    logger,
+  });
+  const costCenterService = createCostCenterService({
+    store: costCenterStore,
+    sync: costCenterSync,
+    authorizer,
+    loginOf: (userId) => credentials.findLoginByUserId(userId),
+  });
+
   const app = createApp({
     environmentInfo: { environment: config.environment, version: config.version ?? null },
     logger,
@@ -257,6 +281,12 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createImportRoutes({ ...importPreview, authorizer, logger, restrictedAccess }),
       createCompanyRoutes({ companyService, authorizer, logger }),
+      createCostCenterRoutes({
+        costCenterService,
+        authorizer,
+        logger,
+        simulator: devMode && costCenterSource?.kind === 'simulador' ? costCenterSource : null,
+      }),
       createLgpdRoutes({ lgpdService, accessList: createRestrictedAccessListService({ audit, authorizer }), authorizer, logger }),
       createEsocialRoutes({ checkService: esocialCheck, authorizer, logger }),
       createApprovalRoutes({
@@ -302,5 +332,6 @@ export function composeApp({ prisma, logger, config }) {
     },
   });
   app.locals.retentionJob = retentionJob;
+  app.locals.costCenterSync = costCenterSync;
   return app;
 }

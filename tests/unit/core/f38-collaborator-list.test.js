@@ -246,6 +246,7 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
     'approvals-access:approve',
     'lgpd:view',
     'lgpd:approve',
+    'cost-centers:view', // P-124 (1.1-A)
   ]);
   await world.store.saveUser({ id: 'u-dp', active: false, profileIds: [world.profileIds.get('DP')] });
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('dp')), []);
