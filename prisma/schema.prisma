@@ -258,3 +258,20 @@ model CostCenterSyncRun {
   @@index([startedAt])
   @@map("cost_center_sync_runs")
 }
+
+/// 1.1-B (36): itens dos cadastros do RH em lista (etiquetas de regime 46, tipos de feriado e feriados 43, tipos de
+/// efeito 44). register = qual cadastro; unique_key = o que não pode repetir no cadastro; data = campos próprios do cadastro.
+/// Nada é excluído (inativa-se); o histórico vem da trilha (F37).
+model HrRecord {
+  id        String  @id @db.VarChar(36)
+  register  String  @db.VarChar(32)
+  name      String  @db.VarChar(100)
+  uniqueKey String  @map("unique_key") @db.VarChar(300)
+  active    Boolean
+  data      Json
+  version   Int
+
+  @@unique([register, uniqueKey])
+  @@index([register])
+  @@map("hr_records")
+}

@@ -52,6 +52,11 @@ import { createSimulatedCostCenterSource } from './adapters/cost-centers/simulat
 import { createCostCenterSync } from './core/cost-centers/cost-center-sync.js';
 import { createCostCenterService } from './core/cost-centers/cost-center-service.js';
 import { createCostCenterRoutes } from './http/cost-center-routes.js';
+import { createPrismaHrRecordStore } from './adapters/prisma/prisma-hr-record-store.js';
+import { createHrRegisterService, hrRegisterExecutor } from './core/hr-registers/hr-register-service.js';
+import { createHrRecordHistoryService } from './core/hr-registers/hr-register-history.js';
+import { HR_REGISTER_MODULES } from './core/hr-registers/hr-register-definitions.js';
+import { createHrRegisterRoutes } from './http/hr-register-routes.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -247,6 +252,45 @@ export function composeApp({ prisma, logger, config }) {
     loginOf: (userId) => credentials.findLoginByUserId(userId),
   });
 
+  // 1.1-B (36): cadastros do RH em lista (etiquetas de regime, tipos de feriado, feriados, tipos de efeito), pela fila (D10;
+  // outra pessoa do RH aprova — P-125). A abrangência do feriado vem da cópia dos centros de custo (só os ativos).
+  const hrRecordStore = createPrismaHrRecordStore(context);
+  const hrRegisterService = createHrRegisterService({
+    store: hrRecordStore,
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+    scopeOptions: async () => {
+      const active = (await costCenterStore.list()).filter((record) => record.status === 'ATIVO');
+      const distinct = (pairs) =>
+        [...new Map(pairs).entries()].map(([code, label]) => ({ code, label })).sort((a, b) => a.code.localeCompare(b.code));
+      return {
+        empresa: distinct(active.map((record) => [record.companyCode, `${record.companyCode} — ${record.companyName}`])),
+        filial: distinct(
+          active.map((record) => [
+            `${record.companyCode}.${record.branchCode}`,
+            `${record.companyCode}.${record.branchCode} — ${record.branchName}`,
+          ]),
+        ),
+        local: distinct(active.map((record) => [record.locationCode, `${record.locationCode} — ${record.locationName}`])),
+      };
+    },
+  });
+  for (const module of HR_REGISTER_MODULES) approvals.registerExecutor(module, hrRegisterExecutor(hrRegisterService));
+  const hrHistoryServices = Object.fromEntries(
+    HR_REGISTER_MODULES.map((module) => [
+      module,
+      createHrRecordHistoryService({
+        audit: createPrismaAuditStore(context),
+        authorizer,
+        currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
+        module,
+        exists: (id) => hrRegisterService.exists(id),
+      }),
+    ]),
+  );
+
   const app = createApp({
     environmentInfo: { environment: config.environment, version: config.version ?? null },
     logger,
@@ -281,6 +325,7 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createImportRoutes({ ...importPreview, authorizer, logger, restrictedAccess }),
       createCompanyRoutes({ companyService, authorizer, logger }),
+      createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createCostCenterRoutes({
         costCenterService,
         authorizer,

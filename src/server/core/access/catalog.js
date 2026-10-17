@@ -74,6 +74,15 @@ export const MODULES = Object.freeze({
     feature: 'F03',
     actions: Object.freeze(['view', 'create']),
   }),
+  // 1.1-B (36): cadastros do RH em lista — etiquetas de regime (46), tipos de feriado e feriados (43), tipos de efeito (44).
+  // Editar = pedir a alteração (vai para a fila; outra pessoa do RH aprova). Exportar: F-07. Quem recebe: P-125 (assunção).
+  'regime-tags': Object.freeze({
+    label: 'Etiquetas de regime de contratação',
+    feature: 'F46',
+    actions: Object.freeze(['view', 'edit', 'export']),
+  }),
+  holidays: Object.freeze({ label: 'Feriados e tipos de feriado', feature: 'F43', actions: Object.freeze(['view', 'edit', 'export']) }),
+  'effect-types': Object.freeze({ label: 'Tipos de efeito da emenda', feature: 'F44', actions: Object.freeze(['view', 'edit', 'export']) }),
   imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create', 'approve']) }),
   // b8 (D55; P-107): empresas do grupo (código × raiz do CNPJ), para ligar o XML do eSocial ao cadastro.
   companies: Object.freeze({ label: 'Empresas do grupo', feature: 'F41', actions: Object.freeze(['view', 'edit']) }),

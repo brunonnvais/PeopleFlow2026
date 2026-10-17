@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 36 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 45 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    36, // + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A
+    45, // + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
@@ -51,11 +51,17 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'companies:view',
     'cost-centers:export', // 1.1-A (P-124)
     'cost-centers:view',
+    'effect-types:export', // 1.1-B (P-125)
+    'effect-types:view',
     'esocial:create',
     'esocial:view',
+    'holidays:export',
+    'holidays:view',
     'imports:approve',
     'imports:create',
     'imports:view',
+    'regime-tags:export',
+    'regime-tags:view',
   ]);
   assert.deepEqual([dp.official, dp.canDeactivate, dp.canEdit], [true, true, true]);
   assert.equal((await service(world).getProfile(admin, world.profileIds.get('ADMIN'))).canDeactivate, false);
@@ -82,6 +88,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'companies', action: 'view' }, // já tinha (b8, P-107)
       { module: 'cost-centers', action: 'view' }, // já tinha (1.1-A, P-124)
       { module: 'cost-centers', action: 'export' }, // já tinha (1.1-A, P-124)
+      ...['regime-tags', 'holidays', 'effect-types'].flatMap((module) => ['view', 'edit', 'export'].map((action) => ({ module, action }))), // já tinha (1.1-B, P-125)
       { module: 'collaborators', action: 'export' }, // nova
       { module: 'audit', action: 'view' }, // nova
     ], // "parâmetros × editar" foi desmarcada → retirada
@@ -227,6 +234,7 @@ test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × 
     { module: 'esocial', action: 'create' },
     { module: 'cost-centers', action: 'view' }, // 1.1-A (P-124)
     { module: 'cost-centers', action: 'export' },
+    ...['regime-tags', 'holidays', 'effect-types'].flatMap((module) => ['view', 'export'].map((action) => ({ module, action }))), // 1.1-B
     { module: 'salary', action: 'view' },
   ];
   const result = await service(world).saveMatrix(admin, dp, dpGrants, 1, 'c2');

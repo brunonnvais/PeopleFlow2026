@@ -271,9 +271,9 @@ test('F35-TC-014 portão D10 recusando: perfil não é criado nem auditado', asy
   assert.equal((await world.audit.list()).length, 0);
 });
 
-test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entrega 1.0 ou da 1.1 já iniciada (F03, entrega A)', () => {
+test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entrega 1.0 ou da 1.1 já iniciada (F03, entrega A; F43, F44 e F46, entrega B)', () => {
   for (const module of Object.values(MODULES)) {
-    assert.ok(['F35', 'F36', 'F37', 'F39', 'F40', 'F41', 'F03'].includes(module.feature), module.label);
+    assert.ok(['F35', 'F36', 'F37', 'F39', 'F40', 'F41', 'F03', 'F43', 'F44', 'F46'].includes(module.feature), module.label);
   }
 });
 
@@ -302,9 +302,12 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
     'collaborator-cpf:view',
     'collaborators:view',
     'cost-centers:view', // P-124 (1.1-A)
+    'effect-types:view', // P-125 (1.1-B)
     'esocial:view',
+    'holidays:view',
     'imports:view',
     'parameters:view',
+    'regime-tags:view',
   ]);
   // Gestor de área não administra o sistema nem vê salário por hierarquia (S7).
   assert.equal(await authorizer.can(identity('gestorArea'), 'access-profiles', 'view'), false);

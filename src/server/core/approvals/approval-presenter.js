@@ -6,6 +6,8 @@ import { presentHistoryEntry } from '../collaborators/collaborator-history.js';
 import { formatDateTime } from '../audit/entity-history.js';
 import { STATUS_LABELS } from './approval-service.js';
 import { LEGAL_BASES } from '../lgpd/lgpd-catalog.js';
+import { HR_REGISTER_MODULES } from '../hr-registers/hr-register-definitions.js';
+import { presentHrChanges } from '../hr-registers/hr-register-history.js';
 
 export const OPERATION_LABELS = Object.freeze({
   create: 'Cadastro',
@@ -132,6 +134,9 @@ export function presentChanges(request, viewer = {}) {
         depois: format(after?.[field]),
       }));
   }
+
+  // 1.1-B: cadastros do RH (retratos já legíveis: nomes, datas, abrangência).
+  if (HR_REGISTER_MODULES.includes(request.module)) return presentHrChanges(before, after);
 
   if (request.module === 'parameters') {
     const changes = [];
