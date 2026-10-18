@@ -106,7 +106,7 @@ test.describe('ADMIN administra grupos', () => {
     await page.reload();
     await page.getByRole('link', { name: 'Abrir o grupo' }).click();
     await expect(page.locator('.pf-details')).toContainText('Criado na aplicação');
-    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(46); // + centros de custo (1.1-A), cadastros do RH (1.1-B) e gestores × exportar (QA da C)
+    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(47); // + centros de custo (1.1-A), cadastros do RH (1.1-B), gestores × exportar (QA da C) e organograma (1.1-D)
     await expect(page.locator('.pf-matrix input:checked')).toHaveCount(0);
     await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro');
     await expect(page.locator('.pf-history-item').first()).toContainText('aprovada por e2e.rh');

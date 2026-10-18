@@ -1,0 +1,226 @@
+// 1.1-D (01; 6.1 G1–G7) — Organograma: árvore em cascata, da presidência para baixo, com expandir e retrair (+/−) em cada
+// caixa que tem subordinados e "Expandir tudo"/"Retrair tudo". Começa aberta até o nível de corte (P-129). Só apresentação
+// do que o servidor manda: quem vê o quê, o corte, os grupos e os ids para abrir o cadastro vêm prontos (sem regra aqui).
+import { el } from '../dom.js';
+import { stateView } from '../components/state.js';
+import { createStatusRegion } from '../components/form-status.js';
+import { requestJson } from '../api.js';
+
+const SENT = 'Enviado para aprovação (outra pessoa do RH aprova). O nível de corte só muda depois de aprovado.';
+const formatDay = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+const levelOf = (node) => String(Math.min(node.nivel, 5)); // cor por nível (G7); do 5º em diante, a mesma
+
+/** Lista das pessoas de uma caixa com quantidade (G5): cada nome abre o cadastro. */
+function peopleDialog(node) {
+  const close = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Fechar']);
+  const title = `${node.funcao} × ${node.quantidade}`;
+  const dialog = el('dialog', { class: 'pf-dialog', 'aria-label': title }, [
+    el('h2', {}, [title]),
+    el(
+      'ul',
+      { class: 'pf-org-people' },
+      node.pessoas.map((person) =>
+        el('li', {}, [el('a', { href: `/colaboradores/${encodeURIComponent(person.id)}`, 'data-link': '' }, [person.nome])]),
+      ),
+    ),
+    el('div', { class: 'pf-dialog-actions' }, [close]),
+  ]);
+  close.addEventListener('click', () => dialog.close());
+  // Navegar por um dos links fecha o diálogo (a tela troca).
+  dialog.addEventListener('click', (event) => {
+    if (event.target instanceof HTMLAnchorElement) dialog.close();
+  });
+  return dialog;
+}
+
+/** Conteúdo da caixa: numeração e nome até o corte (G3); abaixo, função × quantidade (G4); vaga em destaque. */
+function boxContent(node) {
+  const tag = node.regime ? [el('span', { class: 'pf-org-tag' }, [node.regime])] : [];
+  if (node.tipo === 'vaga') {
+    return [
+      ...(node.numero ? [el('span', { class: 'pf-org-number' }, [node.numero])] : []),
+      el('strong', { class: 'pf-org-vacant' }, ['Vaga']),
+      el('span', { class: 'pf-org-role' }, [node.funcao]),
+    ];
+  }
+
+  if (node.tipo === 'grupo') {
+    return [el('span', { class: 'pf-org-role pf-org-role--group' }, [`${node.funcao} × ${node.quantidade}`]), ...tag];
+  }
+
+  return [
+    ...(node.numero ? [el('span', { class: 'pf-org-number' }, [node.numero])] : []),
+    ...(node.nome ? [el('strong', { class: 'pf-org-name' }, [node.nome])] : []),
+    el('span', { class: 'pf-org-role' }, [node.funcao]),
+    ...tag,
+  ];
+}
+
+/** A caixa é atalho (G5): cadastro (com nome ou quantidade 1) ou a lista das pessoas; sem permissão, só leitura. */
+function box(node, extra) {
+  const attributes = { class: `pf-org-box${node.tipo === 'vaga' ? ' pf-org-box--vacant' : ''}`, 'data-nivel': levelOf(node) };
+  if (node.colaborador) {
+    return [el('a', { ...attributes, href: `/colaboradores/${encodeURIComponent(node.colaborador)}`, 'data-link': '' }, boxContent(node))];
+  }
+
+  if (node.tipo === 'grupo' && Array.isArray(node.pessoas) && node.pessoas.length > 1) {
+    const dialog = peopleDialog(node);
+    const button = el('button', { ...attributes, type: 'button', 'aria-haspopup': 'dialog' }, boxContent(node));
+    button.addEventListener('click', () => dialog.showModal());
+    dialog.addEventListener('close', () => button.focus());
+    extra.push(dialog);
+    return [button];
+  }
+
+  return [el('div', attributes, boxContent(node))];
+}
+
+/** @param {{ navigate: Function, takeFlash: () => string|null }} context */
+export function orgChartPage({ navigate, takeFlash }) {
+  const title = el('h1', {}, ['Organograma']);
+  const status = createStatusRegion({ notice: takeFlash() });
+  const body = el('div', { class: 'pf-org-page' }, [stateView('loading', 'Carregando o organograma…')]);
+  /** Cada caixa com subordinados: [botão +/−, lista dos filhos] para o "tudo". */
+  const toggles = [];
+
+  function setOpen([button, list, label], open) {
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = open ? '−' : '+';
+    button.setAttribute('aria-label', `${open ? 'Retrair' : 'Expandir'} ${label}`);
+    list.hidden = !open;
+  }
+
+  function item(node, cut) {
+    const extra = [];
+    const row = el('div', { class: 'pf-org-row' }, box(node, extra));
+    const parts = [row];
+    if (node.filhos.length > 0) {
+      const list = el(
+        'ul',
+        { class: 'pf-org-children' },
+        node.filhos.map((child) => item(child, cut)),
+      );
+      const toggle = el('button', { type: 'button', class: 'pf-org-toggle' }, []);
+      const entry = [toggle, list, node.nome ?? node.funcao];
+      toggles.push(entry);
+      setOpen(entry, node.nivel < cut); // aberta até o nível de corte (P-129)
+      toggle.addEventListener('click', () => setOpen(entry, toggle.getAttribute('aria-expanded') !== 'true'));
+      row.prepend(toggle);
+      parts.push(list);
+    } else {
+      row.prepend(el('span', { class: 'pf-org-spacer', 'aria-hidden': 'true' }));
+    }
+
+    return el('li', { class: 'pf-org-item' }, [...parts, ...extra]);
+  }
+
+  function cutControl(data) {
+    const region = createStatusRegion();
+    if (data.pendenteCorte) {
+      const pending = data.pendenteCorte;
+      return el('p', { class: 'pf-note', role: 'note' }, [
+        `Aguardando aprovação de outro nível de corte (pedido de ${formatDay(pending.pedidoEm)} por ${pending.pedidoPor ?? '—'}). `,
+        el('a', { href: `/aprovacoes/${encodeURIComponent(pending.aprovacao)}`, 'data-link': '' }, ['Ver o pedido']),
+      ]);
+    }
+
+    const input = el('input', {
+      id: 'pf-org-corte',
+      name: 'valor',
+      type: 'number',
+      inputmode: 'numeric',
+      min: '1',
+      max: '10',
+      step: '1',
+      value: String(data.nivelCorte),
+      'aria-describedby': 'pf-org-corte-dica',
+    });
+    const send = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Enviar para aprovação']);
+    const form = el('form', { class: 'pf-form pf-org-cut', novalidate: '' }, [
+      el('div', { class: 'pf-field' }, [
+        el('label', { for: input.id }, ['Nível de corte da liderança']),
+        el('p', { id: 'pf-org-corte-dica', class: 'pf-field-hint' }, [
+          'Até este nível a caixa mostra o nome (1 presidência, 2 diretoria, 3 gerência, 4 coordenação). De 1 a 10.',
+        ]),
+        input,
+      ]),
+      el('div', { class: 'pf-form-actions' }, [send]),
+      region.node,
+    ]);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      region.clear();
+      send.disabled = true;
+      const { status: code, body: result } = await requestJson('PUT', '/api/organograma/nivel-corte', {
+        valor: input.value,
+        versao: data.versaoCorte,
+      });
+      send.disabled = false;
+      if (code === 202) return navigate('/organograma', { notice: SENT });
+      if (code === 200) return navigate('/organograma', { notice: 'Nenhuma alteração para enviar.' });
+      region.error(code === 0 ? 'Não foi possível conectar ao servidor. Nada foi enviado.' : (result?.error ?? 'Não foi possível enviar.'));
+      return undefined;
+    });
+    return form;
+  }
+
+  async function load() {
+    const { status: code, body: data } = await requestJson('GET', '/api/organograma');
+    if (code !== 200) {
+      body.replaceChildren(
+        code === 403
+          ? stateView('denied', 'Você não tem permissão para ver o organograma.')
+          : stateView('error', data?.error ?? 'Não foi possível carregar o organograma. Verifique a conexão e tente novamente.'),
+      );
+      return;
+    }
+
+    if (!data.configurado) {
+      body.replaceChildren(
+        stateView('empty', 'O organograma ainda não tem a fonte da hierarquia (quem fica abaixo de quem). Ela depende da P-78.'),
+      );
+      return;
+    }
+
+    const cut = data.nivelCorte;
+    const expandAll = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Expandir tudo']);
+    const collapseAll = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Retrair tudo']);
+    expandAll.addEventListener('click', () => toggles.forEach((entry) => setOpen(entry, true)));
+    collapseAll.addEventListener('click', () => toggles.forEach((entry) => setOpen(entry, false)));
+    const tree = el(
+      'ul',
+      { class: 'pf-org', 'aria-label': 'Organograma' },
+      data.raizes.map((node) => item(node, cut)),
+    );
+    body.replaceChildren(
+      ...(data.fonte === 'ficticia'
+        ? [
+            el('p', { class: 'pf-note', role: 'note' }, [
+              el('strong', {}, ['Estrutura de demonstração: ']),
+              'a hierarquia é fictícia (pessoas do cadastro fictício). A fonte real depende da P-78.',
+            ]),
+          ]
+        : []),
+      el('p', { class: 'pf-muted' }, [
+        `Até o nível ${cut}, a caixa mostra o nome. Abaixo, a função e a quantidade. `,
+        data.podeAbrir ? 'Clique numa caixa para abrir o cadastro ou a lista das pessoas.' : '',
+      ]),
+      el('div', { class: 'pf-org-toolbar' }, [expandAll, collapseAll]),
+      el(
+        'ul',
+        { class: 'pf-org-legend', 'aria-label': 'Cor por nível' },
+        data.niveis.map((level) =>
+          el('li', {}, [
+            el('span', { class: 'pf-org-swatch', 'data-nivel': String(Math.min(level.nivel, 5)), 'aria-hidden': 'true' }),
+            level.rotulo,
+          ]),
+        ),
+      ),
+      el('div', { class: 'pf-org-scroll' }, [tree]),
+      ...(data.podeAlterarCorte ? [el('section', { class: 'pf-block', 'aria-label': 'Nível de corte' }, [cutControl(data)])] : []),
+    );
+  }
+
+  load();
+  return [title, status.node, body];
+}

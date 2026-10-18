@@ -7,11 +7,23 @@ export const PARAMETER_TYPES = Object.freeze(['integer', 'decimal', 'boolean', '
 const KEY = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9-]*)+$/;
 
 /**
- * Catálogo da entrega 1.0: VAZIO de propósito. Os parâmetros citados na baseline pertencem a outras entregas
- * (procuração 1.1, férias 1.2, modelo de IA 2.1, audiências 2.4). Nenhum parâmetro da 1.0 identificado (P-42).
- * Cada definição futura cita a origem na especificação.
+ * Catálogo: a 1.0 não tinha nenhum parâmetro (P-42). Cada definição cita a origem na especificação.
+ * 1.1-D (01, G6 [DEF]): o nível de corte da liderança no organograma é configuração do sistema, ajustável pelo RH, sem
+ * valor fixo no código; valor inicial sugerido "até coordenador" (4 = 1 presidente, 1.1 diretor, 1.1.1 gerente,
+ * 1.1.1.1 coordenador), [PROPOSTA].
  */
-export const PARAMETER_CATALOG = Object.freeze([]);
+export const ORG_CHART_CUT_LEVEL = 'organograma.nivel-corte';
+export const PARAMETER_CATALOG = Object.freeze([
+  Object.freeze({
+    key: ORG_CHART_CUT_LEVEL,
+    label: 'Organograma — nível de corte da liderança',
+    type: 'integer',
+    origin: '01, G6 [DEF] (configuração ajustável pelo RH); valor inicial 4, até coordenador [PROPOSTA]',
+    initialValue: 4,
+    min: 1,
+    max: 10,
+  }),
+]);
 
 /**
  * @typedef {{ key: string, label: string, type: 'integer'|'decimal'|'boolean'|'text', origin: string,

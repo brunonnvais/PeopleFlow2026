@@ -30,8 +30,11 @@ async function setup(overrides = {}) {
   return { world, service, rh: world.identity('rh') };
 }
 
-test('F36-TC-001 catálogo da entrega 1.0 vazio (nenhum parâmetro inventado)', () => {
-  assert.deepEqual(PARAMETER_CATALOG, []);
+test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável — o nível de corte do organograma (01, G6), 1 a 10, inicial 4', () => {
+  assert.deepEqual(
+    PARAMETER_CATALOG.map((definition) => [definition.key, definition.type, definition.initialValue, definition.min, definition.max]),
+    [['organograma.nivel-corte', 'integer', 4, 1, 10]],
+  );
 });
 
 test('F36-TC-002 tipo: inteiro, decimal, booleano e texto validados no servidor', async () => {

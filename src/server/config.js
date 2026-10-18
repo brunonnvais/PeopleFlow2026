@@ -50,7 +50,8 @@ export function loadConfig(env = process.env) {
 
   const auth = Object.freeze({ jwtSecret, sessionMinutes: 30, maxSessionHours: 10, publicOrigin });
   const costCenterSource = parseCostCenterSource(environment, env.PF_CC_SOURCE);
-  return Object.freeze({ environment, port, database, auth, trustProxy, version, costCenterSource });
+  const orgChartSource = parseOrgChartSource(environment, env.PF_ORG_SOURCE);
+  return Object.freeze({ environment, port, database, auth, trustProxy, version, costCenterSource, orgChartSource });
 }
 
 /**
@@ -69,6 +70,23 @@ function parseCostCenterSource(environment, value) {
   if (source === 'vertice')
     throw new Error('PF_CC_SOURCE=vertice ainda não está disponível: depende do endpoint e da credencial do Vértice (D26).');
   throw new Error('PF_CC_SOURCE inválida: use simulador, nenhuma ou deixe vazia.');
+}
+
+/**
+ * 1.1-D (01): de onde vem a hierarquia da árvore (quem fica abaixo de quem). Enquanto a P-78 não é respondida, só existe a
+ * fonte FICTÍCIA (sobre os colaboradores fictícios do seed): padrão em desenvolvimento e teste; na homologação só se
+ * configurada; em produção é recusada. Sem fonte (vazio ou 'nenhuma'), a tela diz que a árvore ainda não tem fonte.
+ * [DECISÃO TÉCNICA DE SEGURANÇA]
+ */
+function parseOrgChartSource(environment, value) {
+  const source = value === undefined ? (environment === 'development' || environment === 'test' ? 'ficticia' : null) : value;
+  if (source === null || source === '' || source === 'nenhuma') return null;
+  if (source === 'ficticia') {
+    if (environment === 'production') throw new Error('PF_ORG_SOURCE=ficticia não é permitido em produção (dados fictícios).');
+    return 'ficticia';
+  }
+
+  throw new Error('PF_ORG_SOURCE inválida: use ficticia, nenhuma ou deixe vazia (a fonte real depende da P-78).');
 }
 
 function parseOrigin(value) {

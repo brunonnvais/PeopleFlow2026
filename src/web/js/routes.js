@@ -97,6 +97,8 @@ export const ROUTES = Object.freeze([
     page: 'hrRecordDetail',
     section: '/cadastros-rh',
   },
+  // 1.1-D (01; G10): organograma, visível a todos os grupos (o detalhe segue a permissão, no servidor).
+  { path: '/organograma', title: 'Organograma', page: 'orgChart', permission: 'org-chart:view' },
   // 1.1-A: cópia somente leitura dos centros de custo do ERP e o registro das sincronizações (ADMIN, 7.1).
   { path: '/centros-de-custo', title: 'Centros de custo', page: 'costCenters', permission: 'cost-centers:view' },
   {

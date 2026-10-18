@@ -14,6 +14,7 @@ import { importPreviewPage, importReviewPage, importUploadPage } from './pages/i
 import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
 import { approvalDetailPage, approvalsPage } from './pages/approvals.js';
 import { costCenterManagerDetailPage, costCenterManagersPage } from './pages/cost-center-managers.js';
+import { orgChartPage } from './pages/org-chart.js';
 import { changePasswordPage, forgotPasswordPage, resetPasswordPage } from './pages/account.js';
 import { userDetailPage, userNewPage, usersPage } from './pages/users.js';
 import { devToolsPage } from './pages/dev-tools.js';
@@ -55,6 +56,7 @@ const pages = {
   approvalsMine: () => approvalsPage('minhas'),
   approvalDetail: (route, context) => approvalDetailPage(route.params.id, context),
   costCenterManagers: (_route, context) => costCenterManagersPage(context),
+  orgChart: (_route, context) => orgChartPage(context),
   costCenterManagerDetail: (route, context) => costCenterManagerDetailPage(route.params.key, context),
   esocialUpload: (_route, context) => esocialUploadPage(context),
   esocialResult: (route, context) => esocialResultPage(route.params.id, context),

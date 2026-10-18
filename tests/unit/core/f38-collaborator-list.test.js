@@ -240,12 +240,13 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
   assert.ok(dp.includes('collaborators:view') && dp.includes('collaborators:export'));
   const rh = await world.authorizer.permissionsOf(world.identity('rh'));
   assert.ok(rh.includes('collaborators:view') && !rh.includes('collaborators:export'));
-  assert.deepEqual(await world.authorizer.permissionsOf(world.identity('gestor')), []);
+  assert.deepEqual(await world.authorizer.permissionsOf(world.identity('gestor')), ['org-chart:view']); // 1.1-D (G10)
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), [
     'collaborators:view',
     'approvals-access:approve',
     'lgpd:view',
     'lgpd:approve',
+    'org-chart:view', // G10 (1.1-D)
     'cost-centers:view', // P-124 (1.1-A)
   ]);
   await world.store.saveUser({ id: 'u-dp', active: false, profileIds: [world.profileIds.get('DP')] });

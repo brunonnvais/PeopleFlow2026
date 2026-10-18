@@ -1564,3 +1564,246 @@ body[data-layout='login'] .pf-main {
 body[data-layout='login'] .pf-main {
   padding-top: calc(var(--pf-env-banner) + 1.5rem);
 }
+
+/* 1.1-D (01): organograma em cascata — caixas ligadas por linhas, cor por nível (G7), +/− com 44 px. */
+.pf-org-page {
+  --pf-org-1: #f26b4f;
+  --pf-org-2: #2196f3;
+  --pf-org-3: #5ed3c0;
+  --pf-org-4: #f59e0b;
+  --pf-org-5: #7a8a96;
+}
+
+.pf-org-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.pf-org-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  color: var(--pf-text-secondary);
+}
+
+.pf-org-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pf-org-swatch {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 3px;
+}
+
+.pf-org-scroll {
+  overflow-x: auto; /* árvore funda no computador: rola só a área da árvore, nunca a página */
+}
+
+.pf-org,
+.pf-org-children {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-org-children {
+  margin-left: calc(var(--pf-touch) / 2);
+  padding-left: 1rem;
+}
+
+.pf-org-item {
+  position: relative;
+  padding-top: 0.5rem;
+}
+
+/* Linha vertical do superior até cada filho e o traço horizontal até a caixa. */
+.pf-org-children > .pf-org-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1rem;
+  border-left: 2px solid var(--pf-shell-border);
+}
+
+.pf-org-children > .pf-org-item:last-child::before {
+  bottom: auto;
+  height: calc(0.5rem + var(--pf-touch) / 2);
+}
+
+.pf-org-children > .pf-org-item::after {
+  content: '';
+  position: absolute;
+  top: calc(0.5rem + var(--pf-touch) / 2);
+  left: -1rem;
+  width: 1rem;
+  border-top: 2px solid var(--pf-shell-border);
+}
+
+.pf-org-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.pf-org-toggle,
+.pf-org-spacer {
+  flex: 0 0 var(--pf-touch);
+  width: var(--pf-touch);
+  height: var(--pf-touch);
+}
+
+.pf-org-toggle {
+  border: 1px solid var(--pf-cancel-border);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-primary);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pf-org-toggle:hover {
+  background: var(--pf-hover);
+}
+
+.pf-org-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  min-height: var(--pf-touch);
+  max-width: 36rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--pf-shell-border);
+  border-left: 6px solid var(--pf-org-5);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-primary);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+a.pf-org-box:hover,
+button.pf-org-box:hover {
+  background: var(--pf-hover);
+  cursor: pointer;
+}
+
+.pf-org-box[data-nivel='1'],
+.pf-org-swatch[data-nivel='1'] {
+  border-left-color: var(--pf-org-1);
+  background-color: var(--pf-org-1);
+}
+
+.pf-org-box[data-nivel='2'],
+.pf-org-swatch[data-nivel='2'] {
+  border-left-color: var(--pf-org-2);
+  background-color: var(--pf-org-2);
+}
+
+.pf-org-box[data-nivel='3'],
+.pf-org-swatch[data-nivel='3'] {
+  border-left-color: var(--pf-org-3);
+  background-color: var(--pf-org-3);
+}
+
+.pf-org-box[data-nivel='4'],
+.pf-org-swatch[data-nivel='4'] {
+  border-left-color: var(--pf-org-4);
+  background-color: var(--pf-org-4);
+}
+
+.pf-org-swatch[data-nivel='5'] {
+  background-color: var(--pf-org-5);
+}
+
+/* A caixa fica com o fundo do card; a cor do nível só na borda (o texto branco não perde contraste). */
+.pf-org-box[data-nivel] {
+  background-color: var(--pf-bg-surface);
+}
+
+a.pf-org-box[data-nivel]:hover,
+button.pf-org-box[data-nivel]:hover {
+  background-color: var(--pf-hover);
+}
+
+.pf-org-box--vacant {
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.pf-org-number {
+  color: var(--pf-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-org-vacant {
+  color: var(--pf-warning);
+}
+
+.pf-org-role {
+  color: var(--pf-text-secondary);
+}
+
+.pf-org-role--group {
+  color: var(--pf-text-primary);
+  font-weight: 600;
+}
+
+.pf-org-tag {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--pf-accent-text);
+  border-radius: 999px;
+  color: var(--pf-accent-text);
+  font-size: 0.85rem;
+}
+
+.pf-org-people {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+}
+
+.pf-org-people li {
+  min-height: var(--pf-touch);
+  display: flex;
+  align-items: center;
+}
+
+.pf-org-cut {
+  max-width: 28rem;
+}
+
+@media (max-width: 600px) {
+  .pf-org-children {
+    margin-left: 0.75rem;
+    padding-left: 0.75rem;
+  }
+
+  .pf-org-children > .pf-org-item::before,
+  .pf-org-children > .pf-org-item::after {
+    left: -0.75rem;
+  }
+
+  .pf-org-children > .pf-org-item::after {
+    width: 0.75rem;
+  }
+
+  .pf-org-box {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+.pf-org-page > .pf-block {
+  margin-top: 2rem;
+}

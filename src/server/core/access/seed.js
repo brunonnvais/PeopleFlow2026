@@ -107,6 +107,8 @@ export const INITIAL_GRANTS = Object.freeze([
     ...grants('DP', module, ['view', 'export'], 'P-125 (assunção)'),
     ...grants('GESTOR_AREA', module, ['view'], 'S8; P-125 (assunção)'),
   ]),
+  // 1.1-D (01, G10 [DEF]): o organograma geral é visível a todos os grupos.
+  ...['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA'].flatMap((profile) => grants(profile, 'org-chart', ['view'], 'G10')),
   // "Salário × ver" (S1): nenhum grupo no seed — os membros iniciais são definidos pelo Tadeu antes de 04/11 (S6).
 ]);
 

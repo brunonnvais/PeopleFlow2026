@@ -36,7 +36,7 @@ export const TEST_COST_CENTERS = Object.freeze(
     ['FIC.02.001', 'ATIVO', 'Operação (fictícia)'],
     ['FIC.03.001', 'ATIVO', 'Tecnologia (fictícia)'],
     ['FIC.09.999', 'INATIVO', 'Encerrado (fictício)'],
-    // Os 10 ativos do cadastro inicial do simulador (o seed e as amostras da carga usam estes; o padrão das fixtures é o 1º).
+    // Os ativos do simulador usados pelo seed e pelas amostras da carga (o padrão das fixtures é o 01.002.002.004).
     ...FICTITIOUS_COST_CENTERS.map((code) => [code, 'ATIVO', 'Atividade do simulador (fictícia)']),
   ].map(([code, status, activityName]) =>
     Object.freeze({ code, status, branchName: 'Filial Fictícia', locationName: 'Sede Fictícia', activityName }),

@@ -66,6 +66,9 @@ export const MODULES = Object.freeze({
     actions: Object.freeze(['view', 'edit', 'approve']),
   }),
   parameters: Object.freeze({ label: 'Parametrização', feature: 'F36', actions: Object.freeze(['view', 'edit']) }),
+  // 1.1-D (01; G10 [DEF] "organograma geral visível a todos; o detalhe segue o perfil"): ver a árvore. Abrir o cadastro de
+  // uma caixa continua exigindo "Cadastro de colaboradores × ver" (P-129).
+  'org-chart': Object.freeze({ label: 'Organograma', feature: 'F01', actions: Object.freeze(['view']) }),
   // 1.1-A (03; 7.1): cópia SOMENTE LEITURA dos centros de custo do ERP (não há criar/editar: o dono é o ERP, E2) e o registro
   // das sincronizações, com o "Sincronizar agora" (criar uma execução). Quem recebe: P-124 (assunção).
   'cost-centers': Object.freeze({ label: 'Centros de custo (cópia do ERP)', feature: 'F03', actions: Object.freeze(['view', 'export']) }),

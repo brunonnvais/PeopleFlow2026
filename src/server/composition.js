@@ -52,6 +52,11 @@ import { createSimulatedCostCenterSource } from './adapters/cost-centers/simulat
 import { createCostCenterSync } from './core/cost-centers/cost-center-sync.js';
 import { createCostCenterService } from './core/cost-centers/cost-center-service.js';
 import { createCostCenterRoutes } from './http/cost-center-routes.js';
+import { createOrgChartRoutes } from './http/org-chart-routes.js';
+import { createOrgChartService } from './core/org-chart/org-chart-service.js';
+import { createFictitiousOrgChartSource } from './adapters/org-chart/fictitious-org-chart-source.js';
+import { createParameterService, parameterExecutor } from './core/parameters/parameter-service.js';
+import { ORG_CHART_CUT_LEVEL, PARAMETER_CATALOG } from './core/parameters/parameter-definitions.js';
 import { createPrismaHrRecordStore } from './adapters/prisma/prisma-hr-record-store.js';
 import { createHrRegisterService, hrRegisterExecutor } from './core/hr-registers/hr-register-service.js';
 import { createHrRecordHistoryService } from './core/hr-registers/hr-register-history.js';
@@ -288,6 +293,30 @@ export function composeApp({ prisma, logger, config }) {
     },
   });
   for (const module of HR_REGISTER_MODULES) approvals.registerExecutor(module, hrRegisterExecutor(hrRegisterService));
+
+  // F36: parametrização (catálogo em código; valor no banco), pela fila — o RH pede, outra pessoa do RH aprova (P-94).
+  const parameterService = createParameterService({
+    catalog: PARAMETER_CATALOG,
+    store: createPrismaParameterStore(context),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  approvals.registerExecutor('parameters', parameterExecutor(parameterService));
+  // 1.1-D (01): árvore do organograma. A hierarquia vem de uma fonte trocável (PF_ORG_SOURCE; por enquanto só a fictícia,
+  // até a P-78); nome, função e regime vêm do cadastro; o nível de corte é o parâmetro da G6.
+  const orgChartService = createOrgChartService({
+    source: config.orgChartSource === 'ficticia' ? createFictitiousOrgChartSource() : null,
+    collaborators: collaboratorStore,
+    authorizer,
+    cutLevel: {
+      read: () => parameterService.effective(ORG_CHART_CUT_LEVEL),
+      update: (identity, value, version, correlationId) =>
+        parameterService.update(identity, ORG_CHART_CUT_LEVEL, { value }, version, correlationId),
+    },
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+  });
   const hrHistoryServices = Object.fromEntries(
     HR_REGISTER_MODULES.map((module) => [
       module,
@@ -341,6 +370,7 @@ export function composeApp({ prisma, logger, config }) {
       createImportRoutes({ ...importPreview, authorizer, logger, restrictedAccess }),
       createCompanyRoutes({ companyService, authorizer, logger }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
+      createOrgChartRoutes({ orgChartService, logger }),
       createCostCenterRoutes({
         costCenterService,
         authorizer,

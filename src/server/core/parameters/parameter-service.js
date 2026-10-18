@@ -86,6 +86,16 @@ export function createParameterService({ catalog, store, authorizer, gate, audit
       );
     },
 
+    /**
+     * Leitura interna (sem permissão) do valor em vigor e da versão, para outro módulo mostrar e pedir a troca (1.1-D: o
+     * corte do organograma, visto por todos). Parâmetro inativo não está em vigor: vale o valor inicial do catálogo.
+     */
+    async effective(key) {
+      const definition = requireDefinition(key);
+      const record = await current(definition);
+      return { value: record.active ? record.value : definition.initialValue, version: record.version };
+    },
+
     /** Leitura interna do valor em vigor por outros módulos. Parâmetro inativo não está em vigor (F36: status ativo/inativo). */
     async requireActiveValue(key) {
       const definition = requireDefinition(key);

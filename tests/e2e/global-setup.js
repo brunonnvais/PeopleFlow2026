@@ -82,6 +82,8 @@ export default async function globalSetup() {
     await prisma.$executeRawUnsafe('DELETE FROM `import_executions`');
     // b7: o registro LGPD recomeça vazio (base legal não confirmada) a cada execução.
     await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` LIKE 'lgpd.%'");
+    // 1.1-D: o nível de corte do organograma volta ao valor inicial (4) a cada execução.
+    await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` LIKE 'organograma.%'");
     // 1.1-B: itens dos cadastros do RH criados pelos testes saem; as etiquetas PJ e Terceiro (dos colaboradores do seed) ficam.
     await prisma.$executeRawUnsafe("DELETE FROM `hr_records` WHERE NOT (`register` = 'regime-tags' AND `name` IN ('PJ', 'Terceiro'))");
     await seedFictitiousCollaborators({ prisma, environment: 'test', dpUserId: ids.DP, count: 30 });
