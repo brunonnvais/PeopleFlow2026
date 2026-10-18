@@ -69,6 +69,11 @@ export default async function globalSetup() {
       await credentials.setCredentials(ids[profile], `e2e.${profile.toLowerCase()}`, hash);
     }
 
+    // 1.1-B (P-125): o pedido do RH nos cadastros do RH é aprovado por OUTRA pessoa do RH.
+    ids.RH2 = randomUUID();
+    await access.saveUser({ id: ids.RH2, active: true, profileIds: [profileIds.get('RH')] });
+    await credentials.setCredentials(ids.RH2, 'e2e.rh2', hash);
+
     process.env.PF_E2E_LOGIN = 'e2e.dp';
     process.env.PF_E2E_PASSWORD = password;
     // Colaboradores criados pelos testes do F39 (matrícula E2E-...) saem a cada execução; os 30 do seed ficam.
@@ -77,6 +82,8 @@ export default async function globalSetup() {
     await prisma.$executeRawUnsafe('DELETE FROM `import_executions`');
     // b7: o registro LGPD recomeça vazio (base legal não confirmada) a cada execução.
     await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` LIKE 'lgpd.%'");
+    // 1.1-B: itens dos cadastros do RH criados pelos testes saem; as etiquetas PJ e Terceiro (dos colaboradores do seed) ficam.
+    await prisma.$executeRawUnsafe("DELETE FROM `hr_records` WHERE NOT (`register` = 'regime-tags' AND `name` IN ('PJ', 'Terceiro'))");
     await seedFictitiousCollaborators({ prisma, environment: 'test', dpUserId: ids.DP, count: 30 });
     // b8: empresas fictícias do eSocial (código × raiz do CNPJ), sempre do zero.
     await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` = 'companies.registry'");

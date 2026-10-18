@@ -150,7 +150,7 @@ test.describe('lista de colaboradores (DP)', () => {
     expect(download.suggestedFilename()).toMatch(/^peopleflow-colaboradores-\d{4}-\d{2}-\d{2}\.csv$/);
     const text = await readFile(await download.path(), 'utf8');
     expect(text.split('\r\n')).toEqual([
-      '﻿Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Vínculo;Unidade;Situação',
+      '﻿Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Regime;Unidade;Situação',
       expect.stringMatching(/^Pessoa Fictícia 009;F-0009;FIC-02;000\.000\.009-/), // o DP vê o CPF (P-83)
       expect.stringMatching(/^Pessoa Fictícia 018;F-0018;FIC-02;/),
       expect.stringMatching(/^Pessoa Fictícia 027;F-0027;FIC-02;/),

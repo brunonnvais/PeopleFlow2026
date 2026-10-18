@@ -12,6 +12,7 @@ import { fixedClock, sequentialIds } from './synthetic.js';
 export const USERS = Object.freeze({
   admin: { id: 'u-admin', profile: 'ADMIN' },
   rh: { id: 'u-rh', profile: 'RH' },
+  rh2: { id: 'u-rh2', profile: 'RH' }, // 1.1-B (P-125): outra pessoa do RH aprova os pedidos do RH
   dp: { id: 'u-dp', profile: 'DP' },
   gestor: { id: 'u-gestor', profile: 'GESTOR' },
   diretoria: { id: 'u-diretoria', profile: 'DIRETORIA' },

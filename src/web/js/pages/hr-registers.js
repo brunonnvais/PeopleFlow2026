@@ -136,6 +136,7 @@ function buildControls(register, values, options) {
     const weekday = el('p', { class: 'pf-muted', 'aria-live': 'polite' }, ['']);
     const showWeekday = () => {
       const value = controls.data.value;
+      weekday.hidden = !value; // sem data, a linha some (não deixa um vão no formulário)
       weekday.textContent = value
         ? `Dia da semana: ${new Date(`${value}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'UTC' })}`
         : '';

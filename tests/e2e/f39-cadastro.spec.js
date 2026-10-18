@@ -97,7 +97,8 @@ test.describe('DP mantém o cadastro', () => {
     // Formulário vazio: TODOS os erros de uma vez, resumo no topo com links e foco no primeiro campo com erro.
     await page.getByRole('button', { name: 'Cadastrar' }).click();
     const summary = page.locator('.pf-form-errors');
-    await expect(summary).toContainText('Corrija os 10 campos indicados:');
+    // 1.1-B (46): o regime vem da lista e já começa em CLT — não é mais um campo vazio.
+    await expect(summary).toContainText('Corrija os 9 campos indicados:');
     await expect(summary.getByRole('link')).toHaveText([
       'Informe o CPF.',
       'Informe o código da empresa.',
@@ -105,19 +106,21 @@ test.describe('DP mantém o cadastro', () => {
       'Informe a matrícula.',
       'Informe a data de admissão.',
       'Informe a função.',
-      'Informe o vínculo.',
       'Informe o centro de custo.',
       'Informe o departamento.',
       'Informe o turno.',
     ]);
     await expect(page.getByLabel('CPF')).toBeFocused();
-    for (const label of ['CPF', 'Código da empresa', 'Nome', 'Matrícula', 'Admissão', 'Função', 'Vínculo', 'Centro de custo', 'Turno']) {
+    for (const label of ['CPF', 'Código da empresa', 'Nome', 'Matrícula', 'Admissão', 'Função', 'Centro de custo', 'Turno']) {
       await expect(page.getByLabel(label)).toHaveAttribute('aria-invalid', 'true');
     }
 
     await expect(page.locator('#pf-campo-admissao-erro')).toHaveText('Informe a data de admissão.');
-    await summary.getByRole('link', { name: 'Informe o vínculo.' }).click();
-    await expect(page.getByLabel('Vínculo')).toBeFocused(); // o resumo leva ao campo
+    await summary.getByRole('link', { name: 'Informe o turno.' }).click();
+    await expect(page.getByLabel('Turno')).toBeFocused(); // o resumo leva ao campo
+    // 1.1-B (46): regime escolhido da lista — CLT e as etiquetas ativas do RH (PJ e Terceiro, fictícias).
+    await expect(page.getByLabel('Regime de contratação')).toHaveValue('CLT');
+    await expect(page.getByLabel('Regime de contratação').locator('option')).toHaveText(['CLT', 'PJ', 'Terceiro']);
 
     const registration = newRegistration();
     const cpf = newCpf();
@@ -128,7 +131,7 @@ test.describe('DP mantém o cadastro', () => {
     await page.getByLabel('Nome').fill(`Pessoa ${registration}`);
     await page.getByLabel('Admissão').fill('2025-03-10');
     await page.getByLabel('Função').fill('Conferente');
-    await page.getByLabel('Vínculo').fill('CLT');
+    await page.getByLabel('Regime de contratação').selectOption('PJ');
     await page.getByLabel('Centro de custo').fill('FIC.02.001');
     await page.getByLabel('Departamento').fill('Expedição');
     await page.getByLabel('Turno').fill('2º turno');
