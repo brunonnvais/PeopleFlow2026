@@ -10,7 +10,7 @@ import { accessAdminExecutor, createAccessAdminService } from '../../src/server/
 import { createMemoryApprovalStore } from '../../src/server/adapters/memory/memory-approval-store.js';
 import { createMemoryCostCenterManagerStore } from '../../src/server/adapters/memory/memory-cost-center-manager-store.js';
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
-import { sequentialIds } from './synthetic.js';
+import { sequentialIds, testRegimeTags } from './synthetic.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 import { createMemoryOutbox } from '../../src/server/adapters/memory/memory-account-stores.js';
 import { createUserAdminService, userAdminExecutor } from '../../src/server/core/users/user-admin-service.js';
@@ -47,6 +47,7 @@ export async function createApprovalWorld({ now = () => new Date('2026-10-15T12:
     newId: sequentialIds('colab'),
     keyOf: collaboratorKey,
     unitRequired: false,
+    regimeTags: testRegimeTags, // 1.1-B (46)
   });
   const access = createAccessAdminService({ ...deps, store: world.store, users });
   const managers = createCostCenterManagerService({ ...deps, store: managerStore, users });

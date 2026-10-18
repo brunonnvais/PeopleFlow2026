@@ -57,6 +57,7 @@ const FIELD_BY_LABEL = Object.freeze({
   admissão: 'admissao',
   função: 'funcao',
   vínculo: 'vinculo',
+  regime: 'vinculo', // 1.1-B (46): o campo do contrato continua "vinculo"; o rótulo do núcleo agora é "regime"
   unidade: 'unidade',
   situação: 'situacao',
   chave: 'cpf', // v2.4, D55: chave = CPF + código da empresa
@@ -233,6 +234,14 @@ export function createCollaboratorRoutes({
       correlationId: response.locals.correlationId,
     });
 
+  /** 1.1-B (46): opções do regime no formulário — CLT (padrão, sem etiqueta) e as etiquetas ativas do RH. */
+  async function regimes(_request, response, identity) {
+    await authorizer.ensure(identity, 'collaborators', 'view');
+    const catalog = writeService ? await writeService.regimeCatalog() : new Map();
+    const names = [...catalog.values()].map((tag) => tag.name).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    sendJson(response, 200, { regimes: ['CLT', ...names] });
+  }
+
   async function list(request, response, identity) {
     const result = await listService.list(identity, searchParams(request));
     if (await seesCpf(identity)) await logCpf(identity, response, 'Lista de colaboradores', { count: result.rows.length });
@@ -321,6 +330,7 @@ export function createCollaboratorRoutes({
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/colaboradores') return read ? [list] : method === 'POST' ? [create, null, 'create'] : null;
     if (path === '/api/colaboradores/exportar.csv') return read ? [exportCsv] : null;
+    if (path === '/api/colaboradores/regimes') return read ? [regimes] : null;
     const parts = path.split('/'); // ['', 'api', 'colaboradores', id, 'desligar'?]
     if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'colaboradores' || !ID_PATTERN.test(parts[3])) {
       return null;

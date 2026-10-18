@@ -18,7 +18,14 @@ const FIELDS = Object.freeze([
   { key: 'matricula', label: 'Matrícula', type: 'text', required: true },
   { key: 'admissao', label: 'Admissão', type: 'date', required: true },
   { key: 'funcao', label: 'Função', type: 'text', required: true },
-  { key: 'vinculo', label: 'Vínculo', type: 'text', required: true },
+  // 1.1-B (46): escolhido da lista (CLT e as etiquetas ativas do RH) — sem segunda fonte.
+  {
+    key: 'vinculo',
+    label: 'Regime de contratação',
+    type: 'regime',
+    required: true,
+    hint: 'CLT é o padrão. As outras opções são as etiquetas de regime do RH.',
+  },
   { key: 'centroCusto', label: 'Centro de custo', type: 'text', required: true },
   { key: 'departamento', label: 'Departamento', type: 'text', required: true },
   { key: 'turno', label: 'Turno', type: 'text', required: true },
@@ -177,9 +184,13 @@ export function collaboratorFormPage(id, { user, navigate }) {
     return [title, container];
   }
 
+  let regimeOptions = ['CLT'];
+
   async function start() {
+    const options = await requestJson('GET', '/api/colaboradores/regimes');
+    if (options.status === 200) regimeOptions = options.body.regimes;
     if (isNew) {
-      render({ situacao: 'ativo' }, null);
+      render({ situacao: 'ativo', vinculo: 'CLT' }, null);
       return;
     }
 
@@ -212,6 +223,28 @@ export function collaboratorFormPage(id, { user, navigate }) {
           el('div', { class: 'pf-field' }, [
             el('span', { class: 'pf-field-label' }, [field.label]),
             el('p', { id: inputId, class: 'pf-field-static' }, [values.cpf ?? '—']),
+          ]),
+        );
+        continue;
+      }
+
+      if (field.type === 'regime') {
+        // O regime atual entra mesmo se a etiqueta foi inativada depois (continua valendo para quem já tem).
+        const current = values[field.key] ?? 'CLT';
+        const choices = regimeOptions.includes(current) ? regimeOptions : [...regimeOptions, current];
+        const select = el(
+          'select',
+          { id: inputId, name: field.key, 'aria-describedby': [hintId, errorId].join(' '), 'aria-required': 'true' },
+          choices.map((name) => el('option', { value: name }, [name])),
+        );
+        select.value = current;
+        inputs[field.key] = select;
+        form.append(
+          el('div', { class: 'pf-field' }, [
+            el('label', { for: inputId }, [field.label]),
+            el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint]),
+            select,
+            el('p', { id: errorId, class: 'pf-field-error', hidden: '' }),
           ]),
         );
         continue;

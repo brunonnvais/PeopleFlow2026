@@ -1275,6 +1275,13 @@ body[data-layout='login'] .pf-main {
   border-top: 1px solid var(--pf-shell-border);
 }
 
+/* 1.1-B: índice dos cadastros do RH — um bloco por cadastro, sem marcador de lista. */
+.pf-register-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 /* 1.1-A: bloco de ações acima de uma lista (ex.: "Sincronizar agora" sobre o registro): a lista não encosta nos botões. */
 .pf-block + .pf-grid {
   margin-top: 1.5rem;

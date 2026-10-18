@@ -14,6 +14,7 @@ import { createLogger } from '../../src/server/logger.js';
 import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
 import { fictitiousCollaborators, seedFictitiousCompanies } from '../../scripts/lib/fictitious-collaborators.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+import { seedFictitiousRegimeTags } from '../../scripts/lib/fictitious-hr-registers.js';
 import { approveSent } from '../helpers/approval-http.js';
 
 let database;
@@ -25,6 +26,7 @@ const payload = (folder) => ({
 
 before(async () => {
   database = await createTestDatabase();
+  await seedFictitiousRegimeTags({ prisma: database.prisma, environment: 'test' }); // 1.1-B (46): PJ e Terceiro
   const context = createPrismaContext(database.prisma);
   await seedFictitiousUsers({
     access: createPrismaAccessStore(context),

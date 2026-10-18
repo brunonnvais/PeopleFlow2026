@@ -162,7 +162,7 @@ test('F40-TC-043 recusas do arquivo: tipo, tamanho, codificação, separador, va
         Buffer.from('matrícula;função\nFIC-1;X'),
         {},
         400,
-        /Colunas obrigatórias ausentes: cpf, empresa \(código da empresa\), nome, admissão, vínculo, centro de custo, departamento, turno\./,
+        /Colunas obrigatórias ausentes: cpf, empresa \(código da empresa\), nome, admissão, centro de custo, departamento, turno\./,
       );
       // Variações do nome da coluna (QA do b2): sem acento, com "_" ou espaço, sem "de/da/do", sem diferenciar maiúsculas.
       const variants = Buffer.from(
@@ -276,7 +276,7 @@ test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026; b2): cha
       const missing = await (await upload(PREVIEW, 'dp', Buffer.from('matrícula;admissão;unidade\nFIC-1;10/01/2024;U'))).json();
       assert.equal(
         missing.error,
-        'Colunas obrigatórias ausentes: cpf, empresa (código da empresa), nome, função, vínculo, centro de custo, departamento, turno.',
+        'Colunas obrigatórias ausentes: cpf, empresa (código da empresa), nome, função, centro de custo, departamento, turno.',
       );
     },
     { writable: true },

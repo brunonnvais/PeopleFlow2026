@@ -225,7 +225,6 @@ test('F39-TC-059 formulário vazio: TODOS os erros de uma vez, com mensagens sim
         { campo: 'matricula', mensagem: 'Informe a matrícula.' },
         { campo: 'admissao', mensagem: 'Informe a data de admissão.' },
         { campo: 'funcao', mensagem: 'Informe a função.' },
-        { campo: 'vinculo', mensagem: 'Informe o vínculo.' },
         { campo: 'centroCusto', mensagem: 'Informe o centro de custo.' },
         { campo: 'departamento', mensagem: 'Informe o departamento.' },
         { campo: 'turno', mensagem: 'Informe o turno.' },

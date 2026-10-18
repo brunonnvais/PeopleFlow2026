@@ -52,6 +52,7 @@ import { createAccountService } from '../../src/server/core/auth/account-service
 import { createUserAdminService, userAdminExecutor } from '../../src/server/core/users/user-admin-service.js';
 import { createUserRoutes } from '../../src/server/http/user-routes.js';
 import { createMemoryOutbox, createMemoryResetTokenStore } from '../../src/server/adapters/memory/memory-account-stores.js';
+import { testRegimeTags } from './synthetic.js';
 import { payrollFields } from './collaborator-fixtures.js';
 
 export async function withCollaboratorServer(
@@ -115,6 +116,7 @@ export async function withCollaboratorServer(
         transaction: world.transaction,
         keyOf: collaboratorKey, // v2.4, D55: CPF + código da empresa
         unitRequired: false, // POLÍTICA DE TESTE (P-34)
+        regimeTags: testRegimeTags, // 1.1-B (46)
       })
     : null;
   const userService = createUserAdminService({

@@ -130,6 +130,7 @@ export function defineStoreContracts(label, createStores) {
       department: 'Armazenagem',
       shift: '1º turno',
       employmentType: 'CLT (teste)',
+      regimeTagId: 'tag-clt-teste', // 1.1-B (46): etiqueta fictícia (TEST_REGIME_TAGS)
       unit: null,
       status: 'active',
       version: 1,
@@ -252,6 +253,7 @@ export function defineStoreContractRegressions(label, createStores) {
         admissionDate: '2026-01-10',
         jobFunction: 'X',
         employmentType: 'CLT',
+        regimeTagId: null, // CLT: sem etiqueta
         unit: null,
         status: 'active',
         version: 1,

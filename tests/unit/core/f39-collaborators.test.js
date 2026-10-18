@@ -11,7 +11,7 @@ import {
 } from '../../../src/server/core/shared/errors.js';
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld } from '../../helpers/access-world.js';
-import { sequentialIds } from '../../helpers/synthetic.js';
+import { sequentialIds, testRegimeTags } from '../../helpers/synthetic.js';
 import { fictitiousCpf, payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 
@@ -39,6 +39,7 @@ async function setup({ keyOf = KEY_BY_REGISTRATION, unitRequired = true, gate } 
     newId: sequentialIds('colab'),
     keyOf,
     unitRequired,
+    regimeTags: testRegimeTags, // 1.1-B (46)
   });
   return { world, store, service, dp: world.identity('dp') };
 }
@@ -79,6 +80,7 @@ test('F39-TC-002 DP cadastra: identidade técnica própria, campos normalizados,
       shift: '1º turno',
       unit: 'Unidade Sintética A',
       status: 'active',
+      regimeTagId: 'tag-clt-teste', // 1.1-B (46): a etiqueta do regime (o nome vem dela)
       version: 1,
     },
   );
@@ -102,7 +104,8 @@ test('F39-TC-003 nenhum campo fora do cadastro (salário, PIS, nascimento) é ac
 
 test('F39-TC-004 campos obrigatórios (P-84); admissão é data válida; CPF válido; situação conhecida', async () => {
   const { service, dp } = await setup();
-  const required = ['cpf', 'companyCode', 'name', 'registration', 'admissionDate', 'jobFunction', 'employmentType'];
+  // 1.1-B (46): o regime deixou de ser obrigatório — vazio = CLT (testado em B-TC-020).
+  const required = ['cpf', 'companyCode', 'name', 'registration', 'admissionDate', 'jobFunction'];
   for (const field of [...required, 'costCenter', 'department', 'shift']) {
     await assert.rejects(service.register(dp, { ...SYNTHETIC, [field]: '  ' }, 'c'), (error) =>
       ['required', 'invalid-date'].includes(error.code),
@@ -179,6 +182,7 @@ test('F39-TC-022 trocar o CPF exige "CPF do colaborador × ver" (P-83); os demai
     newId: sequentialIds('colab'),
     keyOf: collaboratorKey,
     unitRequired: false,
+    regimeTags: testRegimeTags, // 1.1-B (46)
   });
   const dp = world.identity('dp');
   const created = await service.register(dp, SYNTHETIC, 'c1');

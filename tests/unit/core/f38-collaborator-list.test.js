@@ -70,7 +70,7 @@ const COLUMN_KEYS = [
   'unidade',
   'situacao',
 ];
-const CSV_HEADER = 'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Vínculo;Unidade;Situação';
+const CSV_HEADER = 'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Regime;Unidade;Situação';
 
 test('F38-TC-030 ADMIN, RH, DP, DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) veem a lista; GESTOR recebe negação, não lista vazia', async () => {
   const { world, service } = await setup();

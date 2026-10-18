@@ -1,4 +1,4 @@
-// Os 6 usuários fictícios do seed de desenvolvimento (um por grupo oficial, b6) entram, recebem o grupo certo em
+// Os 7 usuários fictícios do seed de desenvolvimento (um por grupo oficial, b6) entram, recebem o grupo certo em
 // /api/usuarios/me e saem —
 // sobre a MESMA composição do servidor (composition.js), Prisma e MySQL 8.4 real. Banco descartável pf_test_*
 // (nunca Development); senha gerada no teste (o PF_DEV_USERS_PASSWORD do .env não é usado).
@@ -55,11 +55,11 @@ const sessionCookie = (response) =>
     .find((cookie) => cookie.startsWith('__Host-pf_session='))
     ?.split(';')[0];
 
-test('DEV-USERS-TC-001 o seed é idempotente: 6 grupos oficiais e 6 usuários, cada um com um grupo', async () => {
+test('DEV-USERS-TC-001 o seed é idempotente: 6 grupos oficiais e 7 usuários (dois do RH, P-125), cada um com um grupo', async () => {
   const [profiles] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM profiles');
   const [users] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM users');
   const [links] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM user_profiles');
-  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [6, 6, 6]);
+  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [6, 7, 7]);
 });
 
 for (const { login, profile } of FICTITIOUS_USERS) {

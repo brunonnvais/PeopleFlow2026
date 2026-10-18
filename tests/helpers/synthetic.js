@@ -19,6 +19,15 @@ export function syntheticCpf(base9) {
 /** Relógio fixo para testes determinísticos. */
 export const fixedClock = () => new Date('2026-10-07T12:00:00Z');
 
+/** 1.1-B (46): etiquetas de regime FICTÍCIAS usadas pelas massas de teste (CLT é o padrão e não tem etiqueta). */
+export const TEST_REGIME_TAGS = Object.freeze([
+  { id: 'tag-clt-teste', name: 'CLT (teste)' },
+  { id: 'tag-pj', name: 'PJ' },
+  { id: 'tag-terceiro', name: 'Terceiro' },
+  { id: 'tag-estagio', name: 'Estágio' },
+]);
+export const testRegimeTags = Object.freeze({ activeTags: async () => TEST_REGIME_TAGS.map((tag) => ({ ...tag })) });
+
 /** Gerador sequencial de ids. */
 export function sequentialIds(prefix = 'id') {
   let sequence = 0;

@@ -409,6 +409,8 @@ export function createImportEngine({
         );
       }
 
+      // 1.1-B: o destino carrega o que precisa uma vez antes das linhas (ex.: as etiquetas de regime ativas, 46).
+      if (target.prepare) await target.prepare();
       const rows = records.map((record) => readRow(record, columns));
       flagDuplicates(rows);
       await classifyAgainstExisting(identity, rows);

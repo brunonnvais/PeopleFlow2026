@@ -20,6 +20,7 @@ import { devToolsPage } from './pages/dev-tools.js';
 import { lgpdPage } from './pages/lgpd.js';
 import { companiesPage } from './pages/companies.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
+import { hrRecordDetailPage, hrRecordFormPage, hrRegisterListPage, hrRegistersPage } from './pages/hr-registers.js';
 
 let currentUser = null;
 let returnTo = '/';
@@ -65,6 +66,11 @@ const pages = {
   companies: (_route, context) => companiesPage(context),
   costCenters: (_route, context) => costCentersPage(context),
   costCenterSync: (_route, context) => costCenterSyncPage(context),
+  hrRegisters: (_route, context) => hrRegistersPage(context),
+  hrRegisterList: (route, context) => hrRegisterListPage(route.params.register, context),
+  hrRecordNew: (route, context) => hrRecordFormPage(route.params.register, null, context),
+  hrRecordEdit: (route, context) => hrRecordFormPage(route.params.register, route.params.id, context),
+  hrRecordDetail: (route, context) => hrRecordDetailPage(route.params.register, route.params.id, context),
   forgotPassword: () => forgotPasswordPage(),
   resetPassword: (_route, context) => resetPasswordPage(context),
   login: (_route, context) => loginPage({ onSuccess: () => start(returnTo, { focus: true }), notice: context.takeFlash() }),

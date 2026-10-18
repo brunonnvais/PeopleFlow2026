@@ -114,7 +114,7 @@ test('F38-TC-044 CSV: só o DP; anexo UTF-8 com BOM, sem cache; log sem os valor
     assert.equal(
       await full.text(),
       [
-        'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Vínculo;Unidade;Situação',
+        'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Regime;Unidade;Situação',
         'Pessoa Fictícia 001;T-001;FIC-01;000.000.001-91;01/03/2024;Função;FIC.01.001;Armazenagem;1º turno;CLT;Unidade A;Ativo',
         'Pessoa Fictícia 003;T-003;FIC-01;000.000.003-53;01/03/2024;Função;FIC.01.001;Armazenagem;1º turno;CLT;Unidade A;Ativo',
         '',

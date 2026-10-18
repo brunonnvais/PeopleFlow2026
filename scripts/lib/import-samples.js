@@ -179,8 +179,9 @@ export function importSamples() {
     },
     {
       name: '04-coluna-obrigatoria-faltando.csv',
-      description: 'Sem a coluna "vínculo": o arquivo inteiro é recusado, com a lista das colunas.',
-      bytes: utf8([HEADER.filter((column) => column !== 'vínculo'), validRow(1).filter((_, index) => HEADER[index] !== 'vínculo')]),
+      // 1.1-B (P-126): a coluna do regime (vínculo) virou opcional; o exemplo usa outra obrigatória, o turno.
+      description: 'Sem a coluna "turno": o arquivo inteiro é recusado, com a lista das colunas.',
+      bytes: utf8([HEADER.filter((column) => column !== 'turno'), validRow(1).filter((_, index) => HEADER[index] !== 'turno')]),
     },
     {
       name: '05-separador-virgula.csv',

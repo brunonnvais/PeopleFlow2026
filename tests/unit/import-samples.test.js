@@ -98,7 +98,7 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
       assert.equal(reasonOf(12), 'Chave (CPF + empresa) já cadastrada com outra grafia (maiúsculas/minúsculas).');
 
       for (const [name, status, message] of [
-        ['04-coluna-obrigatoria-faltando.csv', 400, /Colunas obrigatórias ausentes: vínculo/],
+        ['04-coluna-obrigatoria-faltando.csv', 400, /Colunas obrigatórias ausentes: turno/],
         ['05-separador-virgula.csv', 400, /ponto e vírgula \(;\)/],
         ['06-codificacao-windows-1252.csv', 400, /^Salve o arquivo como CSV UTF-8\.$/],
         ['07-so-cabecalho.csv', 400, /não tem linhas de dados/],

@@ -18,6 +18,8 @@ const RECORDS = [
   admissionDate,
   jobFunction,
   employmentType,
+  // 1.1-B (46): o regime é a etiqueta (o nome vem dela no MySQL); CLT = sem etiqueta. Etiquetas: TEST_REGIME_TAGS.
+  regimeTagId: { CLT: null, PJ: 'tag-pj', Estágio: 'tag-estagio' }[employmentType],
   unit,
   status,
   version: 1,

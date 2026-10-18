@@ -51,7 +51,7 @@ test('F37-TC-021 cadastro mostra os valores iniciais com os rótulos e formatos 
       { campo: 'Matrícula', antes: null, depois: 'qa-f39-01' },
       { campo: 'Admissão', antes: null, depois: '10/03/2025' },
       { campo: 'Função', antes: null, depois: 'Conferente' },
-      { campo: 'Vínculo', antes: null, depois: 'CLT' },
+      { campo: 'Regime de contratação', antes: null, depois: 'CLT' },
       { campo: 'Centro de custo', antes: null, depois: 'FIC.01.001' },
       { campo: 'Departamento', antes: null, depois: 'Armazenagem' },
       { campo: 'Turno', antes: null, depois: '1º turno' },

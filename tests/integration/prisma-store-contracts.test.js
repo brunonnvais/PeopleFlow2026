@@ -6,6 +6,7 @@ import { defineCollaboratorQueryContracts } from '../contracts/collaborator-quer
 import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/prisma-credential-store.js';
 import { ConcurrencyError } from '../../src/server/core/shared/errors.js';
 import { createTestDatabase } from '../helpers/test-database.js';
+import { TEST_REGIME_TAGS } from '../helpers/synthetic.js';
 import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
 import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
 import { createPrismaAuditStore } from '../../src/server/adapters/prisma/prisma-audit-store.js';
@@ -38,6 +39,19 @@ async function clean() {
   for (const table of TABLES) {
     await database.prisma.$executeRawUnsafe(`DELETE FROM \`${table}\``);
   }
+
+  // 1.1-B (46): as etiquetas de regime fictícias das massas (o nome do regime vem delas).
+  await database.prisma.$executeRawUnsafe("DELETE FROM `hr_records` WHERE `register` = 'regime-tags'");
+  await database.prisma.hrRecord.createMany({
+    data: TEST_REGIME_TAGS.map((tag) => ({
+      ...tag,
+      register: 'regime-tags',
+      uniqueKey: tag.name.toUpperCase(),
+      active: true,
+      data: {},
+      version: 1,
+    })),
+  });
 }
 
 const prismaStores = async () => {

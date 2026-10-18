@@ -1,14 +1,17 @@
 // F39 — Casos de uso do cadastro: o DP cadastra, edita e desliga (F39 [DEF]). Toda escrita: F35 + portão D10 + auditoria (F37).
 // Identidade técnica opaca (id gerado). A CHAVE FUNCIONAL é política injetada obrigatória (P-24, P-32): o código não escolhe.
 import { randomUUID } from 'node:crypto';
-import { assertEditTransition, assertInitialStatus, buildCollaboratorData, COLLABORATOR_FIELDS } from './collaborator.js';
+import { assertEditTransition, assertInitialStatus, buildCollaboratorData, CLT, COLLABORATOR_FIELDS } from './collaborator.js';
 import { CPF_PERMISSION } from './collaborator-grid.js';
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, ValidationError, requirePolicy } from '../shared/errors.js';
+import { caseInsensitiveKey } from '../shared/values.js';
 
 const MODULE = 'collaborators';
 
 const snapshot = ({ id: _id, version: _version, ...data }) => data;
+/** Só os campos do cadastro (sem a referência da etiqueta), para validar de novo na edição. */
+const fieldsOf = (record) => Object.fromEntries(Object.keys(COLLABORATOR_FIELDS).map((field) => [field, record[field] ?? null]));
 
 /**
  * b1 (A2 [DEF]; P-90): o que é da GESTÃO — o gestor do centro de custo aprova. Cargo = "função" até o cadastro de cargos
@@ -31,11 +34,23 @@ const labelOf = (data) => `Colaborador ${data.name ?? data.registration} (matrí
 
 /**
  * @param {{ store: object, authorizer: object, gate: object, audit: object, transaction?: Function, newId?: () => string,
- *           keyOf: (data: object) => string, unitRequired: boolean }} deps
+ *           keyOf: (data: object) => string, unitRequired: boolean,
+ *           regimeTags?: { activeTags(): Promise<Array<{ id: string, name: string }>> } }} deps
  *   keyOf — chave funcional de unicidade (P-24/P-32), sem padrão.
  *   unitRequired — unidade obrigatória ou pode ficar pendente (P-34), sem padrão.
+ *   regimeTags — etiquetas de regime ATIVAS (46). Sem elas, só CLT é aceito.
  */
-export function createCollaboratorService({ store, authorizer, gate, audit, transaction, newId = randomUUID, keyOf, unitRequired }) {
+export function createCollaboratorService({
+  store,
+  authorizer,
+  gate,
+  audit,
+  transaction,
+  newId = randomUUID,
+  keyOf,
+  unitRequired,
+  regimeTags = null,
+}) {
   requirePolicy(keyOf, 'chave funcional do colaborador', 'P-24');
   requirePolicy(unitRequired, 'unidade obrigatória', 'P-34');
   const policy = { unitRequired: unitRequired === true };
@@ -72,9 +87,35 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
     }
   }
 
-  /** Valida sem gravar (também usado pela prévia do importador). */
-  function validate(input) {
-    const data = buildCollaboratorData(input, policy);
+  /** 1.1-B (46): etiquetas de regime ativas, pelo nome sem diferenciar maiúsculas (carregadas uma vez por operação). */
+  async function regimeCatalog() {
+    const tags = regimeTags ? await regimeTags.activeTags() : [];
+    return new Map(tags.map((tag) => [caseInsensitiveKey(tag.name), tag]));
+  }
+
+  /**
+   * O regime vem SÓ das etiquetas ("sem segunda fonte"): CLT (sem etiqueta) ou uma etiqueta ativa. Grava a referência
+   * (regimeTagId) e o nome canônico. keep: o regime que o colaborador já tem continua valendo mesmo se a etiqueta foi
+   * inativada depois (inativar uma etiqueta não trava a edição de quem já a tem).
+   */
+  function resolveRegime(data, catalog, keep = null) {
+    const wanted = caseInsensitiveKey(data.employmentType);
+    if (wanted === caseInsensitiveKey(CLT)) return { ...data, employmentType: CLT, regimeTagId: null };
+    if (keep && keep.regimeTagId && wanted === caseInsensitiveKey(keep.employmentType)) {
+      return { ...data, employmentType: keep.employmentType, regimeTagId: keep.regimeTagId };
+    }
+
+    const tag = catalog.get(wanted);
+    if (!tag) {
+      throw new ValidationError('unknown-regime', 'Regime não cadastrado: escolha CLT ou uma etiqueta ativa (46).', { field: 'regime' });
+    }
+
+    return { ...data, employmentType: tag.name, regimeTagId: tag.id };
+  }
+
+  /** Valida sem gravar (também usado pela prévia do importador, com o catálogo de regimes carregado antes). */
+  function validate(input, catalog = new Map()) {
+    const data = resolveRegime(buildCollaboratorData(input, policy), catalog);
     assertInitialStatus(data.status);
     return { data, key: functionalKey(data) };
   }
@@ -83,6 +124,7 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
     /** Chave funcional calculada pela política (usada pelo importador para idempotência). */
     keyOf: functionalKey,
     validate,
+    regimeCatalog,
 
     async get(identity, id) {
       await authorizer.ensure(identity, MODULE, 'view');
@@ -110,7 +152,7 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
         await authorizer.ensure(identity, MODULE, 'create');
       }
 
-      const { data, key } = validate(input);
+      const { data, key } = validate(input, await regimeCatalog());
       await assertKeyAvailable(key);
       const record = { id: newId(), ...data, version: 1 };
       const proposal = {
@@ -140,7 +182,7 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
         throw new ConcurrencyError();
       }
 
-      const data = buildCollaboratorData({ ...snapshot(before), ...changes }, policy);
+      const data = resolveRegime(buildCollaboratorData({ ...fieldsOf(before), ...changes }, policy), await regimeCatalog(), before);
       assertEditTransition(before.status, data.status);
       // Nada mudou nos campos (depois da normalização, ex.: espaços extras): não grava, não passa pelo portão D10, não
       // registra trilha e não incrementa a versão — salvar sem mudança não polui a auditoria (QA de 09/10/2026).
@@ -194,7 +236,7 @@ export function createCollaboratorService({ store, authorizer, gate, audit, tran
         replay: { action: 'terminate', args: { id, expectedVersion } },
       };
       return write(identity, { operation: 'terminate', entityId: id, correlationId, proposal, approval }, async () => {
-        await store.update(after, functionalKey(snapshot(after)), expectedVersion);
+        await store.update(after, functionalKey(after), expectedVersion);
         return { before: snapshot(before), after: snapshot(after), result: after };
       });
     },

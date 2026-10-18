@@ -22,7 +22,7 @@ export const COLLABORATOR_GRID = defineGrid({
     { key: 'centrocusto', label: 'Centro de custo', type: 'text', field: 'costCenter', filter: true, searchable: true },
     { key: 'departamento', label: 'Departamento', type: 'text', field: 'department', filter: true, searchable: true },
     { key: 'turno', label: 'Turno', type: 'text', field: 'shift', filter: true, searchable: true },
-    { key: 'vinculo', label: 'Vínculo', type: 'text', field: 'employmentType', filter: true, searchable: true },
+    { key: 'vinculo', label: 'Regime', type: 'text', field: 'employmentType', filter: true, searchable: true },
     { key: 'unidade', label: 'Unidade', type: 'text', field: 'unit', filter: true, searchable: true },
     {
       key: 'situacao',

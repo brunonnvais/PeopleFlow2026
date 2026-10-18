@@ -14,6 +14,7 @@ import { createLogger } from '../../src/server/logger.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
 import { importSamples } from '../../scripts/lib/import-samples.js';
 import { buildXlsx } from '../helpers/xlsx-fixtures.js';
+import { seedFictitiousRegimeTags } from '../../scripts/lib/fictitious-hr-registers.js';
 import { fictitiousCpf } from '../helpers/collaborator-fixtures.js';
 
 let database;
@@ -22,6 +23,7 @@ const VALID = importSamples().find((sample) => sample.name === '11-excel-valido-
 
 before(async () => {
   database = await createTestDatabase();
+  await seedFictitiousRegimeTags({ prisma: database.prisma, environment: 'test' }); // 1.1-B (46): PJ e Terceiro
   const context = createPrismaContext(database.prisma);
   await seedFictitiousUsers({
     access: createPrismaAccessStore(context),

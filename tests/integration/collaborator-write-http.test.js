@@ -15,6 +15,7 @@ import { createLogger } from '../../src/server/logger.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
 import { fictitiousCpf, payrollApiFields } from '../helpers/collaborator-fixtures.js';
 import { formatCpf } from '../../src/server/core/shared/values.js';
+import { seedFictitiousRegimeTags } from '../../scripts/lib/fictitious-hr-registers.js';
 import { approveSent, loginCookie } from '../helpers/approval-http.js';
 
 let database;
@@ -22,6 +23,7 @@ const password = `Senha-${randomBytes(12).toString('base64url')}`;
 
 before(async () => {
   database = await createTestDatabase();
+  await seedFictitiousRegimeTags({ prisma: database.prisma, environment: 'test' }); // 1.1-B (46): PJ e Terceiro
   const context = createPrismaContext(database.prisma);
   await seedFictitiousUsers({
     access: createPrismaAccessStore(context),

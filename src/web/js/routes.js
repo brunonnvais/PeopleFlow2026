@@ -9,6 +9,8 @@ export const APP_NAME = 'PeopleFlow';
 export const LOGIN_PATH = '/login';
 
 const ID = '([A-Za-z0-9-]{1,64})';
+/** 1.1-B: os cadastros do RH em lista (o servidor confere de novo; aqui só monta a tela). */
+const REGISTER = '(regime-tags|holiday-types|holidays|effect-types)';
 
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
@@ -57,6 +59,36 @@ export const ROUTES = Object.freeze([
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
   // b8: empresas do grupo (código × raiz do CNPJ) para a chave do eSocial.
   { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view' },
+  // 1.1-B (36): cadastros do RH em lista. O servidor decide quem vê e quem pede alteração (P-125). "novo" vem antes do id.
+  { path: '/cadastros-rh', title: 'Cadastros do RH', page: 'hrRegisters', permission: 'regime-tags:view|holidays:view|effect-types:view' },
+  {
+    pattern: new RegExp(`^/cadastros-rh/${REGISTER}$`),
+    paramNames: ['register'],
+    title: 'Cadastro do RH',
+    page: 'hrRegisterList',
+    section: '/cadastros-rh',
+  },
+  {
+    pattern: new RegExp(`^/cadastros-rh/${REGISTER}/novo$`),
+    paramNames: ['register'],
+    title: 'Novo item',
+    page: 'hrRecordNew',
+    section: '/cadastros-rh',
+  },
+  {
+    pattern: new RegExp(`^/cadastros-rh/${REGISTER}/${ID}/editar$`),
+    paramNames: ['register', 'id'],
+    title: 'Alterar item',
+    page: 'hrRecordEdit',
+    section: '/cadastros-rh',
+  },
+  {
+    pattern: new RegExp(`^/cadastros-rh/${REGISTER}/${ID}$`),
+    paramNames: ['register', 'id'],
+    title: 'Item do cadastro',
+    page: 'hrRecordDetail',
+    section: '/cadastros-rh',
+  },
   // 1.1-A: cópia somente leitura dos centros de custo do ERP e o registro das sincronizações (ADMIN, 7.1).
   { path: '/centros-de-custo', title: 'Centros de custo', page: 'costCenters', permission: 'cost-centers:view' },
   {
@@ -103,7 +135,9 @@ export function resolveRoute(pathname) {
   for (const route of ROUTES) {
     const match = route.pattern?.exec(normalized);
     if (match) {
-      return { ...route, path: normalized, params: { id: match[1] } };
+      // paramNames: nomes dos grupos do padrão, na ordem (padrão: um só, "id").
+      const names = route.paramNames ?? ['id'];
+      return { ...route, path: normalized, params: Object.fromEntries(names.map((name, index) => [name, match[index + 1]])) };
     }
   }
 

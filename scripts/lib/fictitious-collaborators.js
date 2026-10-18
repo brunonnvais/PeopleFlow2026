@@ -17,6 +17,7 @@ import { createAuditTrail } from '../../src/server/core/audit/audit-trail.js';
 import { selectChangeGate } from '../../src/server/core/audit/change-gate.js';
 import { createCollaboratorService } from '../../src/server/core/collaborators/collaborator-service.js';
 import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
+import { regimeTagsFrom, seedFictitiousRegimeTags } from './fictitious-hr-registers.js';
 
 const FUNCTIONS = [
   'Analista de RH',
@@ -85,6 +86,8 @@ export function fictitiousCollaborators(count) {
  *   dpUserId: usuário FICTÍCIO com o perfil DP (quem cadastra, F39).
  */
 export async function seedFictitiousCollaborators({ prisma, environment, dpUserId, count, log = () => {} }) {
+  // 1.1-B (46): o regime vem das etiquetas do RH — as fictícias (PJ, Terceiro) existem antes dos colaboradores.
+  await seedFictitiousRegimeTags({ prisma, environment });
   const context = createPrismaContext(prisma);
   const store = createPrismaCollaboratorStore(context);
   const service = createCollaboratorService({
@@ -95,6 +98,7 @@ export async function seedFictitiousCollaborators({ prisma, environment, dpUserI
     transaction: context.transaction,
     keyOf: collaboratorKey, // v2.4, D55: CPF + código da empresa
     unitRequired: false, // POLÍTICA DE TESTE (P-34)
+    regimeTags: regimeTagsFrom(prisma),
   });
   const dp = { userId: dpUserId };
   let created = 0;

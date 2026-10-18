@@ -1,9 +1,14 @@
-// F39 — Modelo do colaborador. F39 [DEF]: "matrícula, admissão, função, vínculo e unidade"; situações "ativo, afastado,
+// F39 — Modelo do colaborador. F39 [DEF]: "matrícula, admissão, função, vínculo e unidade" (o vínculo virou o regime das
+// etiquetas do RH, 46 — entrega B da 1.1); situações "ativo, afastado,
 // desligado". v2.4 (39, 6.8 C2, D55): também CPF (guardado, com acesso restrito), código da empresa, nome, centro de custo,
 // departamento e turno; chave de ligação CPF + código da empresa. Campos novos obrigatórios: P-84 ([ASSUNÇÃO FUNCIONAL
 // TEMPORÁRIA]). Texto gravado como está, normalizado só nos espaços (D24). O CPF é guardado só com os 11 dígitos.
 import { PendingDecisionError, ValidationError } from '../shared/errors.js';
 import { cpfDigits, isValidCpf, normalizeText, parseDate, MAX_TEXT_LENGTH } from '../shared/values.js';
+
+/** 1.1-B (46): CLT é o padrão e não tem etiqueta; o nome da etiqueta tem até 100 caracteres (cadastro do RH). */
+export const CLT = 'CLT';
+export const REGIME_NAME_MAX = 100;
 
 /** [DECISÃO TÉCNICA] tamanho máximo do código da empresa (formato do Alterdata não informado). */
 export const MAX_COMPANY_CODE_LENGTH = 20;
@@ -25,7 +30,7 @@ export const COLLABORATOR_FIELDS = Object.freeze({
   registration: 'matrícula',
   admissionDate: 'admissão',
   jobFunction: 'função',
-  employmentType: 'vínculo',
+  employmentType: 'regime', // 1.1-B (46): regime de contratação — CLT ou uma etiqueta do RH (antes "vínculo", texto livre)
   costCenter: 'centro de custo',
   department: 'departamento',
   shift: 'turno',
@@ -44,7 +49,7 @@ const MESSAGES = Object.freeze({
   registration: { required: 'Informe a matrícula.', tooLong: 'A matrícula pode ter no máximo 200 caracteres.' },
   admissionDate: { required: 'Informe a data de admissão.', invalid: 'A data de admissão não é válida (use dd/mm/aaaa).' },
   jobFunction: { required: 'Informe a função.', tooLong: 'A função pode ter no máximo 200 caracteres.' },
-  employmentType: { required: 'Informe o vínculo.', tooLong: 'O vínculo pode ter no máximo 200 caracteres.' },
+  employmentType: { required: 'Informe o regime de contratação.', tooLong: 'O regime pode ter no máximo 100 caracteres.' },
   unit: { required: 'Informe a unidade.', tooLong: 'A unidade pode ter no máximo 200 caracteres.' },
   status: { invalid: 'Situação inválida (use ativo, afastado ou desligado).' },
 });
@@ -104,7 +109,8 @@ export function buildCollaboratorData(input, { unitRequired }) {
   }
 
   const jobFunction = text('jobFunction', { required: true });
-  const employmentType = text('employmentType', { required: true });
+  // 1.1-B (46): vazio = CLT, o padrão. O nome é conferido contra as etiquetas ativas no serviço (regime "sem segunda fonte").
+  const employmentType = text('employmentType', { required: false, max: REGIME_NAME_MAX }) ?? CLT;
   const costCenter = text('costCenter', { required: true });
   const department = text('department', { required: true });
   const shift = text('shift', { required: true });

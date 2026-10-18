@@ -1,6 +1,6 @@
 // F40 × F39 — Leiaute e destino da importação do cadastro de colaboradores.
 // Colunas = campos do cadastro (v2.4, 6.8 C2: CPF, código da empresa, matrícula, nome, admissão, função, centro de custo,
-// departamento e turno; vínculo do F39; unidade e situação opcionais). O CPF é gravado (39) e, com o código da empresa,
+// departamento e turno; regime (antes vínculo, 46) opcional; unidade e situação opcionais). O CPF é gravado (39) e, com o código da empresa,
 // forma a chave (D55). Demais colunas são ignoradas e listadas.
 import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS } from '../collaborators/collaborator.js';
 import { ValidationError } from '../shared/errors.js';
@@ -24,7 +24,15 @@ export const COLLABORATOR_LAYOUT = Object.freeze({
     { key: 'name', header: 'nome', required: true, type: 'text' },
     { key: 'admissionDate', header: 'admissão', aliases: ['data de admissão'], required: true, type: 'date' },
     { key: 'jobFunction', header: 'função', required: true, type: 'text' },
-    { key: 'employmentType', header: 'vínculo', required: true, type: 'text' },
+    // 1.1-B (46; P-126 assunção): regime = CLT (vazio ou "CLT") ou o nome de uma etiqueta ativa do RH; C2 não lista a coluna.
+    {
+      key: 'employmentType',
+      header: 'vínculo',
+      label: 'regime (vínculo)',
+      aliases: ['regime', 'regime de contratação'],
+      required: false,
+      type: 'text',
+    },
     { key: 'costCenter', header: 'centro de custo', required: true, type: 'text' },
     { key: 'department', header: 'departamento', required: true, type: 'text' },
     { key: 'shift', header: 'turno', required: true, type: 'text' },
@@ -43,6 +51,8 @@ const STATUS_BY_LABEL = new Map(Object.entries(COLLABORATOR_STATUS).map(([key, l
  *   forma a chave: vai na coluna do relatório e permite dizer "com outra grafia").
  */
 export function createCollaboratorImportTarget(collaborators, { keyLabel, keyField } = {}) {
+  let regimes = new Map(); // etiquetas ativas, carregadas por prepare() antes das linhas
+  const fieldsOnly = (data) => Object.fromEntries(Object.keys(COLLABORATOR_FIELDS).map((field) => [field, data[field] ?? null]));
   return Object.freeze({
     module: 'collaborators',
     keyLabel,
@@ -56,10 +66,14 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
 
     otherSpellingMessage: `${keyLabel ?? 'Chave'} já cadastrada com outra grafia (maiúsculas/minúsculas).`,
 
+    async prepare() {
+      regimes = await collaborators.regimeCatalog();
+    },
+
     validate(input) {
       const { status, ...rest } = input;
       if (status === undefined) {
-        return collaborators.validate(rest);
+        return collaborators.validate(rest, regimes);
       }
 
       const mapped = STATUS_BY_LABEL.get(comparableText(status));
@@ -67,7 +81,7 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
         throw new ValidationError('invalid-status', 'Situação inválida (use ativo, afastado ou desligado).', { field: 'situação' });
       }
 
-      return collaborators.validate({ ...rest, status: mapped });
+      return collaborators.validate({ ...rest, status: mapped }, regimes);
     },
 
     findExisting: (identity, key) => collaborators.findByKey(identity, key),
@@ -75,6 +89,6 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
     isSame: (existing, data) => Object.keys(COLLABORATOR_FIELDS).every((field) => (existing[field] ?? null) === (data[field] ?? null)),
 
     create: (identity, data, correlationId, { batchId, approval, origin }) =>
-      collaborators.register(identity, data, correlationId, { batchId, approval, origin }),
+      collaborators.register(identity, fieldsOnly(data), correlationId, { batchId, approval, origin }),
   });
 }

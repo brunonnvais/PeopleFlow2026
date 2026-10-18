@@ -82,6 +82,11 @@ export function composeApp({ prisma, logger, config }) {
   // P-47: união das permissões dos perfis ativos ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA], a mesma do núcleo M0-B0).
   const authorizer = createAuthorizer({ store: accessStore, combineProfiles: unionOfActiveProfiles });
   const collaboratorStore = createPrismaCollaboratorStore(context);
+  // 1.1-B (36, 46): itens dos cadastros do RH; as etiquetas de regime ativas alimentam o regime do colaborador.
+  const hrRecordStore = createPrismaHrRecordStore(context);
+  const regimeTags = {
+    activeTags: async () => (await hrRecordStore.list('regime-tags')).filter((tag) => tag.active).map(({ id, name }) => ({ id, name })),
+  };
   // D10 (b1): toda gravação vira pedido na fila de aprovação, em todos os ambientes; o dado só muda quando o pedido é
   // aprovado por outra pessoa (D51). Os casos de uso registram como reexecutar o pedido aprovado (executores).
   const audit = createAuditTrail({ store: createPrismaAuditStore(context) });
@@ -125,6 +130,7 @@ export function composeApp({ prisma, logger, config }) {
         gate,
         audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
         transaction: context.transaction,
+        regimeTags,
         ...policies,
       })
     : null;
@@ -254,7 +260,6 @@ export function composeApp({ prisma, logger, config }) {
 
   // 1.1-B (36): cadastros do RH em lista (etiquetas de regime, tipos de feriado, feriados, tipos de efeito), pela fila (D10;
   // outra pessoa do RH aprova — P-125). A abrangência do feriado vem da cópia dos centros de custo (só os ativos).
-  const hrRecordStore = createPrismaHrRecordStore(context);
   const hrRegisterService = createHrRegisterService({
     store: hrRecordStore,
     authorizer,

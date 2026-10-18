@@ -25,13 +25,13 @@ after(async () => {
 
 const insert = (id, key, registration = key) =>
   database.prisma.$executeRawUnsafe(
-    'INSERT INTO `collaborators` (`id`, `functional_key`, `registration`, `admission_date`, `job_function`, `employment_type`, `unit`, `status`, `version`) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1)',
+    // 1.1-B (46): o regime virou regime_tag_id (NULL = CLT); o vínculo em texto saiu.
+    'INSERT INTO `collaborators` (`id`, `functional_key`, `registration`, `admission_date`, `job_function`, `regime_tag_id`, `unit`, `status`, `version`) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, 1)',
     id,
     key,
     registration,
     '2025-01-10',
     'Função',
-    'CLT',
     'terminated',
   );
 

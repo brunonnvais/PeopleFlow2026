@@ -6,6 +6,8 @@ import { hashPassword } from '../../src/server/core/auth/password.js';
 export const FICTITIOUS_USERS = Object.freeze([
   Object.freeze({ login: 'admin.ficticio', profile: 'ADMIN' }),
   Object.freeze({ login: 'rh.ficticio', profile: 'RH' }),
+  // 1.1-B (P-125): alteração nos cadastros do RH é aprovada por OUTRA pessoa do RH — sem um segundo RH, nada seria aprovado.
+  Object.freeze({ login: 'rh2.ficticio', profile: 'RH' }),
   Object.freeze({ login: 'dp.ficticio', profile: 'DP' }),
   Object.freeze({ login: 'gestor.ficticio', profile: 'GESTOR' }),
   Object.freeze({ login: 'diretoria.ficticio', profile: 'DIRETORIA' }),

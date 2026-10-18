@@ -18,7 +18,7 @@ import { createAccessWorld } from '../../helpers/access-world.js';
 import { createApprovalWorld } from '../../helpers/approval-world.js';
 import { createApprovalQueueGate } from '../../../src/server/core/approvals/approval-queue-gate.js';
 import { historyItemBase } from '../../../src/server/core/audit/entity-history.js';
-import { fixedClock, sequentialIds } from '../../helpers/synthetic.js';
+import { fixedClock, sequentialIds, testRegimeTags } from '../../helpers/synthetic.js';
 import { fictitiousCpf } from '../../helpers/collaborator-fixtures.js';
 
 const FIXTURE = readFileSync(new URL('../../fixtures/import/colaboradores-sinteticos.csv', import.meta.url), 'utf8');
@@ -73,6 +73,7 @@ async function setup(options = {}) {
     newId: sequentialIds('colab'),
     keyOf: collaboratorKey, // v2.4, D55
     unitRequired: false, // política de TESTE (P-34 em aberto)
+    regimeTags: testRegimeTags, // 1.1-B (46)
   });
   const engine = createImportEngine({
     layout: COLLABORATOR_LAYOUT,
@@ -274,6 +275,7 @@ test('F40-TC-003 arquivo válido: prévia normalizada, colunas ignoradas listada
       shift: '3º turno',
       unit: 'Unidade Sintética B',
       status: 'active',
+      regimeTagId: 'tag-clt-teste', // 1.1-B (46): o regime vira a etiqueta já na prévia
     },
   });
   assert.equal(preview.previewRows[2].data.status, 'on-leave');
@@ -287,7 +289,8 @@ test('F40-TC-004 colunas obrigatórias faltando: arquivo recusado inteiro, com a
   const { engine, dp } = await setup();
   await assert.rejects(engine.preview(dp, source('matrícula;função\nS-1;Conferente')), (error) => {
     assert.equal(error.code, 'missing-columns');
-    assert.deepEqual(error.details.columns, ['cpf', 'empresa', 'nome', 'admissão', 'vínculo', 'centro de custo', 'departamento', 'turno']);
+    // 1.1-B (P-126): a coluna do regime (vínculo) é opcional.
+    assert.deepEqual(error.details.columns, ['cpf', 'empresa', 'nome', 'admissão', 'centro de custo', 'departamento', 'turno']);
     return true;
   });
   await assert.rejects(engine.preview(dp, source('matrícula;matricula;admissão;função;vínculo\n')), { code: 'duplicate-column' });
