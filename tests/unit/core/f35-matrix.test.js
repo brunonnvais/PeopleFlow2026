@@ -49,6 +49,7 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'collaborators:view',
     'companies:edit',
     'companies:view',
+    'cost-center-managers:view', // 1.1-C (P-127)
     'cost-centers:export', // 1.1-A (P-124)
     'cost-centers:view',
     'effect-types:export', // 1.1-B (P-125)
@@ -84,6 +85,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'collaborator-cpf', action: 'view' }, // já tinha (P-83)
       { module: 'approvals-hr', action: 'approve' }, // já tinha (b1, D51)
       { module: 'cost-center-managers', action: 'view' }, // já tinha (b1, P-89)
+      { module: 'cost-center-managers', action: 'edit' }, // já tinha (1.1-C, P-127)
       ...['view', 'create', 'approve'].map((action) => ({ module: 'imports', action })), // já tinha (b4, 6.8 C7)
       { module: 'companies', action: 'view' }, // já tinha (b8, P-107)
       { module: 'cost-centers', action: 'view' }, // já tinha (1.1-A, P-124)
@@ -235,6 +237,7 @@ test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × 
     { module: 'cost-centers', action: 'view' }, // 1.1-A (P-124)
     { module: 'cost-centers', action: 'export' },
     ...['regime-tags', 'holidays', 'effect-types'].flatMap((module) => ['view', 'export'].map((action) => ({ module, action }))), // 1.1-B
+    { module: 'cost-center-managers', action: 'view' }, // 1.1-C (P-127)
     { module: 'salary', action: 'view' },
   ];
   const result = await service(world).saveMatrix(admin, dp, dpGrants, 1, 'c2');

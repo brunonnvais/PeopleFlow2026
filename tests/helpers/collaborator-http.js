@@ -52,7 +52,7 @@ import { createAccountService } from '../../src/server/core/auth/account-service
 import { createUserAdminService, userAdminExecutor } from '../../src/server/core/users/user-admin-service.js';
 import { createUserRoutes } from '../../src/server/http/user-routes.js';
 import { createMemoryOutbox, createMemoryResetTokenStore } from '../../src/server/adapters/memory/memory-account-stores.js';
-import { testRegimeTags } from './synthetic.js';
+import { testCostCenters, testRegimeTags } from './synthetic.js';
 import { payrollFields } from './collaborator-fixtures.js';
 
 export async function withCollaboratorServer(
@@ -152,6 +152,8 @@ export async function withCollaboratorServer(
   });
   const managers = createCostCenterManagerService({
     store: managerStore,
+    costCenters: testCostCenters, // 1.1-C
+    auditReader: world.auditStore,
     users,
     authorizer: world.authorizer,
     gate: gate ?? world.gate,

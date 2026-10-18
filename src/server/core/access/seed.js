@@ -75,9 +75,12 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('RH', 'approvals-hr', ['approve'], 'D51; A2; A3'),
   // P-93 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b1): acesso sensível (S5, S9 — proposta: AAV) aprovado pela DIRETORIA.
   ...grants('DIRETORIA', 'approvals-access', ['approve'], 'S5; S9; P-93 (assunção)'),
-  // P-89 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b1): o ADMIN mantém o registro de gestores de centro de custo; o RH consulta.
-  ...grants('ADMIN', 'cost-center-managers', ['view', 'edit'], 'P-89 (assunção)'),
-  ...grants('RH', 'cost-center-managers', ['view'], 'P-89 (assunção)'),
+  // P-127 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (1.1-C; A7 "Dono: RH, com o DP"): o RH mantém o gestor por centro de custo, além
+  // do ADMIN, que já mantinha (P-89); DP e Gestor de área veem. Outra pessoa do RH aprova (P-94).
+  ...grants('ADMIN', 'cost-center-managers', ['view', 'edit'], 'P-89; P-127 (assunção)'),
+  ...grants('RH', 'cost-center-managers', ['view', 'edit'], 'A7; P-127 (assunção)'),
+  ...grants('DP', 'cost-center-managers', ['view'], 'A7; P-127 (assunção)'),
+  ...grants('GESTOR_AREA', 'cost-center-managers', ['view'], 'S7; P-127 (assunção)'),
   // b5 (L1 [DEF]: "O TI cria o login"): o ADMIN (TI) mantém os usuários; o RH e o DP não criam login.
   ...grants('ADMIN', 'users', ['view', 'create', 'edit'], 'L1'),
   // b5 (D53): caixa de saída de e-mails e data simulada, só desenvolvimento/teste, visíveis só ao ADMIN.

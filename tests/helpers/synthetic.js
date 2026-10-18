@@ -28,6 +28,19 @@ export const TEST_REGIME_TAGS = Object.freeze([
 ]);
 export const testRegimeTags = Object.freeze({ activeTags: async () => TEST_REGIME_TAGS.map((tag) => ({ ...tag })) });
 
+/** Cópia FICTÍCIA dos centros de custo (1.1-A) para os testes em memória do gestor por centro de custo (1.1-C). */
+export const TEST_COST_CENTERS = Object.freeze(
+  [
+    ['FIC.01.001', 'ATIVO', 'Administração (fictícia)'],
+    ['FIC.02.001', 'ATIVO', 'Operação (fictícia)'],
+    ['FIC.03.001', 'ATIVO', 'Tecnologia (fictícia)'],
+    ['FIC.09.999', 'INATIVO', 'Encerrado (fictício)'],
+  ].map(([code, status, activityName]) =>
+    Object.freeze({ code, status, branchName: 'Filial Fictícia', locationName: 'Sede Fictícia', activityName }),
+  ),
+);
+export const testCostCenters = async () => TEST_COST_CENTERS.map((record) => ({ ...record }));
+
 /** Gerador sequencial de ids. */
 export function sequentialIds(prefix = 'id') {
   let sequence = 0;

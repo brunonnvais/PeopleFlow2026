@@ -38,9 +38,14 @@ export function resolvePublicPath(root, urlPath) {
   return candidate === base || candidate.startsWith(base + sep) ? candidate : null;
 }
 
-/** Página (sem extensão) → index.html (404 se a rota não existe); arquivo com extensão → o próprio arquivo, se existir. */
+/**
+ * Página (sem extensão) → index.html (404 se a rota não existe); arquivo com extensão → o próprio arquivo, se existir.
+ * 1.1-C: o código do centro de custo tem pontos (/gestores-centro-custo/01.002.001.001): o que não é extensão de arquivo
+ * estático e é rota de página conhecida também recebe o index.html.
+ */
 export async function serveStatic(root, urlPath) {
-  const isPageRoute = extname(urlPath) === '';
+  const extension = extname(urlPath);
+  const isPageRoute = extension === '' || (!Object.hasOwn(CONTENT_TYPES, extension) && resolveRoute(urlPath).page !== 'notFound');
   const target = isPageRoute ? join(resolve(root), 'index.html') : resolvePublicPath(root, urlPath);
   if (!target) {
     return { status: 400 };

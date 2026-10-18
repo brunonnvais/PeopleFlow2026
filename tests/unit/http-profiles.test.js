@@ -27,6 +27,7 @@ const DP_MATRIX_WITHOUT_EXPORT = [
   ['holidays', 'export'],
   ['effect-types', 'view'],
   ['effect-types', 'export'],
+  ['cost-center-managers', 'view'], // 1.1-C (P-127)
 ].map(([modulo, acao]) => ({ modulo, acao }));
 
 const profileIdByCode = async (get, code) =>

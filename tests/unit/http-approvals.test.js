@@ -93,11 +93,18 @@ test('B1-TC-042 desligamento vai ao gestor do centro de custo (registro P-89, ap
       );
       const set = await send('PUT', '/api/gestores-centro-custo', 'admin', { centroCusto: 'FIC.01.001', usuario: gestor, versao: 0 });
       assert.equal(set.status, 202);
-      assert.deepEqual((await (await get('/api/gestores-centro-custo', 'admin')).json()).itens, []); // só depois de aprovar
-      assert.equal((await get('/api/gestores-centro-custo', 'dp')).status, 403); // ver o registro: ADMIN e RH (P-89)
+      const pending = await (await get('/api/gestores-centro-custo?filtro.centrocusto=FIC.01.001', 'admin')).json();
+      assert.deepEqual(
+        pending.itens.map((item) => [item.centrocusto, item.gestor]),
+        [['FIC.01.001', 'sem gestor']],
+      ); // só muda depois de aprovar
+      assert.equal((await get('/api/gestores-centro-custo', 'dp')).status, 200); // 1.1-C (P-127): o DP vê, não muda
       await decide(send, get, 'rh', (await set.json()).aprovacao, 'aprovar');
       assert.deepEqual(
-        (await (await get('/api/gestores-centro-custo', 'rh')).json()).itens.map((item) => [item.centrocusto, item.gestor]),
+        (await (await get('/api/gestores-centro-custo?filtro.situacao=com-gestor', 'rh')).json()).itens.map((item) => [
+          item.centrocusto,
+          item.gestor,
+        ]),
         [['FIC.01.001', 'gestor.ficticio']],
       );
 
@@ -106,6 +113,33 @@ test('B1-TC-042 desligamento vai ao gestor do centro de custo (registro P-89, ap
       assert.equal((await (await get('/api/aprovacoes/decidir', 'gestor')).json()).total, 1);
       assert.equal((await decide(send, get, 'gestor', aprovacao, 'aprovar')).status, 200);
       assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).situacao, 'desligado');
+    },
+    { writable: true, queue: true },
+  );
+});
+
+test('C-TC-010 HTTP: tela do centro de custo e histórico; só centro de custo ativo da cópia; DP vê, DIRETORIA não', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const gestor = (await (await get('/api/gestores-centro-custo/candidatos', 'rh')).json()).itens.find(
+        (item) => item.login === 'gestor.ficticio',
+      ).usuario;
+      const outside = await send('PUT', '/api/gestores-centro-custo', 'rh', { centroCusto: 'Texto livre', usuario: gestor, versao: 0 });
+      assert.deepEqual([outside.status, (await outside.json()).campo], [400, 'centroCusto']);
+      const sent = await send('PUT', '/api/gestores-centro-custo', 'rh', { centroCusto: 'FIC.03.001', usuario: gestor, versao: 0 });
+      assert.equal(sent.status, 202);
+      assert.equal((await decide(send, get, 'rh2', (await sent.json()).aprovacao, 'aprovar')).status, 200); // outra pessoa do RH
+
+      const detail = await (await get('/api/gestores-centro-custo/fic.03.001', 'dp')).json();
+      assert.deepEqual(
+        [detail.centroCusto, detail.descricao, detail.gestor, detail.foraDaCopia, detail.podeEditar, detail.podeVerHistorico],
+        ['FIC.03.001', 'Filial Fictícia · Sede Fictícia · Tecnologia (fictícia)', 'gestor.ficticio', false, false, true],
+      );
+      const history = await (await get('/api/gestores-centro-custo/FIC.03.001/historico', 'rh')).json();
+      assert.deepEqual([history.total, history.itens[0].operacao, history.itens[0].aprovadoPor], [1, 'Gestor definido', 'rh2.ficticio']);
+      assert.equal((await get('/api/gestores-centro-custo/FIC.77.000', 'rh')).status, 404);
+      assert.equal((await get('/api/gestores-centro-custo/%E0%A4%A', 'rh')).status, 404); // trecho mal codificado
+      assert.equal((await get('/api/gestores-centro-custo/FIC.03.001', 'diretoria')).status, 403);
     },
     { writable: true, queue: true },
   );

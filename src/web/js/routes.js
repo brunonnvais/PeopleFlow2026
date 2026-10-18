@@ -34,6 +34,14 @@ export const ROUTES = Object.freeze([
     page: 'costCenterManagers',
     permission: 'cost-center-managers:view',
   },
+  // 1.1-C: um centro de custo (o código da cópia, que tem pontos; registro antigo do b1 pode ter outros caracteres).
+  {
+    pattern: /^\/gestores-centro-custo\/([^/]{1,600})$/,
+    paramNames: ['key'],
+    title: 'Gestor do centro de custo',
+    page: 'costCenterManagerDetail',
+    section: '/gestores-centro-custo',
+  },
   { path: '/grupos', title: 'Grupos de usuários', page: 'profiles', permission: 'access-profiles:view' },
   { path: '/grupos/novo', title: 'Novo grupo', page: 'profileNew', section: '/grupos' },
   { pattern: new RegExp(`^/grupos/${ID}$`), title: 'Grupo de usuários', page: 'profileDetail', section: '/grupos' },

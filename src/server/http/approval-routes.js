@@ -21,6 +21,14 @@ const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
 const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'application/json' });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+/** Trecho do caminho decodificado; inválido vira null (o caso de uso responde "não encontrado"). */
+const safeDecode = (segment) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+};
 const DECISIONS = Object.freeze({ aprovar: 'approve', reprovar: 'reject' });
 
 class UnsupportedMediaError extends Error {}
@@ -193,6 +201,7 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
       ordem: { coluna: result.sort.key, direcao: result.sort.direction },
       podeExportar: true,
       podeEditar: result.canEdit,
+      podeVerHistorico: result.canSeeHistory,
     });
   }
 
@@ -213,6 +222,26 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
     sendJson(response, 200, { semMudanca: true });
   }
 
+  async function managerDetail(_request, response, identity, key) {
+    const row = await managers.find(identity, key);
+    sendJson(response, 200, {
+      id: row.id,
+      centroCusto: row.costCenter,
+      descricao: row.description,
+      gestor: row.login,
+      foraDaCopia: row.outside,
+      usuario: row.userId,
+      versao: row.version,
+      podeEditar: row.canEdit,
+      podeVerHistorico: row.canSeeHistory,
+    });
+  }
+
+  async function managerHistory(request, response, identity, key) {
+    const page = Number(gridParams(request).get('pagina') ?? '1');
+    sendJson(response, 200, await managers.history(identity, key, page));
+  }
+
   async function managerRemove(request, response, identity) {
     const body = await readBody(request, response);
     onlyFields(body, ['centroCusto', 'versao']);
@@ -231,6 +260,10 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
     if (path === '/api/gestores-centro-custo/candidatos') return read ? [managerCandidates] : null;
     if (path === '/api/gestores-centro-custo/exportar.csv') return read ? [managerExport] : null;
     if (path === '/api/gestores-centro-custo/retirar') return method === 'POST' ? [managerRemove, null, 'edit'] : null;
+    // 1.1-C: uma linha (código do centro de custo da cópia) e o histórico dela.
+    // O código vem codificado: registro antigo fora da cópia (texto livre do b1) pode ter espaço.
+    const manager = /^\/api\/gestores-centro-custo\/([^/]{1,600})(\/historico)?$/.exec(path);
+    if (manager) return read ? [manager[2] ? managerHistory : managerDetail, safeDecode(manager[1])] : null;
     const parts = path.split('/'); // ['', 'api', 'aprovacoes', id, 'decisao'?]
     if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'aprovacoes' || !ID_PATTERN.test(parts[3])) return null;
     if (parts.length === 4) return read ? [detail, parts[3]] : null;

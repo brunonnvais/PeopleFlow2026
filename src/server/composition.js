@@ -92,6 +92,8 @@ export function composeApp({ prisma, logger, config }) {
   const audit = createAuditTrail({ store: createPrismaAuditStore(context) });
   const users = createUserDirectory({ accessStore, credentials });
   const costCenterManagerStore = createPrismaCostCenterManagerStore(context);
+  // 1.1-A: cópia somente leitura dos centros de custo (o registro de gestores da 1.1-C vale sobre ela).
+  const costCenterStore = createPrismaCostCenterStore(context);
   const approvals = createApprovalService({
     store: createPrismaApprovalStore(context),
     managers: costCenterManagerStore,
@@ -175,6 +177,8 @@ export function composeApp({ prisma, logger, config }) {
   });
   const costCenterManagers = createCostCenterManagerService({
     store: costCenterManagerStore,
+    costCenters: () => costCenterStore.list(), // 1.1-C: só centro de custo ativo da cópia
+    auditReader: createPrismaAuditStore(context),
     users,
     authorizer,
     gate,
@@ -242,7 +246,6 @@ export function composeApp({ prisma, logger, config }) {
   // 1.1-A (03; 7.1): cópia somente leitura dos centros de custo. Origem pela configuração (PF_CC_SOURCE): simulador
   // (fictício; dev/teste por padrão, homologação só se configurado, nunca produção) ou nenhuma (sincronização desligada).
   // Quem agenda é o index.js (de hora em hora; completa uma vez por dia); os testes rodam à mão.
-  const costCenterStore = createPrismaCostCenterStore(context);
   const costCenterSource = config.costCenterSource === 'simulador' ? createSimulatedCostCenterSource() : null;
   const costCenterSync = createCostCenterSync({
     source: costCenterSource,

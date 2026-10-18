@@ -53,10 +53,10 @@ export const MODULES = Object.freeze({
   // grupo com salário, S5; Gestor de área, S9) → P-93. O gestor do centro de custo aprova pelo registro (P-89), sem permissão.
   'approvals-hr': Object.freeze({ label: 'Aprovações (RH)', feature: 'F37', actions: Object.freeze(['approve']) }),
   'approvals-access': Object.freeze({ label: 'Aprovações de acesso sensível', feature: 'F37', actions: Object.freeze(['approve']) }),
-  // P-89 (provisório até o organograma da 1.1): registro de gestores por centro de custo, usado para rotear a aprovação.
+  // 42 (1.1-C): gestor por centro de custo sobre a cópia dos centros de custo, usado para rotear a aprovação de gestão (A2).
   'cost-center-managers': Object.freeze({
     label: 'Gestores de centro de custo',
-    feature: 'F37',
+    feature: 'F42',
     actions: Object.freeze(['view', 'edit']),
   }),
   // b7 (D56; P4): registro LGPD (base legal, retenção) e a trilha de acesso a dado restrito — parte da trilha (37).

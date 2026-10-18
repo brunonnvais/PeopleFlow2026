@@ -1,13 +1,13 @@
 // b1 — Fila de aprovação no navegador real (Edge), servidor real (PF_ENV=test) e banco de TESTE pf_test_e2e. Segue o
 // roteiro de QA: pendente sem mudar o cadastro; quem gerou não aprova (nem pela API); gestão → gestor do centro de custo;
 // RH aprova o resto; reprovar exige motivo; pessoas do Gestor de área → acesso sensível (DIRETORIA). Dados FICTÍCIOS:
-// colaboradores E2E-B1-… e o centro de custo FIC.E2E.B1 (fora do seed), apagados no fim. Sem retry.
+// colaboradores E2E-B1-…, apagados no fim, no centro de custo 02.001.001.003 da cópia (simulador fictício, 1.1-C). Sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 
-const COST_CENTER = 'FIC.E2E.B1';
+const COST_CENTER = '02.001.001.003'; // 1.1-C: o gestor só vale para centro de custo ativo da cópia
 const errors = new WeakMap();
 const expected = new WeakMap();
 let sequence = 0;
@@ -140,17 +140,25 @@ test('gestão vai ao gestor do centro de custo (registro P-89); o RH não vê o 
     await signIn(page, 'e2e.dp');
     const created = await createCollaborator(page, rh);
 
-    // O ADMIN define o gestor do centro de custo pela tela; o RH aprova.
-    await admin.page.getByRole('link', { name: 'Gestores de centro de custo' }).click();
-    await admin.page.locator('#pf-gestor-centro').fill(COST_CENTER);
-    await admin.page.locator('#pf-gestor-usuario').selectOption({ label: 'e2e.gestor' });
+    // O ADMIN define o gestor do centro de custo pela tela (centro de custo da cópia, 1.1-C); o RH aprova.
+    await admin.page.evaluate(() =>
+      fetch('/api/centros-de-custo/sincronizacoes', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{"tipo":"completa"}',
+      }),
+    );
+    await admin.page.goto(`/gestores-centro-custo/${COST_CENTER}`);
+    const select = admin.page.getByLabel('Gestor', { exact: true });
+    await expect(select.locator('option', { hasText: 'e2e.gestor' })).toBeAttached();
+    await select.selectOption({ label: 'e2e.gestor' });
     await admin.page.getByRole('button', { name: 'Enviar para aprovação' }).click();
     await expect(admin.page.locator('.pf-flash')).toHaveText(
-      'Enviado para aprovação (o RH aprova). O registro só muda depois de aprovado.',
+      'Enviado para aprovação (outra pessoa do RH aprova). O gestor só muda depois de aprovado.',
     );
     await rh.approveAll();
     await admin.page.reload();
-    await expect(admin.page.locator('.pf-grid-table tbody tr', { hasText: COST_CENTER })).toContainText('e2e.gestor');
+    await expect(admin.page.locator('.pf-details')).toContainText('e2e.gestor');
 
     // O DP desliga o colaborador desse centro de custo: o pedido vai ao gestor, não ao RH.
     await page.goto(`/colaboradores/${created.id}`);

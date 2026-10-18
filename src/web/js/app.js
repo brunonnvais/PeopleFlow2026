@@ -13,7 +13,7 @@ import { profilesPage, profileDetailPage, profileFormPage } from './pages/profil
 import { importPreviewPage, importReviewPage, importUploadPage } from './pages/imports.js';
 import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
 import { approvalDetailPage, approvalsPage } from './pages/approvals.js';
-import { costCenterManagersPage } from './pages/cost-center-managers.js';
+import { costCenterManagerDetailPage, costCenterManagersPage } from './pages/cost-center-managers.js';
 import { changePasswordPage, forgotPasswordPage, resetPasswordPage } from './pages/account.js';
 import { userDetailPage, userNewPage, usersPage } from './pages/users.js';
 import { devToolsPage } from './pages/dev-tools.js';
@@ -55,6 +55,7 @@ const pages = {
   approvalsMine: () => approvalsPage('minhas'),
   approvalDetail: (route, context) => approvalDetailPage(route.params.id, context),
   costCenterManagers: (_route, context) => costCenterManagersPage(context),
+  costCenterManagerDetail: (route, context) => costCenterManagerDetailPage(route.params.key, context),
   esocialUpload: (_route, context) => esocialUploadPage(context),
   esocialResult: (route, context) => esocialResultPage(route.params.id, context),
   users: (_route, context) => usersPage(context),
