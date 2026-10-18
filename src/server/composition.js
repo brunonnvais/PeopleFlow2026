@@ -303,7 +303,12 @@ export function composeApp({ prisma, logger, config }) {
     apiRoutes: [
       createCollaboratorRoutes({
         restrictedAccess,
-        listService: createCollaboratorListService({ store: collaboratorStore, authorizer }),
+        // 1.1-B (QA): o filtro "Regime" lista CLT e todas as etiquetas (ativas e inativas).
+        listService: createCollaboratorListService({
+          store: collaboratorStore,
+          authorizer,
+          regimeNames: async () => (await hrRecordStore.list('regime-tags')).map((tag) => tag.name),
+        }),
         writeService,
         approvals,
         historyService: createCollaboratorHistoryService({

@@ -279,7 +279,7 @@ export function importPreviewPage(id, { user, navigate }) {
       ['Matrícula', (row) => row.matricula],
       ['Admissão', (row) => formatDate(row.admissao)],
       ['Função', (row) => row.funcao],
-      ['Vínculo', (row) => row.vinculo],
+      ['Regime', (row) => row.vinculo], // 1.1-B (46): antes "Vínculo"
       ['Centro de custo', (row) => row.centroCusto ?? '—'],
       ['Departamento', (row) => row.departamento ?? '—'],
       ['Turno', (row) => row.turno ?? '—'],
@@ -330,7 +330,7 @@ const REVIEW_COLUMNS = [
   ['Matrícula', (row) => row.matricula ?? '—'],
   ['Admissão', (row) => formatDate(row.admissao)],
   ['Função', (row) => row.funcao ?? '—'],
-  ['Vínculo', (row) => row.vinculo ?? '—'],
+  ['Regime', (row) => row.vinculo ?? '—'], // 1.1-B (46): antes "Vínculo"
   ['Centro de custo', (row) => row.centroCusto ?? '—'],
   ['Departamento', (row) => row.departamento ?? '—'],
   ['Turno', (row) => row.turno ?? '—'],

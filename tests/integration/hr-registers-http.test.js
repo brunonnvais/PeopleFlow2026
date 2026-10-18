@@ -6,6 +6,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createTestDatabase } from '../helpers/test-database.js';
 import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
 import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
@@ -70,7 +71,7 @@ const approve = async (cookie, id) => {
 test('B-TC-050 MySQL: RH pede tipo e feriado, outro RH aprova; gravado na tabela genérica com a trilha; repetição recusada; histórico', async () => {
   const rh = await login('rh.ficticio');
   const rh2 = await login('rh2.ficticio');
-  const sent = await call(rh, 'POST', '/api/cadastros-rh/holiday-types', { nome: 'Nacional (teste)' });
+  const sent = await call(rh, 'POST', '/api/cadastros-rh/tipos-feriado', { nome: 'Nacional (teste)' });
   assert.equal(sent.status, 202);
   const { aprovacao } = await sent.json();
   assert.equal(Number((await query("SELECT COUNT(*) AS n FROM `hr_records` WHERE `register` = 'holiday-types'"))[0].n), 0);
@@ -79,10 +80,10 @@ test('B-TC-050 MySQL: RH pede tipo e feriado, outro RH aprova; gravado na tabela
   const [type] = await query("SELECT `id`, `name`, `unique_key` AS k, `active` FROM `hr_records` WHERE `register` = 'holiday-types'");
   assert.deepEqual([type.name, type.k, Number(type.active)], ['Nacional (teste)', 'NACIONAL (TESTE)', 1]);
 
-  const options = await (await call(rh, 'GET', '/api/cadastros-rh/holidays/opcoes')).json();
+  const options = await (await call(rh, 'GET', '/api/cadastros-rh/feriados/opcoes')).json();
   assert.deepEqual(options.tipos, [{ id: type.id, nome: 'Nacional (teste)' }]);
   assert.ok(options.abrangencias.empresa.some((option) => option.codigo === '01'));
-  const holiday = await call(rh, 'POST', '/api/cadastros-rh/holidays', {
+  const holiday = await call(rh, 'POST', '/api/cadastros-rh/feriados', {
     nome: 'Feriado simulado (teste)',
     data: '2026-12-08',
     tipo: type.id,
@@ -91,24 +92,58 @@ test('B-TC-050 MySQL: RH pede tipo e feriado, outro RH aprova; gravado na tabela
   });
   assert.equal(holiday.status, 202);
   assert.equal((await approve(rh2, (await holiday.json()).aprovacao)).status, 200);
-  const list = await (await call(await login('dp.ficticio'), 'GET', '/api/cadastros-rh/holidays')).json();
+  const list = await (await call(await login('dp.ficticio'), 'GET', '/api/cadastros-rh/feriados')).json();
   assert.deepEqual(
     [list.total, list.itens[0].data, list.itens[0].diadasemana, list.itens[0].abrangencia, list.podeEditar, list.podeExportar],
     [1, '2026-12-08', 'terça-feira', 'Empresa 01 — Empresa Fictícia Alfa', false, true],
   );
-  const again = await call(rh, 'POST', '/api/cadastros-rh/holiday-types', { nome: ' nacional (TESTE) ' });
+  const again = await call(rh, 'POST', '/api/cadastros-rh/tipos-feriado', { nome: ' nacional (TESTE) ' });
   assert.equal(again.status, 400);
   assert.equal((await again.json()).codigo, 'duplicate-hr-record');
-  assert.equal((await call(await login('admin.ficticio'), 'GET', '/api/cadastros-rh/holidays')).status, 403);
+  assert.equal((await call(await login('admin.ficticio'), 'GET', '/api/cadastros-rh/feriados')).status, 403);
 
-  // Histórico do item (F37): quem tem "Auditoria × ver" (DP); o RH não (P-40/P-111).
-  const historyPath = `/api/cadastros-rh/holiday-types/${type.id}/historico`;
+  // Histórico do item (F37): quem tem "Auditoria × ver" (DP) e, P-125 (17/10), quem mantém o cadastro (RH); o Gestor de área vê pela auditoria.
+  const historyPath = `/api/cadastros-rh/tipos-feriado/${type.id}/historico`;
   const history = await (await call(await login('dp.ficticio'), 'GET', historyPath)).json();
   assert.deepEqual(
     [history.total, history.itens[0].operacao, history.itens[0].quem, history.itens[0].aprovadoPor],
     [1, 'Cadastro', 'rh.ficticio', 'rh2.ficticio'],
   );
-  assert.equal((await call(rh, 'GET', historyPath)).status, 403);
+  const asRh = await call(rh, 'GET', historyPath);
+  assert.equal(asRh.status, 200);
+  assert.equal((await asRh.json()).itens[0].operacao, 'Cadastro');
+  const detail = await (await call(rh, 'GET', `/api/cadastros-rh/tipos-feriado/${type.id}`)).json();
+  assert.equal(detail.podeVerHistorico, true);
+  assert.equal((await call(rh, 'GET', '/api/cadastros-rh/holiday-types')).status, 404); // QA da B: endereços em português
+});
+
+test('B-TC-052 MySQL: etiqueta sem trilha (criada pela migração do vínculo) ganha a linha "Criado pela migração do vínculo" (QA da B)', async () => {
+  const id = randomUUID();
+  await query(
+    "INSERT INTO `hr_records` (`id`, `register`, `name`, `unique_key`, `active`, `data`, `version`) VALUES (?, 'regime-tags', 'Avulso (teste)', 'AVULSO (TESTE)', false, JSON_OBJECT(), 1)",
+    id,
+  );
+  const sql = readFileSync(new URL('../../prisma/migrations/20261018110000_regime_tags_history/migration.sql', import.meta.url), 'utf8');
+  const statement = sql
+    .split('\n')
+    .filter((line) => !line.startsWith('--'))
+    .join('\n')
+    .trim()
+    .replace(/;$/, '');
+  await database.prisma.$executeRawUnsafe(statement);
+  await database.prisma.$executeRawUnsafe(statement); // de novo: não duplica (só etiqueta sem nenhuma linha)
+  const history = await (await call(await login('rh.ficticio'), 'GET', `/api/cadastros-rh/etiquetas-regime/${id}/historico`)).json();
+  assert.deepEqual(
+    [history.total, history.itens[0].operacao, history.itens[0].quem],
+    [1, 'Criado pela migração do vínculo', 'migração do vínculo (1.1-B)'],
+  );
+  assert.deepEqual(
+    history.itens[0].mudancas.map((change) => [change.campo, change.depois]),
+    [
+      ['Nome', 'Avulso (teste)'],
+      ['Situação', 'Inativo'], // inativa: não entra no regime oferecido (o teste seguinte confere a lista)
+    ],
+  );
 });
 
 test('B-TC-051 MySQL: regime do colaborador pela etiqueta — gravado como referência; a lista mostra, filtra e ordena pelo nome (visão)', async () => {
@@ -157,13 +192,19 @@ test('B-TC-051 MySQL: regime do colaborador pela etiqueta — gravado como refer
       ['RG-902', null],
     ],
   );
-  const filtered = await (await call(dp, 'GET', '/api/colaboradores?filtro.vinculo=PJ&busca=RG-')).json();
+  const filtered = await (await call(dp, 'GET', '/api/colaboradores?filtro.regime=PJ&busca=RG-')).json();
   assert.deepEqual(
-    filtered.itens.map((item) => [item.matricula, item.vinculo]),
+    filtered.itens.map((item) => [item.matricula, item.regime]),
     [['RG-901', 'PJ']],
   );
+  // QA da B: o filtro Regime é uma lista com CLT e TODAS as etiquetas (a inativa do teste anterior também).
+  const regimeColumn = filtered.colunas.find((column) => column.chave === 'regime');
+  assert.deepEqual(
+    [regimeColumn.tipo, regimeColumn.opcoes.map((option) => option.valor)],
+    ['lista', ['CLT', 'Avulso (teste)', 'PJ', 'Terceiro']],
+  );
   const clt = await (await call(dp, 'GET', '/api/colaboradores?busca=RG-902')).json();
-  assert.equal(clt.itens[0].vinculo, 'CLT');
+  assert.equal(clt.itens[0].regime, 'CLT');
   const regimes = await (await call(dp, 'GET', '/api/colaboradores/regimes')).json();
   assert.deepEqual(regimes.regimes, ['CLT', 'PJ', 'Terceiro']);
   const unknown = await create(903, 'Freelancer');
@@ -176,5 +217,5 @@ test('B-TC-051 MySQL: regime do colaborador pela etiqueta — gravado como refer
     1,
   );
   const renamed = await (await call(dp, 'GET', '/api/colaboradores?busca=RG-901')).json();
-  assert.equal(renamed.itens[0].vinculo, 'PJ (renomeada)');
+  assert.equal(renamed.itens[0].regime, 'PJ (renomeada)');
 });

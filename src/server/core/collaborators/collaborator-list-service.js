@@ -11,8 +11,12 @@ import { NotFoundError } from '../shared/errors.js';
 const MODULE = 'collaborators';
 const EXPORT_BATCH = 500;
 
-/** @param {{ store: { queryPage(query: object): Promise<{ total: number, rows: object[] }>, countMatching(query: object): Promise<number>, findById(id: string): Promise<object|null> }, authorizer: object, grid?: object }} deps */
-export function createCollaboratorListService({ store, authorizer, grid = COLLABORATOR_GRID }) {
+/**
+ * @param {{ store: { queryPage(query: object): Promise<{ total: number, rows: object[] }>, countMatching(query: object): Promise<number>, findById(id: string): Promise<object|null> }, authorizer: object, grid?: object,
+ *           regimeNames?: () => Promise<string[]> }} deps
+ *   regimeNames: nomes de TODAS as etiquetas de regime (ativas e inativas), para o filtro "Regime" (46; QA da B).
+ */
+export function createCollaboratorListService({ store, authorizer, grid = COLLABORATOR_GRID, regimeNames = async () => [] }) {
   const canSeeCpf = (identity) => authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action);
 
   /**
@@ -22,10 +26,20 @@ export function createCollaboratorListService({ store, authorizer, grid = COLLAB
   async function columnsFor(identity) {
     const visible = await visibleColumns(grid, (module, action) => authorizer.can(identity, module, action));
     const seesCpf = await canSeeCpf(identity);
+    // 1.1-B: as opções do regime são CLT e as etiquetas do RH (a coluna é uma lista; o filtro escolhe entre elas).
+    const regimes = ['CLT', ...(await regimeNames()).filter((name) => name !== 'CLT').sort((a, b) => a.localeCompare(b, 'pt-BR'))];
+    const withRegimes = visible.map((column) =>
+      column.key === 'regime'
+        ? Object.freeze({
+            ...column,
+            options: Object.freeze(regimes.map((name) => Object.freeze({ value: name, stored: name, label: name }))),
+          })
+        : column,
+    );
     const columns = seesCpf
-      ? visible
+      ? Object.freeze(withRegimes)
       : Object.freeze(
-          visible.map((column) =>
+          withRegimes.map((column) =>
             column.field === 'cpf' ? Object.freeze({ ...column, sortable: false, filter: false, searchable: false, masked: true }) : column,
           ),
         );

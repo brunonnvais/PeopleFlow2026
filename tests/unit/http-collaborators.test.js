@@ -51,7 +51,7 @@ test('F38-TC-042 ADMIN, RH e DP → 200 no contrato pt-BR; podeExportar só para
         centrocusto: 'FIC.01.001',
         departamento: 'Armazenagem',
         turno: '1º turno',
-        vinculo: 'CLT',
+        regime: 'CLT',
         unidade: 'Unidade A',
         situacao: 'ativo',
       });

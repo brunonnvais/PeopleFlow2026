@@ -26,7 +26,10 @@ function operationOf(before, after) {
   return 'Alteração';
 }
 
-/** Histórico de um item (o mesmo serviço genérico da trilha: exige ver o cadastro e "Auditoria × ver", P-40/P-111). */
+/**
+ * Histórico de um item (o mesmo serviço genérico da trilha). Vê: quem tem "Auditoria × ver" (P-40) ou quem MANTÉM o cadastro
+ * (editar) — P-125, decisão do Bruno de 17/10: o RH vê o histórico do que mantém, sem depender da P-111.
+ */
 export function createHrRecordHistoryService({ audit, authorizer, currentLoginOf, module, exists }) {
   return createEntityHistoryService({
     audit,
@@ -35,9 +38,14 @@ export function createHrRecordHistoryService({ audit, authorizer, currentLoginOf
     entityType: HR_RECORD_ENTITY,
     viewPermission: { module, action: 'view' },
     exists,
+    allowWithoutAudit: (identity) => authorizer.can(identity, module, 'edit'),
     present: (entry, who) => ({
       ...historyItemBase(entry, who),
-      operacao: operationOf(entry.before ?? null, entry.after ?? {}),
+      // QA da B: as etiquetas criadas pela migração do vínculo (1.1-B) mostram de onde vieram.
+      operacao:
+        entry.context?.origin === 'regime-migration'
+          ? 'Criado pela migração do vínculo'
+          : operationOf(entry.before ?? null, entry.after ?? {}),
       mudancas: presentHrChanges(entry.before ?? null, entry.after ?? {}),
     }),
   });

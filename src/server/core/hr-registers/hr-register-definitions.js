@@ -46,6 +46,8 @@ function isoDate(value, errors) {
 export const HR_REGISTERS = Object.freeze({
   'regime-tags': Object.freeze({
     label: 'Etiquetas de regime de contratação',
+    slug: 'etiquetas-regime',
+    plural: 'etiquetas',
     singular: 'etiqueta',
     gender: 'f',
     module: 'regime-tags',
@@ -67,6 +69,8 @@ export const HR_REGISTERS = Object.freeze({
   }),
   'holiday-types': Object.freeze({
     label: 'Tipos de feriado',
+    slug: 'tipos-feriado',
+    plural: 'tipos de feriado',
     singular: 'tipo de feriado',
     gender: 'm',
     module: 'holidays',
@@ -84,6 +88,8 @@ export const HR_REGISTERS = Object.freeze({
   }),
   holidays: Object.freeze({
     label: 'Feriados',
+    slug: 'feriados',
+    plural: 'feriados',
     singular: 'feriado',
     gender: 'm',
     module: 'holidays',
@@ -129,6 +135,8 @@ export const HR_REGISTERS = Object.freeze({
   }),
   'effect-types': Object.freeze({
     label: 'Tipos de efeito da emenda',
+    slug: 'tipos-efeito',
+    plural: 'tipos de efeito',
     singular: 'tipo de efeito',
     gender: 'm',
     module: 'effect-types',
@@ -155,5 +163,7 @@ export const HR_REGISTERS = Object.freeze({
 });
 
 export const isHrRegister = (register) => typeof register === 'string' && Object.hasOwn(HR_REGISTERS, register);
+/** Endereço em português (QA da B) → nome interno do cadastro, ou null. */
+export const registerOfSlug = (slug) => Object.entries(HR_REGISTERS).find(([, definition]) => definition.slug === slug)?.[0] ?? null;
 /** Módulos da matriz que têm cadastros do RH (para registrar o executor da fila e apresentar o pedido). */
 export const HR_REGISTER_MODULES = Object.freeze([...new Set(Object.values(HR_REGISTERS).map((definition) => definition.module))]);

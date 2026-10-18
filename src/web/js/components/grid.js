@@ -190,13 +190,14 @@ export function createGrid({
     if (column.tipo === 'lista') {
       const selected = new Set(params.getAll(name));
       const group = el('fieldset', { class: 'pf-grid-filter pf-grid-filter--list' }, [el('legend', {}, [column.rotulo])]);
-      for (const option of column.opcoes) {
-        const input = el('input', { type: 'checkbox', name, value: option.valor, id: `${id}-${option.valor}` });
+      // id pela posição: o valor pode ter espaço ou acento (ex.: o nome de uma etiqueta de regime, 1.1-B), que não serve em id.
+      column.opcoes.forEach((option, index) => {
+        const input = el('input', { type: 'checkbox', name, value: option.valor, id: `${id}-${index}` });
         input.checked = selected.has(option.valor);
         // Filtro de lista aplica na seleção (plano F38-AC-05).
         input.addEventListener('change', () => form.requestSubmit());
-        group.append(el('label', { for: `${id}-${option.valor}`, class: 'pf-grid-check' }, [input, option.rotulo]));
-      }
+        group.append(el('label', { for: `${id}-${index}`, class: 'pf-grid-check' }, [input, option.rotulo]));
+      });
 
       return group;
     }

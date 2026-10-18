@@ -66,7 +66,7 @@ const COLUMN_KEYS = [
   'centrocusto',
   'departamento',
   'turno',
-  'vinculo',
+  'regime', // 1.1-B (QA): o filtro do regime é uma lista
   'unidade',
   'situacao',
 ];
@@ -112,7 +112,7 @@ test('F38-TC-031 resposta: colunas do catálogo, linhas só com colunas visívei
     centrocusto: 'FIC.01.001',
     departamento: 'Armazenagem',
     turno: '1º turno',
-    vinculo: 'CLT',
+    regime: 'CLT',
     unidade: null,
     situacao: 'afastado',
   });

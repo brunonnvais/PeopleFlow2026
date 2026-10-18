@@ -113,7 +113,7 @@ test('3. feriado: tipo do cadastro, abrangência da cópia dos centros de custo 
   );
   await admin.close();
 
-  await page.goto('/cadastros-rh/holidays/novo');
+  await page.goto('/cadastros-rh/feriados/novo');
   await page.getByLabel('Nome').fill(HOLIDAY);
   await page.getByLabel('Data').fill('2026-12-08');
   await expect(page.getByText('Dia da semana: terça-feira')).toBeVisible();
@@ -147,12 +147,23 @@ test('4. tipo de efeito só com os campos [DEF] (nome, descrição, situação)'
 
 test('5. inativar a etiqueta pela fila: some da escolha do regime; nada é excluído', async ({ page, browser }, testInfo) => {
   await signIn(page, 'e2e.rh');
-  await page.goto('/cadastros-rh/regime-tags');
+  await page.goto('/cadastros-rh/etiquetas-regime');
   await page
     .getByRole('row', { name: new RegExp(TAG) })
     .getByRole('link', { name: /Visualizar/ })
     .click();
-  await page.getByRole('button', { name: 'Inativar' }).click();
+  // QA da B: confirmação antes de enviar (como "Inativar usuário"); Cancelar não envia e devolve o foco.
+  await expect(page).toHaveTitle(`Etiqueta: ${TAG} · PeopleFlow`);
+  const open = page.getByRole('button', { name: 'Inativar' });
+  await open.click();
+  const dialog = page.locator('dialog[open]');
+  await expect(dialog).toContainText(`Inativar etiqueta "${TAG}"?`);
+  await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(open).toBeFocused();
+  await expect(page.locator('.pf-flash')).toHaveCount(0);
+  await open.click();
+  await page.locator('dialog[open]').getByRole('button', { name: 'Inativar' }).click();
   await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação');
   await approveAs(browser, testInfo, TAG);
   await page.reload();
@@ -174,7 +185,7 @@ test.describe('celular 390×844', () => {
 
   test('6. índice, lista e formulário sem rolagem horizontal', async ({ page }) => {
     await signIn(page, 'e2e.rh');
-    for (const path of ['/cadastros-rh', '/cadastros-rh/holidays', '/cadastros-rh/holidays/novo']) {
+    for (const path of ['/cadastros-rh', '/cadastros-rh/feriados', '/cadastros-rh/feriados/novo']) {
       await page.goto(path);
       await expect(page.locator('main h1')).toBeVisible();
       await page.waitForTimeout(300);
@@ -189,4 +200,37 @@ test('7. gestor: sem o item de menu; a tela nega', async ({ page }) => {
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Cadastros do RH' })).toHaveCount(0);
   await page.goto('/cadastros-rh');
   await expect(page.getByText('Você não tem permissão para este cadastro.')).toBeVisible();
+});
+
+test('8. ajustes da B: textos e endereços em português, títulos da aba, endereço antigo redirecionado, dia da semana no computador', async ({
+  page,
+}) => {
+  await signIn(page, 'e2e.rh');
+  await page.goto('/cadastros-rh/holidays'); // endereço antigo (nome interno em inglês)
+  await expect(page).toHaveURL(/\/cadastros-rh\/feriados$/);
+  await expect(page).toHaveTitle('Feriados · PeopleFlow');
+  await expect(page.getByRole('searchbox', { name: 'Buscar feriados' })).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('holidays');
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await expect(page.getByRole('columnheader', { name: /Dia da semana/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Novo feriado' }).click();
+  await expect(page).toHaveTitle('Novo feriado · PeopleFlow');
+  await page.goto('/cadastros-rh/tipos-efeito');
+  await expect(page.getByText(/tipos? de efeito/).first()).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('effect-types');
+});
+
+test('9. filtro "Regime" na lista de colaboradores: lista com CLT e as etiquetas (inclusive inativas)', async ({ page }) => {
+  await signIn(page, 'e2e.dp');
+  await page.goto('/colaboradores');
+  await page.getByRole('button', { name: 'Filtros' }).click();
+  const regime = page.getByRole('group', { name: 'Regime' });
+  await expect(regime.getByRole('checkbox', { name: 'CLT' })).toBeVisible();
+  await expect(regime.getByRole('checkbox', { name: 'PJ' })).toBeVisible();
+  await expect(regime.getByRole('checkbox', { name: TAG })).toBeVisible(); // inativada no teste 5, ainda filtra
+  await regime.getByRole('checkbox', { name: 'PJ' }).check(); // a lista aplica ao marcar (F38-AC-05)
+  await expect(page).toHaveURL(/filtro\.regime=PJ/);
+  const cells = page.locator('tbody td[data-label="Regime"]');
+  await expect(cells.first()).toHaveText('PJ');
+  expect(new Set(await cells.allInnerTexts())).toEqual(new Set(['PJ']));
 });

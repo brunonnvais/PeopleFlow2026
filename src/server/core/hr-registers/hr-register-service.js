@@ -25,7 +25,7 @@ export const HR_REGISTER_GRIDS = Object.freeze({
     id: 'feriados',
     columns: [
       { key: 'data', label: 'Data', type: 'date', field: 'dateIso', filter: true, nowrap: true },
-      { key: 'diadasemana', label: 'Dia da semana', type: 'text', field: 'weekday', filter: true, secondary: true },
+      { key: 'diadasemana', label: 'Dia da semana', type: 'text', field: 'weekday', filter: true }, // QA da B: também no computador
       nameColumn,
       { key: 'tipo', label: 'Tipo', type: 'text', field: 'type', filter: true, searchable: true },
       { key: 'abrangencia', label: 'Abrangência', type: 'text', field: 'scope', filter: true, searchable: true },
@@ -136,7 +136,13 @@ export function createHrRegisterService({ store, authorizer, gate, audit, transa
         total: countMatching(rows, query),
         sort: { key: query.sort.key, direction: query.sort.direction },
         canEdit: await authorizer.can(identity, definition.module, 'edit'),
-        definition: { label: definition.label, singular: definition.singular, gender: definition.gender, note: definition.note },
+        definition: {
+          label: definition.label,
+          plural: definition.plural,
+          singular: definition.singular,
+          gender: definition.gender,
+          note: definition.note,
+        },
       };
     },
 

@@ -7,15 +7,29 @@ import { createGrid, lastListKey } from '../components/grid.js';
 import { d10Notice } from '../components/d10.js';
 import { historySection } from '../components/history.js';
 import { requestJson } from '../api.js';
+import { APP_NAME } from '../routes.js';
+
+/** QA da B: o título da aba é o nome da tela ("Nova etiqueta", "Feriado: Natal (teste)", "Feriados"). */
+const setTitle = (text) => {
+  document.title = `${text} · ${APP_NAME}`;
+};
+const capitalize = (text) => text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
 
 const SENT = 'Enviado para aprovação (outra pessoa do RH). A lista só muda depois de aprovada.';
 const UNCHANGED = 'Nenhuma alteração para enviar.';
 const base = (register) => `/cadastros-rh/${register}`;
+/** Plural de cada cadastro pelo endereço (a lista guarda o último filtro com esse nome). */
+const PLURALS = Object.freeze({
+  'etiquetas-regime': 'etiquetas',
+  'tipos-feriado': 'tipos de feriado',
+  feriados: 'feriados',
+  'tipos-efeito': 'tipos de efeito',
+});
 const api = (register) => `/api/cadastros-rh/${register}`;
 
 function listHref(register) {
   try {
-    return `${base(register)}${window.sessionStorage.getItem(lastListKey(register)) ?? ''}`;
+    return `${base(register)}${window.sessionStorage.getItem(lastListKey(PLURALS[register] ?? register)) ?? ''}`;
   } catch {
     return base(register);
   }
@@ -73,14 +87,15 @@ export function hrRegisterListPage(register, { takeFlash }) {
       return;
     }
 
-    const { rotulo, singular, genero, aviso } = data.cadastro;
+    const { rotulo, plural, singular, genero, aviso } = data.cadastro;
     title.textContent = rotulo;
+    setTitle(rotulo);
     body.replaceChildren(
       el('p', { class: 'pf-muted' }, [aviso]),
       createGrid({
         endpoint: api(register),
         exportEndpoint: `${api(register)}.csv`,
-        label: register,
+        label: plural,
         singular,
         gender: genero,
         emptyText: `Nenhum${genero === 'f' ? 'a' : ''} ${singular} cadastrad${genero === 'f' ? 'a' : 'o'} ainda.`,
@@ -131,7 +146,7 @@ const select = (id, options, value) => {
 function buildControls(register, values, options) {
   const controls = { nome: input('pf-cad-nome', { maxlength: '100', value: values.nome ?? '' }) };
   const nodes = [field('pf-cad-nome', 'Nome', controls.nome)];
-  if (register === 'holidays') {
+  if (register === 'feriados') {
     controls.data = input('pf-cad-data', { type: 'date', value: values.data ?? '' });
     const weekday = el('p', { class: 'pf-muted', 'aria-live': 'polite' }, ['']);
     const showWeekday = () => {
@@ -189,7 +204,7 @@ function buildControls(register, values, options) {
     );
   }
 
-  if (register === 'effect-types') {
+  if (register === 'tipos-efeito') {
     controls.descricao = el(
       'textarea',
       { id: 'pf-cad-descricao', maxlength: '500', rows: '4', 'aria-describedby': 'pf-cad-descricao-erro' },
@@ -219,6 +234,7 @@ export function hrRecordFormPage(register, id, { user, navigate }) {
 
     const { rotulo, singular, genero } = meta.body.cadastro;
     title.textContent = id ? `Alterar ${singular}` : `Nov${genero === 'f' ? 'a' : 'o'} ${singular}`;
+    setTitle(id ? `Alterar ${singular}: ${detail.body.campos.nome}` : title.textContent);
     if (!meta.body.podeEditar) {
       body.replaceChildren(stateView('denied', `Só quem mantém "${rotulo}" pode incluir ou alterar.`, [backToList(register)]));
       return;
@@ -286,18 +302,41 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
     }
 
     title.textContent = item.campos.nome;
+    setTitle(`${capitalize(meta.body.cadastro.singular)}: ${item.campos.nome}`);
     const region = createStatusRegion();
     const toggle = el('button', { type: 'button', class: item.ativo ? 'pf-button pf-button--danger' : 'pf-button' }, [
       item.ativo ? 'Inativar' : 'Reativar',
     ]);
-    toggle.addEventListener('click', async () => {
+    // QA da B: confirmação antes de enviar, no mesmo diálogo de "Inativar usuário" (foco em Cancelar; Esc cancela).
+    const singular = meta.body.cadastro.singular;
+    const confirm = el('button', { type: 'button', class: item.ativo ? 'pf-button pf-button--danger' : 'pf-button pf-button--confirm' }, [
+      item.ativo ? 'Inativar' : 'Reativar',
+    ]);
+    const cancel = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
+    const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-cad-situacao-titulo' }, [
+      el('h2', { id: 'pf-cad-situacao-titulo' }, [`${item.ativo ? 'Inativar' : 'Reativar'} ${singular} "${item.campos.nome}"?`]),
+      el('p', {}, [
+        item.ativo
+          ? 'Vai para aprovação de outra pessoa do RH. Aprovado, o item deixa de ser oferecido nas escolhas; nada é excluído e o histórico fica.'
+          : 'Vai para aprovação de outra pessoa do RH. Aprovado, o item volta a ser oferecido nas escolhas.',
+      ]),
+      el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
+    ]);
+    toggle.addEventListener('click', () => {
+      dialog.showModal();
+      cancel.focus();
+    });
+    cancel.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => toggle.focus());
+    confirm.addEventListener('click', async () => {
       region.clear();
-      toggle.disabled = true;
+      confirm.disabled = true;
+      dialog.close();
       const { status: result, body: data } = await requestJson('PUT', `${api(register)}/${encodeURIComponent(id)}/situacao`, {
         ativo: !item.ativo,
         versao: item.versao,
       });
-      toggle.disabled = false;
+      confirm.disabled = false;
       if (result === 202) return navigate(base(register), { notice: SENT });
       const link =
         result === 409 && data?.aprovacao
@@ -323,6 +362,7 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
                 ['Alterar'],
               ),
               toggle,
+              dialog,
             ]),
           ]
         : []),

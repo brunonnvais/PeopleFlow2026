@@ -1,5 +1,5 @@
 // 1.1-B (36) — API dos cadastros do RH em lista. Nenhuma regra aqui: permissões, conferência, fila e trilha ficam no núcleo.
-// <c> = regime-tags | holiday-types | holidays | effect-types
+// <c> = etiquetas-regime | tipos-feriado | feriados | tipos-efeito (endereços em português; QA da B)
 // - GET  /api/cadastros-rh                          os cadastros que a pessoa vê (índice)
 // - GET  /api/cadastros-rh/<c>                      lista no grid padrão (F38)
 // - GET  /api/cadastros-rh/<c>.csv                  exportação (F-07)
@@ -13,7 +13,7 @@ import express from 'express';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, ValidationError } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { HR_REGISTER_GRIDS } from '../core/hr-registers/hr-register-service.js';
-import { HR_REGISTERS, isHrRegister } from '../core/hr-registers/hr-register-definitions.js';
+import { HR_REGISTERS, registerOfSlug } from '../core/hr-registers/hr-register-definitions.js';
 import { sendApprovalOutcome } from './approval-responses.js';
 import { sendCsv } from './csv-response.js';
 
@@ -84,7 +84,12 @@ export function createHrRegisterRoutes({ hrRegisterService, historyServices, aut
     const registers = await hrRegisterService.registers(identity);
     if (registers.length === 0) throw new AccessDeniedError();
     sendJson(response, 200, {
-      cadastros: registers.map((item) => ({ chave: item.register, rotulo: item.label, aviso: item.note, total: item.total })),
+      cadastros: registers.map((item) => ({
+        chave: HR_REGISTERS[item.register].slug,
+        rotulo: item.label,
+        aviso: item.note,
+        total: item.total,
+      })),
     });
   }
 
@@ -101,6 +106,7 @@ export function createHrRegisterRoutes({ hrRegisterService, historyServices, aut
       podeEditar: result.canEdit,
       cadastro: {
         rotulo: result.definition.label,
+        plural: result.definition.plural,
         singular: result.definition.singular,
         genero: result.definition.gender,
         aviso: result.definition.note,
@@ -136,7 +142,8 @@ export function createHrRegisterRoutes({ hrRegisterService, historyServices, aut
       campos: item.input,
       exibicao: item.fields.map((field) => ({ rotulo: field.label, valor: item.display[field.key] || '—' })),
       podeEditar: item.canEdit,
-      podeVerHistorico: await authorizer.can(identity, 'audit', 'view'),
+      // P-125 (17/10): quem mantém o cadastro vê o histórico; os demais, com "Auditoria × ver".
+      podeVerHistorico: item.canEdit || (await authorizer.can(identity, 'audit', 'view')),
     });
   }
 
@@ -164,8 +171,9 @@ export function createHrRegisterRoutes({ hrRegisterService, historyServices, aut
     if (path === '/api/cadastros-rh') return read ? [index] : null;
     const match = /^\/api\/cadastros-rh\/([a-z-]+)(\.csv)?(?:\/([^/]+))?(?:\/(situacao|historico))?$/.exec(path);
     if (!match) return null;
-    const [, register, csv, segment, action] = match;
-    if (!isHrRegister(register)) return [notFound];
+    const [, slug, csv, segment, action] = match;
+    const register = registerOfSlug(slug); // QA da B: endereços em português
+    if (!register) return [notFound];
     if (csv) return segment === undefined && read ? [exportCsv, register] : null;
     if (segment === undefined) return read ? [list, register] : method === 'POST' ? [create, register] : null;
     if (segment === 'opcoes' && action === undefined) return read ? [options, register] : null;

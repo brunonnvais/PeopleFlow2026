@@ -10,7 +10,7 @@ export const LOGIN_PATH = '/login';
 
 const ID = '([A-Za-z0-9-]{1,64})';
 /** 1.1-B: os cadastros do RH em lista (o servidor confere de novo; aqui só monta a tela). */
-const REGISTER = '(regime-tags|holiday-types|holidays|effect-types)';
+const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito)'; // QA da B: endereços em português
 
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
@@ -113,7 +113,14 @@ export const ROUTES = Object.freeze([
 ]);
 
 /** Endereços antigos que levam ao novo (b6: "perfis de acesso" viraram "grupos de usuários"). Só o começo muda. */
-const LEGACY_PREFIXES = Object.freeze([['/perfis', '/grupos']]);
+const LEGACY_PREFIXES = Object.freeze([
+  ['/perfis', '/grupos'],
+  // 1.1-B (QA): os cadastros do RH tinham o nome interno em inglês no endereço.
+  ['/cadastros-rh/regime-tags', '/cadastros-rh/etiquetas-regime'],
+  ['/cadastros-rh/holiday-types', '/cadastros-rh/tipos-feriado'],
+  ['/cadastros-rh/holidays', '/cadastros-rh/feriados'],
+  ['/cadastros-rh/effect-types', '/cadastros-rh/tipos-efeito'],
+]);
 
 /** Caminho novo de um endereço antigo, ou null. Sempre interno (o prefixo novo é fixo). */
 export function legacyRedirect(pathname) {

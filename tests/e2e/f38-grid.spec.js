@@ -234,7 +234,7 @@ test.describe('painel de filtros em telas largas', () => {
       const heights = await page.$$eval('.pf-grid-filters input:not([type="checkbox"])', (inputs) =>
         inputs.map((input) => Math.round(input.getBoundingClientRect().height)),
       );
-      expect(heights.length).toBe(12); // 10 campos de texto (com o CPF, que o DP vê) + admissão de/até
+      expect(heights.length).toBe(11); // 9 campos de texto (com o CPF, que o DP vê; o regime virou lista) + admissão de/até
       expect(new Set(heights)).toEqual(new Set([44]));
     });
   }

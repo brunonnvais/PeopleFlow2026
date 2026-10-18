@@ -46,9 +46,11 @@ export function historyItemBase(entry, who) {
  *           currentLoginOf: (userId: string) => Promise<string|null>, entityType: string,
  *           viewPermission: { module: string, action: string }, exists: (id: string) => Promise<boolean>,
  *           present: (entry: object, who: string, viewer: object) => object,
- *           viewerContext?: (identity: object) => Promise<object> }} deps
+ *           viewerContext?: (identity: object) => Promise<object>,
+ *           allowWithoutAudit?: (identity: object) => Promise<boolean> }} deps
  *   currentLoginOf: só para entradas antigas, gravadas antes do login no contexto (mostra "(login atual)").
  *   viewerContext: o que esta identidade pode ver na apresentação (ex.: CPF sem máscara), calculado uma vez por página.
+ *   allowWithoutAudit: quem pode ver o histórico SEM "Auditoria × ver" (1.1-B, P-125: quem mantém os cadastros do RH).
  */
 export function createEntityHistoryService({
   audit,
@@ -59,6 +61,7 @@ export function createEntityHistoryService({
   exists,
   present,
   viewerContext = async () => ({}),
+  allowWithoutAudit = async () => false,
 }) {
   async function who(entry, cache) {
     if (entry.context?.actorLogin) return entry.context.actorLogin;
@@ -72,7 +75,7 @@ export function createEntityHistoryService({
     async history(identity, id, page = 1) {
       // Permissões primeiro (403 igual para qualquer falta); "não encontrado" só para quem pode ver.
       await authorizer.ensure(identity, viewPermission.module, viewPermission.action);
-      await authorizer.ensure(identity, 'audit', 'view');
+      if (!(await allowWithoutAudit(identity))) await authorizer.ensure(identity, 'audit', 'view');
       if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE) {
         throw new ValidationError('invalid-page', 'Página inválida.', { field: 'pagina' });
       }

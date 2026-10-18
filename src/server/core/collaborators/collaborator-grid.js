@@ -22,7 +22,16 @@ export const COLLABORATOR_GRID = defineGrid({
     { key: 'centrocusto', label: 'Centro de custo', type: 'text', field: 'costCenter', filter: true, searchable: true },
     { key: 'departamento', label: 'Departamento', type: 'text', field: 'department', filter: true, searchable: true },
     { key: 'turno', label: 'Turno', type: 'text', field: 'shift', filter: true, searchable: true },
-    { key: 'vinculo', label: 'Regime', type: 'text', field: 'employmentType', filter: true, searchable: true },
+    // 1.1-B (46; QA da B): regime em LISTA — CLT e as etiquetas do RH (ativas e inativas), preenchidas a cada pedido pelo
+    // serviço da lista (regimeNames). Aqui só a opção que sempre existe.
+    {
+      key: 'regime',
+      label: 'Regime',
+      type: 'list',
+      field: 'employmentType',
+      filter: true,
+      options: [{ value: 'CLT', stored: 'CLT', label: 'CLT' }],
+    },
     { key: 'unidade', label: 'Unidade', type: 'text', field: 'unit', filter: true, searchable: true },
     {
       key: 'situacao',
