@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApprovalWorld } from '../../helpers/approval-world.js';
-import { sequentialIds } from '../../helpers/synthetic.js';
+import { sequentialIds, testCostCenters } from '../../helpers/synthetic.js';
 import { payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { createMemoryHrRecordStore } from '../../../src/server/adapters/memory/memory-hr-record-store.js';
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
@@ -222,6 +222,7 @@ test('B-TC-020 regime do colaborador (46): vazio = CLT sem etiqueta; etiqueta at
     keyOf: collaboratorKey,
     unitRequired: false,
     regimeTags: { activeTags: () => world.service.activeItems('regime-tags') },
+    costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
   });
   const dp = world.env.world.identity('dp');
   const base = { ...payrollFields(1), registration: 'T-1', admissionDate: '2025-01-02', jobFunction: 'Conferente' };

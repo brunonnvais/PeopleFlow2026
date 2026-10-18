@@ -31,7 +31,7 @@ test('F39-TC-050 detalhe: ADMIN, RH e DP veem (só o DP pode editar); GESTOR 403
       admissao: '2024-03-01',
       funcao: 'Função',
       vinculo: 'CLT',
-      centroCusto: 'FIC.01.001',
+      centroCusto: '01.002.002.004',
       departamento: 'Armazenagem',
       turno: '1º turno',
       unidade: 'Unidade A',
@@ -270,4 +270,18 @@ test('F39-TC-05A sem permissão recebe 403 ANTES de qualquer validação do corp
       { writable },
     );
   }
+});
+
+test('C-TC-021 QA da C: opções do centro de custo no formulário = os ativos da cópia, com a descrição; o servidor recusa fora da cópia', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const { centrosDeCusto } = await (await get('/api/colaboradores/centros-de-custo', 'dp')).json();
+      assert.ok(centrosDeCusto.some((option) => option.codigo === 'FIC.01.001' && option.descricao.includes('Administração (fictícia)')));
+      assert.ok(!centrosDeCusto.some((option) => option.codigo === 'FIC.09.999')); // inativo na cópia
+      assert.equal((await get('/api/colaboradores/centros-de-custo', 'gestor')).status, 403);
+      const changed = await send('PUT', '/api/colaboradores/c1', 'dp', { centroCusto: 'Texto livre', versao: 1 });
+      assert.deepEqual([changed.status, (await changed.json()).campo], [400, 'centroCusto']);
+    },
+    { writable: true },
+  );
 });

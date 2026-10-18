@@ -1,4 +1,5 @@
 // Geradores de dados SINTÉTICOS para testes. Nenhum dado real (CLAUDE.md, LGPD).
+import { FICTITIOUS_COST_CENTERS } from '../../scripts/lib/fictitious-cost-centers.js';
 
 /** CPF com dígitos verificadores corretos, gerado a partir de 9 dígitos de teste (nunca um CPF real conhecido). */
 export function syntheticCpf(base9) {
@@ -35,6 +36,8 @@ export const TEST_COST_CENTERS = Object.freeze(
     ['FIC.02.001', 'ATIVO', 'Operação (fictícia)'],
     ['FIC.03.001', 'ATIVO', 'Tecnologia (fictícia)'],
     ['FIC.09.999', 'INATIVO', 'Encerrado (fictício)'],
+    // Os 10 ativos do cadastro inicial do simulador (o seed e as amostras da carga usam estes; o padrão das fixtures é o 1º).
+    ...FICTITIOUS_COST_CENTERS.map((code) => [code, 'ATIVO', 'Atividade do simulador (fictícia)']),
   ].map(([code, status, activityName]) =>
     Object.freeze({ code, status, branchName: 'Filial Fictícia', locationName: 'Sede Fictícia', activityName }),
   ),

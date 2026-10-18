@@ -7,7 +7,7 @@
 // erro, um CPF com dígito INVÁLIDO.
 // Os cenários "contra o banco" usam o seed fictício de desenvolvimento (F-0002, F-0003 e F-0004, de
 // fictitious-collaborators.js); se alguém editou esses colaboradores no QA, a linha passa a "dados diferentes".
-import { FICTITIOUS_COMPANIES, fictitiousCollaborators, fictitiousCpf } from './fictitious-collaborators.js';
+import { FICTITIOUS_COMPANIES, FICTITIOUS_COST_CENTERS, fictitiousCollaborators, fictitiousCpf } from './fictitious-collaborators.js';
 import { acceptedHeaders } from '../../src/server/core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT } from '../../src/server/core/import/collaborator-import.js';
 import * as XLSX from 'xlsx';
@@ -104,7 +104,7 @@ function validFields(n, { prefix = 'FIC', cpfBase = CPF_BASE.valid } = {}) {
     admissionDate: `${day}/${month}/${year}`,
     jobFunction: FUNCTIONS[n % FUNCTIONS.length],
     employmentType: EMPLOYMENT[n % EMPLOYMENT.length],
-    costCenter: `FIC.0${1 + (n % 2)}.00${n % 5}`,
+    costCenter: FICTITIOUS_COST_CENTERS[n % FICTITIOUS_COST_CENTERS.length], // QA da C: códigos da cópia (simulador)
     department: DEPARTMENTS[n % DEPARTMENTS.length],
     shift: SHIFTS[n % SHIFTS.length],
     unit: UNITS[n % UNITS.length],

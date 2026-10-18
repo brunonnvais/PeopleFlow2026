@@ -117,6 +117,7 @@ export async function withCollaboratorServer(
         keyOf: collaboratorKey, // v2.4, D55: CPF + código da empresa
         unitRequired: false, // POLÍTICA DE TESTE (P-34)
         regimeTags: testRegimeTags, // 1.1-B (46)
+        costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
       })
     : null;
   const userService = createUserAdminService({
@@ -154,6 +155,7 @@ export async function withCollaboratorServer(
     store: managerStore,
     costCenters: testCostCenters, // 1.1-C
     auditReader: world.auditStore,
+    pendingFor: async (lockKey) => (approvals ? approvals.pendingFor(lockKey) : null),
     users,
     authorizer: world.authorizer,
     gate: gate ?? world.gate,

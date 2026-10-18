@@ -4,6 +4,7 @@
 // forma a chave (D55). Demais colunas são ignoradas e listadas.
 import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS } from '../collaborators/collaborator.js';
 import { ValidationError } from '../shared/errors.js';
+import { COST_CENTER_OUTSIDE_COPY_WARNING } from './import-engine.js';
 import { caseInsensitiveKey, comparableText } from '../shared/values.js';
 
 // header = nome a escrever no cabeçalho; label = descrição na mensagem quando diferente; aliases = outros nomes aceitos.
@@ -52,6 +53,7 @@ const STATUS_BY_LABEL = new Map(Object.entries(COLLABORATOR_STATUS).map(([key, l
  */
 export function createCollaboratorImportTarget(collaborators, { keyLabel, keyField } = {}) {
   let regimes = new Map(); // etiquetas ativas, carregadas por prepare() antes das linhas
+  let costCenters = new Map(); // QA da C: códigos ativos da cópia dos centros de custo, carregados por prepare()
   const fieldsOnly = (data) => Object.fromEntries(Object.keys(COLLABORATOR_FIELDS).map((field) => [field, data[field] ?? null]));
   return Object.freeze({
     module: 'collaborators',
@@ -68,7 +70,14 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
 
     async prepare() {
       regimes = await collaborators.regimeCatalog();
+      costCenters = await collaborators.costCenterCatalog();
     },
+
+    /** QA da C (P-128): centro de custo fora da cópia é aviso na linha, não bloqueia a carga. */
+    warningsOf: (data) =>
+      costCenters.has(caseInsensitiveKey(data.costCenter))
+        ? []
+        : [{ code: 'cost-center-outside-copy', column: 'centro de custo', message: COST_CENTER_OUTSIDE_COPY_WARNING }],
 
     validate(input) {
       const { status, ...rest } = input;

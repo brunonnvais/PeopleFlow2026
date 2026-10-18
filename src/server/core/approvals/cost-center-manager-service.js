@@ -59,11 +59,23 @@ export const describeCostCenter = (record) => [record.branchName, record.locatio
 /**
  * @param {{ store: object, users: { isActive(userId: string): Promise<boolean>, loginOf(userId: string): Promise<string|null>,
  *           listActive(): Promise<{ userId: string, login: string }[]> }, authorizer: object, gate: object, audit: object,
- *           transaction?: Function, costCenters: () => Promise<object[]>, auditReader: object }} deps
+ *           transaction?: Function, costCenters: () => Promise<object[]>, auditReader: object,
+ *           pendingFor?: (lockKey: string) => Promise<object|null> }} deps
  *   costCenters: os registros da cópia dos centros de custo (entrega A), ativos e inativos.
  *   auditReader: leitura paginada da trilha (listPage), para o histórico de cada centro de custo.
+ *   pendingFor: pedido pendente pela chave de travamento (fila, b1), para a tela avisar (QA da C).
  */
-export function createCostCenterManagerService({ store, users, authorizer, gate, audit, transaction, costCenters, auditReader }) {
+export function createCostCenterManagerService({
+  store,
+  users,
+  authorizer,
+  gate,
+  audit,
+  transaction,
+  costCenters,
+  auditReader,
+  pendingFor = async () => null,
+}) {
   const write = (identity, change, persist) =>
     applyChange(
       { gate, audit, transaction },
@@ -174,11 +186,13 @@ export function createCostCenterManagerService({ store, users, authorizer, gate,
         total: countMatching(all, query),
         sort: { key: query.sort.key, direction: query.sort.direction },
         canEdit: await authorizer.can(identity, MODULE, 'edit'),
+        canExport: await authorizer.can(identity, MODULE, 'export'),
         canSeeHistory: await canSeeHistory(identity),
       };
     },
 
     async exportCsv(identity, entries, { now = new Date() } = {}) {
+      await authorizer.ensure(identity, MODULE, 'export'); // QA da C: só RH e DP exportam (o Gestor de área só vê)
       const all = await rows(identity);
       const query = parseGridQuery(entries, columns, { defaultSort: MANAGER_GRID.defaultSort, paged: false });
       const total = countMatching(all, query);
@@ -211,7 +225,12 @@ export function createCostCenterManagerService({ store, users, authorizer, gate,
     async find(identity, key) {
       const row = (await rows(identity)).find((item) => item.id === caseInsensitiveKey(String(key ?? '')));
       if (!row) throw new NotFoundError();
-      return { ...row, canEdit: await authorizer.can(identity, MODULE, 'edit'), canSeeHistory: await canSeeHistory(identity) };
+      // QA da C: com pedido pendente, a tela avisa e não oferece outro envio (como o cartão da LGPD).
+      const request = await pendingFor(lockKey(row.costCenter));
+      const pending = request
+        ? { requestId: request.id, requestedAt: request.requestedAt, requestedByLogin: request.requestedByLogin }
+        : null;
+      return { ...row, pending, canEdit: await authorizer.can(identity, MODULE, 'edit'), canSeeHistory: await canSeeHistory(identity) };
     },
 
     /** Histórico do centro de custo pela chave (o código sem maiúsculas). */
@@ -240,7 +259,10 @@ export function createCostCenterManagerService({ store, users, authorizer, gate,
       }
 
       if ((current?.version ?? 0) !== expectedVersion) throw new ConcurrencyError();
-      if (current && current.userId === userId && current.costCenter === record.code) return current;
+      // QA da C: trocar pelo mesmo gestor não é troca.
+      if (current && current.userId === userId) {
+        throw new ValidationError('same-manager', 'O gestor escolhido já é o atual.', { field: 'gestor' });
+      }
 
       const entry = { costCenter: record.code, userId, version: (current?.version ?? 0) + 1 };
       const before = await snapshot(current);

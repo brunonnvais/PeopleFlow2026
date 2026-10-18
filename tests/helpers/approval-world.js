@@ -48,6 +48,7 @@ export async function createApprovalWorld({ now = () => new Date('2026-10-15T12:
     keyOf: collaboratorKey,
     unitRequired: false,
     regimeTags: testRegimeTags, // 1.1-B (46)
+    costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
   });
   const access = createAccessAdminService({ ...deps, store: world.store, users });
   const managers = createCostCenterManagerService({
@@ -56,6 +57,7 @@ export async function createApprovalWorld({ now = () => new Date('2026-10-15T12:
     users,
     costCenters: testCostCenters,
     auditReader: world.auditStore,
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
   });
   approvals.registerExecutor('collaborators', collaboratorExecutor(collaborators));
   approvals.registerExecutor('access-profiles', accessAdminExecutor(access));

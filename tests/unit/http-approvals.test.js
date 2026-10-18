@@ -70,7 +70,7 @@ test('B1-TC-041 reprovar exige motivo (400) e não muda nada; quem não tem rela
       assert.equal((await get(`/api/aprovacoes/${aprovacao}`, 'diretoria')).status, 404);
       // Sem gestor no centro de custo, a função (gestão) vai para o RH (A3).
       const view = await (await get(`/api/aprovacoes/${aprovacao}`, 'rh')).json();
-      assert.equal(view.etapas[0].aprovador, 'RH (centro de custo sem gestor: FIC.01.001)');
+      assert.equal(view.etapas[0].aprovador, 'RH (centro de custo sem gestor: 01.002.002.004)');
       const noReason = await decide(send, get, 'rh', aprovacao, 'reprovar');
       assert.equal(noReason.status, 400);
       assert.equal((await noReason.json()).campo, 'motivo');
@@ -88,15 +88,15 @@ test('B1-TC-042 desligamento vai ao gestor do centro de custo (registro P-89, ap
       const candidates = await (await get('/api/gestores-centro-custo/candidatos', 'admin')).json();
       const gestor = candidates.itens.find((item) => item.login === 'gestor.ficticio').usuario;
       assert.equal(
-        (await send('PUT', '/api/gestores-centro-custo', 'dp', { centroCusto: 'FIC.01.001', usuario: gestor, versao: 0 })).status,
+        (await send('PUT', '/api/gestores-centro-custo', 'dp', { centroCusto: '01.002.002.004', usuario: gestor, versao: 0 })).status,
         403,
       );
-      const set = await send('PUT', '/api/gestores-centro-custo', 'admin', { centroCusto: 'FIC.01.001', usuario: gestor, versao: 0 });
+      const set = await send('PUT', '/api/gestores-centro-custo', 'admin', { centroCusto: '01.002.002.004', usuario: gestor, versao: 0 });
       assert.equal(set.status, 202);
-      const pending = await (await get('/api/gestores-centro-custo?filtro.centrocusto=FIC.01.001', 'admin')).json();
+      const pending = await (await get('/api/gestores-centro-custo?filtro.centrocusto=01.002.002.004', 'admin')).json();
       assert.deepEqual(
         pending.itens.map((item) => [item.centrocusto, item.gestor]),
-        [['FIC.01.001', 'sem gestor']],
+        [['01.002.002.004', 'sem gestor']],
       ); // só muda depois de aprovar
       assert.equal((await get('/api/gestores-centro-custo', 'dp')).status, 200); // 1.1-C (P-127): o DP vê, não muda
       await decide(send, get, 'rh', (await set.json()).aprovacao, 'aprovar');
@@ -105,7 +105,7 @@ test('B1-TC-042 desligamento vai ao gestor do centro de custo (registro P-89, ap
           item.centrocusto,
           item.gestor,
         ]),
-        [['FIC.01.001', 'gestor.ficticio']],
+        [['01.002.002.004', 'gestor.ficticio']],
       );
 
       const { aprovacao } = await (await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 })).json();
@@ -128,7 +128,16 @@ test('C-TC-010 HTTP: tela do centro de custo e histórico; só centro de custo a
       assert.deepEqual([outside.status, (await outside.json()).campo], [400, 'centroCusto']);
       const sent = await send('PUT', '/api/gestores-centro-custo', 'rh', { centroCusto: 'FIC.03.001', usuario: gestor, versao: 0 });
       assert.equal(sent.status, 202);
-      assert.equal((await decide(send, get, 'rh2', (await sent.json()).aprovacao, 'aprovar')).status, 200); // outra pessoa do RH
+      const { aprovacao } = await sent.json();
+      // QA da C: com pedido pendente, a tela recebe quem pediu e o número do pedido.
+      const waiting = await (await get('/api/gestores-centro-custo/FIC.03.001', 'rh')).json();
+      assert.deepEqual([waiting.pendente.aprovacao, waiting.pendente.pedidoPor], [aprovacao, 'rh.ficticio']);
+      assert.equal((await decide(send, get, 'rh2', aprovacao, 'aprovar')).status, 200); // outra pessoa do RH
+      assert.equal((await (await get('/api/gestores-centro-custo/FIC.03.001', 'rh')).json()).pendente, null);
+      // QA da C: só RH e DP exportam o CSV (o ADMIN e o Gestor de área só veem).
+      assert.equal((await get('/api/gestores-centro-custo/exportar.csv', 'admin')).status, 403);
+      assert.equal((await (await get('/api/gestores-centro-custo', 'admin')).json()).podeExportar, false);
+      assert.equal((await get('/api/gestores-centro-custo/exportar.csv', 'dp')).status, 200);
 
       const detail = await (await get('/api/gestores-centro-custo/fic.03.001', 'dp')).json();
       assert.deepEqual(

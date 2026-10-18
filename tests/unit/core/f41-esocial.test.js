@@ -19,7 +19,7 @@ import { createMemoryEsocialEventStore } from '../../../src/server/adapters/memo
 import { createAccessWorld, USERS } from '../../helpers/access-world.js';
 import { ACTIONS, MODULES } from '../../../src/server/core/access/catalog.js';
 import { s1200, s2200, s2299 } from '../../helpers/esocial-xml.js';
-import { sequentialIds, testRegimeTags } from '../../helpers/synthetic.js';
+import { sequentialIds, testRegimeTags, testCostCenters } from '../../helpers/synthetic.js';
 import { payrollFields } from '../../helpers/collaborator-fixtures.js';
 
 const fixture = (name) => readFileSync(new URL(`../../fixtures/esocial/${name}`, import.meta.url), 'utf8');
@@ -108,6 +108,7 @@ async function setup() {
     keyOf: collaboratorKey,
     unitRequired: false,
     regimeTags: testRegimeTags, // 1.1-B (46)
+    costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
   });
   const dp = world.identity('dp');
   const base = {

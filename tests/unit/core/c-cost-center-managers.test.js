@@ -30,7 +30,7 @@ const lines = (page) => page.rows.map((row) => [row.centrocusto, row.gestor, row
 test('C-TC-001 a lista mostra TODOS os centros de custo ativos da cópia, com o gestor ou "sem gestor" (o inativo não entra)', async () => {
   const env = await createApprovalWorld();
   await env.managerStore.save({ costCenter: 'FIC.02.001', userId: 'u-gestor', version: 1 }, 0);
-  const page = await grid(env, 'rh');
+  const page = await grid(env, 'rh', { busca: 'FIC.0' }); // a cópia de teste tem também os códigos do simulador
   assert.deepEqual(lines(page), [
     ['FIC.01.001', 'sem gestor', 'sem-gestor'],
     ['FIC.02.001', 'gestor.ficticio', 'com-gestor'],
@@ -38,7 +38,7 @@ test('C-TC-001 a lista mostra TODOS os centros de custo ativos da cópia, com o 
   ]);
   assert.equal(page.rows[0].descricao, 'Filial Fictícia · Sede Fictícia · Administração (fictícia)');
   assert.deepEqual([page.rows[1].versao, page.rows[1].foraDaCopia, page.rows[0].versao], [1, false, 0]);
-  assert.deepEqual(lines(await grid(env, 'rh', { 'filtro.situacao': 'sem-gestor' })).length, 2);
+  assert.deepEqual(lines(await grid(env, 'rh', { 'filtro.situacao': 'sem-gestor', busca: 'FIC.0' })).length, 2);
   assert.equal(page.columns.find((column) => column.key === 'situacao').type, 'list');
 });
 
@@ -59,17 +59,16 @@ test('C-TC-002 só centro de custo ATIVO da cópia: fora da cópia ou inativo é
   assert.deepEqual(await env.managerStore.find('FIC.01.001'), { costCenter: 'FIC.01.001', userId: 'u-gestor', version: 1 });
 });
 
-test('C-TC-003 um, e só um, gestor (E9): trocar é pedir a troca (versão), retirar também; a mesma escolha não gera pedido', async () => {
+test('C-TC-003 um, e só um, gestor (E9): trocar é pedir a troca (versão), retirar também; o gestor atual é recusado na troca', async () => {
   const env = await createApprovalWorld();
   await env.managerStore.save({ costCenter: 'FIC.01.001', userId: 'u-gestor', version: 1 }, 0);
   await assert.rejects(env.managers.set(env.as('rh'), { costCenter: 'FIC.01.001', userId: 'u-gestor-area' }, 0, 'c'), {
     name: 'ConcurrencyError',
   }); // "definir" sobre quem já tem gestor: a tela precisa da versão atual
-  assert.deepEqual(await env.managers.set(env.as('rh'), { costCenter: 'FIC.01.001', userId: 'u-gestor' }, 1, 'c'), {
-    costCenter: 'FIC.01.001',
-    userId: 'u-gestor',
-    version: 1,
-  });
+  await assert.rejects(env.managers.set(env.as('rh'), { costCenter: 'FIC.01.001', userId: 'u-gestor' }, 1, 'c'), {
+    code: 'same-manager',
+    message: 'O gestor escolhido já é o atual.',
+  }); // QA da C
   const swap = await submit(() => env.managers.set(env.as('rh'), { costCenter: 'FIC.01.001', userId: 'u-gestor-area' }, 1, 'c'));
   const { request } = await env.approvals.get(env.as('rh2'), swap);
   assert.deepEqual([request.before.manager, request.after.manager], ['gestor.ficticio', 'gestorArea.ficticio']);
@@ -113,6 +112,10 @@ test('C-TC-005 permissões (P-127): RH e ADMIN pedem; outra pessoa do RH aprova;
   }
 
   for (const key of ['rh', 'admin']) assert.equal((await grid(env, key)).canEdit, true, key);
+  // QA da C: CSV só para RH e DP.
+  for (const key of ['gestorArea', 'admin'])
+    await assert.rejects(env.managers.exportCsv(env.as(key), new URLSearchParams()), AccessDeniedError);
+  for (const key of ['rh', 'dp']) assert.equal((await grid(env, key)).canExport, true, key);
   await assert.rejects(grid(env, 'diretoria'), AccessDeniedError);
   await assert.rejects(grid(env, 'gestor'), AccessDeniedError);
   const byAdmin = await submit(() => env.managers.set(env.as('admin'), { costCenter: 'FIC.02.001', userId: 'u-gestor' }, 0, 'c'));
@@ -166,4 +169,35 @@ test('C-TC-007 aprovação de gestão (A2/A3): centro de custo do colaborador ig
   const toManager = await submit(() => env.collaborators.terminate(env.as('dp'), 'c1', 1, 'c'));
   const { request } = await env.approvals.get(env.as('dp'), toManager);
   assert.deepEqual([request.steps[0].kind, request.steps[0].approverLogin], ['manager', 'gestor.ficticio']);
+});
+
+test('C-TC-008 QA da C: cadastro e troca do centro de custo do colaborador só com código ATIVO da cópia; o antigo, sem troca, vale', async () => {
+  const env = await createApprovalWorld();
+  const input = {
+    ...payrollFields(5, { costCenter: 'fic.03.001' }),
+    registration: 'T-0005',
+    admissionDate: '2024-03-01',
+    jobFunction: 'Conferente',
+    employmentType: 'CLT',
+    status: 'active',
+  };
+  for (const costCenter of ['FIC.99.001', 'FIC.09.999']) {
+    await assert.rejects(env.collaborators.register(env.as('dp'), { ...input, costCenter }, 'c'), {
+      code: 'cost-center-not-in-copy',
+      message: 'Escolha um centro de custo ativo da cópia dos centros de custo.',
+    });
+  }
+
+  const id = await submit(() => env.collaborators.register(env.as('dp'), input, 'c'));
+  assert.equal((await env.approvals.get(env.as('dp'), id)).request.after.costCenter, 'FIC.03.001'); // o código da cópia
+
+  // Cadastro antigo com código fora da cópia: alterar outro campo continua possível; trocar exige um código da cópia.
+  const legacy = { ...input, id: 'c-antigo', costCenter: 'Centro antigo', registration: 'T-0006', version: 1 };
+  await env.collaboratorStore.insert(legacy, collaboratorKey(legacy));
+  await submit(() => env.collaborators.update(env.as('dp'), 'c-antigo', { shift: '2º turno' }, 1, 'c'));
+  const fresh = await createApprovalWorld();
+  await fresh.collaboratorStore.insert(legacy, collaboratorKey(legacy));
+  await assert.rejects(fresh.collaborators.update(fresh.as('dp'), 'c-antigo', { costCenter: 'Outro texto' }, 1, 'c'), {
+    code: 'cost-center-not-in-copy',
+  });
 });

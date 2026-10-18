@@ -35,10 +35,13 @@ const labelOf = (data) => `Colaborador ${data.name ?? data.registration} (matrí
 /**
  * @param {{ store: object, authorizer: object, gate: object, audit: object, transaction?: Function, newId?: () => string,
  *           keyOf: (data: object) => string, unitRequired: boolean,
- *           regimeTags?: { activeTags(): Promise<Array<{ id: string, name: string }>> } }} deps
+ *           regimeTags?: { activeTags(): Promise<Array<{ id: string, name: string }>> },
+ *           costCenters: () => Promise<Array<{ code: string, status: string }>> }} deps
  *   keyOf — chave funcional de unicidade (P-24/P-32), sem padrão.
  *   unitRequired — unidade obrigatória ou pode ficar pendente (P-34), sem padrão.
  *   regimeTags — etiquetas de regime ATIVAS (46). Sem elas, só CLT é aceito.
+ *   costCenters — a cópia dos centros de custo (03, entrega A da 1.1). QA da C: no cadastro e na troca, o centro de custo
+ *     é um código ATIVO da cópia; na carga inicial, fora da cópia é aviso (P-128).
  */
 export function createCollaboratorService({
   store,
@@ -50,9 +53,11 @@ export function createCollaboratorService({
   keyOf,
   unitRequired,
   regimeTags = null,
+  costCenters,
 }) {
   requirePolicy(keyOf, 'chave funcional do colaborador', 'P-24');
   requirePolicy(unitRequired, 'unidade obrigatória', 'P-34');
+  if (typeof costCenters !== 'function') throw new TypeError('Informe a cópia dos centros de custo (costCenters).');
   const policy = { unitRequired: unitRequired === true };
 
   const write = (identity, change, persist) =>
@@ -113,6 +118,29 @@ export function createCollaboratorService({
     return { ...data, employmentType: tag.name, regimeTagId: tag.id };
   }
 
+  /** QA da C: códigos ATIVOS da cópia, pela chave sem diferenciar maiúsculas (carregados uma vez por operação). */
+  async function costCenterCatalog() {
+    const active = (await costCenters()).filter((record) => record.status === 'ATIVO');
+    return new Map(active.map((record) => [caseInsensitiveKey(record.code), record.code]));
+  }
+
+  /**
+   * Centro de custo escolhido da cópia (grava o código como está nela). keep: o valor que o colaborador já tem continua
+   * valendo sem troca, mesmo fora da cópia (cadastros antigos e a carga, até a P-128).
+   */
+  function resolveCostCenter(data, catalog, keep = null) {
+    const wanted = caseInsensitiveKey(data.costCenter);
+    if (keep && wanted === caseInsensitiveKey(keep.costCenter)) return { ...data, costCenter: keep.costCenter };
+    const code = catalog.get(wanted);
+    if (!code) {
+      throw new ValidationError('cost-center-not-in-copy', 'Escolha um centro de custo ativo da cópia dos centros de custo.', {
+        field: 'centroCusto',
+      });
+    }
+
+    return { ...data, costCenter: code };
+  }
+
   /** Valida sem gravar (também usado pela prévia do importador, com o catálogo de regimes carregado antes). */
   function validate(input, catalog = new Map()) {
     const data = resolveRegime(buildCollaboratorData(input, policy), catalog);
@@ -125,6 +153,18 @@ export function createCollaboratorService({
     keyOf: functionalKey,
     validate,
     regimeCatalog,
+    costCenterCatalog,
+
+    /** QA da C: opções do formulário — os centros de custo ATIVOS da cópia, com a descrição (filial · local · atividade). */
+    async costCenterOptions() {
+      return (await costCenters())
+        .filter((record) => record.status === 'ATIVO')
+        .map((record) => ({
+          code: record.code,
+          description: [record.branchName, record.locationName, record.activityName].filter(Boolean).join(' · '),
+        }))
+        .sort((a, b) => a.code.localeCompare(b.code));
+    },
 
     async get(identity, id) {
       await authorizer.ensure(identity, MODULE, 'view');
@@ -152,7 +192,10 @@ export function createCollaboratorService({
         await authorizer.ensure(identity, MODULE, 'create');
       }
 
-      const { data, key } = validate(input, await regimeCatalog());
+      const validated = validate(input, await regimeCatalog());
+      // A carga inicial grava o código como veio (aviso na prévia, P-128); o cadastro manual escolhe da cópia.
+      const data = origin?.kind === 'initial-load' ? validated.data : resolveCostCenter(validated.data, await costCenterCatalog());
+      const { key } = validated;
       await assertKeyAvailable(key);
       const record = { id: newId(), ...data, version: 1 };
       const proposal = {
@@ -182,7 +225,11 @@ export function createCollaboratorService({
         throw new ConcurrencyError();
       }
 
-      const data = resolveRegime(buildCollaboratorData({ ...fieldsOf(before), ...changes }, policy), await regimeCatalog(), before);
+      const data = resolveCostCenter(
+        resolveRegime(buildCollaboratorData({ ...fieldsOf(before), ...changes }, policy), await regimeCatalog(), before),
+        await costCenterCatalog(),
+        before,
+      );
       assertEditTransition(before.status, data.status);
       // Nada mudou nos campos (depois da normalização, ex.: espaços extras): não grava, não passa pelo portão D10, não
       // registra trilha e não incrementa a versão — salvar sem mudança não polui a auditoria (QA de 09/10/2026).

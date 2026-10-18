@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 45 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 46 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    45, // + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B
+    46, // + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
@@ -49,6 +49,7 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'collaborators:view',
     'companies:edit',
     'companies:view',
+    'cost-center-managers:export', // QA da C
     'cost-center-managers:view', // 1.1-C (P-127)
     'cost-centers:export', // 1.1-A (P-124)
     'cost-centers:view',
@@ -86,6 +87,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'approvals-hr', action: 'approve' }, // já tinha (b1, D51)
       { module: 'cost-center-managers', action: 'view' }, // já tinha (b1, P-89)
       { module: 'cost-center-managers', action: 'edit' }, // já tinha (1.1-C, P-127)
+      { module: 'cost-center-managers', action: 'export' }, // já tinha (QA da C)
       ...['view', 'create', 'approve'].map((action) => ({ module: 'imports', action })), // já tinha (b4, 6.8 C7)
       { module: 'companies', action: 'view' }, // já tinha (b8, P-107)
       { module: 'cost-centers', action: 'view' }, // já tinha (1.1-A, P-124)
@@ -238,6 +240,7 @@ test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × 
     { module: 'cost-centers', action: 'export' },
     ...['regime-tags', 'holidays', 'effect-types'].flatMap((module) => ['view', 'export'].map((action) => ({ module, action }))), // 1.1-B
     { module: 'cost-center-managers', action: 'view' }, // 1.1-C (P-127)
+    { module: 'cost-center-managers', action: 'export' }, // QA da C
     { module: 'salary', action: 'view' },
   ];
   const result = await service(world).saveMatrix(admin, dp, dpGrants, 1, 'c2');

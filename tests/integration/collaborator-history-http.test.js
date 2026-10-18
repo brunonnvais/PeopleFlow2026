@@ -13,6 +13,7 @@ import { composeApp } from '../../src/server/composition.js';
 import { createLogger } from '../../src/server/logger.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
+import { seedFictitiousCostCenterCopy } from '../../scripts/lib/fictitious-collaborators.js';
 import { approveSent } from '../helpers/approval-http.js';
 
 let database;
@@ -22,6 +23,7 @@ const password = `Senha-${randomBytes(12).toString('base64url')}`;
 
 before(async () => {
   database = await createTestDatabase();
+  await seedFictitiousCostCenterCopy({ prisma: database.prisma, environment: 'test' }); // QA da C: o cadastro escolhe da cópia
   const context = createPrismaContext(database.prisma);
   await seedFictitiousUsers({
     access: createPrismaAccessStore(context),

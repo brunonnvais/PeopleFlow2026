@@ -103,6 +103,11 @@ test('2. RH define o gestor; outro RH aprova; a tela mostra o gestor e o histór
   await page.goto(`/gestores-centro-custo/${COST_CENTER}`);
   await sendManager(page, 'e2e.gestor');
   await expect(details(page)).toContainText('sem gestor'); // só muda depois de aprovado
+  // QA da C: pedido pendente — quem pediu e quando, o link do pedido, sem formulário nem 'Retirar'.
+  const note = page.locator('.pf-note', { hasText: 'Aguardando aprovação' });
+  await expect(note).toContainText(/Aguardando aprovação \(pedido de \d{2}\/\d{2} por e2e\.rh\)\./);
+  await expect(note.getByRole('link', { name: 'Ver o pedido' })).toHaveAttribute('href', /^\/aprovacoes\//);
+  await expect(page.getByRole('button', { name: 'Enviar para aprovação' })).toHaveCount(0);
   await approveAsOtherRh(browser, testInfo);
   await page.reload();
   await expect(details(page)).toContainText('e2e.gestor');
@@ -119,6 +124,10 @@ test('3. trocar: o mesmo formulário ("Trocar o gestor"); aprovado, o histórico
   await signIn(page, 'e2e.rh');
   await page.goto(`/gestores-centro-custo/${COST_CENTER}`);
   await expect(page.getByRole('heading', { name: 'Trocar o gestor' })).toBeVisible();
+  // QA da C: o gestor atual não aparece na troca.
+  const select = page.getByLabel('Gestor', { exact: true });
+  await expect(select.locator('option', { hasText: 'e2e.diretoria' })).toBeAttached();
+  await expect(select.locator('option', { hasText: 'e2e.gestor' })).toHaveCount(0);
   await sendManager(page, 'e2e.diretoria');
   await approveAsOtherRh(browser, testInfo);
   await page.reload();
@@ -191,4 +200,18 @@ test.describe('celular 390×844', () => {
       expect(overflow, `rolagem horizontal em ${path}`).toBe(false);
     }
   });
+});
+
+test('7. QA da C: no cadastro do colaborador, o centro de custo é escolhido da lista dos ativos da cópia (com busca)', async ({ page }) => {
+  await signIn(page, 'e2e.dp');
+  await page.goto('/colaboradores/novo');
+  const field = page.getByLabel('Centro de custo');
+  await expect(field).toHaveAttribute('list', 'pf-campo-centroCusto-opcoes');
+  const options = page.locator('#pf-campo-centroCusto-opcoes option');
+  await expect(options.first()).toBeAttached();
+  await expect(page.locator(`#pf-campo-centroCusto-opcoes option[value="${COST_CENTER}"]`)).toHaveAttribute(
+    'label',
+    `${COST_CENTER} — Filial Fictícia Norte · Sede Fictícia · Administração (fictícia)`,
+  );
+  await expect(page.getByText('Escolha da lista: digite o código ou o nome para buscar.')).toBeVisible();
 });

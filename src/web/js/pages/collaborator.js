@@ -26,7 +26,14 @@ const FIELDS = Object.freeze([
     required: true,
     hint: 'CLT é o padrão. As outras opções são as etiquetas de regime do RH.',
   },
-  { key: 'centroCusto', label: 'Centro de custo', type: 'text', required: true },
+  // QA da C: escolhido dos centros de custo ativos da cópia (digitar busca na lista); o servidor confere.
+  {
+    key: 'centroCusto',
+    label: 'Centro de custo',
+    type: 'costCenter',
+    required: true,
+    hint: 'Escolha da lista: digite o código ou o nome para buscar. Só centros de custo ativos da cópia.',
+  },
   { key: 'departamento', label: 'Departamento', type: 'text', required: true },
   { key: 'turno', label: 'Turno', type: 'text', required: true },
   {
@@ -185,10 +192,13 @@ export function collaboratorFormPage(id, { user, navigate }) {
   }
 
   let regimeOptions = ['CLT'];
+  let costCenterOptions = [];
 
   async function start() {
     const options = await requestJson('GET', '/api/colaboradores/regimes');
     if (options.status === 200) regimeOptions = options.body.regimes;
+    const costCenters = await requestJson('GET', '/api/colaboradores/centros-de-custo');
+    if (costCenters.status === 200) costCenterOptions = costCenters.body.centrosDeCusto;
     if (isNew) {
       render({ situacao: 'ativo', vinculo: 'CLT' }, null);
       return;
@@ -244,6 +254,36 @@ export function collaboratorFormPage(id, { user, navigate }) {
             el('label', { for: inputId }, [field.label]),
             el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint]),
             select,
+            el('p', { id: errorId, class: 'pf-field-error', hidden: '' }),
+          ]),
+        );
+        continue;
+      }
+
+      if (field.type === 'costCenter') {
+        const listId = `${inputId}-opcoes`;
+        const input = el('input', {
+          id: inputId,
+          name: field.key,
+          type: 'text',
+          list: listId,
+          autocomplete: 'off',
+          maxlength: '200',
+          value: values[field.key] ?? '',
+          'aria-describedby': [hintId, errorId].join(' '),
+          'aria-required': 'true',
+        });
+        inputs[field.key] = input;
+        form.append(
+          el('div', { class: 'pf-field' }, [
+            el('label', { for: inputId }, [field.label]),
+            el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint]),
+            input,
+            el(
+              'datalist',
+              { id: listId },
+              costCenterOptions.map((option) => el('option', { value: option.codigo, label: `${option.codigo} — ${option.descricao}` })),
+            ),
             el('p', { id: errorId, class: 'pf-field-error', hidden: '' }),
           ]),
         );

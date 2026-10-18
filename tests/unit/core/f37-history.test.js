@@ -42,6 +42,7 @@ test('F37-TC-021 cadastro mostra os valores iniciais com os rótulos e formatos 
     quem: 'dp.ficticio',
     operacao: 'Cadastro',
     aplicadaDireto: true,
+    aplicadaPelaMigracao: false,
     aprovadoPor: null,
     cargaInicial: null,
     mudancas: [

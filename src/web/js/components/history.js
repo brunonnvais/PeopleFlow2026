@@ -79,7 +79,15 @@ function historyItem(item) {
 
   return el('li', { class: 'pf-history-item', tabindex: '-1' }, [
     head,
-    ...(item.aplicadaDireto ? [el('p', { class: 'pf-history-d10' }, ['Aplicada direto (dupla checagem ainda não implementada)'])] : []),
+    ...(item.aplicadaDireto
+      ? [
+          el('p', { class: 'pf-history-d10' }, [
+            item.aplicadaPelaMigracao
+              ? 'Aplicada direto pela migração, sem passar pela fila'
+              : 'Aplicada direto (dupla checagem ainda não implementada)',
+          ]),
+        ]
+      : []),
     ...(isCreation ? [el('p', { class: 'pf-history-note' }, ['Valores iniciais:'])] : []),
     item.mudancas.length > 0 ? changes : el('p', { class: 'pf-muted' }, ['Sem mudança nos campos da tela.']),
   ]);

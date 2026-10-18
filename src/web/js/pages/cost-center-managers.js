@@ -101,10 +101,9 @@ export function costCenterManagerDetailPage(rawKey, { navigate, takeFlash }) {
     ]);
     requestJson('GET', `${API}/candidatos`).then(({ status: code, body: data }) => {
       if (code !== 200) return;
-      for (const candidate of data.itens) {
-        const option = el('option', { value: candidate.usuario }, [candidate.login]);
-        if (candidate.usuario === item.usuario) option.selected = true;
-        select.append(option);
+      // QA da C: o gestor atual não aparece na troca (o servidor também recusa).
+      for (const candidate of data.itens.filter((entry) => entry.usuario !== item.usuario)) {
+        select.append(el('option', { value: candidate.usuario }, [candidate.login]));
       }
     });
     form.addEventListener('submit', (event) => {
@@ -161,7 +160,19 @@ export function costCenterManagerDetailPage(rawKey, { navigate, takeFlash }) {
     title.textContent = `Centro de custo ${item.centroCusto}`;
     document.title = `Gestor do centro de custo: ${item.centroCusto} · ${APP_NAME}`;
     const region = createStatusRegion();
+    // QA da C: com pedido pendente, mostra quem pediu e quando e esconde o formulário e o "Retirar" (como na LGPD).
+    const pending = item.pendente;
+    const day = pending ? new Date(pending.pedidoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
+    const editable = item.podeEditar && !pending;
     body.replaceChildren(
+      ...(pending
+        ? [
+            el('p', { class: 'pf-note', role: 'note' }, [
+              `Aguardando aprovação (pedido de ${day} por ${pending.pedidoPor ?? '—'}). `,
+              el('a', { href: `/aprovacoes/${encodeURIComponent(pending.aprovacao)}`, 'data-link': '' }, ['Ver o pedido']),
+            ]),
+          ]
+        : []),
       ...(item.foraDaCopia
         ? [
             el('p', { class: 'pf-note', role: 'note' }, [
@@ -179,8 +190,8 @@ export function costCenterManagerDetailPage(rawKey, { navigate, takeFlash }) {
         el('dt', {}, ['Gestor']),
         el('dd', {}, [item.gestor]),
       ]),
-      ...(item.podeEditar && !item.foraDaCopia ? [managerForm(item, region)] : []),
-      ...(item.podeEditar && item.usuario ? [removeAction(item, region)] : []),
+      ...(editable && !item.foraDaCopia ? [managerForm(item, region)] : []),
+      ...(editable && item.usuario ? [removeAction(item, region)] : []),
       ...(item.podeVerHistorico ? [historySection(`${API}/${encodeURIComponent(item.id)}/historico`)] : []),
       backToList(),
     );

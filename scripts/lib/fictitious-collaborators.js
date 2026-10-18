@@ -18,6 +18,12 @@ import { selectChangeGate } from '../../src/server/core/audit/change-gate.js';
 import { createCollaboratorService } from '../../src/server/core/collaborators/collaborator-service.js';
 import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
 import { regimeTagsFrom, seedFictitiousRegimeTags } from './fictitious-hr-registers.js';
+import { FICTITIOUS_COST_CENTERS } from './fictitious-cost-centers.js';
+import { createPrismaCostCenterStore } from '../../src/server/adapters/prisma/prisma-cost-center-store.js';
+import { createSimulatedCostCenterSource } from '../../src/server/adapters/cost-centers/simulated-cost-center-source.js';
+import { createCostCenterSync } from '../../src/server/core/cost-centers/cost-center-sync.js';
+
+export { FICTITIOUS_COST_CENTERS } from './fictitious-cost-centers.js';
 
 const FUNCTIONS = [
   'Analista de RH',
@@ -70,7 +76,7 @@ export function fictitiousCollaborators(count) {
         admissionDate: `${year}-${month}-${day}`,
         jobFunction: FUNCTIONS[n % FUNCTIONS.length],
         employmentType: EMPLOYMENT[n % EMPLOYMENT.length],
-        costCenter: `FIC.${n % 2 === 0 ? '02' : '01'}.${String(n % 5).padStart(3, '0')}`,
+        costCenter: FICTITIOUS_COST_CENTERS[n % FICTITIOUS_COST_CENTERS.length],
         department: DEPARTMENTS[n % DEPARTMENTS.length],
         shift: SHIFTS[n % SHIFTS.length],
         unit: UNITS[n % UNITS.length],
@@ -85,9 +91,28 @@ export function fictitiousCollaborators(count) {
  * @param {{ prisma: object, environment: string, dpUserId: string, count: number, log?: (line: string) => void }} deps
  *   dpUserId: usuário FICTÍCIO com o perfil DP (quem cadastra, F39).
  */
+/**
+ * QA da C: a cópia dos centros de custo existe antes dos colaboradores (o cadastro escolhe dela). Sem cópia ativa, uma
+ * sincronização completa com o SIMULADOR fictício (nunca fora de development/test).
+ */
+export async function seedFictitiousCostCenterCopy({ prisma, environment }) {
+  if (!['development', 'test'].includes(environment)) throw new Error('A cópia fictícia dos centros de custo só em development ou test.');
+  const context = createPrismaContext(prisma);
+  const store = createPrismaCostCenterStore(context);
+  if ((await store.list()).some((record) => record.status === 'ATIVO')) return;
+  const sync = createCostCenterSync({
+    source: createSimulatedCostCenterSource(),
+    store,
+    audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
+    transaction: context.transaction,
+  });
+  await sync.runScheduled();
+}
+
 export async function seedFictitiousCollaborators({ prisma, environment, dpUserId, count, log = () => {} }) {
   // 1.1-B (46): o regime vem das etiquetas do RH — as fictícias (PJ, Terceiro) existem antes dos colaboradores.
   await seedFictitiousRegimeTags({ prisma, environment });
+  await seedFictitiousCostCenterCopy({ prisma, environment }); // QA da C
   const context = createPrismaContext(prisma);
   const store = createPrismaCollaboratorStore(context);
   const service = createCollaboratorService({
@@ -99,6 +124,7 @@ export async function seedFictitiousCollaborators({ prisma, environment, dpUserI
     keyOf: collaboratorKey, // v2.4, D55: CPF + código da empresa
     unitRequired: false, // POLÍTICA DE TESTE (P-34)
     regimeTags: regimeTagsFrom(prisma),
+    costCenters: () => createPrismaCostCenterStore(context).list(), // QA da C
   });
   const dp = { userId: dpUserId };
   let created = 0;

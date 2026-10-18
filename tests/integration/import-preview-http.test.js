@@ -15,6 +15,7 @@ import { caseInsensitiveKey } from '../../src/server/core/shared/values.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
 import { approveSent } from '../helpers/approval-http.js';
 import { seedFictitiousRegimeTags } from '../../scripts/lib/fictitious-hr-registers.js';
+import { seedFictitiousCostCenterCopy } from '../../scripts/lib/fictitious-collaborators.js';
 import { payrollFields } from '../helpers/collaborator-fixtures.js';
 
 let database;
@@ -37,6 +38,7 @@ const file = (...lines) =>
 
 before(async () => {
   database = await createTestDatabase();
+  await seedFictitiousCostCenterCopy({ prisma: database.prisma, environment: 'test' }); // QA da C: o cadastro escolhe da cópia
   await seedFictitiousRegimeTags({ prisma: database.prisma, environment: 'test' }); // 1.1-B (46): PJ e Terceiro
   const context = createPrismaContext(database.prisma);
   await seedFictitiousUsers({

@@ -242,6 +242,13 @@ export function createCollaboratorRoutes({
     sendJson(response, 200, { regimes: ['CLT', ...names] });
   }
 
+  /** QA da C: opções do centro de custo no formulário — os ativos da cópia dos centros de custo. */
+  async function costCenterOptions(_request, response, identity) {
+    await authorizer.ensure(identity, 'collaborators', 'view');
+    const options = writeService ? await writeService.costCenterOptions() : [];
+    sendJson(response, 200, { centrosDeCusto: options.map((option) => ({ codigo: option.code, descricao: option.description })) });
+  }
+
   async function list(request, response, identity) {
     const result = await listService.list(identity, searchParams(request));
     if (await seesCpf(identity)) await logCpf(identity, response, 'Lista de colaboradores', { count: result.rows.length });
@@ -331,6 +338,7 @@ export function createCollaboratorRoutes({
     if (path === '/api/colaboradores') return read ? [list] : method === 'POST' ? [create, null, 'create'] : null;
     if (path === '/api/colaboradores/exportar.csv') return read ? [exportCsv] : null;
     if (path === '/api/colaboradores/regimes') return read ? [regimes] : null;
+    if (path === '/api/colaboradores/centros-de-custo') return read ? [costCenterOptions] : null;
     const parts = path.split('/'); // ['', 'api', 'colaboradores', id, 'desligar'?]
     if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'colaboradores' || !ID_PATTERN.test(parts[3])) {
       return null;

@@ -199,7 +199,7 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
       tamanho: result.pageSize,
       total: result.total,
       ordem: { coluna: result.sort.key, direcao: result.sort.direction },
-      podeExportar: true,
+      podeExportar: result.canExport,
       podeEditar: result.canEdit,
       podeVerHistorico: result.canSeeHistory,
     });
@@ -234,6 +234,9 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
       versao: row.version,
       podeEditar: row.canEdit,
       podeVerHistorico: row.canSeeHistory,
+      pendente: row.pending
+        ? { aprovacao: row.pending.requestId, pedidoEm: row.pending.requestedAt, pedidoPor: row.pending.requestedByLogin }
+        : null,
     });
   }
 

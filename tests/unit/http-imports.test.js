@@ -93,7 +93,7 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
         admissao: '2026-01-10',
         funcao: 'Conferente',
         vinculo: 'CLT',
-        centroCusto: 'FIC.01.001',
+        centroCusto: '01.002.002.004',
         departamento: 'Armazenagem',
         turno: '1º turno',
         unidade: 'Unidade Fictícia',
@@ -292,6 +292,24 @@ test('F40-TC-048 já cadastrado com dados diferentes: o erro aponta a coluna "cp
       assert.deepEqual(
         report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
         [[2, 'erro', 'cpf', 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.']],
+      );
+    },
+    { writable: true },
+  );
+});
+
+test('C-TC-020 QA da C (P-128): centro de custo fora da cópia é AVISO na linha da carga, não erro; a linha continua nova', async () => {
+  await withCollaboratorServer(
+    async ({ upload, get }) => {
+      const outside = withPayroll('FIC-9;10/01/2026;Conferente;CLT;U;ativo').split(';');
+      outside[3] = 'CC.FORA.DA.COPIA';
+      const response = await upload(PREVIEW, 'dp', Buffer.from([HEADER, outside.join(';')].join('\r\n'), 'utf8'));
+      const body = await response.json();
+      assert.deepEqual([body.totais.novas, body.totais.comErro], [1, 0]);
+      const report = await (await get(`/api/importacoes/${body.id}/relatorio`, 'dp')).json();
+      assert.deepEqual(
+        report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
+        [[2, 'aviso', 'centro de custo', 'Centro de custo fora da cópia dos centros de custo: confira (não impede a carga; P-128).']],
       );
     },
     { writable: true },

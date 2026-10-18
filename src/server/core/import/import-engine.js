@@ -52,6 +52,8 @@ export const ALREADY_REGISTERED_WARNING = 'Já cadastrado, igual: não será imp
 export const IGNORED_COLUMN_WARNING = 'Coluna fora do cadastro: foi ignorada.';
 /** Aviso (não bloqueia) — b10, P-110: admissão depois de hoje. */
 export const FUTURE_ADMISSION_WARNING = 'Admissão em data futura: confira (não impede a carga; P-110).';
+/** Aviso (não bloqueia) — QA da C, P-128: centro de custo que não está ativo na cópia dos centros de custo. */
+export const COST_CENTER_OUTSIDE_COPY_WARNING = 'Centro de custo fora da cópia dos centros de custo: confira (não impede a carga; P-128).';
 
 /** [DECISÃO TÉCNICA DE SEGURANÇA] máximo de linhas de dados por arquivo (o mesmo limite do CSV do F38, P-52). */
 export const MAX_IMPORT_ROWS = 10_000;
@@ -288,7 +290,12 @@ export function createImportEngine({
       const { data, key } = target.validate(input);
       // b10 (P-110, assunção): admissão em data futura é aviso, não erro (pode ser admissão já lançada para começar depois).
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(clock());
-      const warnings = data.admissionDate && data.admissionDate > today ? [{ code: 'future-admission', column: 'admissão' }] : [];
+      const warnings = [
+        ...(data.admissionDate && data.admissionDate > today
+          ? [{ code: 'future-admission', column: 'admissão', message: FUTURE_ADMISSION_WARNING }]
+          : []),
+        ...(target.warningsOf?.(data) ?? []), // avisos do alvo (ex.: centro de custo fora da cópia)
+      ];
       return { line, status: 'valid', data, key, signature: values.join('\u0001'), errors: [], warnings };
     } catch (error) {
       if (error instanceof DomainError) {
@@ -717,7 +724,9 @@ export function createImportEngine({
 
       if (row.status !== 'invalid') {
         for (const warning of row.warnings ?? []) {
-          items.push({ line: row.line, column: warning.column, kind: 'warning', code: warning.code, message: FUTURE_ADMISSION_WARNING });
+          // Execuções gravadas antes do QA da C guardaram só o código (a admissão futura era o único aviso).
+          const message = warning.message ?? FUTURE_ADMISSION_WARNING;
+          items.push({ line: row.line, column: warning.column, kind: 'warning', code: warning.code, message });
         }
       }
     }

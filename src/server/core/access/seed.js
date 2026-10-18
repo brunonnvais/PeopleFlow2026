@@ -78,8 +78,8 @@ export const INITIAL_GRANTS = Object.freeze([
   // P-127 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (1.1-C; A7 "Dono: RH, com o DP"): o RH mantém o gestor por centro de custo, além
   // do ADMIN, que já mantinha (P-89); DP e Gestor de área veem. Outra pessoa do RH aprova (P-94).
   ...grants('ADMIN', 'cost-center-managers', ['view', 'edit'], 'P-89; P-127 (assunção)'),
-  ...grants('RH', 'cost-center-managers', ['view', 'edit'], 'A7; P-127 (assunção)'),
-  ...grants('DP', 'cost-center-managers', ['view'], 'A7; P-127 (assunção)'),
+  ...grants('RH', 'cost-center-managers', ['view', 'edit', 'export'], 'A7; P-127 (assunção)'),
+  ...grants('DP', 'cost-center-managers', ['view', 'export'], 'A7; P-127 (assunção)'),
   ...grants('GESTOR_AREA', 'cost-center-managers', ['view'], 'S7; P-127 (assunção)'),
   // b5 (L1 [DEF]: "O TI cria o login"): o ADMIN (TI) mantém os usuários; o RH e o DP não criam login.
   ...grants('ADMIN', 'users', ['view', 'create', 'edit'], 'L1'),

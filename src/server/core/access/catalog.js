@@ -57,7 +57,7 @@ export const MODULES = Object.freeze({
   'cost-center-managers': Object.freeze({
     label: 'Gestores de centro de custo',
     feature: 'F42',
-    actions: Object.freeze(['view', 'edit']),
+    actions: Object.freeze(['view', 'edit', 'export']), // QA da C: CSV só para quem exporta (RH e DP), como P-124/P-125
   }),
   // b7 (D56; P4): registro LGPD (base legal, retenção) e a trilha de acesso a dado restrito — parte da trilha (37).
   lgpd: Object.freeze({

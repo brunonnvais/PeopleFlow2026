@@ -134,8 +134,8 @@ test('B-TC-052 MySQL: etiqueta sem trilha (criada pela migração do vínculo) g
   await database.prisma.$executeRawUnsafe(statement); // de novo: não duplica (só etiqueta sem nenhuma linha)
   const history = await (await call(await login('rh.ficticio'), 'GET', `/api/cadastros-rh/etiquetas-regime/${id}/historico`)).json();
   assert.deepEqual(
-    [history.total, history.itens[0].operacao, history.itens[0].quem],
-    [1, 'Criado pela migração do vínculo', 'migração do vínculo (1.1-B)'],
+    [history.total, history.itens[0].operacao, history.itens[0].quem, history.itens[0].aplicadaPelaMigracao],
+    [1, 'Criado pela migração do vínculo', 'migração do vínculo (1.1-B)', true],
   );
   assert.deepEqual(
     history.itens[0].mudancas.map((change) => [change.campo, change.depois]),
@@ -152,7 +152,7 @@ test('B-TC-051 MySQL: regime do colaborador pela etiqueta — gravado como refer
   const [pj] = await query("SELECT `id` FROM `hr_records` WHERE `register` = 'regime-tags' AND `name` = 'PJ'");
   const create = async (n, regime) => {
     const body = {
-      ...payrollFields(n, { costCenter: 'FIC.01.001' }),
+      ...payrollFields(n, { costCenter: '01.001.001.001' }),
       matricula: `RG-${n}`,
       admissao: '2025-02-03',
       funcao: 'Conferente',

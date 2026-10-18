@@ -18,7 +18,7 @@ import { createAccessWorld } from '../../helpers/access-world.js';
 import { createApprovalWorld } from '../../helpers/approval-world.js';
 import { createApprovalQueueGate } from '../../../src/server/core/approvals/approval-queue-gate.js';
 import { historyItemBase } from '../../../src/server/core/audit/entity-history.js';
-import { fixedClock, sequentialIds, testRegimeTags } from '../../helpers/synthetic.js';
+import { fixedClock, sequentialIds, testRegimeTags, testCostCenters } from '../../helpers/synthetic.js';
 import { fictitiousCpf } from '../../helpers/collaborator-fixtures.js';
 
 const FIXTURE = readFileSync(new URL('../../fixtures/import/colaboradores-sinteticos.csv', import.meta.url), 'utf8');
@@ -74,6 +74,7 @@ async function setup(options = {}) {
     keyOf: collaboratorKey, // v2.4, D55
     unitRequired: false, // política de TESTE (P-34 em aberto)
     regimeTags: testRegimeTags, // 1.1-B (46)
+    costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
   });
   const engine = createImportEngine({
     layout: COLLABORATOR_LAYOUT,

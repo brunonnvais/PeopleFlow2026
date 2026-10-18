@@ -222,7 +222,7 @@ test('4. e o contrário: RH gera, DP confere; uma linha errada obriga a conferir
       dateCell(45383),
       'Conferente',
       'CLT',
-      'FIC.01.001',
+      '01.002.002.004',
       'Armazenagem',
       '1º turno',
     ];

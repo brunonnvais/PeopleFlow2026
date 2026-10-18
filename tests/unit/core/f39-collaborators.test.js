@@ -11,7 +11,7 @@ import {
 } from '../../../src/server/core/shared/errors.js';
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld } from '../../helpers/access-world.js';
-import { sequentialIds, testRegimeTags } from '../../helpers/synthetic.js';
+import { sequentialIds, testRegimeTags, testCostCenters } from '../../helpers/synthetic.js';
 import { fictitiousCpf, payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 
@@ -40,6 +40,7 @@ async function setup({ keyOf = KEY_BY_REGISTRATION, unitRequired = true, gate } 
     keyOf,
     unitRequired,
     regimeTags: testRegimeTags, // 1.1-B (46)
+    costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
   });
   return { world, store, service, dp: world.identity('dp') };
 }
@@ -75,7 +76,7 @@ test('F39-TC-002 DP cadastra: identidade técnica própria, campos normalizados,
       admissionDate: '2026-01-10',
       jobFunction: 'Operador de Empilhadeira',
       employmentType: 'CLT (teste)',
-      costCenter: 'FIC.01.001',
+      costCenter: '01.002.002.004',
       department: 'Armazenagem',
       shift: '1º turno',
       unit: 'Unidade Sintética A',
@@ -183,6 +184,7 @@ test('F39-TC-022 trocar o CPF exige "CPF do colaborador × ver" (P-83); os demai
     keyOf: collaboratorKey,
     unitRequired: false,
     regimeTags: testRegimeTags, // 1.1-B (46)
+    costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
   });
   const dp = world.identity('dp');
   const created = await service.register(dp, SYNTHETIC, 'c1');

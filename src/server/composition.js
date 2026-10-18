@@ -133,6 +133,7 @@ export function composeApp({ prisma, logger, config }) {
         audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
         transaction: context.transaction,
         regimeTags,
+        costCenters: () => costCenterStore.list(), // QA da C: o centro de custo vem da cópia
         ...policies,
       })
     : null;
@@ -179,6 +180,7 @@ export function composeApp({ prisma, logger, config }) {
     store: costCenterManagerStore,
     costCenters: () => costCenterStore.list(), // 1.1-C: só centro de custo ativo da cópia
     auditReader: createPrismaAuditStore(context),
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey), // QA da C
     users,
     authorizer,
     gate,

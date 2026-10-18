@@ -12,7 +12,11 @@ import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/pr
 import { composeApp } from '../../src/server/composition.js';
 import { createLogger } from '../../src/server/logger.js';
 import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
-import { fictitiousCollaborators, seedFictitiousCompanies } from '../../scripts/lib/fictitious-collaborators.js';
+import {
+  seedFictitiousCostCenterCopy,
+  fictitiousCollaborators,
+  seedFictitiousCompanies,
+} from '../../scripts/lib/fictitious-collaborators.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
 import { seedFictitiousRegimeTags } from '../../scripts/lib/fictitious-hr-registers.js';
 import { approveSent } from '../helpers/approval-http.js';
@@ -26,6 +30,7 @@ const payload = (folder) => ({
 
 before(async () => {
   database = await createTestDatabase();
+  await seedFictitiousCostCenterCopy({ prisma: database.prisma, environment: 'test' }); // QA da C: o cadastro escolhe da cópia
   await seedFictitiousRegimeTags({ prisma: database.prisma, environment: 'test' }); // 1.1-B (46): PJ e Terceiro
   const context = createPrismaContext(database.prisma);
   await seedFictitiousUsers({
