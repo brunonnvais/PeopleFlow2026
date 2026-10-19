@@ -19,8 +19,9 @@ export class ValidationError extends DomainError {}
 
 /** Acesso negado. A mensagem é sempre a mesma: não revela se o registro existe nem por que foi negado. */
 export class AccessDeniedError extends DomainError {
-  constructor() {
-    super('access-denied', 'Você não tem permissão para esta ação.');
+  /** @param {string} [message] motivo mais preciso (ex.: quem gerou o pedido não aprova, D51) */
+  constructor(message = 'Você não tem permissão para esta ação.') {
+    super('access-denied', message);
   }
 }
 

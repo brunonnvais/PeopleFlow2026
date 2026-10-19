@@ -141,7 +141,7 @@ export const HR_REGISTERS = Object.freeze({
     gender: 'm',
     module: 'effect-types',
     feature: '44',
-    note: 'Por enquanto só nome, descrição e situação ([DEF]). Os campos de efeito (falta, VA/VT, férias, compensação) esperam a P-123. A emenda não passa pelo Jurídico (decisão do Tadeu, 19/10).',
+    note: 'Por enquanto só nome, descrição e situação. Os campos do efeito (gera falta, desconta VA/VT, debita férias, exige compensação) foram confirmados pelo Tadeu em 19/10 (P-123), sem o Jurídico, e entram com a emenda de feriados (45), no pacote do teste de 09/11.',
     parse(input) {
       const errors = [];
       const name = requiredName(input.nome, errors);

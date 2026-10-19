@@ -15,6 +15,19 @@ const API = '/api/cargos';
 const LABEL = 'cargos';
 const LEVELS = ['Júnior', 'Pleno', 'Sênior'];
 const SENT = 'Enviado para aprovação (outra pessoa do RH). A lista só muda depois de aprovada.';
+/** P-132: mudança de salário só é decidida por quem tem "Salário × ver". */
+const SENT_SALARY = 'Enviado para aprovação (outra pessoa do RH com permissão "Salário × ver"). A lista só muda depois de aprovada.';
+const WHO = 'Quem aprova: outra pessoa do RH (P-131).';
+const WHO_SALARY = 'Quem aprova: outra pessoa do RH com permissão "Salário × ver" (P-132), porque o salário praticado muda.';
+/** O mesmo valor que o servidor lê ("4.500,00", "4500.5", "R$ 4.500"); vazio = sem salário; texto inválido = muda (o servidor recusa). */
+function moneyOf(text) {
+  let value = String(text ?? '')
+    .replace(/R\$/i, '')
+    .replace(/\s/g, '');
+  if (value === '') return null;
+  if (value.includes(',')) value = value.replaceAll('.', '').replace(',', '.');
+  return /^\d+(\.\d{1,2})?$/.test(value) ? Number(value) : Number.NaN;
+}
 const UNCHANGED = 'Nenhuma alteração para enviar.';
 const SALARY_NOTE = 'O salário praticado só aparece para quem tem a permissão "Salário × ver"; cada visualização fica registrada.';
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
@@ -132,8 +145,19 @@ export function jobTitleFormPage(id, { user, navigate }) {
     };
     controls.nivel.value = item.nivel ?? '';
     const save = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Enviar para aprovação']);
+    // O aviso diz quem aprova de verdade: se o salário muda, só quem tem "Salário × ver" decide (P-132).
+    const salaryChanges = () => seesSalary && moneyOf(controls.salario.value) !== (item.salario ?? null);
+    let notice = d10Notice(user?.d10, salaryChanges() ? WHO_SALARY : WHO);
+    if (seesSalary) {
+      controls.salario.addEventListener('input', () => {
+        const next = d10Notice(user?.d10, salaryChanges() ? WHO_SALARY : WHO);
+        notice.replaceWith(next);
+        notice = next;
+      });
+    }
+
     const form = el('form', { class: 'pf-form', novalidate: '' }, [
-      d10Notice(user?.d10, 'Quem aprova: outra pessoa do RH (P-131).'),
+      notice,
       region.node,
       field('pf-cargo-departamento', 'Departamento', controls.departamento),
       field('pf-cargo-nome', 'Cargo', controls.cargo),
@@ -161,11 +185,12 @@ export function jobTitleFormPage(id, { user, navigate }) {
       region.clear();
       save.disabled = true;
       const values = Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value]));
+      const sentMessage = salaryChanges() ? SENT_SALARY : SENT;
       const { status: code, body: result } = id
         ? await requestJson('PUT', `${API}/${encodeURIComponent(id)}`, { ...values, versao: item.versao })
         : await requestJson('POST', API, values);
       save.disabled = false;
-      if (code === 202) return navigate(BASE, { notice: SENT });
+      if (code === 202) return navigate(BASE, { notice: sentMessage });
       if (code === 200) return navigate(id ? `${BASE}/${encodeURIComponent(id)}` : BASE, { notice: UNCHANGED });
       if (code === 400 && result?.erros?.length) {
         region.fieldErrors({

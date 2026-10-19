@@ -64,7 +64,11 @@ test('B1-TC-002 quem gerou não aprova nem reprova (D51), mesmo tendo a permiss�
   await env.world.store.addGrant({ profileId: env.world.profileIds.get('DP'), module: 'approvals-hr', action: 'approve' });
   const id = await submit(() => env.collaborators.update(env.as('dp'), 'c1', { name: 'Outro Nome' }, 1, 'c'));
   for (const decision of ['approve', 'reject']) {
-    await assert.rejects(env.approvals.decide(env.as('dp'), id, { decision, reason: 'x', expectedVersion: 1 }, 'c'), AccessDeniedError);
+    // QA do F8b: o motivo aparece (antes, o erro genérico de permissão).
+    await assert.rejects(env.approvals.decide(env.as('dp'), id, { decision, reason: 'x', expectedVersion: 1 }, 'c'), {
+      code: 'access-denied',
+      message: 'Quem gerou o pedido não pode aprová-lo (D51).',
+    });
   }
 
   assert.equal((await env.approvals.get(env.as('dp'), id)).canDecide, false);

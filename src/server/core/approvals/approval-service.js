@@ -291,7 +291,8 @@ export function createApprovalService({
         throw new ValidationError('already-decided', 'Este pedido já foi decidido.');
       }
 
-      // D51: quem gerou não aprova nem reprova o próprio pedido — 403, mesmo pela API.
+      // D51: quem gerou não aprova nem reprova o próprio pedido — 403, mesmo pela API, com o motivo (QA do F8b).
+      if (request.requestedBy === identity.userId) throw new AccessDeniedError('Quem gerou o pedido não pode aprová-lo (D51).');
       const mine = await decidableSteps(identity, request);
       if (mine.length === 0) throw new AccessDeniedError();
       if (decision !== 'approve' && decision !== 'reject') {

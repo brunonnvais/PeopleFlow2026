@@ -51,6 +51,7 @@ async function approveAs(browser, testInfo, who) {
 
 const row = (page) => page.locator('.pf-grid-table tbody tr', { hasText: JOB });
 const SENT = 'Enviado para aprovação (outra pessoa do RH). A lista só muda depois de aprovada.';
+const SENT_SALARY = 'Enviado para aprovação (outra pessoa do RH com permissão "Salário × ver"). A lista só muda depois de aprovada.'; // P-132
 
 test('1. o RH (sem "Salário × ver") cadastra o cargo sem salário e não vê a coluna; outro RH aprova', async ({
   page,
@@ -92,8 +93,11 @@ test('2. o rh2 (com "Salário × ver") informa o salário; o RH lê "valor restr
       .click();
     await rh2.page.getByRole('link', { name: 'Alterar' }).click();
     await rh2.page.getByLabel('Salário praticado (opcional)').fill('4.500,00');
+    await expect(
+      rh2.page.getByText('Quem aprova: outra pessoa do RH com permissão "Salário × ver" (P-132), porque o salário praticado muda.'),
+    ).toBeVisible();
     await rh2.page.getByRole('button', { name: 'Enviar para aprovação' }).click();
-    await expect(rh2.page.locator('.pf-flash')).toHaveText(SENT);
+    await expect(rh2.page.locator('.pf-flash')).toHaveText(SENT_SALARY);
 
     // O RH abre o pedido (o número vem das solicitações do rh2: o pedido não está na fila de quem não pode decidi-lo).
     const id = await rh2.page.evaluate(async (wanted) => {
