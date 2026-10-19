@@ -194,6 +194,11 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toContainText(`Desligar ${created.name} (matrícula ${created.registration})?`);
     await expect(dialog.locator('.pf-d10')).toContainText('só vale depois de aprovada');
+    // QA da A1 (a): no diálogo, a regra do desligamento (não a do cadastro).
+    await expect(dialog.locator('.pf-d10')).toContainText(
+      'Desligamento: o gestor do centro de custo e o RH aprovam (sem gestor, só o RH).',
+    );
+    await expect(dialog.locator('.pf-d10')).not.toContainText('Cargo (função)');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(open).toBeFocused();
@@ -208,9 +213,22 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
       await page.reload();
       await expect(page.locator('.pf-details')).toContainText('Desligado');
       await expect(page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' })).toHaveCount(0);
-      // O RH, que edita o cadastro, vê a situação travada (readmissão: P-37).
+      // QA da A1 (d): o RH, que edita o cadastro, não vê "Editar"; o endereço direto e a API recusam (409).
+      await rh.page.goto(`/colaboradores/${created.id}`);
+      await expect(rh.page.locator('.pf-details')).toContainText('Desligado');
+      await expect(rh.page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
       await rh.page.goto(`/colaboradores/${created.id}/editar`);
-      await expect(rh.page.getByText('Desligado (a readmissão depende de decisão — P-37)')).toBeVisible();
+      await expect(rh.page.getByText('Colaborador desligado não pode ser alterado.')).toBeVisible();
+      const refused = await rh.page.evaluate(async (id) => {
+        const current = await (await fetch(`/api/colaboradores/${id}`)).json();
+        const response = await fetch(`/api/colaboradores/${id}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ turno: 'Noturno', versao: current.versao }),
+        });
+        return { status: response.status, error: (await response.json()).error };
+      }, created.id);
+      expect(refused).toEqual({ status: 409, error: 'Colaborador desligado não pode ser alterado.' });
     } finally {
       await rh.close();
     }

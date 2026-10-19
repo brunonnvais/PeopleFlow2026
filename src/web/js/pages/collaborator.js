@@ -48,8 +48,7 @@ const STATUS_LABELS = Object.freeze({ ativo: 'Ativo', afastado: 'Afastado', desl
 const SAVED = 'Alteração gravada e registrada na auditoria.';
 /** b1 (A2; A3 e P-89 a P-91 provisórios): quem aprova as alterações do cadastro. */
 // 1.1-A1 (T-11, Q-T1; P-134): o RH cadastra e altera; o DP aprova o resto. O DP desliga; o gestor e o RH aprovam.
-const APPROVAL_RULE =
-  'Cargo (função) e centro de custo: o gestor do centro de custo (sem gestor, o DP). Os demais dados: o DP. Quem gerou não aprova.';
+const APPROVAL_RULE = 'Cargo (função) e centro de custo: o gestor do centro de custo (sem gestor, o DP). Os demais dados: o DP.';
 const TERMINATION_RULE = 'Desligamento: o gestor do centro de custo e o RH aprovam (sem gestor, só o RH).';
 const SENT = 'Enviado para aprovação. O cadastro só muda depois de aprovado.';
 const formatDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
@@ -146,7 +145,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
     const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-desligar-titulo' }, [
       el('h2', { id: 'pf-desligar-titulo' }, [`Desligar ${data.nome ?? 'o colaborador'} (matrícula ${data.matricula})?`]),
       el('p', {}, ['A situação passa a "Desligado". Nesta fase não há data nem motivo do desligamento (P-38).']),
-      d10Notice(user?.d10, APPROVAL_RULE),
+      d10Notice(user?.d10, TERMINATION_RULE),
       message,
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
@@ -214,6 +213,12 @@ export function collaboratorFormPage(id, { user, navigate }) {
     const { status, body } = await requestJson('GET', `/api/colaboradores/${encodeURIComponent(id)}`);
     if (status !== 200) {
       container.replaceChildren(errorState(status, body, user));
+      return;
+    }
+
+    // QA da A1 (d): desligado não é alterado (o servidor recusa com 409; reativação: P-138).
+    if (body.situacao === 'desligado') {
+      container.replaceChildren(stateView('denied', 'Colaborador desligado não pode ser alterado.', [wayBack(user)]));
       return;
     }
 
@@ -317,27 +322,18 @@ export function collaboratorFormPage(id, { user, navigate }) {
       );
     }
 
-    // Situação: ativo ou afastado (desligar é ação própria). Um desligado mantém a situação (readmissão: P-37).
+    // Situação: ativo ou afastado (desligar é ação própria; desligado não chega aqui — QA da A1, d).
     const statusId = 'pf-campo-situacao';
-    let statusControl;
-    if (values.situacao === 'desligado') {
-      statusControl = el('p', { id: statusId, class: 'pf-field-static' }, ['Desligado (a readmissão depende de decisão — P-37)']);
-    } else {
-      statusControl = el('select', { id: statusId, name: 'situacao', 'aria-describedby': `${statusId}-erro` }, [
-        el('option', { value: 'ativo' }, ['Ativo']),
-        el('option', { value: 'afastado' }, ['Afastado']),
-      ]);
-      statusControl.value = values.situacao ?? 'ativo';
-      inputs.situacao = statusControl;
-    }
+    const statusControl = el('select', { id: statusId, name: 'situacao', 'aria-describedby': `${statusId}-erro` }, [
+      el('option', { value: 'ativo' }, ['Ativo']),
+      el('option', { value: 'afastado' }, ['Afastado']),
+    ]);
+    statusControl.value = values.situacao ?? 'ativo';
+    inputs.situacao = statusControl;
 
     form.append(
       el('div', { class: 'pf-field' }, [
-        el(
-          values.situacao === 'desligado' ? 'span' : 'label',
-          values.situacao === 'desligado' ? { class: 'pf-field-label' } : { for: statusId },
-          ['Situação'],
-        ),
+        el('label', { for: statusId }, ['Situação']),
         statusControl,
         el('p', { id: `${statusId}-erro`, class: 'pf-field-error', hidden: '' }),
       ]),

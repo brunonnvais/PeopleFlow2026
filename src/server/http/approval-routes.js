@@ -9,7 +9,14 @@
 // - PUT  /api/gestores-centro-custo { centroCusto, usuario, versao }   define/troca (vira pedido: 202)
 // - POST /api/gestores-centro-custo/retirar { centroCusto, versao }   retira (vira pedido: 202)
 import express from 'express';
-import { AccessDeniedError, ConcurrencyError, NotFoundError, PendingDecisionError, ValidationError } from '../core/shared/errors.js';
+import {
+  AccessDeniedError,
+  ConcurrencyError,
+  NotFoundError,
+  PendingDecisionError,
+  StateConflictError,
+  ValidationError,
+} from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { CPF_PERMISSION } from '../core/collaborators/collaborator-grid.js';
 import { presentChanges, presentSteps, statusLabel, OPERATION_LABELS } from '../core/approvals/approval-presenter.js';
@@ -66,6 +73,8 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
       sendJson(response, 404, { error: 'Pedido não encontrado.' });
     } else if (error instanceof ConcurrencyError) {
       sendJson(response, 409, { error: error.message, codigo: 'conflito' });
+    } else if (error instanceof StateConflictError) {
+      sendJson(response, 409, { error: error.message, codigo: error.code });
     } else if (error instanceof PendingDecisionError) {
       sendJson(response, 422, { error: error.message, pergunta: error.details.question ?? null });
     } else if (error instanceof ExportTooLargeError) {

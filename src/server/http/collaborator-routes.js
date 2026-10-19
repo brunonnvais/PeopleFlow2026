@@ -14,6 +14,7 @@ import {
   AccessDeniedError,
   ChangeNotApprovedError,
   ConcurrencyError,
+  StateConflictError,
   NotFoundError,
   PendingDecisionError,
   ValidationError,
@@ -183,6 +184,8 @@ export function createCollaboratorRoutes({
       sendJson(response, 404, { error: 'Colaborador não encontrado.' });
     } else if (error instanceof ConcurrencyError) {
       sendJson(response, 409, { error: error.message, codigo: 'conflito' });
+    } else if (error instanceof StateConflictError) {
+      sendJson(response, 409, { error: error.message, codigo: error.code });
     } else if (error instanceof ChangeNotApprovedError) {
       // D10: o portão não autorizou a gravação (fora de desenvolvimento/teste). Nada foi gravado.
       sendJson(response, 409, {

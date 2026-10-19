@@ -260,7 +260,7 @@ export function importPreviewPage(id, { user, navigate }) {
       el('h2', { id: 'pf-carga-titulo' }, ['Carga']),
       el('p', { class: 'pf-d10', role: 'note' }, [
         `Sem erros: ${data.totais.novas} colaboradores novos. Ao enviar, o sistema sorteia 20% das linhas novas de cada empresa para a conferência contra o relatório de origem. `,
-        'Quem confere e aprova é outra pessoa com "Importador — aprovar" (a Meire gera e a Ivonilda aprova, e o contrário). Só depois da aprovação a carga é gravada, inteira.',
+        'Quem confere e aprova é outra pessoa com "Importador — aprovar" (o RH envia; o DP confere a amostra e aprova a carga). Só depois da aprovação a carga é gravada, inteira.',
       ]),
       status.node,
       send,

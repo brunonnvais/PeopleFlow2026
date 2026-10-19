@@ -4,7 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { assertEditTransition, assertInitialStatus, buildCollaboratorData, CLT, COLLABORATOR_FIELDS } from './collaborator.js';
 import { CPF_PERMISSION } from './collaborator-grid.js';
 import { applyChange } from '../shared/apply-change.js';
-import { ConcurrencyError, NotFoundError, ValidationError, requirePolicy } from '../shared/errors.js';
+import { ConcurrencyError, NotFoundError, StateConflictError, ValidationError, requirePolicy } from '../shared/errors.js';
+
+/** QA da A1 (d): mensagem da recusa (409). */
+export const TERMINATED_MESSAGE = 'Colaborador desligado não pode ser alterado.';
 import { caseInsensitiveKey } from '../shared/values.js';
 
 const MODULE = 'collaborators';
@@ -225,6 +228,12 @@ export function createCollaboratorService({
     async update(identity, id, changes, expectedVersion, correlationId, { approval } = {}) {
       await authorizer.ensure(identity, MODULE, 'edit');
       const before = await requireCollaborator(id);
+      // QA da A1 (d): desligado não é alterado — nem por um pedido feito antes do desligamento e aprovado depois (a
+      // aprovação repete este caso de uso). Reativação: P-138.
+      if (before.status === 'terminated') {
+        throw new StateConflictError('terminated-collaborator', TERMINATED_MESSAGE);
+      }
+
       if (before.version !== expectedVersion) {
         throw new ConcurrencyError();
       }

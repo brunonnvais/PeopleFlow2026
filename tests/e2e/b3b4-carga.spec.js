@@ -1,7 +1,7 @@
 // b3 + b4 — Importador lendo Excel e a carga inicial no navegador real (Edge), servidor real (PF_ENV=test) e banco de
 // TESTE pf_test_e2e. Roteiro de QA: planilha com as regras do CSV (fórmula, mesclagem, data como número do Excel); tudo ou
-// nada; amostra de 20% por empresa com quem conferiu cada linha; linha errada → conferir tudo; quem gerou não aprova (DP
-// gera e RH aprova, e o contrário); "Carga inicial" no histórico; reenviar não duplica. Só arquivos FICTÍCIOS (exemplos do
+// nada; amostra de 20% por empresa com quem conferiu cada linha; linha errada → conferir tudo; quem gerou não aprova (o RH
+// envia, o DP confere e aprova — 1.1-A1); "Carga inicial" no histórico; reenviar não duplica. Só arquivos FICTÍCIOS (exemplos do
 // projeto e uma planilha montada no teste, matrículas E2E-B4-…), apagados no fim. Sem retry.
 import { test, expect } from '@playwright/test';
 import { importSamples } from '../../scripts/lib/import-samples.js';

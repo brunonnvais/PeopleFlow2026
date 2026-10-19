@@ -9,7 +9,7 @@
 //     inativo ou gestor = quem gerou → a etapa vai para o RH (A3 [PROPOSTA], provisória).
 //   - hr: quem tem "Aprovações (RH) × aprovar" (A2: "o resto").
 //   - access: quem tem "Aprovações de acesso sensível × aprovar" (S5, S9; P-93).
-//   - load: quem tem "Importador × aprovar" (b4: carga inicial, C6/C7 — Meire gera e Ivonilda aprova, e o contrário).
+//   - load: quem tem "Importador × aprovar" (b4: carga inicial, C6/C7; 1.1-A1: o RH envia, o DP confere e aprova).
 // Quem gerou NUNCA aprova (D51), nem pela API. Uma pendência por registro (P-92): a segunda espera a decisão da primeira.
 import { randomUUID } from 'node:crypto';
 import { AccessDeniedError, NotFoundError, PendingChangeExistsError, ValidationError } from '../shared/errors.js';

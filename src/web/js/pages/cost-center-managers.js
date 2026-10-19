@@ -35,8 +35,8 @@ export function costCenterManagersPage({ user, takeFlash }) {
 
   const status = createStatusRegion({ notice: takeFlash() });
   const intro = el('p', { class: 'pf-muted' }, [
-    'O gestor do centro de custo aprova desligamento, cargo e centro de custo dos colaboradores desse centro de custo; sem gestor, ',
-    'o RH aprova. A lista mostra todos os centros de custo ativos da cópia dos centros de custo. Abra a linha para definir, ',
+    'O gestor do centro de custo aprova cargo, centro de custo e desligamento dos colaboradores desse centro de custo (o ',
+    'desligamento também passa pelo RH). Sem gestor, cargo e centro de custo vão ao DP, e o desligamento, só ao RH. A lista mostra todos os centros de custo ativos da cópia dos centros de custo. Abra a linha para definir, ',
     'trocar ou retirar o gestor e ver o histórico.',
   ]);
   const grid = createGrid({

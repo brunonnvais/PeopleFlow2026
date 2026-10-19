@@ -126,7 +126,7 @@ test('F39-TC-053 só o RH cadastra/altera e só o DP desliga; sem sessão 401; o
   );
 });
 
-test('F39-TC-054 editar com versão; versão desatualizada 409; ativo ↔ afastado; readmissão bloqueada (P-37)', async () => {
+test('F39-TC-054 editar com versão; versão desatualizada 409; ativo ↔ afastado; desligado não é alterado (409, QA da A1 d)', async () => {
   await withCollaboratorServer(
     async ({ send }) => {
       const first = await send('PUT', '/api/colaboradores/c1', 'rh', { funcao: 'Operador', situacao: 'afastado', versao: 1 });
@@ -143,15 +143,25 @@ test('F39-TC-054 editar com versão; versão desatualizada 409; ativo ↔ afasta
       assert.equal((await send('PUT', '/api/colaboradores/c1', 'rh', { situacao: 'desligado', versao: 2 })).status, 400); // use "desligar"
 
       assert.equal((await send('POST', '/api/colaboradores/c3/desligar', 'dp', { versao: 1 })).status, 200);
-      const readmit = await send('PUT', '/api/colaboradores/c3', 'rh', { situacao: 'ativo', versao: 2 });
-      assert.equal(readmit.status, 422);
-      assert.equal((await readmit.json()).pergunta, 'P-37');
+      for (const body of [
+        { situacao: 'ativo', versao: 2 },
+        { turno: 'Noturno', versao: 2 },
+      ]) {
+        const refused = await send('PUT', '/api/colaboradores/c3', 'rh', body);
+        assert.equal(refused.status, 409);
+        assert.deepEqual(await refused.json(), {
+          error: 'Colaborador desligado não pode ser alterado.',
+          codigo: 'terminated-collaborator',
+        });
+      }
+
+      assert.equal((await (await send('GET', '/api/colaboradores/c3', 'rh')).json()).podeEditar, false); // a tela esconde "Editar"
     },
     { writable: true },
   );
 });
 
-test('F39-TC-055 desligar: vira desligado; repetir é recusado; corrigir outros campos do desligado é permitido (P-61)', async () => {
+test('F39-TC-055 desligar: vira desligado; repetir é recusado; corrigir outros campos do desligado é recusado (P-61 substituída, QA da A1 d)', async () => {
   await withCollaboratorServer(
     async ({ send }) => {
       const done = await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 });
@@ -159,11 +169,8 @@ test('F39-TC-055 desligar: vira desligado; repetir é recusado; corrigir outros 
       assert.equal((await done.json()).situacao, 'desligado');
       assert.equal((await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 2 })).status, 400);
       const fix = await send('PUT', '/api/colaboradores/c1', 'rh', { funcao: 'Função corrigida', situacao: 'desligado', versao: 2 });
-      assert.equal(fix.status, 200);
-      assert.deepEqual((({ funcao, situacao }) => ({ funcao, situacao }))(await fix.json()), {
-        funcao: 'Função corrigida',
-        situacao: 'desligado',
-      });
+      assert.equal(fix.status, 409);
+      assert.equal((await fix.json()).error, 'Colaborador desligado não pode ser alterado.');
     },
     { writable: true },
   );

@@ -36,6 +36,9 @@ export class ConcurrencyError extends DomainError {
   }
 }
 
+/** A situação atual do registro não permite a operação (ex.: alterar colaborador desligado). A API responde 409 com a mensagem. */
+export class StateConflictError extends DomainError {}
+
 export class NotFoundError extends DomainError {
   constructor() {
     super('not-found', 'Registro não encontrado.');

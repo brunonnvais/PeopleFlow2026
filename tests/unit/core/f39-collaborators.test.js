@@ -8,6 +8,7 @@ import {
   ChangeNotApprovedError,
   ConcurrencyError,
   PendingDecisionError,
+  StateConflictError,
 } from '../../../src/server/core/shared/errors.js';
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld } from '../../helpers/access-world.js';
@@ -208,15 +209,21 @@ test('F39-TC-007 situação: ativo ↔ afastado pela edição; desligar só pela
   await assert.rejects(service.terminate(dp, created.id, 4, 'c6'), { code: 'already-terminated' });
 });
 
-test('F39-TC-008 readmissão e cadastro já desligado ficam pendentes de decisão (P-37), sem regra inventada', async () => {
+test('F39-TC-008 desligado não é alterado (QA da A1, d; reativação: P-138); cadastro já desligado pendente (P-37)', async () => {
   const { service, rh, dp } = await setup();
   const created = await service.register(rh, SYNTHETIC, 'c1');
   await service.terminate(dp, created.id, 1, 'c2');
-  await assert.rejects(service.update(rh, created.id, { status: 'active' }, 2, 'c3'), (error) => {
-    assert.ok(error instanceof PendingDecisionError);
-    assert.equal(error.details.question, 'P-37');
-    return true;
-  });
+  for (const changes of [{ status: 'active' }, { shift: 'Noturno' }]) {
+    await assert.rejects(service.update(rh, created.id, changes, 2, 'c3'), (error) => {
+      assert.ok(error instanceof StateConflictError);
+      assert.equal(error.message, 'Colaborador desligado não pode ser alterado.');
+      return true;
+    });
+  }
+
+  // A recusa vem antes da versão: um pedido antigo (versão de antes do desligamento) aprovado depois também é recusado.
+  await assert.rejects(service.update(rh, created.id, { shift: 'Noturno' }, 1, 'c3b'), StateConflictError);
+  assert.equal((await service.get(rh, created.id)).status, 'terminated');
   await assert.rejects(service.register(rh, { ...SYNTHETIC, registration: 'T-0002', status: 'terminated' }, 'c4'), {
     code: 'initial-terminated-pending',
   });
