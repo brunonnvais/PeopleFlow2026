@@ -55,11 +55,11 @@ const sessionCookie = (response) =>
     .find((cookie) => cookie.startsWith('__Host-pf_session='))
     ?.split(';')[0];
 
-test('DEV-USERS-TC-001 o seed é idempotente: 6 grupos oficiais + o grupo de teste de salário (F8-g) e 7 usuários (dois do RH, P-125); o rh2 também no de salário', async () => {
+test('DEV-USERS-TC-001 o seed é idempotente: 6 grupos oficiais + o grupo de teste de salário (F8-g) e 8 usuários (três do RH, P-125/P-132); o rh2 e o rh3 também no de salário', async () => {
   const [profiles] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM profiles');
   const [users] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM users');
   const [links] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM user_profiles');
-  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [7, 7, 8]);
+  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [7, 8, 10]);
 });
 
 for (const { login, profile, extraGroups = [] } of FICTITIOUS_USERS) {

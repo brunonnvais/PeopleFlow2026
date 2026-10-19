@@ -9,6 +9,8 @@ export const FICTITIOUS_USERS = Object.freeze([
   // 1.1-B (P-125): alteração nos cadastros do RH é aprovada por OUTRA pessoa do RH — sem um segundo RH, nada seria aprovado.
   // 1.1-F8 (F8-g): o rh2 também está no grupo de TESTE com "Salário × ver" — o QA vê o salário com ele e o esconde com o rh.
   Object.freeze({ login: 'rh2.ficticio', profile: 'RH', extraGroups: Object.freeze(['SALARIO_TESTE']) }),
+  // 1.1-F8b (P-132): mudança de salário só é decidida por quem vê salário, e quem pede não aprova — um segundo RH com salário.
+  Object.freeze({ login: 'rh3.ficticio', profile: 'RH', extraGroups: Object.freeze(['SALARIO_TESTE']) }),
   Object.freeze({ login: 'dp.ficticio', profile: 'DP' }),
   Object.freeze({ login: 'gestor.ficticio', profile: 'GESTOR' }),
   Object.freeze({ login: 'diretoria.ficticio', profile: 'DIRETORIA' }),

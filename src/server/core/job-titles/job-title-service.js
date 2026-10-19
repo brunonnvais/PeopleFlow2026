@@ -17,6 +17,7 @@ import {
   JOB_TITLE_REGISTER as REGISTER,
   NO_LEVEL,
   SALARY_PERMISSION,
+  SALARY_STEP,
   jobTitleKey,
   jobTitleSnapshot,
   parseJobTitle,
@@ -117,7 +118,11 @@ export function createJobTitleService({
         correlationId,
         approval,
         sensitiveFields: ['salary'], // mascarado na leitura da trilha para quem não vê salário
-        proposal: { ...proposal, routing: { steps: [{ kind: 'hr' }] } }, // P-131: outra pessoa do RH aprova
+        // P-131: outra pessoa do RH aprova; P-132: se o salário muda, só quem tem "Salário × ver".
+        proposal: {
+          ...proposal,
+          routing: { steps: [(proposal.before?.salary ?? null) !== (proposal.after?.salary ?? null) ? SALARY_STEP : { kind: 'hr' }] },
+        },
       },
       persist,
     );
@@ -224,7 +229,8 @@ export function createJobTitleService({
       const result = await historyService.history(identity, id, page);
       if (await canSeeSalary(identity)) {
         const shown = result.itens.filter((item) => salaryShownIn(item.mudancas)).length;
-        await recordSalaryView(identity, WHERE.history, shown, correlationId, { entityId: id });
+        const record = await store.get(id); // QA do F8: a trilha mostra o nome do cargo, não o id
+        await recordSalaryView(identity, WHERE.history, shown, correlationId, { entityId: id, label: record ? labelOf(record) : null });
       }
 
       return result;

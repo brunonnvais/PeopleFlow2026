@@ -83,8 +83,16 @@ export function createApprovalService({
       const step =
         wanted.kind === 'manager'
           ? await managerStep(wanted.costCenter, requestedBy)
-          : { kind: wanted.kind, label: STEP_LABELS[wanted.kind] ?? wanted.kind };
-      const sameAs = (other) => other.kind === step.kind && (step.kind !== 'manager' || other.approverUserId === step.approverUserId);
+          : {
+              kind: wanted.kind,
+              label: wanted.label ?? STEP_LABELS[wanted.kind] ?? wanted.kind,
+              // 1.1-F8b (P-132): permissão a mais para decidir a etapa (ex.: "Salário × ver" na mudança de salário).
+              ...(wanted.requires ? { requires: { ...wanted.requires } } : {}),
+            };
+      const sameAs = (other) =>
+        other.kind === step.kind &&
+        (step.kind !== 'manager' || other.approverUserId === step.approverUserId) &&
+        JSON.stringify(other.requires ?? null) === JSON.stringify(step.requires ?? null);
       if (!steps.some(sameAs)) steps.push({ ...step, decision: null, decidedBy: null, decidedByLogin: null, decidedAt: null });
     }
 
@@ -95,12 +103,31 @@ export function createApprovalService({
     return steps;
   }
 
-  /** Esta identidade pode decidir esta etapa agora? */
-  async function canDecideStep(identity, step) {
-    if (step.decision !== null) return false;
+  /** Tem a permissão do tipo de etapa (sem contar a permissão a mais)? Basta para VER o pedido. */
+  async function isEligible(identity, step) {
     if (step.kind === 'manager') return step.approverUserId === identity.userId;
     const permission = STEP_PERMISSIONS[step.kind];
     return permission ? authorizer.can(identity, permission.module, permission.action) : false;
+  }
+
+  /** Esta identidade pode decidir esta etapa agora? (inclui a permissão a mais da etapa, P-132) */
+  async function canDecideStep(identity, step) {
+    if (step.decision !== null) return false;
+    if (!(await isEligible(identity, step))) return false;
+    return step.requires ? authorizer.can(identity, step.requires.module, step.requires.action) : true;
+  }
+
+  /** Avisos das etapas pendentes que a identidade veria decidir, mas não pode por falta da permissão a mais. */
+  async function waitingNotes(identity, request) {
+    if (request.status !== 'pending' || request.requestedBy === identity.userId) return [];
+    const notes = [];
+    for (const step of request.steps) {
+      if (step.decision === null && step.requires && (await isEligible(identity, step)) && !(await canDecideStep(identity, step))) {
+        notes.push(step.requires.waiting);
+      }
+    }
+
+    return notes;
   }
 
   /** Etapas pendentes que a identidade pode decidir (nenhuma se foi ela quem gerou — D51). */
@@ -131,7 +158,8 @@ export function createApprovalService({
     if (request.requestedBy === identity.userId) return true;
     if (request.steps.some((step) => step.decidedBy === identity.userId)) return true;
     for (const step of request.steps) {
-      if (step.kind === 'manager' ? step.approverUserId === identity.userId : await canDecideStep(identity, { ...step, decision: null })) {
+      // P-132: quem é da etapa sem a permissão a mais VÊ o pedido (com o aviso), mas não decide.
+      if (await isEligible(identity, step)) {
         return true;
       }
     }
@@ -241,6 +269,7 @@ export function createApprovalService({
         request,
         canDecide: (await decidableSteps(identity, request)).length > 0,
         isRequester: request.requestedBy === identity.userId,
+        waiting: await waitingNotes(identity, request),
       };
     },
 

@@ -128,7 +128,7 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
   }
 
   async function detailBody(identity, id) {
-    const { request, canDecide, isRequester } = await approvals.get(identity, id);
+    const { request, canDecide, isRequester, waiting = [] } = await approvals.get(identity, id);
     const viewer = {
       canSeeCpf: await authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action),
       canSeeSalary: await authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action), // 1.1-F8
@@ -148,6 +148,7 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
       versao: request.version,
       podeDecidir: canDecide,
       souSolicitante: isRequester,
+      aguarda: waiting.length > 0 ? waiting.join(' ') : null, // P-132: ex.: "Aguarda decisão de quem pode ver salário."
       modulo: request.module,
       // Registro alterado (ou criado, depois de aprovado): a tela leva a ele (ex.: o colaborador ou o grupo).
       registro: request.result?.entityId ?? request.entityId ?? null,

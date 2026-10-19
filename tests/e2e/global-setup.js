@@ -83,6 +83,10 @@ export default async function globalSetup() {
     });
     await access.addGrant({ profileId: salaryGroup, module: 'salary', action: 'view' });
     await access.saveUser({ id: ids.RH2, active: true, profileIds: [profileIds.get('RH'), salaryGroup] });
+    // 1.1-F8b (P-132): um segundo RH com salário decide as mudanças de salário pedidas pelo e2e.rh2.
+    ids.RH3 = randomUUID();
+    await access.saveUser({ id: ids.RH3, active: true, profileIds: [profileIds.get('RH'), salaryGroup] });
+    await credentials.setCredentials(ids.RH3, 'e2e.rh3', hash);
     await credentials.setCredentials(ids.RH2, 'e2e.rh2', hash);
 
     process.env.PF_E2E_LOGIN = 'e2e.dp';

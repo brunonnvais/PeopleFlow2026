@@ -26,6 +26,8 @@ async function setup() {
   await env.world.store.addGrant({ profileId: salaryGroup, module: 'salary', action: 'view' });
   const rh2 = await env.world.store.getUser('u-rh2');
   await env.world.store.saveUser({ ...rh2, profileIds: [...rh2.profileIds, salaryGroup] });
+  // P-132: um terceiro RH, também com salário, decide as mudanças de salário pedidas pelo rh2.
+  await env.world.store.saveUser({ id: 'u-rh3', active: true, profileIds: [...rh2.profileIds, salaryGroup] });
   const store = env.world.track(createMemoryHrRecordStore());
   const service = createJobTitleService({
     store,
@@ -52,18 +54,20 @@ async function submit(work) {
   throw new Error('Esperava o envio para aprovação.');
 }
 
+const RH3 = { userId: 'u-rh3', login: 'rh3.ficticio' };
+const identityOf = (env, key) => (key === 'rh3' ? RH3 : env.as(key));
 const approve = async (env, key, id) => {
   const { version } = await env.approvalStore.get(id);
-  return env.approvals.decide(env.as(key), id, { decision: 'approve', expectedVersion: version }, `corr-${key}`);
+  return env.approvals.decide(identityOf(env, key), id, { decision: 'approve', expectedVersion: version }, `corr-${key}`);
 };
 const grid = (env, key, params = {}) => env.service.grid(env.as(key), new URLSearchParams(params), 'corr');
 const salaryViews = async (env) =>
   (await env.world.audit.list({ entityType: 'restricted-access' })).filter((entry) => entry.after.data === 'salary');
 
-/** rh2 (vê salário) cadastra; o rh aprova. */
+/** rh2 (vê salário) cadastra; o rh3 (também vê salário, P-132) aprova. */
 async function createAsRh2(env, input) {
   const id = await submit(() => env.service.save(env.as('rh2'), { input }, 'c'));
-  await approve(env, 'rh', id);
+  await approve(env, 'rh3', id);
   return (await env.store.list('job-titles')).find((record) => record.name === input.cargo);
 }
 
@@ -137,7 +141,8 @@ test('F8-TC-004 pedido de aprovação: quem não vê salário lê "valor restrit
   );
   const forRh2 = presentChanges(request, { canSeeSalary: true });
   assert.equal(forRh2.find((change) => change.campo === 'Salário praticado').depois, 'R$ 4.500,00');
-  await approve(env, 'rh', id);
+  await assert.rejects(approve(env, 'rh', id), AccessDeniedError); // P-132: o rh não vê salário, não decide
+  await approve(env, 'rh3', id);
   const [created] = await env.world.audit.list({ entityType: 'job-title' });
   assert.deepEqual(created.sensitiveFields, ['salary']);
 });
@@ -148,7 +153,7 @@ test('F8-TC-005 histórico: o rh2 vê o salário (e a visualização vai para a 
   const id = await submit(() =>
     env.service.save(env.as('rh2'), { id: record.id, input: { ...ANALYST, salario: '4.800,00' }, expectedVersion: 1 }, 'c'),
   );
-  await approve(env, 'rh', id);
+  await approve(env, 'rh3', id);
   const salaryChange = (history) => history.itens[0].mudancas.find((change) => change.campo === 'Salário praticado');
   assert.deepEqual(salaryChange(await env.service.history(env.as('rh'), record.id, 1, 'c')), {
     campo: 'Salário praticado',
@@ -243,4 +248,45 @@ test('F8-TC-009 inativar e reativar pela fila; nada é excluído', async () => {
   );
   await approve(env, 'rh2', await submit(() => env.service.setActive(env.as('rh'), record.id, true, 2, 'c')));
   assert.equal((await env.store.get(record.id)).active, true);
+});
+
+test('F8-TC-010 P-132: pedido que inclui ou altera o salário só é decidido por quem vê salário; o rh vê o pedido com o aviso, sem decidir', async () => {
+  const env = await setup();
+  const id = await submit(() => env.service.save(env.as('rh2'), { input: ANALYST }, 'c'));
+  const forRh = await env.approvals.get(env.as('rh'), id);
+  assert.deepEqual(
+    [forRh.request.steps[0].label, forRh.canDecide, forRh.waiting],
+    ['RH com "Salário × ver"', false, ['Aguarda decisão de quem pode ver salário.']],
+  );
+  assert.deepEqual(await env.approvals.listForDecision(env.as('rh')), []); // não está na fila de quem não pode decidir
+  assert.deepEqual(
+    (await env.approvals.listForDecision(RH3)).map((request) => request.id),
+    [id],
+  );
+  const forRh3 = await env.approvals.get(RH3, id);
+  assert.deepEqual([forRh3.canDecide, forRh3.waiting], [true, []]);
+  await assert.rejects(approve(env, 'rh', id), AccessDeniedError);
+  await approve(env, 'rh3', id);
+  assert.equal((await env.store.list('job-titles'))[0].data.salary, 4500);
+});
+
+test('F8-TC-011 P-132: pedido de cargo sem mudança de salário segue como antes (outra pessoa do RH, sem a permissão de salário)', async () => {
+  const env = await setup();
+  const record = await createAsRh2(env, ANALYST);
+  const id = await submit(() =>
+    env.service.save(env.as('rh2'), { id: record.id, input: { ...ANALYST, mediaMercado: '5.000,00' }, expectedVersion: 1 }, 'c'),
+  );
+  const forRh = await env.approvals.get(env.as('rh'), id);
+  assert.deepEqual([forRh.request.steps[0].label, forRh.canDecide, forRh.waiting], ['RH', true, []]);
+  await approve(env, 'rh', id);
+  const inactivate = await submit(() => env.service.setActive(env.as('rh2'), record.id, false, 2, 'c'));
+  assert.equal((await env.approvals.get(env.as('rh'), inactivate)).canDecide, true); // inativar não muda o salário
+});
+
+test('F8-TC-012 QA do F8: a visualização no histórico vai para a trilha com o nome do cargo, não o id', async () => {
+  const env = await setup();
+  const record = await createAsRh2(env, ANALYST);
+  await env.service.history(env.as('rh2'), record.id, 1, 'c');
+  const [view] = (await salaryViews(env)).filter((entry) => entry.after.where === 'Cargos e salários (histórico)');
+  assert.deepEqual([view.after.recordLabel, view.after.record], ['Analista de RH Pleno (Recursos Humanos)', record.id]);
 });

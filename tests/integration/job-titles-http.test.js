@@ -67,7 +67,7 @@ const salaryViews = async () =>
     )[0].n,
   );
 
-test('F8-TC-050 MySQL: rh2 cadastra com salário, rh aprova lendo "valor restrito"; gravado na tabela genérica; trilha sensível; visualização registrada', async () => {
+test('F8-TC-050 MySQL: rh2 cadastra com salário; o rh lê "valor restrito" e não decide (P-132); o rh3 aprova; tabela genérica; trilha sensível; visualização registrada', async () => {
   const rh = await login('rh.ficticio');
   const rh2 = await login('rh2.ficticio');
   const refused = await call(rh, 'POST', '/api/cargos', { departamento: 'RH', cargo: 'Analista de RH', salario: '4.500,00' });
@@ -84,8 +84,11 @@ test('F8-TC-050 MySQL: rh2 cadastra com salário, rh aprova lendo "valor restrit
   const { aprovacao } = await sent.json();
   const forRh = await (await call(rh, 'GET', `/api/aprovacoes/${aprovacao}`)).json();
   assert.equal(forRh.mudancas.find((change) => change.campo === 'Salário praticado').depois, 'valor restrito');
+  assert.deepEqual([forRh.podeDecidir, forRh.aguarda], [false, 'Aguarda decisão de quem pode ver salário.']);
   assert.equal(await salaryViews(), 0);
-  assert.equal((await approve(rh, aprovacao)).status, 200);
+  assert.equal((await approve(rh, aprovacao)).status, 403); // P-132: sem "Salário × ver", não decide
+  assert.equal((await approve(await login('rh3.ficticio'), aprovacao)).status, 200);
+  assert.equal(await salaryViews(), 1); // o rh3 viu o salário no pedido (P-105)
 
   const [row] = await query("SELECT `id`, `name`, `data`, `unique_key` AS k FROM `hr_records` WHERE `register` = 'job-titles'");
   const data = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
@@ -106,12 +109,12 @@ test('F8-TC-050 MySQL: rh2 cadastra com salário, rh aprova lendo "valor restrit
   );
   const detailRh = await (await call(rh, 'GET', `/api/cargos/${row.id}`)).json();
   assert.deepEqual(['salario' in detailRh, detailRh.temSalario], [false, true]);
-  assert.equal(await salaryViews(), 0);
+  assert.equal(await salaryViews(), 1); // o rh não viu salário
 
   const listRh2 = await (await call(rh2, 'GET', '/api/cargos')).json();
   assert.deepEqual([listRh2.itens[0].salario, listRh2.colunas.find((column) => column.chave === 'salario').moeda], [4500, true]);
   assert.equal((await (await call(rh2, 'GET', `/api/cargos/${row.id}`)).json()).salario, 4500);
-  assert.equal(await salaryViews(), 2); // lista e detalhe
+  assert.equal(await salaryViews(), 3); // + lista e detalhe do rh2
 
   const dp = await login('dp.ficticio');
   assert.equal((await call(dp, 'GET', '/api/cargos')).status, 200);

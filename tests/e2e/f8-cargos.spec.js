@@ -76,7 +76,7 @@ test('1. o RH (sem "Salário × ver") cadastra o cargo sem salário e não vê a
   await expect(page.getByRole('columnheader', { name: /Salário praticado/ })).toHaveCount(0);
 });
 
-test('2. o rh2 (com "Salário × ver") informa o salário; o pedido mostra "valor restrito" ao RH; aprovado, só o rh2 vê o valor', async ({
+test('2. o rh2 (com "Salário × ver") informa o salário; o RH lê "valor restrito" e não decide (P-132); o rh3 aprova; só quem vê salário vê o valor', async ({
   page,
   browser,
 }, testInfo) => {
@@ -95,19 +95,22 @@ test('2. o rh2 (com "Salário × ver") informa o salário; o pedido mostra "valo
     await rh2.page.getByRole('button', { name: 'Enviar para aprovação' }).click();
     await expect(rh2.page.locator('.pf-flash')).toHaveText(SENT);
 
-    // O RH abre o pedido: o salário aparece como "valor restrito".
-    await signIn(page, 'e2e.rh');
-    const id = await page.evaluate(async (wanted) => {
-      const list = await (await fetch('/api/aprovacoes/decidir?tamanho=25')).json();
-      return list.itens.find((item) => JSON.stringify(item).includes(wanted))?.id ?? null;
+    // O RH abre o pedido (o número vem das solicitações do rh2: o pedido não está na fila de quem não pode decidi-lo).
+    const id = await rh2.page.evaluate(async (wanted) => {
+      const list = await (await fetch('/api/aprovacoes/minhas?tamanho=25')).json();
+      return list.itens.find((item) => JSON.stringify(item).includes(wanted) && item.situacao === 'pendente')?.id ?? null;
     }, JOB);
+    expect(id, 'pedido do rh2').not.toBeNull();
+    await signIn(page, 'e2e.rh');
     await page.goto(`/aprovacoes/${id}`);
     await expect(page.locator('main')).toContainText('Salário praticado');
     await expect(page.locator('main')).toContainText('valor restrito');
     await expect(page.locator('main')).not.toContainText('4.500');
-    await page.getByRole('button', { name: 'Aprovar' }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Aprovar' }).click();
-    await expect(page.locator('.pf-flash')).toContainText('Pedido aprovado');
+    // P-132: o rh não vê salário, então não decide a mudança de salário — aviso e sem botões; o e2e.rh3 aprova.
+    await expect(page.getByText('Aguarda decisão de quem pode ver salário.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
+    await expect(page.locator('main')).toContainText('RH com "Salário × ver"');
+    await approveAs(browser, testInfo, 'e2e.rh3');
 
     await rh2.page.goto(`/cargos?busca=${encodeURIComponent(JOB)}`);
     await expect(rh2.page.locator('.pf-grid-table tbody tr', { hasText: JOB })).toContainText('R$ 4.500,00');

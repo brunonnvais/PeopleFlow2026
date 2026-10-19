@@ -123,6 +123,8 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
       el('h2', {}, ['Quem aprova']),
       steps,
     ];
+    // P-132: a etapa pede uma permissão que esta pessoa não tem (ex.: mudança de salário).
+    if (data.aguarda) children.push(el('p', { class: 'pf-d10', role: 'note' }, [data.aguarda]));
     if (data.souSolicitante && data.situacao === 'pendente') {
       children.push(el('p', { class: 'pf-d10', role: 'note' }, ['Você gerou este pedido: outra pessoa precisa decidi-lo (D51).']));
     }

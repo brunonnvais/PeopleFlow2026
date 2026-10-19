@@ -13,6 +13,12 @@ export const SALARY_PERMISSION = Object.freeze({ module: 'salary', action: 'view
 export const JOB_LEVELS = Object.freeze(['Júnior', 'Pleno', 'Sênior']);
 export const NO_LEVEL = 'Sem nível';
 export const RESTRICTED = 'valor restrito';
+/** P-132: a etapa de RH de um pedido que inclui ou altera o salário exige também "Salário × ver". */
+export const SALARY_STEP = Object.freeze({
+  kind: 'hr',
+  label: 'RH com "Salário × ver"',
+  requires: Object.freeze({ ...SALARY_PERMISSION, waiting: 'Aguarda decisão de quem pode ver salário.' }),
+});
 
 const MAX_TEXT = 200;
 const MAX_MONEY = 10_000_000;
