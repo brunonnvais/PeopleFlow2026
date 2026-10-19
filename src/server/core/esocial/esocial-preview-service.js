@@ -10,6 +10,7 @@ import { defineGrid } from '../grid/grid.js';
 import { createReportService } from '../grid/report.js';
 import { NotFoundError, PendingDecisionError, ValidationError, requirePolicy } from '../shared/errors.js';
 import { cnpjRoot } from '../companies/company-service.js';
+import { SCRAMBLE_KEY_MISSING } from '../lgpd/scrambler.js';
 
 const MODULE = 'esocial';
 /** Leiaute da checagem em import_executions [DECISÃO TÉCNICA]: guarda só o relatório (P-27: retenção antes de XML real). */
@@ -97,6 +98,8 @@ export function createEsocialPreviewService({
   logger = noopLogger,
   employerCodes = null, // b8: () => Promise<Map<raiz do CNPJ, código da empresa>> ("Empresas do grupo")
   realDataGate = null, // b9: () => Promise<{ ready: boolean, missing: string[] }> — registro LGPD completo?
+  // 1.1-A5 (P-112): fora de produção, o CPF do XML real é embaralhado com a mesma chave da carga (casa com o cadastro).
+  scrambling = { required: false, scrambler: null },
 }) {
   if (typeof eventReader?.read !== 'function') {
     throw new TypeError('Leitor de eventos do eSocial não informado.');
@@ -105,10 +108,11 @@ export function createEsocialPreviewService({
   requirePolicy(matchKey, 'correspondência entre XML e cadastro', 'P-45');
   requirePolicy(scope, 'conjunto do cadastro comparado', 'P-44');
 
-  /** Lê um arquivo: evento validado e SEM valores salariais (P-72), ou o erro do arquivo (sem valores). */
-  function readFile(content) {
+  /** Lê um arquivo: evento validado e SEM valores salariais (P-72), ou o erro do arquivo (sem valores). 1.1-A5: CPF embaralhado. */
+  function readFile(content, scrambler = null) {
     try {
-      return { event: withoutSalaryValues(normalizeEsocialEvent(eventReader.read(content))) };
+      const event = withoutSalaryValues(normalizeEsocialEvent(eventReader.read(content)));
+      return { event: scrambler ? { ...event, cpf: scrambler.cpf(event.cpf) } : event };
     } catch (error) {
       if (error instanceof ValidationError) return { error: error.message };
       throw error;
@@ -154,6 +158,14 @@ export function createEsocialPreviewService({
         }
       }
 
+      // 1.1-A5 (P-112): XML real fora de produção só entra embaralhado; sem a chave no servidor, é recusado. Com a chave,
+      // todo XML é embaralhado, qualquer que seja a origem declarada (a mesma regra da carga).
+      if (ESOCIAL_ORIGINS[origin].realData && scrambling.required === true && !scrambling.scrambler) {
+        throw new PendingDecisionError('scramble-key-missing', SCRAMBLE_KEY_MISSING, 'P-112');
+      }
+
+      const scrambleNow = scrambling.required === true && Boolean(scrambling.scrambler);
+
       const companies = employerCodes ? await employerCodes() : null;
       const knownVersions = eventReader.knownVersions ?? null;
       if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES_PER_CHECK) {
@@ -169,7 +181,7 @@ export function createEsocialPreviewService({
           throw new ValidationError('invalid-file', 'Informe o nome e o conteúdo de cada arquivo.', { field: 'arquivos' });
         }
 
-        const { event, error } = readFile(file.content);
+        const { event, error } = readFile(file.content, scrambleNow ? scrambling.scrambler : null);
         const root = event ? cnpjRoot(event.employer) : null;
         if (error) {
           items.push({ kind: 'error', registration: null, message: error, file: fileName });
@@ -218,6 +230,7 @@ export function createEsocialPreviewService({
         divergences: count('divergence'),
         warnings: count('warning'),
         rejected: count('error'),
+        ...(scrambleNow ? { scrambled: true } : {}),
       };
       const fingerprint = createHash('sha256');
       for (const file of files) fingerprint.update(file.content).update('\u0000');

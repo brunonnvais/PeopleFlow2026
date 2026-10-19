@@ -190,6 +190,13 @@ test('F8-TC-006 validação: departamento e cargo obrigatórios; nível opcional
     [4500, 4500.5, 1234.56, 3200, null, null, null],
   );
   assert.equal(errors.length, 2);
+  // 1.1-A6: centavos que o ponto flutuante não representa exatamente (0,07; 1,12; 9.070,47) são aceitos; 3 casas, não.
+  const more = [];
+  assert.deepEqual(
+    ['0,07', '1,12', '9.070,47', 9070.47, 0.1 + 0.2, 1.005].map((raw) => parseMoney(raw, 'f', 'Valor', more)),
+    [0.07, 1.12, 9070.47, 9070.47, 0.3, null],
+  );
+  assert.equal(more.length, 1);
   await createAsRh2(env, { departamento: 'Operação', cargo: 'Coordenador de Logística' }); // sem nível
   await createAsRh2(env, { departamento: 'RH', cargo: 'Analista', nivel: 'Júnior' });
   await createAsRh2(env, { departamento: 'RH', cargo: 'Analista', nivel: 'Sênior' }); // mesmo cargo, outro nível

@@ -48,6 +48,10 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
    - `PF_JWT_SECRET` (48 bytes);
    - `PF_BACKUP_KEY` (32 bytes). **Uma cópia dessa chave fica com o TI, fora da máquina** (cofre de senhas da casa):
      sem ela, nenhuma cópia de segurança pode ser restaurada.
+   - `PF_SCRAMBLE_KEY` (1.1-A5, P-112, variante A): gerada **pelo TI** no próprio servidor, com o comando do modelo,
+     antes da primeira carga real. **Não guardar cópia** em lugar nenhum (nem no cofre): sem ela, ninguém volta ao CPF ou
+     ao salário reais. Sem a chave, a homologação recusa a carga e a checagem do eSocial com dado real ("Dados reais só
+     entram embaralhados nos testes (P-112)…").
    - Gerar cada valor com o comando do próprio modelo. Não existe `PF_DEV_USERS_PASSWORD` na homologação.
 3. **Proteger o `.env`** (o equivalente a permissão 600: só o dono lê e escreve):
    - Windows: `icacls .env /inheritance:r /grant:r "<conta-de-serviço>:(R,W)" "<Bruno>:(R,W)"`. Conferir com
@@ -132,9 +136,21 @@ nela**, pela tela "LGPD", e registrar abaixo:
 | Cópia de segurança e restauração testadas (seção 7) | Bruno | __/__/____ | [ ] |
 | Tadeu autoriza o primeiro dado real | Tadeu | __/__/____ | [ ] |
 | Bruno aprova por escrito a primeira carga real | Bruno | __/__/____ | [ ] |
+| `PF_SCRAMBLE_KEY` gerada pelo TI no servidor (P-112), sem cópia | TI | __/__/____ | [ ] |
+| **Depois do teste:** `PF_SCRAMBLE_KEY` apagada do `.env` e o servidor reiniciado (variante A: daí em diante ninguém volta aos valores reais) | TI, com o Tadeu | __/__/____ | [ ] |
 
 Enquanto a linha "Registro completo" não estiver marcada, a importação com origem real é recusada com "Dados reais só
 com o registro LGPD completo".
+
+**Embaralhamento (1.1-A5, P-112, Q-T3):** na homologação, toda carga e toda checagem do eSocial com dado real troca o CPF
+e o salário por valores fictícios na leitura, antes de guardar qualquer coisa. A mesma pessoa vira sempre o mesmo CPF
+(a carga e o eSocial continuam casando). As telas mostram "CPF e salário embaralhados (P-112)". O nome e os demais campos
+ficam como vieram. Depois do aceite, o real entra numa carga nova, em produção, sem embaralhar. Com a chave
+configurada, **tudo** o que entra é embaralhado, mesmo um arquivo marcado como "dados fictícios".
+
+**Não trocar a chave no meio do teste:** com outra chave, a mesma pessoa vira outro CPF; a carga seguinte não reconhece os
+já cadastrados (viram colaboradores novos, duplicados) e o eSocial deixa de casar. Trocar a chave = recomeçar a
+homologação com o banco limpo.
 
 ## 6. Quem acessa
 **Lista fechada:**

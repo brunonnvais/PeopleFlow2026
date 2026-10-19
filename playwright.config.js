@@ -38,6 +38,8 @@ export default defineConfig({
       PF_DB_PASSWORD: process.env.PF_TEST_DB_PASSWORD ?? '',
       PF_JWT_SECRET: process.env.PF_E2E_JWT_SECRET ?? (process.env.PF_E2E_JWT_SECRET = randomBytes(48).toString('base64url')),
       PF_LOG_LEVEL: 'warn',
+      // 1.1-A5 (P-112): o E2E nunca embaralha, mesmo que o .env de desenvolvimento tenha a chave.
+      PF_SCRAMBLE_KEY: '',
     },
   },
 });

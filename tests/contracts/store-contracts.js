@@ -133,13 +133,15 @@ export function defineStoreContracts(label, createStores) {
       regimeTagId: 'tag-clt-teste', // 1.1-B (46): etiqueta fictícia (TEST_REGIME_TAGS)
       unit: null,
       status: 'active',
+      salary: 9070.47, // 1.1-A6: DECIMAL(12,2) volta como número, sem perder centavos
       version: 1,
     };
     await collaborators.insert(record, 'T-0001');
     assert.deepEqual(await collaborators.findById('c1'), record);
     assert.deepEqual(await collaborators.findByKey('T-0001'), record);
     await assert.rejects(collaborators.insert({ ...record, id: 'c2' }, 'T-0001'), { code: 'duplicate-key' });
-    await collaborators.insert({ ...record, id: 'c2', registration: 'T-0002' }, 'T-0002');
+    await collaborators.insert({ ...record, id: 'c2', registration: 'T-0002', salary: null }, 'T-0002');
+    assert.equal((await collaborators.findById('c2')).salary, null);
 
     await collaborators.update({ ...record, registration: 'T-0009', version: 2 }, 'T-0009', 1);
     assert.equal(await collaborators.findByKey('T-0001'), null);

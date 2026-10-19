@@ -25,6 +25,7 @@ import { sendApprovalOutcome } from './approval-responses.js';
 import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
 import { CPF_PERMISSION } from '../core/collaborators/collaborator-grid.js';
 import { formatCpf, maskCpf } from '../core/shared/values.js';
+import { formatMoney, salaryShownIn } from '../core/job-titles/job-title-definitions.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
@@ -79,7 +80,7 @@ const toApiColumn = (column) => ({
 });
 
 /** Registro do núcleo → detalhe no contrato da API. */
-const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false) => ({
+const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false, canSeeSalary = false) => ({
   id: record.id,
   // CPF sem máscara só para quem tem "CPF do colaborador × ver" (P-83); para os demais, só o miolo.
   cpf: record.cpf ? (canSeeCpf ? formatCpf(record.cpf) : maskCpf(record.cpf)) : null,
@@ -95,6 +96,8 @@ const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false) => ({
   turno: record.shift ?? null,
   unidade: record.unit ?? null,
   situacao: COLLABORATOR_STATUS[record.status] ?? null,
+  // 1.1-A6: o salário (vindo da carga) só para quem tem "Salário × ver"; para os demais, o campo nem vem.
+  ...(canSeeSalary ? { salario: record.salary === null || record.salary === undefined ? null : formatMoney(record.salary) } : {}),
   versao: record.version,
   podeEditar: canEdit,
   podeDesligar: canTerminate, // 1.1-A1 (Q-T1): o DP desliga; o RH cadastra e altera
@@ -158,6 +161,9 @@ export function createCollaboratorRoutes({
   /** b7 (Seção 11; P-105): quem viu o CPF sem máscara, onde e de quantos registros. */
   const logCpf = (identity, response, where, { entityId = null, label = null, count = 1 } = {}) =>
     restrictedAccess.record(identity, { data: 'cpf', where, entityId, label, count, correlationId: response.locals.correlationId });
+  /** 1.1-A6 (Seção 11; P-105): quem viu o salário, onde e de quantos registros (nunca o valor). */
+  const logSalary = (identity, response, where, { entityId = null, label = null, count = 1 } = {}) =>
+    restrictedAccess.record(identity, { data: 'salary', where, entityId, label, count, correlationId: response.locals.correlationId });
   const labelOf = (record) => `${record.registration} — ${record.name ?? 'sem nome'}`;
 
   function handleError(error, response) {
@@ -280,11 +286,17 @@ export function createCollaboratorRoutes({
   }
 
   async function detail(_request, response, identity, id) {
-    const { record, canEdit, canSeeCpf, canTerminate } = await listService.get(identity, id);
+    const { record, canEdit, canSeeCpf, canTerminate, canSeeSalary } = await listService.get(identity, id);
     if (canSeeCpf && record.cpf) await logCpf(identity, response, 'Detalhe do colaborador', { entityId: id, label: labelOf(record) });
+    if (canSeeSalary && record.salary !== null && record.salary !== undefined) {
+      await logSalary(identity, response, 'Detalhe do colaborador', { entityId: id, label: labelOf(record) }); // 1.1-A6 (P-105)
+    }
     // b1: há alteração deste colaborador esperando aprovação? (a tela avisa; uma nova alteração seria recusada — P-92)
     const pending = approvals ? await approvals.pendingFor(`collaborator:${id}`) : null;
-    sendJson(response, 200, { ...toApiDetail(record, canEdit, canSeeCpf, canTerminate), aprovacaoPendente: pending ? pending.id : null });
+    sendJson(response, 200, {
+      ...toApiDetail(record, canEdit, canSeeCpf, canTerminate, canSeeSalary),
+      aprovacaoPendente: pending ? pending.id : null,
+    });
   }
 
   async function create(request, response, identity) {
@@ -335,9 +347,12 @@ export function createCollaboratorRoutes({
     // Histórico com CPF sem máscara (só para quem pode vê-lo) também é acesso a dado restrito.
     const cpfShown =
       (await seesCpf(identity)) && (result.itens ?? []).some((item) => item.mudancas.some((change) => change.campo === 'CPF'));
-    if (cpfShown) {
+    // 1.1-A6: histórico com o salário à vista (só para quem vê salário) também.
+    const salaryShown = (result.itens ?? []).some((item) => salaryShownIn(item.mudancas));
+    if (cpfShown || salaryShown) {
       const { record } = await listService.get(identity, id);
-      await logCpf(identity, response, 'Histórico do colaborador', { entityId: id, label: labelOf(record) });
+      if (cpfShown) await logCpf(identity, response, 'Histórico do colaborador', { entityId: id, label: labelOf(record) });
+      if (salaryShown) await logSalary(identity, response, 'Histórico do colaborador', { entityId: id, label: labelOf(record) });
     }
     sendJson(response, 200, result);
   }

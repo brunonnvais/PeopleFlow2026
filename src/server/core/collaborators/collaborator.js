@@ -5,6 +5,7 @@
 // TEMPORÁRIA]). Texto gravado como está, normalizado só nos espaços (D24). O CPF é guardado só com os 11 dígitos.
 import { PendingDecisionError, ValidationError } from '../shared/errors.js';
 import { cpfDigits, isValidCpf, normalizeText, parseDate, MAX_TEXT_LENGTH } from '../shared/values.js';
+import { parseMoney } from '../job-titles/job-title-definitions.js';
 
 /** 1.1-B (46): CLT é o padrão e não tem etiqueta; o nome da etiqueta tem até 100 caracteres (cadastro do RH). */
 export const CLT = 'CLT';
@@ -36,7 +37,13 @@ export const COLLABORATOR_FIELDS = Object.freeze({
   shift: 'turno',
   unit: 'unidade',
   status: 'situação',
+  // 1.1-A6 (Q-T3): salário vindo da carga da folha — só pela carga (sem fluxos de mudança até o aceite, D1); visto só com
+  // "Salário × ver", cada visualização na trilha (P-105); campo sensível na auditoria.
+  salary: 'salário',
 });
+
+/** 1.1-A6: o salário não é editado nem digitado na tela; só a carga o grava. */
+export const SALARY_FIELD = 'salary';
 
 /** Mensagens em linguagem simples, pelo rótulo do campo (QA de 09/10/2026). Nunca repetem o valor recebido (P4). */
 const MESSAGES = Object.freeze({
@@ -52,6 +59,7 @@ const MESSAGES = Object.freeze({
   employmentType: { required: 'Informe o regime de contratação.', tooLong: 'O regime pode ter no máximo 100 caracteres.' },
   unit: { required: 'Informe a unidade.', tooLong: 'A unidade pode ter no máximo 200 caracteres.' },
   status: { invalid: 'Situação inválida (use ativo, afastado ou desligado).' },
+  salary: { invalid: 'O salário não é válido (valor em reais, com até 2 casas decimais, ex.: 4.500,00).' },
 });
 
 /**
@@ -115,6 +123,10 @@ export function buildCollaboratorData(input, { unitRequired }) {
   const department = text('department', { required: true });
   const shift = text('shift', { required: true });
   const unit = text('unit', { required: unitRequired });
+  // 1.1-A6: salário opcional (vazio = sem salário), como no F8 (1.234,56 ou número). Nunca repete o valor na mensagem.
+  const moneyErrors = [];
+  const salary = parseMoney(input.salary ?? null, 'salary', 'Salário', moneyErrors);
+  if (moneyErrors.length > 0) fail('salary', 'invalid-salary', MESSAGES.salary.invalid);
   const status = input.status ?? 'active';
   if (typeof status !== 'string' || !Object.hasOwn(COLLABORATOR_STATUS, status)) {
     fail('status', 'invalid-status', MESSAGES.status.invalid);
@@ -125,7 +137,21 @@ export function buildCollaboratorData(input, { unitRequired }) {
     throw new ValidationError(first.code, first.message, { field: first.field, errors });
   }
 
-  return { cpf, companyCode, name, registration, admissionDate, jobFunction, employmentType, costCenter, department, shift, unit, status };
+  return {
+    cpf,
+    companyCode,
+    name,
+    registration,
+    admissionDate,
+    jobFunction,
+    employmentType,
+    costCenter,
+    department,
+    shift,
+    unit,
+    status,
+    salary,
+  };
 }
 
 /** Situação inicial do cadastro: ativo ou afastado. Cadastro já desligado depende de P-37. */

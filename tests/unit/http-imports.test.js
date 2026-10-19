@@ -99,6 +99,7 @@ test('F40-TC-042 prévia do RH (1.1-A1, Q-T1): totais, prévia, aviso de já cad
         turno: '1º turno',
         unidade: 'Unidade Fictícia',
         situacao: 'ativo',
+        salario: null, // 1.1-A6: sem a coluna salário
       });
       assert.ok(!JSON.stringify(body).includes(cpf), 'CPF completo fora da resposta');
       assert.equal(body.gravacao.disponivel, false);

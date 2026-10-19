@@ -1,6 +1,7 @@
 // Configuração por ambiente, só por variáveis de ambiente (nenhum segredo no repositório).
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] formato das variáveis até o padrão da casa (docs/padrao-imobgest-pendente.md).
 import { assertDatabaseMatchesEnvironment } from './db-guard.js';
+import { MIN_SCRAMBLE_KEY_LENGTH } from './core/lgpd/scrambler.js';
 
 const ENVIRONMENTS = new Set(['development', 'test', 'homologacao', 'production']);
 /** b10: versão em uso (a tag aprovada), mostrada na faixa da homologação. Só caracteres de nome de tag. */
@@ -51,7 +52,20 @@ export function loadConfig(env = process.env) {
   const auth = Object.freeze({ jwtSecret, sessionMinutes: 30, maxSessionHours: 10, publicOrigin });
   const costCenterSource = parseCostCenterSource(environment, env.PF_CC_SOURCE);
   const orgChartSource = parseOrgChartSource(environment, env.PF_ORG_SOURCE);
-  return Object.freeze({ environment, port, database, auth, trustProxy, version, costCenterSource, orgChartSource });
+  const scrambleKey = parseScrambleKey(environment, env.PF_SCRAMBLE_KEY);
+  return Object.freeze({ environment, port, database, auth, trustProxy, version, costCenterSource, orgChartSource, scrambleKey });
+}
+
+/**
+ * 1.1-A5 (P-112, Q-T3): chave do embaralhamento irreversível do CPF e do salário nas cargas e checagens com dado real.
+ * Só fora de produção (em produção não se embaralha: a variável é recusada). Nunca aparece em mensagem nem em log.
+ * [DECISÃO TÉCNICA DE SEGURANÇA]
+ */
+function parseScrambleKey(environment, value) {
+  if (value === undefined || value === '') return null;
+  if (environment === 'production') throw new Error('PF_SCRAMBLE_KEY não é permitida em produção (lá os dados não são embaralhados).');
+  if (value.length < MIN_SCRAMBLE_KEY_LENGTH) throw new Error(`PF_SCRAMBLE_KEY deve ter pelo menos ${MIN_SCRAMBLE_KEY_LENGTH} caracteres.`);
+  return value;
 }
 
 /**

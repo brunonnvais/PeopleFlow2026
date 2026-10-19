@@ -20,6 +20,8 @@ import { createApprovalQueueGate } from '../../../src/server/core/approvals/appr
 import { historyItemBase } from '../../../src/server/core/audit/entity-history.js';
 import { fixedClock, sequentialIds, testRegimeTags, testCostCenters } from '../../helpers/synthetic.js';
 import { fictitiousCpf } from '../../helpers/collaborator-fixtures.js';
+import { createScrambler, SCRAMBLE_KEY_MISSING, SCRAMBLED_SALARY_RANGE } from '../../../src/server/core/lgpd/scrambler.js';
+import { presentChanges } from '../../../src/server/core/approvals/approval-presenter.js';
 
 const FIXTURE = readFileSync(new URL('../../fixtures/import/colaboradores-sinteticos.csv', import.meta.url), 'utf8');
 const PAYROLL_HEADER = 'cpf;código da empresa;nome;centro de custo;departamento;turno';
@@ -90,6 +92,8 @@ async function setup(options = {}) {
     newId: sequentialIds('exec'),
     logger: createLogger({ sink: (line) => logLines.push(line), now: fixedClock }),
     ...(options.pickIndex ? { pickIndex: options.pickIndex } : {}),
+    ...(options.realDataGate ? { realDataGate: options.realDataGate } : {}), // 1.1-A5
+    ...(options.scrambling ? { scrambling: options.scrambling } : {}),
   });
   const load = initialLoadExecutor(engine);
   approvals.registerExecutor('imports', load.execute, load.hooks);
@@ -276,6 +280,7 @@ test('F40-TC-003 arquivo válido: prévia normalizada, colunas ignoradas listada
       shift: '3º turno',
       unit: 'Unidade Sintética B',
       status: 'active',
+      salary: null, // 1.1-A6: coluna "salário" opcional
       regimeTagId: 'tag-clt-teste', // 1.1-B (46): o regime vira a etiqueta já na prévia
     },
   });
@@ -817,4 +822,142 @@ test('B10-TC-001 (P-110) admissão em data futura: aviso na prévia, sem bloquea
     [[3, 'warning', 'future-admission', 'admissão']],
   );
   assert.ok(await submit(ctx, preview.executionId)); // o aviso não impede o envio para conferência
+});
+
+// 1.1-A5 + A6 — salário na carga (Q-T3) e embaralhamento do CPF e do salário com dado real (P-112, variante A).
+const TEST_KEY = 'chave-de-teste-ficticia-com-32-caracteres!';
+const READY = async () => ({ ready: true, missing: [] });
+const withSalary = (...rows) =>
+  [`${HEADER};salário`, ...rows.map(([line, salary, company]) => `${withPayroll(line, company)};${salary}`)].join('\n');
+
+test('A6-TC-001 coluna "salário" (opcional): 1.234,56 ou número; vazio = sem salário; inválido é erro sem o valor; grava pela fila', async () => {
+  const ctx = await setup();
+  const content = withSalary(
+    ['S-1;01/03/2024;Conferente;CLT;U', '4.500,00'],
+    ['S-2;01/03/2024;Conferente;CLT;U', ''],
+    ['S-3;01/03/2024;Conferente;CLT;U', '9.070,47'],
+  );
+  const preview = await ctx.engine.preview(ctx.rh, source(content));
+  assert.deepEqual(
+    preview.previewRows.map((row) => row.data.salary),
+    [4500, null, 9070.47],
+  );
+  assert.equal(preview.scrambled, false); // dados fictícios: nada embaralhado
+  await commitLoad(ctx, preview.executionId);
+  const saved = Object.fromEntries((await ctx.store.list()).map((record) => [record.registration, record.salary]));
+  assert.deepEqual(saved, { 'S-1': 4500, 'S-2': null, 'S-3': 9070.47 });
+  const [entry] = await ctx.world.audit.list({ entityType: 'collaborator' });
+  assert.deepEqual(entry.sensitiveFields, ['salary']); // mascarado na leitura da trilha para quem não vê salário
+
+  const bad = await ctx.engine.preview(ctx.rh, source(withSalary(['S-9;01/03/2024;Conferente;CLT;U', 'R$ 12,345'])));
+  assert.deepEqual(
+    bad.errors.map(({ code, column }) => ({ code, column })),
+    [{ code: 'invalid-money', column: 'salário' }],
+  );
+  assert.ok(!JSON.stringify(bad.errors).includes('12,345'), 'a mensagem nunca repete o valor');
+  // Excel: número na célula = o valor.
+  const xlsx = buildXlsx([
+    [...HEADER.split(';'), 'salário'],
+    [...withPayroll('S-10;01/03/2024;Conferente;CLT;U').split(';'), 3200.5],
+  ]);
+  const fromExcel = await ctx.engine.preview(ctx.rh, source(xlsx, { fileName: 'carga.xlsx', format: 'xlsx' }));
+  assert.equal(fromExcel.previewRows[0].data.salary, 3200.5);
+});
+
+test('A5-TC-007 dado real fora de produção: sem a chave, recusado (P-112); em produção não embaralha', async () => {
+  const missing = await setup({ realDataGate: READY, scrambling: { required: true, scrambler: null } });
+  const content = withSalary(['R-1;01/03/2024;Conferente;CLT;U', '4.500,00']);
+  await assert.rejects(missing.engine.preview(missing.rh, source(content, { origin: 'dp-spreadsheet' })), (error) => {
+    assert.equal(error.code, 'scramble-key-missing');
+    assert.equal(error.message, SCRAMBLE_KEY_MISSING);
+    assert.equal(error.details.question, 'P-112');
+    return true;
+  });
+
+  const production = await setup({ realDataGate: READY, scrambling: { required: false, scrambler: null } });
+  const plain = await production.engine.preview(production.rh, source(content, { origin: 'dp-spreadsheet' }));
+  assert.equal(plain.scrambled, false);
+  assert.equal(plain.previewRows[0].data.cpf, cpfFor('R-1'));
+});
+
+test('A5-TC-008 dado real embaralhado: CPF e salário trocados ANTES de guardar a prévia; a mesma pessoa nas duas empresas segue a mesma; o pedido e o cadastro só têm os embaralhados', async () => {
+  const scrambler = createScrambler(TEST_KEY);
+  const ctx = await setup({ realDataGate: READY, scrambling: { required: true, scrambler } });
+  const content = withSalary(
+    ['R-1;01/03/2024;Conferente;CLT;U', '4.500,00', 'FIC-01'],
+    ['R-1;01/03/2024;Conferente;CLT;U', '4.500,00', 'FIC-02'], // a mesma pessoa na outra empresa (D55)
+    ['R-2;01/03/2024;Conferente;CLT;U', '', 'FIC-01'],
+  );
+  const original = cpfFor('R-1');
+  const preview = await ctx.engine.preview(ctx.rh, source(content, { origin: 'alterdata-ai-conversion' }));
+  assert.equal(preview.scrambled, true);
+  assert.deepEqual(preview.errors, []);
+  const [first, second, third] = preview.previewRows.map((row) => row.data);
+  assert.equal(first.cpf, scrambler.cpf(original));
+  assert.equal(second.cpf, first.cpf, 'mesma pessoa, mesmo CPF embaralhado: a chave CPF + empresa continua valendo');
+  assert.notEqual(first.cpf, original);
+  assert.equal(first.salary, scrambler.salary(original));
+  assert.ok(first.salary >= SCRAMBLED_SALARY_RANGE.min && first.salary <= SCRAMBLED_SALARY_RANGE.max);
+  assert.notEqual(first.salary, 4500);
+  assert.equal(third.salary, null, 'sem salário no arquivo, continua sem');
+  assert.equal(third.cpf, scrambler.cpf(cpfFor('R-2')));
+
+  // O que fica guardado (prévia para sempre, Q-T11): nem o CPF nem o salário reais.
+  const stored = JSON.stringify(await ctx.executions.get(preview.executionId));
+  assert.ok(!stored.includes(original), 'CPF real fora da prévia guardada');
+  assert.ok(!stored.includes('4500'), 'salário real fora da prévia guardada');
+  assert.equal((await ctx.engine.report(ctx.rh, preview.executionId)).scrambled, true);
+
+  const requestId = await submit(ctx, preview.executionId);
+  assert.equal((await ctx.engine.reviewView(ctx.dp, preview.executionId)).scrambled, true);
+  const { request } = await ctx.approvals.get(ctx.dp, requestId);
+  assert.ok(
+    presentChanges(request).some(
+      (change) => change.campo === 'Embaralhamento' && /CPF e salário embaralhados \(P-112\)/.test(change.depois),
+    ),
+  );
+  await checkAll(ctx, preview.executionId);
+  await decide(ctx, requestId);
+  const saved = await ctx.store.list();
+  assert.equal(saved.length, 3);
+  assert.ok(!JSON.stringify(saved).includes(original));
+  assert.ok(saved.every((record) => record.salary === null || record.salary === scrambler.salary(original)));
+
+  // Reenviar o mesmo arquivo não duplica: a mesma chave dá os mesmos valores.
+  const again = await ctx.engine.preview(ctx.rh, source(content, { origin: 'alterdata-ai-conversion' }));
+  assert.equal(again.totals.unchanged, 3);
+  assert.equal(again.totals.toCreate, 0);
+});
+
+test('A5-TC-009 revisão: com a chave configurada, TODA carga é embaralhada (arquivo real marcado como "fictício" não escapa)', async () => {
+  const scrambler = createScrambler(TEST_KEY);
+  const ctx = await setup({ realDataGate: READY, scrambling: { required: true, scrambler } });
+  const preview = await ctx.engine.preview(ctx.rh, source(withSalary(['F-1;01/03/2024;Conferente;CLT;U', '4.500,00'])));
+  assert.equal(preview.scrambled, true);
+  assert.equal(preview.previewRows[0].data.cpf, scrambler.cpf(cpfFor('F-1')));
+  assert.equal(preview.previewRows[0].data.salary, scrambler.salary(cpfFor('F-1')));
+  // Sem a chave (desenvolvimento e testes), o fictício segue como veio.
+  const plain = await setup({ realDataGate: READY, scrambling: { required: true, scrambler: null } });
+  const raw = await plain.engine.preview(plain.rh, source(withSalary(['F-1;01/03/2024;Conferente;CLT;U', '4.500,00'])));
+  assert.equal(raw.scrambled, false);
+  assert.equal(raw.previewRows[0].data.salary, 4500);
+});
+
+test('A6-TC-005 reenviar um arquivo sem a coluna "salário" depois de uma carga com salário: "já cadastrado, igual" (não bloqueia)', async () => {
+  const ctx = await setup();
+  const first = await ctx.engine.preview(ctx.rh, source(withSalary(['G-1;01/03/2024;Conferente;CLT;U', '4.500,00'])));
+  await commitLoad(ctx, first.executionId);
+  const again = await ctx.engine.preview(ctx.rh, source(csv('G-1;01/03/2024;Conferente;CLT;U')));
+  assert.deepEqual([again.totals.unchanged, again.totals.invalid], [1, 0]);
+  // Com salário diferente no arquivo: dados diferentes, nada é alterado em silêncio (P-139 para o caso sem salário cadastrado).
+  const changed = await ctx.engine.preview(ctx.rh, source(withSalary(['G-1;01/03/2024;Conferente;CLT;U', '5.000,00'])));
+  assert.equal(changed.errors[0].code, 'exists-with-different-data');
+});
+
+test('A5-TC-010 leiaute com salário embaralhado sem a coluna de CPF guardada não monta (falha fechada)', () => {
+  const layout = { name: 'x', columns: [{ key: 'salary', header: 'salário', required: false, type: 'money', scramble: 'salary' }] };
+  assert.throws(
+    () => createImportEngine({ layout, target: {}, executions: {}, tableReaders: [csvTableReader], authorizer: {}, gate: {}, audit: {} }),
+    /exige a coluna de CPF/,
+  );
 });

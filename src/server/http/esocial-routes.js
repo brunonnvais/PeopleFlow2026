@@ -51,6 +51,8 @@ const toApiSummary = ({ id, fileName, origin, totals, pending }) => ({
     avisos: totals.warnings,
     recusados: totals.rejected,
   },
+  // 1.1-A5 (P-112): o CPF dos XML reais foi embaralhado (não é o do arquivo).
+  embaralhado: totals.scrambled === true,
   pendencias: pending.map((item) => ({ tema: item.topic, pergunta: item.question })),
 });
 

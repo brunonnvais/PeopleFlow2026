@@ -182,7 +182,8 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
     }
 
     // 1.1-F8: pedido de cargo com o salário à vista (só para quem vê salário) — trilha de acesso (P-105).
-    if (body.modulo === JOB_TITLE_MODULE && salaryShownIn(body.mudancas)) {
+    // 1.1-A6: também o cadastro de colaborador vindo com salário.
+    if ((body.modulo === JOB_TITLE_MODULE || body.modulo === 'collaborators') && salaryShownIn(body.mudancas)) {
       await restrictedAccess.record(identity, {
         data: 'salary',
         where: 'Pedido de aprovação',

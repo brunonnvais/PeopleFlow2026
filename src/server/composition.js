@@ -29,6 +29,7 @@ import { initialLoadExecutor } from './core/import/import-engine.js';
 import { createLgpdService, lgpdExecutor } from './core/lgpd/lgpd-service.js';
 import { createRestrictedAccessListService, createRestrictedAccessLog } from './core/lgpd/restricted-access.js';
 import { createRetentionJob } from './core/lgpd/retention.js';
+import { scramblingFor } from './core/lgpd/scrambler.js';
 import { createLgpdRoutes } from './http/lgpd-routes.js';
 import { companyExecutor, createCompanyService } from './core/companies/company-service.js';
 import { createCompanyRoutes } from './http/company-routes.js';
@@ -147,6 +148,8 @@ export function composeApp({ prisma, logger, config }) {
     : null;
   // F40 fase A: só a PRÉVIA, e só onde existem as políticas de TESTE do cadastro (development/test). Nos demais ambientes
   // a importação responde 503: o registro LGPD da carga ainda não existe (P-25/P-26). Sem política do lote (P-36).
+  // 1.1-A5 (P-112, Q-T3): fora de produção, dado real só entra embaralhado (chave PF_SCRAMBLE_KEY; sem ela, recusa).
+  const scrambling = scramblingFor(config);
   const importPreview = writeService
     ? createCollaboratorImportPreview({
         collaborators: writeService,
@@ -159,6 +162,7 @@ export function composeApp({ prisma, logger, config }) {
         transaction: context.transaction,
         logger,
         realDataGate: () => lgpdService.readiness(),
+        scrambling, // 1.1-A5 (P-112)
       })
     : { previewEngine: null, reportService: null };
   // F41 fase A: checagem eSocial só na leitura, com o leitor SINTÉTICO (não aprovado para XML real) e políticas de TESTE —
@@ -171,6 +175,7 @@ export function composeApp({ prisma, logger, config }) {
         logger,
         employerCodes: () => companyService.employerCodes(),
         realDataGate: () => lgpdService.readiness(),
+        scrambling, // 1.1-A5 (P-112): a mesma chave da carga
       })
     : null;
   const readUser = createCurrentUserReader({ accessStore, credentials, authorizer });

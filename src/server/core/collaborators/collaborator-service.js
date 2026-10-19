@@ -1,10 +1,23 @@
 // F39 — Casos de uso do cadastro: o DP cadastra, edita e desliga (F39 [DEF]). Toda escrita: F35 + portão D10 + auditoria (F37).
 // Identidade técnica opaca (id gerado). A CHAVE FUNCIONAL é política injetada obrigatória (P-24, P-32): o código não escolhe.
 import { randomUUID } from 'node:crypto';
-import { assertEditTransition, assertInitialStatus, buildCollaboratorData, CLT, COLLABORATOR_FIELDS } from './collaborator.js';
+import {
+  assertEditTransition,
+  assertInitialStatus,
+  buildCollaboratorData,
+  CLT,
+  COLLABORATOR_FIELDS,
+  SALARY_FIELD,
+} from './collaborator.js';
 import { CPF_PERMISSION } from './collaborator-grid.js';
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, StateConflictError, ValidationError, requirePolicy } from '../shared/errors.js';
+
+/** 1.1-A6: o salário só entra pela carga; os fluxos de mudança (D1) vêm depois do aceite. */
+const SALARY_ONLY_BY_LOAD = 'O salário só entra pela carga da folha; a mudança de salário ainda não está disponível.';
+const refuseSalary = () => {
+  throw new ValidationError('salary-only-by-load', SALARY_ONLY_BY_LOAD, { field: COLLABORATOR_FIELDS[SALARY_FIELD] });
+};
 
 /** QA da A1 (d): mensagem da recusa (409). */
 export const TERMINATED_MESSAGE = 'Colaborador desligado não pode ser alterado.';
@@ -70,7 +83,14 @@ export function createCollaboratorService({
   const write = (identity, change, persist) =>
     applyChange(
       { gate, audit, transaction },
-      { actorUserId: identity.userId, actorLogin: identity.login, module: MODULE, entityType: 'collaborator', ...change },
+      {
+        actorUserId: identity.userId,
+        actorLogin: identity.login,
+        module: MODULE,
+        entityType: 'collaborator',
+        sensitiveFields: [SALARY_FIELD], // 1.1-A6: mascarado na leitura da trilha para quem não vê salário
+        ...change,
+      },
       persist,
     );
 
@@ -199,6 +219,7 @@ export function createCollaboratorService({
         await authorizer.ensure(identity, MODULE, 'create');
       }
 
+      if (origin?.kind !== 'initial-load' && (input?.[SALARY_FIELD] ?? null) !== null) refuseSalary();
       const validated = validate(input, await regimeCatalog());
       // A carga inicial grava o código como veio (aviso na prévia, P-128); o cadastro manual escolhe da cópia.
       const data = origin?.kind === 'initial-load' ? validated.data : resolveCostCenter(validated.data, await costCenterCatalog());
@@ -227,6 +248,7 @@ export function createCollaboratorService({
     /** Editar campos do cadastro mínimo (inclui ativo ↔ afastado — [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-37). */
     async update(identity, id, changes, expectedVersion, correlationId, { approval } = {}) {
       await authorizer.ensure(identity, MODULE, 'edit');
+      if (changes && Object.hasOwn(changes, SALARY_FIELD)) refuseSalary();
       const before = await requireCollaborator(id);
       // QA da A1 (d): desligado não é alterado — nem por um pedido feito antes do desligamento e aprovado depois (a
       // aprovação repete este caso de uso). Reativação: P-138.

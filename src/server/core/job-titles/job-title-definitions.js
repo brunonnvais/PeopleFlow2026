@@ -35,12 +35,14 @@ export function parseMoney(raw, field, label, errors) {
     value = /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : Number.NaN;
   }
 
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > MAX_MONEY || Math.round(value * 100) !== value * 100) {
+  // Até 2 casas, com tolerância de ponto flutuante (9070.47 × 100 = 907046.99…; antes, 0,07 ou 1,12 eram recusados).
+  const cents = typeof value === 'number' ? Math.round(value * 100) : Number.NaN;
+  if (!Number.isFinite(value) || value < 0 || value > MAX_MONEY || Math.abs(value * 100 - cents) > 1e-6) {
     errors.push({ field, message: `${label}: informe um valor em reais, com até 2 casas decimais (ex.: 4.500,00).` });
     return null;
   }
 
-  return value;
+  return cents / 100;
 }
 
 /** R$ 4.500,00 (com espaço comum: o Intl usa o espaço sem quebra). */
@@ -131,6 +133,6 @@ export function presentJobTitleChanges(before, after, { canSeeSalary }, raw = nu
 export const salaryShownIn = (changes) =>
   changes.some(
     (change) =>
-      change.campo === 'Salário praticado' &&
+      ['Salário praticado', 'Salário'].includes(change.campo) && // 1.1-A6: também o salário do colaborador
       [change.antes, change.depois].some((value) => typeof value === 'string' && value.startsWith('R$')),
   );

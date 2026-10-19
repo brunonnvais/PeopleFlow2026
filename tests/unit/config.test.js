@@ -53,3 +53,19 @@ test('B10-TC-001 homologação: exige PF_PUBLIC_ORIGIN https e o banco pf_homolo
   assert.throws(() => loadConfig({ PF_ENV: 'development', PF_DB_NAME: 'pf_homolog' }), /não pode usar o banco da homologação/);
   assert.throws(() => loadConfig({ PF_ENV: 'production', PF_DB_NAME: 'pf_homolog' }), /não pode usar o banco da homologação/);
 });
+
+test('A5-TC-001 PF_SCRAMBLE_KEY: opcional; curta demais ou em produção é recusada, sem mostrar o valor', () => {
+  const base = { PF_ENV: 'test', PF_DB_NAME: 'peopleflow_test' };
+  assert.equal(loadConfig(base).scrambleKey, null);
+  const key = 'k'.repeat(32);
+  assert.equal(loadConfig({ ...base, PF_SCRAMBLE_KEY: key }).scrambleKey, key);
+  const short = 'chave-curta-que-nao-aparece';
+  assert.throws(
+    () => loadConfig({ ...base, PF_SCRAMBLE_KEY: short }),
+    (error) => /pelo menos 32/.test(error.message) && !error.message.includes(short),
+  );
+  assert.throws(
+    () => loadConfig({ PF_ENV: 'production', PF_DB_NAME: 'peopleflow', PF_SCRAMBLE_KEY: key }),
+    (error) => /não é permitida em produção/.test(error.message) && !error.message.includes(key),
+  );
+});

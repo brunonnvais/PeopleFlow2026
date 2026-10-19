@@ -83,6 +83,7 @@ test('F39-TC-002 RH cadastra (1.1-A1, T-11): identidade técnica própria, campo
       shift: '1º turno',
       unit: 'Unidade Sintética A',
       status: 'active',
+      salary: null, // 1.1-A6: só a carga traz salário
       regimeTagId: 'tag-clt-teste', // 1.1-B (46): a etiqueta do regime (o nome vem dela)
       version: 1,
     },
@@ -96,13 +97,19 @@ test('F39-TC-002 RH cadastra (1.1-A1, T-11): identidade técnica própria, campo
   assert.equal(entry.actorUserId, 'u-rh'); // 1.1-A1 (T-11): o RH cadastra; o DP aprova
 });
 
-test('F39-TC-003 nenhum campo fora do cadastro (salário, PIS, nascimento) é aceito', async () => {
+test('F39-TC-003 nenhum campo fora do cadastro (PIS, nascimento) é aceito; o salário só pela carga (1.1-A6)', async () => {
   const { service, store, rh } = await setup();
-  for (const extra of [{ salary: 1 }, { pis: '00000000000' }, { birthDate: '01/01/1990' }]) {
+  for (const extra of [{ pis: '00000000000' }, { birthDate: '01/01/1990' }]) {
     await assert.rejects(service.register(rh, { ...SYNTHETIC, ...extra }, 'c'), { code: 'unknown-field' });
   }
 
+  await assert.rejects(service.register(rh, { ...SYNTHETIC, salary: 1 }, 'c'), { code: 'salary-only-by-load' });
   assert.equal((await store.list()).length, 0);
+  const created = await service.register(rh, SYNTHETIC, 'c1');
+  await assert.rejects(service.update(rh, created.id, { salary: 2000 }, 1, 'c2'), {
+    code: 'salary-only-by-load',
+    message: 'O salário só entra pela carga da folha; a mudança de salário ainda não está disponível.',
+  });
 });
 
 test('F39-TC-004 campos obrigatórios (P-84); admissão é data válida; CPF válido; situação conhecida', async () => {

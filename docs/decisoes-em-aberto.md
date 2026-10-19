@@ -309,3 +309,16 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 |---|---|---|
 | L-1 | Colaborador **desligado não é alterado**: "Editar" some e o servidor recusa a alteração com 409 "Colaborador desligado não pode ser alterado.", também quando um pedido feito antes do desligamento é aprovado depois. Substitui a P-61 (correção de desligado permitida) | Decisão do Bruno |
 | P-138 | **Reativação de colaborador desligado** (readmissão, desligamento lançado por engano): existe? Quem pede e quem aprova? Hoje não há caminho (P-37 continua pendente) | [EM ABERTO] — Tadeu, teste de 09/11 |
+
+## M. Entrega 1.1-A5 + A6 (19/10/2026) — embaralhamento e salário na carga
+
+| # | Registro | Classificação |
+|---|---|---|
+| M6-1 | **P-112 implementada (variante A, Q-T3):** fora de produção, carga e checagem do eSocial com dado real só entram com CPF e salário embaralhados (chave `PF_SCRAMBLE_KEY` no servidor; sem ela, recusa). Em produção a chave é recusada | Decisão do Tadeu (T-01) e do Bruno (Q-T3) |
+| M6-2 | **Limite do embaralhamento:** o CPF calculado é válido e sem relação com o original, mas não há como garantir que não seja o CPF de alguém de verdade. Ele só existe na homologação e some com ela | Risco registrado (Bruno, para o Tadeu) |
+| M6-3 | **Faixa do salário fictício:** R$ 1.500,00 a R$ 15.000,00 | [ASSUNÇÃO TÉCNICA TEMPORÁRIA] |
+| M6-4 | O salário do colaborador entra **só pela carga** (coluna "salário", opcional); a tela não digita nem altera (fluxos de mudança, D1, depois do aceite). Visto só com "Salário × ver", cada visualização na trilha (P-105) | Decisão do Bruno (Q-T3) |
+| M6-5 | **Fora desta entrega:** Q-T4 (P-87: o Administrador com "Salário × ver"; quem administra grupos não dá a permissão a si mesmo) e as permissões de salário do seed (T-03: RH, DP, Diretoria e Administrador). Até lá, o Administrador concede "Salário × ver" aos grupos RH, DP e Diretoria pela tela Grupos | Pendente: item próprio |
+| P-139 | **Colaborador já cadastrado sem salário e a carga traz salário:** hoje a linha é "dados diferentes" e, como a carga é tudo ou nada, ela não segue. O salário entra pela carga como **inclusão** (sem passar pelos fluxos de mudança, D1)? | [EM ABERTO] — Bruno / Tadeu |
+| M6-7 | **Revisão independente:** com a chave configurada, toda carga e toda checagem são embaralhadas, qualquer que seja a origem declarada (a origem vem do navegador) | [DECISÃO TÉCNICA DE SEGURANÇA] |
+| M6-6 | **Correção encontrada na entrega:** o valor em reais (F8) recusava centavos que o computador não representa exatamente (ex.: 0,07; 1,12; 9.070,47 — cerca de 13% dos valores). Corrigido para o F8 e para a carga | [DECISÃO TÉCNICA] |

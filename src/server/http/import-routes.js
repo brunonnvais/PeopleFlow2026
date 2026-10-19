@@ -18,6 +18,7 @@ import { ExportTooLargeError } from '../core/grid/grid.js';
 import { safeFileName } from '../core/import/input-contract.js';
 import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
 import { formatCpf, maskCpf } from '../core/shared/values.js';
+import { RESTRICTED, SALARY_PERMISSION, formatMoney } from '../core/job-titles/job-title-definitions.js';
 import { decodeCsvBytes } from '../adapters/csv/csv-table-reader.js';
 import { sendApprovalOutcome } from './approval-responses.js';
 import { sendCsv } from './csv-response.js';
@@ -58,7 +59,7 @@ const toApiColumn = (column) => ({
 });
 
 /** Campos do cadastro lidos da linha (pt-BR). CPF: mascarado, salvo quando a tela da conferência pode mostrá-lo. */
-const toApiData = (data, { showCpf = false } = {}) => ({
+const toApiData = (data, { showCpf = false, showSalary = false } = {}) => ({
   cpf: showCpf ? formatCpf(data.cpf) : maskCpf(data.cpf),
   empresa: data.companyCode ?? null,
   nome: data.name ?? null,
@@ -71,20 +72,24 @@ const toApiData = (data, { showCpf = false } = {}) => ({
   turno: data.shift ?? null,
   unidade: data.unit ?? null,
   situacao: COLLABORATOR_STATUS[data.status] ?? null,
+  // 1.1-A6: salário só para quem tem "Salário × ver"; para os demais, "valor restrito" (nunca o número).
+  salario: data.salary === null || data.salary === undefined ? null : showSalary ? formatMoney(data.salary) : RESTRICTED,
 });
+/** Quantas linhas mostram o salário (para a trilha de acesso a dado restrito, P-105). */
+const salaryCount = (rows) => rows.filter((row) => row.data && row.data.salary !== null && row.data.salary !== undefined).length;
 
 /** Linha da prévia com os nomes do contrato (pt-BR); CPF sempre mascarado na prévia (a conferência é outra tela). */
-const toApiPreviewRow = ({ line, status, data }) => ({
+const toApiPreviewRow = ({ line, status, data }, showSalary = false) => ({
   linha: line,
   situacaoNaImportacao: status === 'new' ? 'nova' : 'ja-cadastrada',
-  ...toApiData(data),
+  ...toApiData(data, { showSalary }),
 });
 
 const REVIEW_STATUS = { 'in-review': 'em-conferencia', committing: 'gravando', committed: 'gravada', rejected: 'reprovada' };
 const LOAD_STATUS = { previewed: 'previa', ...REVIEW_STATUS };
 
 /** Conferência da carga no contrato (pt-BR). */
-const toApiReview = (view, { showCpf }) => ({
+const toApiReview = (view, { showCpf, showSalary = false }) => ({
   id: view.executionId,
   arquivo: view.fileName,
   origem: view.origin,
@@ -102,18 +107,20 @@ const toApiReview = (view, { showCpf }) => ({
   },
   podeConferir: view.canCheck,
   souQuemGerou: view.isGenerator,
+  embaralhado: view.scrambled === true, // 1.1-A5 (P-112)
   linhas: view.lines.map(({ line, data, check }) => ({
     linha: line,
-    ...(data ? toApiData(data, { showCpf }) : {}),
+    ...(data ? toApiData(data, { showCpf, showSalary }) : {}),
     conferencia: check ? { correta: check.correct, por: check.byLogin, em: check.at } : null,
   })),
   resultado: view.result ? { gravados: view.result.created, aprovadaPor: view.result.approvedBy ?? null } : null,
 });
 
 /** Resumo da prévia no contrato (pt-BR): totais, primeiras linhas e a gravação desligada. */
-const toApiSummary = (id, result) => ({
+const toApiSummary = (id, result, { showSalary = false } = {}) => ({
   id,
   arquivo: result.fileName,
+  embaralhado: result.scrambled === true, // 1.1-A5 (P-112): CPF e salário não são os do arquivo
   origem: result.origin ?? null, // b8: origem declarada no envio
   totais: {
     linhas: result.totals.lines,
@@ -126,7 +133,7 @@ const toApiSummary = (id, result) => ({
   colunasIgnoradas: result.ignoredColumns,
   // b7 (P-104): as linhas lidas foram apagadas pela retenção (fica o resumo).
   linhasApagadasEm: result.totals.purgedAt ?? null,
-  previa: result.previewRows.map(toApiPreviewRow),
+  previa: result.previewRows.map((row) => toApiPreviewRow(row, showSalary)),
   // b4: a carga só segue sem erro e com algo novo (tudo ou nada, 6.8 C3); depois de enviada, a situação e o pedido.
   situacao: LOAD_STATUS[result.status ?? 'previewed'],
   aprovacao: result.requestId ?? null,
@@ -226,7 +233,28 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
       ...result.totals,
       correlationId: response.locals.correlationId,
     });
-    sendJson(response, 200, toApiSummary(result.executionId, result));
+    sendJson(response, 200, toApiSummary(result.executionId, result, await salaryViewOf(identity, response, result, result.executionId)));
+  }
+
+  /**
+   * 1.1-A6: quem tem "Salário × ver" vê o salário da amostra; cada vez fica na trilha (P-105), com quantas linhas.
+   * @returns {Promise<{ showSalary: boolean }>}
+   */
+  async function salaryViewOf(identity, response, result, id) {
+    const showSalary = await authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action);
+    const count = showSalary ? salaryCount(result.previewRows) : 0;
+    if (count > 0) {
+      await restrictedAccess.record(identity, {
+        data: 'salary',
+        where: 'Prévia da importação',
+        entityId: id,
+        label: result.fileName,
+        count,
+        correlationId: response.locals.correlationId,
+      });
+    }
+
+    return { showSalary };
   }
 
   /** Resumo de uma prévia já gerada (a tela da prévia tem endereço próprio: refresh e voltar/avançar funcionam). */
@@ -236,7 +264,8 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
       return;
     }
 
-    sendJson(response, 200, toApiSummary(id, await previewEngine.report(identity, id)));
+    const result = await previewEngine.report(identity, id);
+    sendJson(response, 200, toApiSummary(id, result, await salaryViewOf(identity, response, result, id)));
   }
 
   const searchParams = (request) => new URL(request.originalUrl, 'http://localhost').searchParams;
@@ -314,7 +343,21 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
       });
     }
 
-    sendJson(response, 200, toApiReview(view, { showCpf }));
+    // 1.1-A6: salário das linhas da conferência só para quem vê salário, na trilha (P-105).
+    const showSalary = await authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action);
+    const salaries = showSalary ? salaryCount(view.lines) : 0;
+    if (salaries > 0) {
+      await restrictedAccess.record(identity, {
+        data: 'salary',
+        where: 'Conferência da carga',
+        entityId: id,
+        label: view.fileName,
+        count: salaries,
+        correlationId: response.locals.correlationId,
+      });
+    }
+
+    sendJson(response, 200, toApiReview(view, { showCpf, showSalary }));
   }
 
   async function check(request, response, identity, id, line) {

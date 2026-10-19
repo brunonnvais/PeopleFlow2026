@@ -2,6 +2,7 @@
 // cadastro (chave funcional P-24, unidade P-34). Autorização no servidor (F35/P4):
 // - listar: "colaboradores × ver" (P-51 provisória: ADMIN, RH e DP; GESTOR e COLABORADOR recebem 403);
 // - exportar: "colaboradores × ver" + "colaboradores × exportar" (F-07; P-56 provisória: só o DP).
+import { SALARY_PERMISSION } from '../job-titles/job-title-definitions.js';
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, parseGridQuery, projectRow, visibleColumns } from '../grid/grid.js';
 import { COLLABORATOR_GRID, CPF_PERMISSION } from './collaborator-grid.js';
@@ -98,6 +99,7 @@ export function createCollaboratorListService({
         canEdit: record.status !== 'terminated' && (await authorizer.can(identity, MODULE, 'edit')), // QA da A1 (d)
         canTerminate: await authorizer.can(identity, 'collaborator-termination', 'create'), // 1.1-A1 (Q-T1)
         canSeeCpf: await canSeeCpf(identity),
+        canSeeSalary: await authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action), // 1.1-A6
       };
     },
 

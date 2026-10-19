@@ -12,7 +12,7 @@ import { caseInsensitiveKey, comparableText } from '../shared/values.js';
 export const COLLABORATOR_LAYOUT = Object.freeze({
   name: 'colaboradores-cadastro-minimo',
   columns: Object.freeze([
-    { key: 'cpf', header: 'cpf', required: true, type: 'cpf' },
+    { key: 'cpf', header: 'cpf', required: true, type: 'cpf', scramble: 'cpf' }, // 1.1-A5: embaralhado com dado real (P-112)
     {
       key: 'companyCode',
       header: 'empresa',
@@ -40,6 +40,8 @@ export const COLLABORATOR_LAYOUT = Object.freeze({
     // Unidade: a coluna pode faltar no relatório disponível (P-33); a obrigatoriedade do valor é a política do F39 (P-34).
     { key: 'unit', header: 'unidade', required: false, type: 'text' },
     { key: 'status', header: 'situação', required: false, type: 'text' },
+    // 1.1-A6 (Q-T3): salário da folha, opcional; embaralhado com dado real (P-112, variante A).
+    { key: 'salary', header: 'salário', aliases: ['salário base'], required: false, type: 'money', scramble: 'salary' },
   ]),
 });
 
@@ -95,7 +97,12 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
 
     findExisting: (identity, key) => collaborators.findByKey(identity, key),
 
-    isSame: (existing, data) => Object.keys(COLLABORATOR_FIELDS).every((field) => (existing[field] ?? null) === (data[field] ?? null)),
+    // 1.1-A6: o salário só conta quando a linha traz salário — reenviar um arquivo sem a coluna não bloqueia a carga. Já
+    // cadastrado sem salário × arquivo com salário continua "dados diferentes" (P-139).
+    isSame: (existing, data) =>
+      Object.keys(COLLABORATOR_FIELDS).every(
+        (field) => (field === 'salary' && (data.salary ?? null) === null) || (existing[field] ?? null) === (data[field] ?? null),
+      ),
 
     create: (identity, data, correlationId, { batchId, approval, origin }) =>
       collaborators.register(identity, fieldsOnly(data), correlationId, { batchId, approval, origin }),

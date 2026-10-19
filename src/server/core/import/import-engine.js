@@ -14,7 +14,9 @@ import {
   ValidationError,
   requirePolicy,
 } from '../shared/errors.js';
-import { comparableText, isValidCpf, parseDate } from '../shared/values.js';
+import { comparableText, cpfDigits, isValidCpf, parseDate } from '../shared/values.js';
+import { parseMoney } from '../job-titles/job-title-definitions.js';
+import { SCRAMBLE_KEY_MISSING } from '../lgpd/scrambler.js';
 
 const MODULE = 'imports';
 // 6.8 C3 [DEF] (P-36 respondida): tudo ou nada — a política "grava só as válidas" saiu (b4).
@@ -26,6 +28,7 @@ const ROW_MESSAGES = Object.freeze({
   required: 'Campo obrigatório vazio.',
   'invalid-date': 'Data inválida (use dd/mm/aaaa).',
   'invalid-cpf': 'CPF inválido.',
+  'invalid-money': 'Valor inválido (em reais, com até 2 casas decimais, ex.: 4.500,00).', // 1.1-A6
   'repeated-line': 'Linha repetida: idêntica a outra linha do arquivo.',
   'duplicate-in-file': 'Chave repetida em outra linha do arquivo.',
   'exists-with-different-data': 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.',
@@ -92,7 +95,7 @@ const noopLogger = { info() {}, warn() {} };
 
 /**
  * @param {{
- *   layout: { name: string, columns: { key: string, header: string, aliases?: string[], required: boolean, type: 'text'|'date'|'cpf', validateOnly?: boolean }[] },
+ *   layout: { name: string, columns: { key: string, header: string, aliases?: string[], required: boolean, type: 'text'|'date'|'cpf'|'money', validateOnly?: boolean, scramble?: 'cpf'|'salary' }[] },
  *   target: { module: string, validate(input: object): { data: object, key: string }, findExisting(identity: object, key: string): Promise<object|null>,
  *             isSame(existing: object, data: object): boolean, create(identity: object, data: object, correlationId: string, options: { batchId: string }): Promise<object> },
  *   commitPolicy: 'all-or-nothing', executions: object, authorizer: object, gate: object, audit: object,
@@ -117,6 +120,8 @@ export function createImportEngine({
   previewSize = 20,
   pickIndex = randomInt, // b4: sorteio da amostra (injetável nos testes)
   realDataGate = null, // b7: () => Promise<{ ready: boolean, missing: string[] }> — registro LGPD completo?
+  // 1.1-A5 (P-112): fora de produção, origem com dado real só entra embaralhada (colunas com "scramble" no leiaute).
+  scrambling = { required: false, scrambler: null },
   tableReader,
   tableReaders = tableReader ? [tableReader] : [],
 }) {
@@ -128,6 +133,14 @@ export function createImportEngine({
   // A política do lote (P-36, item 9 da pauta) só é exigida na GRAVAÇÃO: a prévia funciona sem ela (F40 fase A).
   if (commitPolicy !== undefined && !COMMIT_POLICIES.includes(commitPolicy)) {
     throw new TypeError(`Política de gravação desconhecida: ${commitPolicy}`);
+  }
+
+  // 1.1-A5: o salário embaralhado é calculado do CPF — o leiaute com "scramble: salary" precisa da coluna do CPF guardada.
+  if (
+    layout.columns.some((column) => column.scramble === 'salary') &&
+    !layout.columns.some((column) => column.scramble === 'cpf' && !column.validateOnly)
+  ) {
+    throw new TypeError('Leiaute com salário embaralhado exige a coluna de CPF embaralhada (e guardada).');
   }
 
   // A chave do arquivo é comparada com a mesma regra do banco (ex.: sem diferenciar maiúsculas); sem regra, exata.
@@ -226,7 +239,7 @@ export function createImportEngine({
   }
 
   /** Normaliza e valida uma linha. Colunas "validateOnly" (ex.: CPF) são verificadas e descartadas: nunca vão para o destino. */
-  function readRow(record, columns) {
+  function readRow(record, columns, scrambler = null) {
     const { line, values, meta = [] } = record;
     if (values.length !== columns.length) {
       return { line, status: 'invalid', errors: [rowError(line, null, 'column-count')] };
@@ -267,6 +280,11 @@ export function createImportEngine({
         } else {
           errors.push(rowError(line, column.header, 'invalid-date'));
         }
+      } else if (column.type === 'money') {
+        // 1.1-A6: número do Excel = o valor; texto como no F8 (1.234,56). Nunca o valor na mensagem.
+        const value = parseMoney(Number.isFinite(cell?.number) ? cell.number : raw, column.key, column.header, []);
+        if (value === null) errors.push(rowError(line, column.header, 'invalid-money'));
+        else input[column.key] = value;
       } else if (column.type === 'cpf') {
         if (isValidCpf(raw)) {
           input[column.key] = raw; // o destino guarda os dígitos; coluna "validateOnly" é descartada logo abaixo
@@ -286,6 +304,8 @@ export function createImportEngine({
       return { line, status: 'invalid', errors };
     }
 
+    if (scrambler) scrambleInput(input, columns, scrambler);
+
     try {
       const { data, key } = target.validate(input);
       // b10 (P-110, assunção): admissão em data futura é aviso, não erro (pode ser admissão já lançada para começar depois).
@@ -304,6 +324,27 @@ export function createImportEngine({
 
       throw error;
     }
+  }
+
+  /**
+   * 1.1-A5 (P-112, variante A): troca o CPF e o salário lidos pelos valores embaralhados ANTES de validar e guardar a prévia
+   * — as linhas guardadas (para sempre, Q-T11), o pedido, a trilha e o cadastro nunca recebem os valores reais. O salário
+   * fictício é calculado do CPF original (a mesma pessoa tem sempre o mesmo valor).
+   */
+  function scrambleInput(input, columns, scrambler) {
+    const cpfColumn = columns.find((column) => column?.scramble === 'cpf');
+    const originalCpf = cpfColumn ? input[cpfColumn.key] : undefined;
+    if (originalCpf === undefined) {
+      // Falha fechada: sem o CPF para calcular, o salário real nunca segue.
+      for (const column of columns.filter((candidate) => candidate?.scramble === 'salary')) delete input[column.key];
+      return;
+    }
+    const digits = cpfDigits(originalCpf);
+    for (const column of columns.filter((candidate) => candidate?.scramble === 'salary')) {
+      if (input[column.key] !== undefined) input[column.key] = scrambler.salary(digits);
+    }
+
+    input[cpfColumn.key] = scrambler.cpf(digits);
   }
 
   /**
@@ -401,6 +442,15 @@ export function createImportEngine({
         allowRealData = true;
       }
 
+      // 1.1-A5 (P-112): dado real fora de produção só entra embaralhado; sem a chave no servidor, é recusado. Revisão da
+      // entrega: com a chave configurada, TODA carga é embaralhada, qualquer que seja a origem declarada (a origem vem do
+      // navegador: um arquivo real marcado como "fictício" não pode escapar).
+      if (allowRealData && scrambling.required === true && !scrambling.scrambler) {
+        throw new PendingDecisionError('scramble-key-missing', SCRAMBLE_KEY_MISSING, 'P-112');
+      }
+
+      const scrambleNow = scrambling.required === true && Boolean(scrambling.scrambler);
+
       const accepted = acceptImportSource(source, { allowRealData });
       const { header, records, blankLines } = readTable(accepted);
       const { columns, ignoredColumns } = mapHeader(header); // problema no cabeçalho é apontado primeiro
@@ -418,7 +468,7 @@ export function createImportEngine({
 
       // 1.1-B: o destino carrega o que precisa uma vez antes das linhas (ex.: as etiquetas de regime ativas, 46).
       if (target.prepare) await target.prepare();
-      const rows = records.map((record) => readRow(record, columns));
+      const rows = records.map((record) => readRow(record, columns, scrambleNow ? scrambling.scrambler : null));
       flagDuplicates(rows);
       await classifyAgainstExisting(identity, rows);
 
@@ -435,7 +485,7 @@ export function createImportEngine({
         status: 'previewed',
         rows: rows.map(({ signature: _signature, ...row }) => row),
         // As colunas ignoradas ficam junto dos totais (só nomes de cabeçalho, para o relatório); nunca vão para o log.
-        totals: { ...totalsOf(rows, blankLines), ignoredColumns },
+        totals: { ...totalsOf(rows, blankLines), ignoredColumns, ...(scrambleNow ? { scrambled: true } : {}) },
       };
       await executions.insert(execution);
       const totals = totalsOf(rows, blankLines);
@@ -451,6 +501,7 @@ export function createImportEngine({
         report: reportItems(execution),
         previewRows: previewRowsOf(execution),
         alreadyCommittedExecutionId: previous?.id ?? null,
+        scrambled: scrambleNow,
       };
     },
 
@@ -466,12 +517,13 @@ export function createImportEngine({
         throw new NotFoundError();
       }
 
-      const { ignoredColumns = [], ...totals } = execution.totals;
+      const { ignoredColumns = [], scrambled = false, ...totals } = execution.totals;
       return {
         fileName: execution.fileName,
         origin: originLabel(execution.origin),
         totals,
         ignoredColumns,
+        scrambled,
         previewRows: previewRowsOf(execution),
         items: reportItems(execution),
         // b4: situação da carga (prévia, em conferência, gravada, reprovada) e o pedido de aprovação, quando enviada.
@@ -514,6 +566,7 @@ export function createImportEngine({
           lines: execution.totals.lines,
           toCreate: newRows.length,
           sample: sampleLines.length,
+          ...(execution.totals.scrambled ? { scrambled: true } : {}), // 1.1-A5: o pedido diz que CPF e salário são embaralhados
         },
         routing: { steps: [{ kind: 'load' }] },
         replay: { action: 'commit-load', args: { executionId } },
@@ -579,6 +632,7 @@ export function createImportEngine({
         },
         canCheck: execution.status === 'in-review' && !isGenerator && canApprove,
         isGenerator,
+        scrambled: execution.totals.scrambled === true, // 1.1-A5
         lines: required.map((line) => ({ line, data: byLine.get(line)?.data ?? null, check: review.checks[line] ?? null })),
         result: execution.result ?? null,
       };

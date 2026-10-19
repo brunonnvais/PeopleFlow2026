@@ -177,6 +177,15 @@ export function esocialResultPage(id, { user }) {
     body.replaceChildren(
       el('div', { class: 'pf-detail-actions' }, [toUpload()]),
       summary,
+      // 1.1-A5 (P-112): XML real fora de produção — o CPF foi embaralhado com a mesma chave da carga.
+      ...(data.embaralhado
+        ? [
+            el('p', { class: 'pf-d10', role: 'note' }, [
+              el('strong', {}, ['Embaralhamento: ']),
+              'CPF embaralhado (P-112), com a mesma chave da carga: não é o do arquivo.',
+            ]),
+          ]
+        : []),
       el('div', { class: 'pf-import-commit-off', role: 'note' }, [
         el('strong', {}, ['Só leitura: ']),
         'nada foi gravado no cadastro. Não há "marcar como resolvida" nesta fase.',

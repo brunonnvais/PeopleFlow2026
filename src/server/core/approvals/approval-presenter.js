@@ -9,6 +9,7 @@ import { LEGAL_BASES } from '../lgpd/lgpd-catalog.js';
 import { HR_REGISTER_MODULES } from '../hr-registers/hr-register-definitions.js';
 import { presentHrChanges } from '../hr-registers/hr-register-history.js';
 import { JOB_TITLE_MODULE, presentJobTitleChanges } from '../job-titles/job-title-definitions.js';
+import { SCRAMBLED_NOTICE } from '../lgpd/scrambler.js';
 
 export const OPERATION_LABELS = Object.freeze({
   create: 'Cadastro',
@@ -100,6 +101,8 @@ export function presentChanges(request, viewer = {}) {
       { campo: 'Linhas do arquivo', antes: null, depois: text(after?.lines) },
       { campo: 'Colaboradores novos', antes: null, depois: text(after?.toCreate) },
       { campo: 'Amostra para conferir (20% por empresa)', antes: null, depois: text(after?.sample) },
+      // 1.1-A5 (P-112): carga com dado real fora de produção.
+      ...(after?.scrambled ? [{ campo: 'Embaralhamento', antes: null, depois: SCRAMBLED_NOTICE }] : []),
     ];
   }
 

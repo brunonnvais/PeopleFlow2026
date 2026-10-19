@@ -178,6 +178,7 @@ export function importPreviewPage(id, { user, navigate }) {
     body.replaceChildren(
       el('div', { class: 'pf-detail-actions' }, [toUpload()]),
       summary,
+      ...(data.embaralhado ? [scrambledNote()] : []),
       ...(data.linhasApagadasEm
         ? [
             el('p', { class: 'pf-d10', role: 'note' }, [
@@ -285,6 +286,7 @@ export function importPreviewPage(id, { user, navigate }) {
       ['Turno', (row) => row.turno ?? '—'],
       ['Unidade', (row) => row.unidade ?? '—'],
       ['Situação', (row) => STATUS_LABELS[row.situacao] ?? '—'],
+      ...(hasSalary(rows) ? [SALARY_COLUMN] : []),
       ['Na importação', (row) => (row.situacaoNaImportacao === 'nova' ? 'Nova' : 'Já cadastrada')],
     ];
     const table = el('table', { class: 'pf-grid-table' }, [
@@ -320,6 +322,15 @@ export function importPreviewPage(id, { user, navigate }) {
   load();
   return [title, body];
 }
+
+/** 1.1-A5 (P-112): carga com dado real fora de produção — CPF e salário embaralhados. */
+const SCRAMBLED_NOTICE =
+  'CPF e salário embaralhados (P-112): não são os valores do arquivo. Na conferência contra o relatório de origem, confira os outros campos.';
+const scrambledNote = () =>
+  el('p', { class: 'pf-d10', role: 'note', 'data-embaralhado': '' }, [el('strong', {}, ['Embaralhamento: ']), SCRAMBLED_NOTICE]);
+/** 1.1-A6: a coluna "Salário" só aparece quando o arquivo traz salário (o servidor manda o valor ou "valor restrito"). */
+const hasSalary = (rows) => rows.some((row) => row.salario !== null && row.salario !== undefined);
+const SALARY_COLUMN = ['Salário', (row) => row.salario ?? '—'];
 
 // ---------------------------------------------------------------- Conferência da carga (b4; 6.8 C5–C8)
 const REVIEW_COLUMNS = [
@@ -416,7 +427,7 @@ export function importReviewPage(id, { navigate, takeFlash }) {
       summary.append(el('dt', {}, [label]), el('dd', {}, [value]));
     }
 
-    const notes = [];
+    const notes = data.embaralhado ? [scrambledNote()] : [];
     if (data.souQuemGerou) {
       notes.push(
         el('p', { class: 'pf-d10', role: 'note' }, [
@@ -452,9 +463,10 @@ export function importReviewPage(id, { navigate, takeFlash }) {
 
     // QA do b3/b4: cada linha é um cartão — em tela larga, os campos em duas linhas e as ações sempre visíveis à direita
     // (sem rolagem lateral em 1366 px); no celular, empilhado. Rótulo e valor separados (nada de cabeçalhos colados).
+    const reviewColumns = [...REVIEW_COLUMNS.slice(1), ...(hasSalary(data.linhas) ? [SALARY_COLUMN] : [])];
     const items = data.linhas.map((row) => {
       const fields = el('dl', { class: 'pf-review-fields' });
-      for (const [label, value] of REVIEW_COLUMNS.slice(1)) {
+      for (const [label, value] of reviewColumns) {
         // QA do b8: CPF, matrícula e datas nunca quebram no meio.
         const nowrap = ['CPF', 'Matrícula', 'Admissão'].includes(label) ? 'pf-review-field pf-review-field--nowrap' : 'pf-review-field';
         fields.append(el('div', { class: nowrap }, [el('dt', {}, [label]), el('dd', {}, [value(row)])]));

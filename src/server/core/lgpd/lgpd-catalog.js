@@ -42,14 +42,14 @@ export const LGPD_TREATMENTS = Object.freeze([
   Object.freeze({
     key: 'salary',
     label: 'Remuneração',
-    data: 'Salário (S-1200 do eSocial na checagem; cargos, salários e faixas a partir da 1.1).',
+    data: 'Salário (S-1200 do eSocial na checagem; salário do colaborador vindo da carga da folha, embaralhado nos testes — P-112; cargos, salários e faixas a partir da 1.1).',
     purpose: 'Conferência do cadastro com o eSocial (41) e política salarial (02, 48), com acesso só por "Salário × ver".',
     origin: 'v2.4: 41, 02, 48; S1; P4',
   }),
   Object.freeze({
     key: 'initial-load',
     label: 'Carga inicial por IA',
-    data: 'Relatórios do Alterdata em PDF convertidos por IA em planilha (os mesmos dados do cadastro).',
+    data: 'Relatórios do Alterdata em PDF convertidos por IA em planilha (os mesmos dados do cadastro e o salário). Nos testes, CPF e salário são embaralhados de forma irreversível na leitura (P-112).',
     purpose: 'Carga inicial dos colaboradores, conferida e aprovada por duas pessoas (40; 6.8).',
     origin: 'v2.4: 6.8 C1, C8, C9',
   }),

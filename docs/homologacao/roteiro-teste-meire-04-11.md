@@ -48,8 +48,8 @@ A planilha é a dos colaboradores preparada a partir do relatório do Alterdata.
 |---|---|---|---|
 | 2.1 | Combine com a Ivonilda: ela abre **Importar colaboradores**, escolhe a planilha e clica em **Ver prévia** | Ela vê a prévia: total de linhas, quantas são novas, quantas têm erro e uma amostra. Nada é gravado nesta etapa | ☐ Sim ☐ Não |
 | 2.2 | A Ivonilda confere **Relatório: erros e avisos** e, sem erros, clica em **Enviar a carga para conferência** | **Erro** impede a carga (ela corrige a planilha e envia de novo; a carga é tudo ou nada). **Aviso** só pede atenção (ex.: admissão em data futura, centro de custo que não está na lista do Vértice) | ☐ Sim ☐ Não |
-| 2.3 | Você abre **Aprovações** › **Para eu decidir** e abre a carga | Uma amostra sorteada das linhas, por empresa, para conferir com o relatório original | ☐ Sim ☐ Não |
-| 2.4 | Confira as linhas da amostra e aprove | A carga é gravada. Se uma linha da amostra estiver errada, o sistema pede para conferir todas | ☐ Sim ☐ Não |
+| 2.3 | Você abre **Aprovações** › **Para eu decidir** e abre a carga | Uma amostra sorteada das linhas, por empresa, para conferir com o relatório original, e o aviso **"CPF e salário embaralhados (P-112)"** | ☐ Sim ☐ Não |
+| 2.4 | Confira as linhas da amostra e aprove. **O CPF e o salário não batem com o relatório de propósito** (são embaralhados nos testes): confira nome, matrícula, admissão, função, centro de custo, departamento e turno | A carga é gravada. Se uma linha da amostra estiver errada, o sistema pede para conferir todas | ☐ Sim ☐ Não |
 | 2.5 | Abra **Colaboradores** | Os colaboradores da planilha aparecem na lista | ☐ Sim ☐ Não |
 | 2.6 | Peça à Ivonilda para enviar a mesma planilha de novo e ver a prévia | As linhas aparecem como "já cadastradas, iguais": nada é duplicado | ☐ Sim ☐ Não |
 
@@ -85,7 +85,7 @@ Use os arquivos XML baixados do portal do eSocial (admissão, desligamento e rem
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
 | 5.1 | No menu, abra **Empresas do grupo** | A lista com o código de cada empresa e o CNPJ. Confira se está certa. Uma inclusão ou correção vai para aprovação do RH | ☐ Sim ☐ Não |
-| 5.2 | No menu, abra **Checagem eSocial**, escolha os arquivos XML e clique em **Checar** | O resultado da checagem: as diferenças entre o eSocial e o cadastro (ex.: admitido sem o evento de admissão, desligado sem o evento de desligamento) | ☐ Sim ☐ Não |
+| 5.2 | No menu, abra **Checagem eSocial**, escolha os arquivos XML e clique em **Checar** | O resultado da checagem: as diferenças entre o eSocial e o cadastro (ex.: admitido sem o evento de admissão, desligado sem o evento de desligamento). O aviso "CPF embaralhado (P-112)" aparece: o CPF do XML é embaralhado do mesmo jeito que o da carga, e os dois continuam casando | ☐ Sim ☐ Não |
 | 5.3 | Confira duas ou três diferenças com o que você sabe da folha | As diferenças fazem sentido. A checagem **não altera** o cadastro | ☐ Sim ☐ Não |
 
 ## 6. No celular (opcional)

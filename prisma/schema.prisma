@@ -120,6 +120,8 @@ model Collaborator {
   shift          String?  @db.VarChar(200)
   unit           String?  @db.VarChar(200)
   status         String   @db.VarChar(16)
+  // 1.1-A6 (Q-T3): salário vindo da carga da folha (embaralhado nos testes, P-112); visto só com "Salário × ver".
+  salary         Decimal? @db.Decimal(12, 2)
   version        Int
 
   @@index([regimeTagId])
