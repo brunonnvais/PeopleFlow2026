@@ -10,8 +10,8 @@ decisões 19/10" (registro em `decisoes-em-aberto.md`, seção I, T-01 a T-15). 
   reenvio, retenção para sempre e o DE → PARA. O DE → PARA sobe na fila, porque a carga de 04/11 traz o código do Alterdata.
 - **Os 3 fluxos de mudança de salário** são a maior peça nova (G a GG). Dependem da confirmação da P-132 e da validação
   da Priscila. **Recomendo deixar para depois do aceite**, salvo se a Priscila validar até 28/10.
-- **Cabe nas horas:** até 06/11, de 32 a 61 h contra 78 h disponíveis (sem os fluxos de salário). Com os fluxos
-  antecipados para 09/11, de 38 a 71 h: ainda cabe, mas sobra pouca margem para correções.
+- **Cabe nas horas:** até 06/11, de 33 a 64 h contra 78 h disponíveis (sem os fluxos de salário). Com os fluxos
+  antecipados para 09/11, de 36 a 74 h: ainda cabe, mas sobra pouca margem para correções.
 - **11 perguntas** (seção 5) antes de codar; três delas travam itens de 04/11 (Q-T1, Q-T2, Q-T3).
 
 ## 1. O que já está pronto e muda
