@@ -52,7 +52,8 @@ fictícia do organograma), P-86 e P-111 (provisório mantido).
 | A10 | **DE → PARA de centros de custo** (tela, planilha, conversão na prévia, linha sem correspondência gravada sem centro de custo com pendência) | 2,9 – 5,9 | Tabela da Meire até 27/10 (só para a carga real; o código não espera) |
 | A11 | **Instalar a homologação** na máquina do TI, com o Tadeu como primeiro administrador | 1,5 – 2,9 | **TI até 27/10** |
 | A12 | Documentos: roteiros sem o plano B, estimativa, roteiro de subida | 0,5 – 1 | — |
-| | **Subtotal** | **14,4 – 28,7 h** | |
+| A13 | **Carga da tabela de cargos a partir da tabela de funções do Alterdata** (item novo, retorno da Meire 19/10, M-02): prévia, nível separado do nome e marcado para revisão do RH, aprovação pela fila, sem salário (plano do DE → PARA, seção 3B) | 2,9 – 5,9 | **P-136** (departamento do cargo); P-135 |
+| | **Subtotal** (com A13) | **17,3 – 34,6 h** | |
 
 ### Teste da Ivonilda (RH) — 05/11
 
@@ -88,10 +89,10 @@ Bruno, 6 h por dia útil, a partir de 20/10 (terça), sem o feriado de 02/11.
 
 | Até | Dias úteis | Disponíveis | O que falta (acumulado) | Cabe? |
 |---|---|---|---|---|
-| 03/11 (véspera da Meire) | 10 | 60 h | 14,4 – 28,7 h | **Sim** |
-| 04/11 (véspera da Ivonilda) | 11 | 66 h | 16,1 – 32,1 h (com B3: 17,6 – 35,0 h) | **Sim** |
-| 06/11 (véspera de 09/11) | 13 | 78 h | 33,3 – 63,5 h (com B3: 34,8 – 66,4 h) | **Sim** |
-| 06/11, com os fluxos de salário em 09/11 | 13 | 78 h | 36,2 – 73,7 h | **Cabe, com pouca margem** para corrigir |
+| 03/11 (véspera da Meire) | 10 | 60 h | 17,3 – 34,6 h (com A13) | **Sim** |
+| 04/11 (véspera da Ivonilda) | 11 | 66 h | 19,0 – 38,0 h (com B3: 20,5 – 40,9 h) | **Sim** |
+| 06/11 (véspera de 09/11) | 13 | 78 h | 36,2 – 69,4 h (com B3: 37,7 – 72,3 h) | **Sim** |
+| 06/11, com os fluxos de salário em 09/11 | 13 | 78 h | 39,1 – 79,6 h | **No limite:** o pior caso passa das 78 h (A13 entrou em 19/10) |
 | 11/11 (véspera do aceite) | 16 | 96 h | o mesmo, mais as correções de 04 e 05/11 | **Sim** |
 
 ## 5. Perguntas antes de codar
@@ -116,6 +117,8 @@ Bruno, 6 h por dia útil, a partir de 20/10 (terça), sem o feriado de 02/11.
 2. **Pacote de ajustes de 04/11:** A2 (exportação), A3 (retenção), A4 (P-111), B1 (Jurídico), A12 (documentos). Pequeno, sem pergunta que trave (Q-T11 só ajusta o texto).
 3. **A1, cadastro iniciado pelo RH**, depois de Q-T1 e Q-T2.
 4. **A5 + A6, embaralhamento e salário na carga**, depois de Q-T3.
+4a. **A13, carga da tabela de cargos a partir da tabela de funções do Alterdata** (item novo, Meire 19/10): prévia, revisão
+   do nível, aprovação pela fila, sem salário. Depois da P-136.
 5. **A9, lista de pendências na Central + P-118**, e em seguida **A10, DE → PARA**.
 6. **A7 + A8, e-mail do TI e reenvio**: o adaptador fica pronto antes, testado com um servidor de e-mail falso, e é ligado quando o TI entregar (29/10).
 7. **A11, homologação na máquina do TI** (27/10).

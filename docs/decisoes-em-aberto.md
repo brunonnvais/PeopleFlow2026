@@ -2,6 +2,8 @@
 
 Fonte: Especificação **v2.4** (Seção 10; vigente desde 14/10/2026, com as respostas do Tadeu D51 a D58 — `rebaseline-v2.4/01-respostas-e-impacto.md`; antes a v2.3, `rebaseline-v2.3/01-mudancas-e-impacto.md`) e R0 (`rebaseline-v2.1/05` e `09`). Nenhuma decisão [EM ABERTO] é resolvida aqui; nenhuma [PROPOSTA] é tratada como [DEF].
 
+**Pasta de entrada:** `C:UserssnovaisINFORMAÇÕES GERAIS PEOPLEFLOW` — tudo o que chega da Meire, Ivonilda, Alessandra, TI e Tadeu. Consultar sempre que um item depender de informação de fora. Só leitura: nunca copiar para o repositório nem fazer commit dos arquivos (dados de teste: fictícios, a partir da estrutura).
+
 ## A. Decisões em aberto da v2.4
 | ID | Tema | Situação na v2.1 | Afeta |
 |---|---|---|---|
@@ -271,3 +273,32 @@ texto da v2.4**. Onde divergem dela ou deixam ponto aberto, há uma pergunta na 
 | Q-T9 | O cadastro iniciado pelo RH é **divergência resolvida** pela decisão do Tadeu (posterior à 39 [DEF] da v2.4) | Decisão do Bruno |
 | Q-T10 | **Provisório até a Priscila validar:** "gestores" é o gestor do centro de custo do colaborador; as aprovações são **em sequência**, na ordem listada pelo Tadeu. Não bloqueia nada agora (fluxos depois do aceite) | Provisória |
 | Q-T11 | Ficam guardadas para sempre as linhas das **prévias aprovadas e das rejeitadas**. O **arquivo convertido (Excel) não é guardado**, só o hash e o nome | Decisão do Bruno |
+
+## K. Retorno da Meire — 19/10/2026
+
+*Respostas da Meire ao "Pedido para a Meire (Alterdata)", com a tabela de funções e a lista de departamentos (arquivos na
+pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, como registradas pelo Bruno.*
+
+| # | Decisão | Origem |
+|---|---|---|
+| M-01 | Na folha e no eSocial, "função" = cargo. O S-2200 traz <nmCargo> com o mesmo texto da tabela de funções (ex.: CONFERENTE JUNIOR = 002625). A checagem do eSocial compara pelo nome do cargo, normalizado (maiúsculas, sem acento, sem espaço duplo). | Meire, 19/10 |
+| M-02 | O nível vem dentro do nome da função. Na importação da tabela de cargos, separar: sufixo JUNIOR/JR/JR./JUN → Júnior; PLENO → Pleno; SENIOR/SÊNIOR/SR/SENIO → Sênior; o resto (MASTER, A, B, sem sufixo) fica sem nível e é marcado para revisão do RH. Guardar sempre o código e o nome original do Alterdata. | Meire, 19/10 |
+| M-03 | O relatório da folha é Folha → Relatórios da Folha e Adiantamento → Folha de Pagamento → Folha. Use esse nome no modelo de conversão PDF → Excel. | Meire, 19/10 |
+| M-04 | O alerta "admitido no eSocial sem cadastro" vale só para admissões a partir da entrada em uso. | Meire, 19/10 |
+| M-05 | Empresa informada: 840599 / CNPJ 01.628.604/0001-40. **PENDENTE:** confirmar se 840599 é o código da empresa ou o número do cliente Alterdata, e se é a única empresa da folha. | Meire, 19/10 |
+| M-06 | Não existe um DE → PARA com códigos: a folha guarda o nome do Departamento (20 valores). O DE → PARA passa a ser "Departamento do Alterdata (nome) → centro de custo do Vértice (código)". A chave de origem é o nome normalizado, não um código. Plano ajustado: `docs/planos/1.1-de-para-centros-de-custo.md`. A correspondência é montada quando a lista do Vértice chegar (Alessandra), e a Meire confere. | Meire, 19/10 |
+
+**Conferência dos arquivos (19/10, só contagens):**
+- **Tabela de funções:** 3 colunas (Código Função, Função, CBO); 146 linhas; 4 linhas repetidas idênticas (002541 ×2,
+  002544 ×3, 002592 ×2) → **142 funções**. Nenhum código com conteúdo diferente; nenhum CBO vazio.
+- **Nível pela regra da M-02:** Júnior 50 · Pleno 36 · Sênior 45 · **sem nível, para revisão do RH: 11** (2 aprendizes,
+  2 MASTER, 1 "MASTE", 1 "A", 1 "B" e 4 sem sufixo). O Alterdata **corta o nome em 30 caracteres** ("SENIO", "MASTE").
+- **Lista de departamentos:** 1 coluna ("Departamento"), 20 nomes, todos diferentes depois de normalizados; sem código.
+- **Pedido para a Meire:** item 1 respondido com a lista de departamentos (base da M-06); item 7 (teste de 04/11) **sem
+  resposta** (P-137).
+
+| # | Pergunta | Trava | Para quem |
+|---|---|---|---|
+| P-135 | **O mesmo nome em dois códigos:** AUX. DE SERVICOS GERAIS PLENO (002648 e 002731) e AUXILIAR ADMINISTRATIVO JUNIOR (002750 e 002763), mesmo CBO. Pela M-01 a checagem do eSocial compara pelo nome: qual código vale, ou os dois estão em uso? **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA]:** os dois entram como cargos separados (código guardado) e a checagem avisa "nome em mais de um cargo", sem escolher | Carga de cargos (A13); checagem do eSocial | Meire |
+| P-136 | **Departamento do cargo:** no cadastro de cargos (F8) o departamento é obrigatório; a tabela de funções não traz departamento. Na carga: (a) cargo entra sem departamento e o RH completa na revisão; (b) o RH escolhe na prévia; (c) outra fonte? | Carga de cargos (A13) | Bruno / Tadeu |
+| P-137 | Item 7 do pedido sem resposta: a Meire confirma o teste de **04/11 às 15h** (horário já impresso no pedido) e a devolução das anotações até 09/11? | Teste de 04/11 | Bruno (com a Meire) |

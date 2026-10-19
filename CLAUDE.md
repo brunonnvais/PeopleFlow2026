@@ -38,6 +38,7 @@ Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-
 - Logs nunca com dado pessoal, salarial ou segredo (`src/server/logger.js`); nunca query string no log.
 - **Dados reais e IA**: nenhum dado real (Alterdata, eSocial, planilhas) enviado a IA nem carregado sem o registro LGPD completo (`docs/rebaseline-v2.1/07-riscos-lgpd-dados-ia.md`). **Nesta sessão de desenvolvimento: nenhum dado real e nenhuma conversão de PDF.** A conversão dos relatórios do Alterdata pelo Claude (v2.4, D52) é tarefa do DP, com uso aprovado pelo Tadeu, depois do registro LGPD completo (a retenção, C9, está em aberto). Testes só com dados sintéticos.
 - Dependências fixadas e auditadas (`npm audit`).
+- **Pasta de entrada** (`C:UserssnovaisINFORMAÇÕES GERAIS PEOPLEFLOW`): tudo o que chega da Meire, Ivonilda, Alessandra, TI e Tadeu. **Consulte sempre** que um item depender de informação de fora. **Só leitura:** nunca copiar para o repositório nem fazer commit dos arquivos; para testes, criar dados fictícios a partir da estrutura. Registro dos retornos em `docs/decisoes-em-aberto.md`.
 
 ## 6. Fluxo e QA
 especificação → backlog → decisões → perguntas → implementação → testes → **revisão independente** (outro agente/modelo) → QA → **Bruno aprova** → piloto homologa → produção (`docs/fluxo-de-desenvolvimento.md`; adaptação da 9.2 é [PROPOSTA]). Use a skill `.claude/skills/peopleflow/SKILL.md` para qualquer tarefa funcional.
@@ -64,6 +65,7 @@ npm run ci                        # gate completo (local)
 | Rebaseline | `docs/rebaseline-v2.4/` (respostas de 14/10) · `docs/rebaseline-v2.3/` (v2.1 → v2.3) · `docs/rebaseline-v2.1/` (R0 e registro de divergências) |
 | Decisões técnicas | `docs/decisoes-tecnicas/` |
 | Decisões em aberto e pendências | `docs/decisoes-em-aberto.md` |
+| Pasta de entrada (só leitura; Meire, Ivonilda, Alessandra, TI, Tadeu) | `C:UserssnovaisINFORMAÇÕES GERAIS PEOPLEFLOW` |
 | Padrão ImobGest (fontes e classificação) | `docs/padrao-casa/` · `docs/padrao-imobgest-pendente.md` |
 | Estado da arquitetura (definido × provisório) | `docs/estado-da-arquitetura.md` |
 | Testes e cenários a portar | `docs/estrategia-de-testes.md` |
