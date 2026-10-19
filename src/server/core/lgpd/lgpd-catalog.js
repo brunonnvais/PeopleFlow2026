@@ -56,14 +56,15 @@ export const LGPD_TREATMENTS = Object.freeze([
 ]);
 
 /**
- * Configuração do registro. Encarregado, ferramenta de IA e responsável pelo uso vêm da v2.4 ([DEF]); a retenção das linhas
- * lidas das prévias e cargas é PROVISÓRIA (C9 e P-27 [EM ABERTO] → P-104 pendente com o Tadeu).
+ * Configuração do registro. Encarregado, ferramenta de IA e responsável pelo uso vêm da v2.4 ([DEF]). Retenção: as linhas
+ * das cargas de colaboradores ficam para sempre (T-10, Tadeu 19/10); o prazo em dias vale só para os relatórios da
+ * checagem do eSocial (P-133, assunção).
  */
 export const LGPD_SETTINGS_DEFAULTS = Object.freeze({
   officer: 'Antonio Tadeu', // D56: encarregado (representante legal da LGPD)
   aiTool: 'Claude (IA da Anthropic)', // 6.8 C1
   aiResponsible: 'Antonio Tadeu', // 6.8 C9: aprova o uso da IA
-  importRetentionDays: 90, // P-104 [EM ABERTO — provisório]
+  importRetentionDays: 90, // relatórios da checagem eSocial (P-133, assunção)
 });
 
 export const RETENTION_LIMITS = Object.freeze({ min: 1, max: 3650 });

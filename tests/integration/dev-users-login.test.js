@@ -82,12 +82,12 @@ for (const { login, profile, extraGroups = [] } of FICTITIOUS_USERS) {
       [profile, ...extraGroups],
     );
     assert.equal(JSON.stringify(body).includes(password), false, 'a senha nunca volta na resposta');
-    // P-51 (provisória): ADMIN, RH e DP veem a lista; DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) também. P-56: só o DP exporta.
+    // P-51 (provisória): ADMIN, RH e DP veem a lista; DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) também. T-13: RH e DP exportam.
     const viewers = ['ADMIN', 'RH', 'DP', 'DIRETORIA', 'GESTOR_AREA'];
     assert.equal(body.permissions.includes('collaborators:view'), viewers.includes(profile), 'ver colaboradores');
     // S6: nenhum grupo OFICIAL tem salário; só o grupo de TESTE do rh2 (F8-g, desenvolvimento e teste).
     assert.equal(body.permissions.includes('salary:view'), extraGroups.includes('SALARIO_TESTE'), 'ver salário');
-    assert.equal(body.permissions.includes('collaborators:export'), profile === 'DP', 'exportar colaboradores');
+    assert.equal(body.permissions.includes('collaborators:export'), ['DP', 'RH'].includes(profile), 'exportar colaboradores (T-13)');
 
     const logout = await fetch(`${base}/api/logout`, { method: 'POST', headers: { cookie, origin: base } });
     assert.equal(logout.status, 204, 'logout');

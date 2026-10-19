@@ -98,9 +98,11 @@ criado **por comando, na máquina**. É a **única exceção à dupla checagem**
 "comando de inicialização no servidor".
 
 ```
-node --env-file=.env scripts/criar-primeiro-admin.js --email <e-mail corporativo do Bruno> --arquivo C:\peopleflow-homolog\segredos\senha-provisoria.txt
+node --env-file=.env scripts/criar-primeiro-admin.js --email <e-mail corporativo do Antonio Tadeu> --grupos ADMIN,GESTOR_AREA --arquivo C:\peopleflow-homolog\segredos\senha-provisoria.txt
 ```
 
+- **Decisão do Tadeu (19/10/2026, T-02):** o administrador do sistema é o **Antonio Tadeu**, que também é o titular do Gestor
+  de área (S7). Ele e o Douglas Midena testam em 09/11; o acesso do Douglas é criado pela tela Usuários, com o e-mail.
 - Cria os grupos oficiais, se ainda não existirem.
 - Cria o usuário no grupo ADMIN. Para dar mais grupos: `--grupos ADMIN,DP`.
 - A senha provisória:

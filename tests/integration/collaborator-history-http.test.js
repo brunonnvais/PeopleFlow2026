@@ -82,7 +82,8 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
   const id = (await approveSent(base, created, rh)).registro;
   await approveSent(base, await send('PUT', `/api/colaboradores/${id}`, { unidade: '', versao: 1 }), rh);
 
-  for (const login of ['admin.ficticio', 'dp.ficticio']) {
+  for (const login of ['admin.ficticio', 'dp.ficticio', 'rh.ficticio']) {
+    // RH desde 19/10 (T-15, P-111)
     const response = await fetch(`${base}/api/colaboradores/${id}/historico`, { headers: { cookie: await sessionOf(login) } });
     assert.equal(response.status, 200, login);
     const body = await response.json();
@@ -99,7 +100,7 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
     assert.ok(!JSON.stringify(body).includes(id.slice(0, 8))); // nenhum id técnico na resposta
   }
 
-  for (const login of ['rh.ficticio', 'gestor.ficticio', 'diretoria.ficticio']) {
+  for (const login of ['gestor.ficticio', 'diretoria.ficticio']) {
     const response = await fetch(`${base}/api/colaboradores/${id}/historico`, { headers: { cookie: await sessionOf(login) } });
     assert.equal(response.status, 403, login);
   }

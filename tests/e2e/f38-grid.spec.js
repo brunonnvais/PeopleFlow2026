@@ -174,12 +174,12 @@ test.describe('lista de colaboradores (DP)', () => {
   });
 });
 
-test.describe('permissões da lista (P-51, P-56)', () => {
-  test('RH vê a lista, mas sem o botão CSV (só o DP exporta)', async ({ page }) => {
+test.describe('permissões da lista (P-51, T-13)', () => {
+  test('RH vê a lista e também exporta (T-13, Tadeu 19/10: RH e DP exportam)', async ({ page }) => {
     await signIn(page, 'e2e.rh');
     await page.getByRole('link', { name: 'Colaboradores', exact: true }).click();
     await expect(rows(page)).toHaveCount(25);
-    await expect(page.getByRole('button', { name: 'CSV' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'CSV' })).toHaveCount(1);
   });
 
   test('GESTOR não vê o item de menu; pelo endereço direto recebe "sem permissão" (403), nunca lista vazia', async ({ page }) => {

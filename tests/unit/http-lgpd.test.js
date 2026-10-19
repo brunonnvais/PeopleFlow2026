@@ -121,13 +121,13 @@ test('B7-TC-004 trilha de acesso: ver o CPF sem máscara (lista, detalhe, export
   );
 });
 
-test('B7-TC-005 retenção (P-104): linhas lidas apagadas depois do prazo (fica o resumo; carga em conferência intacta); a nova retenção é confirmada pela fila', async () => {
+test('B7-TC-005 retenção: cargas de colaboradores guardadas para sempre (T-10); relatórios do eSocial apagados depois do prazo (P-133), fica o resumo; a nova retenção é confirmada pela fila', async () => {
   await withCollaboratorServer(
     async (ctx) => {
       const { executions, retentionJob, world, get, send } = ctx;
-      const old = (id, status) => ({
+      const old = (id, status, layout = 'esocial-checagem') => ({
         id,
-        layout: 'colaboradores-cadastro-minimo',
+        layout,
         fileName: `${id}.xlsx`,
         origin: 'synthetic',
         fingerprint: 'f'.repeat(64),
@@ -138,8 +138,11 @@ test('B7-TC-005 retenção (P-104): linhas lidas apagadas depois do prazo (fica 
         totals: { lines: 1, toCreate: 1, unchanged: 0, invalid: 0, blankLines: 0 },
       });
       await executions.insert(old('antiga', 'previewed'));
+      // T-10 (Tadeu, 19/10): cargas de colaboradores — prévia aprovada e rejeitada — nunca são apagadas.
+      await executions.insert(old('carga-aprovada', 'committed', 'colaboradores-cadastro-minimo'));
+      await executions.insert(old('carga-rejeitada', 'rejected', 'colaboradores-cadastro-minimo'));
       await executions.insert({
-        ...old('em-conferencia', 'in-review'),
+        ...old('em-conferencia', 'in-review', 'colaboradores-cadastro-minimo'),
         review: { sampleLines: [2], newLines: [2], checks: {}, full: false },
       });
       const result = await retentionJob.run();
@@ -147,6 +150,7 @@ test('B7-TC-005 retenção (P-104): linhas lidas apagadas depois do prazo (fica 
       const purged = await executions.get('antiga');
       assert.deepEqual([purged.rows, typeof purged.totals.purgedAt, purged.totals.lines], [[], 'string', 1]);
       assert.equal((await executions.get('em-conferencia')).rows.length, 1);
+      for (const id of ['carga-aprovada', 'carga-rejeitada']) assert.equal((await executions.get(id)).rows.length, 1, id);
       const [entry] = await world.audit.list({ entityType: 'lgpd-retention' });
       assert.deepEqual([entry.operation, entry.after.purged, entry.after.days], ['purge', 1, 90]);
       assert.equal((await retentionJob.run()).purged, 0); // nada novo para apagar

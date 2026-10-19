@@ -34,7 +34,7 @@ test('F38-TC-042 ADMIN, RH e DP → 200 no contrato pt-BR; podeExportar só para
       const body = await response.json();
       assert.deepEqual(
         { pagina: body.pagina, tamanho: body.tamanho, total: body.total, ordem: body.ordem, podeExportar: body.podeExportar },
-        { pagina: 1, tamanho: 5, total: 2, ordem: { coluna: 'matricula', direcao: 'desc' }, podeExportar: key === 'dp' },
+        { pagina: 1, tamanho: 5, total: 2, ordem: { coluna: 'matricula', direcao: 'desc' }, podeExportar: key !== 'admin' }, // T-13 (Tadeu, 19/10): RH e DP exportam
       );
       assert.deepEqual(
         body.itens.map((item) => item.id),
@@ -95,9 +95,10 @@ test('F38-TC-043 parâmetro inválido → 400 com o campo; coluna inexistente e 
   });
 });
 
-test('F38-TC-044 CSV: só o DP; anexo UTF-8 com BOM, sem cache; log sem os valores digitados', async () => {
+test('F38-TC-044 CSV: RH e DP (T-13); anexo UTF-8 com BOM, sem cache; log sem os valores digitados', async () => {
   await withServer(async ({ get, lines }) => {
-    for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
+    assert.equal((await get('/api/colaboradores/exportar.csv', 'rh')).status, 200);
+    for (const key of ['admin', 'gestor', 'diretoria']) {
       assert.equal((await get('/api/colaboradores/exportar.csv', key)).status, 403, key);
     }
 

@@ -63,6 +63,7 @@ import { createPrismaHrRecordStore } from './adapters/prisma/prisma-hr-record-st
 import { createHrRegisterService, hrRegisterExecutor } from './core/hr-registers/hr-register-service.js';
 import { createHrRecordHistoryService } from './core/hr-registers/hr-register-history.js';
 import { HR_REGISTER_MODULES } from './core/hr-registers/hr-register-definitions.js';
+import { COLLABORATOR_LAYOUT } from './core/import/collaborator-import.js';
 import { createHrRegisterRoutes } from './http/hr-register-routes.js';
 
 /**
@@ -243,13 +244,15 @@ export function composeApp({ prisma, logger, config }) {
     return { ...user, permissions, d10 };
   };
 
-  // b7 (P-104): limpeza diária das linhas lidas das prévias e cargas; quem agenda é o index.js (os testes rodam à mão).
+  // b7: limpeza diária das linhas lidas; quem agenda é o index.js (os testes rodam à mão). T-10 (Tadeu, 19/10): as cargas
+  // de colaboradores ficam para sempre; a limpeza vale só para os relatórios da checagem do eSocial (P-133).
   const retentionJob = createRetentionJob({
     executions: createPrismaImportExecutionStore(context),
     lgpd: lgpdService,
     audit,
     logger,
     systemActor: 'sistema-retencao-lgpd',
+    keepLayouts: [COLLABORATOR_LAYOUT.name],
   });
 
   // 1.1-A (03; 7.1): cópia somente leitura dos centros de custo. Origem pela configuração (PF_CC_SOURCE): simulador

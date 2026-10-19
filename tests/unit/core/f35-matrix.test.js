@@ -98,8 +98,10 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'cost-centers', action: 'view' }, // já tinha (1.1-A, P-124)
       { module: 'cost-centers', action: 'export' }, // já tinha (1.1-A, P-124)
       ...['regime-tags', 'holidays', 'effect-types'].flatMap((module) => ['view', 'edit', 'export'].map((action) => ({ module, action }))), // já tinha (1.1-B, P-125)
-      { module: 'collaborators', action: 'export' }, // nova
-      { module: 'audit', action: 'view' }, // nova
+      { module: 'collaborators', action: 'export' }, // já tinha (T-13, Tadeu 19/10)
+      { module: 'audit', action: 'view' }, // já tinha (T-15, P-111)
+      { module: 'approvals-access', action: 'approve' }, // nova
+      { module: 'esocial', action: 'view' }, // nova
     ], // "parâmetros × editar" foi desmarcada → retirada
     1,
     'c1',
@@ -109,12 +111,12 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
   assert.deepEqual(
     entries.map((entry) => [entry.operation, entry.after?.module ?? entry.before.module, entry.after?.action ?? entry.before.action]),
     [
-      ['grant', 'collaborators', 'export'],
-      ['grant', 'audit', 'view'],
+      ['grant', 'approvals-access', 'approve'],
+      ['grant', 'esocial', 'view'],
       ['revoke', 'parameters', 'edit'],
     ],
   );
-  assert.equal(await world.authorizer.can({ userId: 'u-rh' }, 'collaborators', 'export'), true); // efeito imediato
+  assert.equal(await world.authorizer.can({ userId: 'u-rh' }, 'esocial', 'view'), true); // efeito imediato
   assert.equal(await world.authorizer.can({ userId: 'u-rh' }, 'parameters', 'edit'), false);
 });
 

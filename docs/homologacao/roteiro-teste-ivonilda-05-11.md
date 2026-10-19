@@ -14,20 +14,18 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 |---|---|
 | **Endereço do sistema** | O mesmo do teste da Meire (o TI informa). Abra no Google Chrome ou no Microsoft Edge |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
-| **Seu acesso** | Você recebe um e-mail do PeopleFlow com um link e uma senha provisória. No primeiro acesso, o sistema pede uma senha nova. Se o e-mail ainda não estiver funcionando, veja o plano B logo abaixo |
-| **Quem mais participa** | Toda mudança que você pedir vai para a aprovação de **outra pessoa do RH**: quem pede não aprova o próprio pedido. Combine antes quem será essa pessoa e um horário em que as duas possam estar no sistema. Ela também precisa de acesso (pelo e-mail ou pelo plano B) |
-| **Dados do teste** | Os nomes e os centros de custo podem ser de teste ("Pessoa Fictícia 001", "Filial Fictícia Centro"), conforme o que for decidido até lá. O teste é o mesmo |
+| **Seu acesso** | Você recebe um e-mail do PeopleFlow com um link e uma senha provisória. No primeiro acesso, o sistema pede uma senha nova. Se o e-mail não chegar, veja logo abaixo |
+| **Quem mais participa** | Toda mudança que você pedir vai para a aprovação de **outra pessoa do RH**: quem pede não aprova o próprio pedido. Combine antes quem será essa pessoa e um horário em que as duas possam estar no sistema. Ela também recebe o acesso por e-mail |
+| **Dados do teste** | Os dados vêm da folha, mas o **CPF e o salário** de cada pessoa são trocados por valores de teste (decisão de 19/10). Os outros campos ficam como na folha. Por isso o CPF e o salário que aparecem no sistema não batem com os documentos: é esperado. Se a ligação com o Vértice ainda não estiver pronta, os centros de custo são de teste (ex.: "Filial Fictícia Centro") |
 | **Tempo previsto** | Cerca de 2 horas |
 
-### Se o e-mail do PeopleFlow ainda não estiver funcionando (plano B)
+### Se o e-mail do PeopleFlow não chegar
 
-O e-mail que leva o link e a senha provisória depende de um serviço do TI, previsto para 29/10. Se ele não estiver
-ligado até lá:
+O e-mail com o link e a senha provisória depende de um serviço do TI, previsto para 29/10. **Sem ele, o teste não começa.**
 
-- o Bruno cria o acesso de cada pessoa do teste (você e a outra pessoa do RH que vai aprovar) direto no servidor e gera uma senha provisória;
-- a senha provisória é entregue **em mãos**, em papel. **Nunca** por chat, WhatsApp ou e-mail;
-- no primeiro acesso, o sistema continua obrigando a trocar a senha provisória por uma senha sua;
-- o passo "Esqueci a senha" só é testado se o e-mail estiver funcionando.
+- Se o e-mail não chegar, avise o Bruno. O administrador do sistema pode **reenviar o e-mail de acesso** pela tela de usuários.
+- A senha provisória **só** chega por e-mail, para você e para a outra pessoa do RH que vai aprovar. Nunca por chat ou WhatsApp.
+- No primeiro acesso, o sistema obriga a trocar a senha provisória por uma senha sua.
 
 **Cuidado com prints de tela:** se a tela tiver CPF ou outro dado pessoal, mande o print **só pelo e-mail da empresa**,
 nunca por WhatsApp.
@@ -36,9 +34,9 @@ nunca por WhatsApp.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 1.1 | Abra o link do e-mail (ou, no plano B, o endereço do sistema) e entre com o seu e-mail e a senha provisória | O sistema pede uma senha nova. Crie a senha e a tela inicial abre | ☐ Sim ☐ Não |
+| 1.1 | Abra o link do e-mail e entre com o seu e-mail e a senha provisória | O sistema pede uma senha nova. Crie a senha e a tela inicial abre | ☐ Sim ☐ Não |
 | 1.2 | A outra pessoa do RH faz o mesmo com o acesso dela | Ela entra e troca a senha provisória | ☐ Sim ☐ Não |
-| 1.3 | **Só se o e-mail estiver funcionando.** Na tela de entrada, clique em **Esqueci a senha** e informe o seu e-mail | Chega um e-mail com um link para criar outra senha | ☐ Sim ☐ Não ☐ Não testado (sem e-mail) |
+| 1.3 | Na tela de entrada, clique em **Esqueci a senha** e informe o seu e-mail | Chega um e-mail com um link para criar outra senha | ☐ Sim ☐ Não |
 
 ## 2. Centros de custo
 
@@ -96,8 +94,7 @@ A etiqueta diz o regime de quem não é CLT (ex.: PJ, Terceiro). CLT é o padrã
 | 6.1 | Em **Cadastros do RH**, abra **Tipos de efeito da emenda** e crie um tipo com nome e descrição | Vai para aprovação; depois aparece na lista | ☐ Sim ☐ Não |
 | 6.2 | Abra o tipo, clique em **Alterar**, mude a descrição e envie | Depois de aprovado, a descrição nova aparece e o histórico mostra "de → para" | ☐ Sim ☐ Não |
 
-Os campos que dizem o efeito no ponto, no vale e nas férias ainda não estão no sistema: eles aguardam a validação do
-Jurídico.
+Os campos que dizem o efeito no ponto, no vale e nas férias ainda não estão no sistema (P-123).
 
 ## 7. Organograma
 

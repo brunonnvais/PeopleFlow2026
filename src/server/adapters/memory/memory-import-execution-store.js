@@ -25,11 +25,11 @@ export function createMemoryImportExecutionStore() {
       executions.set(execution.id, copy({ version: 1, ...execution }));
     },
     /** b7: apaga as linhas lidas das execuções anteriores ao corte (fora de conferência); devolve quantas. */
-    async purgeRowsBefore(cutoffIso, purgedAtIso) {
+    async purgeRowsBefore(cutoffIso, purgedAtIso, { keepLayouts = [] } = {}) {
       let purged = 0;
       for (const [id, execution] of executions) {
         const busy = execution.status === 'in-review' || execution.status === 'committing';
-        if (execution.createdAt < cutoffIso && !busy && execution.rows.length > 0) {
+        if (execution.createdAt < cutoffIso && !busy && execution.rows.length > 0 && !keepLayouts.includes(execution.layout)) {
           executions.set(id, { ...execution, rows: [], totals: { ...execution.totals, purgedAt: purgedAtIso } });
           purged += 1;
         }

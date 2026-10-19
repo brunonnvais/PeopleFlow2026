@@ -204,6 +204,7 @@ export async function withCollaboratorServer(
     audit: world.audit,
     logger,
     systemActor: 'sistema-retencao-lgpd',
+    keepLayouts: ['colaboradores-cadastro-minimo'], // T-10 (Tadeu, 19/10): as cargas de colaboradores ficam para sempre
   });
   // F40: importador só com a escrita montada (políticas de TESTE), como na composição real.
   const importPreview = writeService

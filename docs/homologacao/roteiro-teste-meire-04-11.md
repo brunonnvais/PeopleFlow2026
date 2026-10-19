@@ -14,20 +14,18 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 |---|---|
 | **Endereço do sistema** | O TI informa o endereço até o dia do teste. Abra no Google Chrome ou no Microsoft Edge |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
-| **Seu acesso** | Você recebe um e-mail do PeopleFlow com um link e uma senha provisória. Se o e-mail ainda não estiver funcionando, veja o plano B logo abaixo |
-| **Dados do teste** | Ainda vai ser decidido se o teste usa os dados reais ou dados com nomes e CPFs trocados. Se forem trocados, os nomes aparecem como "Pessoa Fictícia 001", "Pessoa Fictícia 002" e assim por diante. O teste é o mesmo nos dois casos |
+| **Seu acesso** | Você recebe um e-mail do PeopleFlow com um link e uma senha provisória. Se o e-mail não chegar, veja logo abaixo |
+| **Dados do teste** | Os dados vêm da folha, mas o **CPF e o salário** de cada pessoa são trocados por valores de teste (decisão de 19/10). Os outros campos ficam como na folha. Por isso o CPF e o salário que aparecem no sistema não batem com os documentos: é esperado |
 | **Quem mais participa** | Algumas ações vão para a aprovação de outra pessoa (a Ivonilda ou outra pessoa do RH). Combine com ela um horário em que as duas possam estar no sistema |
 | **Tempo previsto** | Cerca de 2 horas |
 
-### Se o e-mail do PeopleFlow ainda não estiver funcionando (plano B)
+### Se o e-mail do PeopleFlow não chegar
 
-O e-mail que leva o link e a senha provisória depende de um serviço do TI, previsto para 29/10. Se ele não estiver
-ligado até lá:
+O e-mail com o link e a senha provisória depende de um serviço do TI, previsto para 29/10. **Sem ele, o teste não começa.**
 
-- o Bruno cria o acesso de cada pessoa do teste (você e a pessoa do RH que vai aprovar) direto no servidor e gera uma senha provisória;
-- a senha provisória é entregue **em mãos**, em papel. **Nunca** por chat, WhatsApp ou e-mail;
-- no primeiro acesso, o sistema continua obrigando a trocar a senha provisória por uma senha sua;
-- o passo "Esqueci a senha" só é testado se o e-mail estiver funcionando.
+- Se o e-mail não chegar, avise o Bruno. O administrador do sistema pode **reenviar o e-mail de acesso** pela tela de usuários.
+- A senha provisória **só** chega por e-mail, para você e para a pessoa do RH que participa do teste. Nunca por chat ou WhatsApp.
+- No primeiro acesso, o sistema obriga a trocar a senha provisória por uma senha sua.
 
 **Cuidado com prints de tela:** se a tela tiver CPF, salário ou outro dado pessoal, mande o print **só pelo e-mail da
 empresa**, nunca por WhatsApp.
@@ -36,10 +34,10 @@ empresa**, nunca por WhatsApp.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 1.1 | Abra o link do e-mail (ou, no plano B, o endereço do sistema) e entre com o seu e-mail e a senha provisória | O sistema pede uma senha nova | ☐ Sim ☐ Não |
+| 1.1 | Abra o link do e-mail e entre com o seu e-mail e a senha provisória | O sistema pede uma senha nova | ☐ Sim ☐ Não |
 | 1.2 | Crie a senha nova (o sistema mostra as regras: tamanho mínimo, letras e números) | A tela inicial abre, com o menu à esquerda | ☐ Sim ☐ Não |
 | 1.3 | Saia (botão **Sair**, no alto à direita) e entre de novo com a senha nova | Entra normalmente | ☐ Sim ☐ Não |
-| 1.4 | **Só se o e-mail estiver funcionando.** Na tela de entrada, clique em **Esqueci a senha** e informe o seu e-mail | Chega um e-mail com um link para criar outra senha. Use o link e crie a senha | ☐ Sim ☐ Não ☐ Não testado (sem e-mail) |
+| 1.4 | Na tela de entrada, clique em **Esqueci a senha** e informe o seu e-mail | Chega um e-mail com um link para criar outra senha. Use o link e crie a senha | ☐ Sim ☐ Não |
 
 ## 2. Carga dos colaboradores pela planilha
 

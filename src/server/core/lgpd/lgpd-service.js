@@ -172,7 +172,7 @@ export function createLgpdService({ store, authorizer, gate, audit, transaction,
           correlationId,
           approval,
           proposal: {
-            label: 'LGPD: retenção das linhas das prévias e cargas',
+            label: 'LGPD: retenção dos relatórios da checagem eSocial',
             lockKey: SETTINGS_KEY,
             before: { importRetentionDays: before.importRetentionDays },
             after: { importRetentionDays: days },

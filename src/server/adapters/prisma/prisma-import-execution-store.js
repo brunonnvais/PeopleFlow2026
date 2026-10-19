@@ -62,13 +62,19 @@ export function createPrismaImportExecutionStore({ db }) {
       }
     },
 
-    /** b7: apaga as linhas lidas das execuções anteriores ao corte (fora de conferência); devolve quantas (P-104). */
-    async purgeRowsBefore(cutoffIso, purgedAtIso) {
+    /**
+     * b7: apaga as linhas lidas das execuções anteriores ao corte (fora de conferência); devolve quantas. `keepLayouts`: tipos
+     * de arquivo que nunca são apagados (T-10, Tadeu 19/10: as cargas de colaboradores ficam para sempre).
+     */
+    async purgeRowsBefore(cutoffIso, purgedAtIso, { keepLayouts = [] } = {}) {
+      const keep = keepLayouts.length > 0 ? ` AND \`layout\` NOT IN (${keepLayouts.map(() => '?').join(', ')})` : '';
       return db().$executeRawUnsafe(
         "UPDATE `import_executions` SET `rows` = JSON_ARRAY(), `totals` = JSON_SET(`totals`, '$.purgedAt', ?) " +
-          "WHERE `created_at` < ? AND `status` NOT IN ('in-review', 'committing') AND JSON_LENGTH(`rows`) > 0",
+          "WHERE `created_at` < ? AND `status` NOT IN ('in-review', 'committing') AND JSON_LENGTH(`rows`) > 0" +
+          keep,
         purgedAtIso,
         new Date(cutoffIso),
+        ...keepLayouts,
       );
     },
 

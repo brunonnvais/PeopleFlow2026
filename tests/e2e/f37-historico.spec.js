@@ -76,7 +76,9 @@ async function changeApproved(page, id, body) {
   await rh.decide(sent.aprovacao);
 }
 
-test('DP edita pela tela e vê o item novo no topo do histórico; RH abre o mesmo detalhe sem a seção', async ({ page }) => {
+test('DP edita pela tela e vê o item novo no topo do histórico; RH abre o mesmo detalhe e também vê o histórico (P-111)', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn(page);
   const created = await createCollaborator(page);
@@ -108,8 +110,9 @@ test('DP edita pela tela e vê o item novo no topo do histórico; RH abre o mesm
   await signIn(page, 'e2e.rh');
   await page.goto(`/colaboradores/${created.id}`);
   await expect(page.locator('.pf-details')).toContainText('Afastado');
-  await page.waitForTimeout(300);
-  await expect(page.locator('.pf-history')).toHaveCount(0);
+  // T-15 (Tadeu, 19/10; P-111): o RH consulta o histórico (só leitura: sem "Editar").
+  await expect(page.locator('.pf-history .pf-history-item').first()).toContainText('aprovada por e2e.rh');
+  await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
 });
 
 test('"Carregar mais": 20 por vez, o botão some na última página e o foco vai para o primeiro item novo', async ({ page }) => {

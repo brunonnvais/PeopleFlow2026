@@ -73,6 +73,10 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('GESTOR_AREA', 'parameters', ['view'], 'S8 (temporário); P-86'),
   // b1 (D51, A2): o RH aprova "o resto" (dados cadastrais e pessoais) e o que não tem gestor de centro de custo (A3).
   ...grants('RH', 'approvals-hr', ['approve'], 'D51; A2; A3'),
+  // Decisões do Tadeu de 19/10 (seção I): RH e DP exportam a lista de colaboradores (T-13, antes só o DP, P-56); o RH consulta
+  // o histórico dos colaboradores (T-15, P-111) — "Auditoria × ver" hoje só libera históricos (não há tela geral da trilha).
+  ...grants('RH', 'collaborators', ['export'], 'T-13 (Tadeu, 19/10)'),
+  ...grants('RH', 'audit', ['view'], 'T-15; P-111 (Tadeu, 19/10)'),
   // P-93 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b1): acesso sensível (S5, S9 — proposta: AAV) aprovado pela DIRETORIA.
   ...grants('DIRETORIA', 'approvals-access', ['approve'], 'S5; S9; P-93 (assunção)'),
   // P-127 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (1.1-C; A7 "Dono: RH, com o DP"): o RH mantém o gestor por centro de custo, além

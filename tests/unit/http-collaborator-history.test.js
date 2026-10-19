@@ -16,10 +16,10 @@ const NEW = {
 };
 const DATE_TIME = /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/;
 
-test('F37-TC-030 os 5 perfis: ADMIN e DP veem o histórico; RH, GESTOR e DIRETORIA recebem 403; sem sessão 401', async () => {
+test('F37-TC-030 os perfis: ADMIN, DP e RH (T-15, P-111) veem o histórico; GESTOR e DIRETORIA recebem 403; sem sessão 401', async () => {
   await withCollaboratorServer(async ({ get }) => {
-    for (const key of ['admin', 'dp']) assert.equal((await get('/api/colaboradores/c1/historico', key)).status, 200, key);
-    for (const key of ['rh', 'gestor', 'diretoria']) assert.equal((await get('/api/colaboradores/c1/historico', key)).status, 403, key);
+    for (const key of ['admin', 'dp', 'rh']) assert.equal((await get('/api/colaboradores/c1/historico', key)).status, 200, key);
+    for (const key of ['gestor', 'diretoria']) assert.equal((await get('/api/colaboradores/c1/historico', key)).status, 403, key);
     assert.equal((await get('/api/colaboradores/c1/historico')).status, 401);
     // Sem trilha (registro gravado sem auditoria, como um seed antigo): lista vazia, sem erro.
     assert.deepEqual(await (await get('/api/colaboradores/c1/historico', 'dp')).json(), { itens: [], total: 0, temMais: false, pagina: 1 });
@@ -79,7 +79,7 @@ test('F37-TC-032 20 por página no servidor; "temMais" até a última; página e
       assert.equal((await get(`/api/colaboradores/${id}/historico?pagina=x`, 'dp')).status, 400);
       assert.equal((await get(`/api/colaboradores/${id}/historico?ordem=asc`, 'dp')).status, 400);
       assert.equal((await get('/api/colaboradores/nao-existe/historico', 'dp')).status, 404);
-      assert.equal((await get('/api/colaboradores/nao-existe/historico', 'rh')).status, 403); // sem permissão: 403 antes do 404
+      assert.equal((await get('/api/colaboradores/nao-existe/historico', 'gestor')).status, 403); // sem permissão: 403 antes do 404
     },
     { writable: true },
   );
@@ -90,7 +90,7 @@ test('F37-TC-033 /api/usuarios/me informa "audit:view" só para quem vê o hist�
     for (const [key, sees] of [
       ['admin', true],
       ['dp', true],
-      ['rh', false],
+      ['rh', true], // T-15 (Tadeu, 19/10; P-111)
       ['gestor', false],
       ['diretoria', false],
     ]) {
@@ -116,13 +116,10 @@ test('F37-TC-034 salvar sem mudança: 200 com semMudanca, mesma versão e nenhum
   );
 });
 
-test('P-111 pronto e desligado: o RH recebe 403 hoje; com "Auditoria × ver" dada ao grupo (pela matriz) lê o histórico, só leitura', async () => {
+test('P-111 (T-15, Tadeu 19/10): o RH lê o histórico do colaborador, só leitura', async () => {
   await withCollaboratorServer(
-    async ({ get, send, world }) => {
+    async ({ get, send }) => {
       const id = (await (await get('/api/colaboradores?tamanho=5', 'rh')).json()).itens[0].id;
-      assert.equal((await get(`/api/colaboradores/${id}/historico`, 'rh')).status, 403); // desligado até a decisão (P-40/P-111)
-      // A decisão, se vier, é só marcar "Auditoria × ver" no grupo RH (tela Grupos, com dupla checagem). Aqui direto no repositório.
-      await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'audit', action: 'view' });
       assert.equal((await get(`/api/colaboradores/${id}/historico`, 'rh')).status, 200);
       // Só leitura: continua sem poder alterar o cadastro.
       assert.equal((await send('PUT', `/api/colaboradores/${id}`, 'rh', { turno: 'outro', versao: 1 })).status, 403);

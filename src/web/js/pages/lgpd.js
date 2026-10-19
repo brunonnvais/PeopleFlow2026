@@ -98,12 +98,17 @@ export function lgpdPage({ navigate, takeFlash }) {
   function retentionSection(data) {
     const region = createStatusRegion();
     const info = el('p', { role: 'note', class: data.retencao.provisoria ? 'pf-d10' : 'pf-muted' }, [
-      `As linhas lidas das prévias e cargas do importador são apagadas depois de ${data.retencao.dias} dias (ficam só os totais e quem gerou, conferiu e aprovou). `,
+      `As linhas lidas dos relatórios da checagem eSocial são apagadas depois de ${data.retencao.dias} dias (ficam só os totais e quem gerou). `,
       data.retencao.provisoria
-        ? 'Valor PROVISÓRIO: a retenção está em aberto (C9; P-104) e será definida pelo encarregado.'
+        ? 'Valor provisório (P-133), a confirmar pelo encarregado.'
         : `Confirmada por ${data.retencao.confirmadaPor} em ${formatDateTime(data.retencao.confirmadaEm)}.`,
     ]);
-    const children = [el('h2', { id: 'pf-lgpd-retencao-titulo' }, ['Retenção das prévias e cargas']), info];
+    // T-10 (Tadeu, 19/10): as cargas de colaboradores não têm prazo.
+    const loads = el('p', { role: 'note', class: 'pf-note' }, [
+      el('strong', {}, ['Cargas de colaboradores: ']),
+      'as linhas das prévias aprovadas e rejeitadas ficam guardadas sem prazo (decisão do encarregado, Antonio Tadeu, em 19/10/2026). O arquivo convertido não é guardado: só o nome e a impressão digital.',
+    ]);
+    const children = [el('h2', { id: 'pf-lgpd-retencao-titulo' }, ['Retenção']), loads, info];
     if (data.retencao.pendente) {
       children.push(pendingNote(data.retencao.pendente));
     } else if (data.podeEditar) {
@@ -122,7 +127,11 @@ export function lgpdPage({ navigate, takeFlash }) {
         await send('/api/lgpd/retencao', { dias: Number(days.value), versao: data.retencao.versao }, region);
         save.disabled = false;
       });
-      children.push(el('div', { class: 'pf-field' }, [el('label', { for: days.id }, ['Retenção (dias)']), days]), region.node, save);
+      children.push(
+        el('div', { class: 'pf-field' }, [el('label', { for: days.id }, ['Retenção dos relatórios da checagem eSocial (dias)']), days]),
+        region.node,
+        save,
+      );
     }
 
     return el('section', { class: 'pf-block', 'aria-labelledby': 'pf-lgpd-retencao-titulo' }, children);

@@ -116,7 +116,7 @@ test('F38-TC-031 resposta: colunas do catálogo, linhas só com colunas visívei
     unidade: null,
     situacao: 'afastado',
   });
-  assert.equal(result.canExport, false); // RH vê, mas não exporta (P-56)
+  assert.equal(result.canExport, true); // T-13 (Tadeu, 19/10): RH e DP exportam
   assert.equal((await service.list(world.identity('dp'), params())).canExport, true);
   const filtered = await service.list(world.identity('dp'), params('filtro.situacao=afastado'));
   assert.deepEqual(
@@ -166,9 +166,10 @@ test('F38-TC-038 registro antigo sem nome, empresa e CPF fica no FIM em qualquer
   }
 });
 
-test('F38-TC-032 exportação: só o DP (P-56); CSV com as colunas visíveis, filtros e ordem; injeção neutralizada', async () => {
+test('F38-TC-032 exportação: RH e DP (T-13, Tadeu 19/10); CSV com as colunas visíveis, filtros e ordem; injeção neutralizada', async () => {
   const { world, service } = await setup();
-  for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
+  assert.ok(await service.exportCsv(world.identity('rh'), params()));
+  for (const key of ['admin', 'gestor', 'diretoria']) {
     await assert.rejects(service.exportCsv(world.identity(key), params()), AccessDeniedError, key);
   }
 
@@ -239,7 +240,7 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
   const dp = await world.authorizer.permissionsOf(world.identity('dp'));
   assert.ok(dp.includes('collaborators:view') && dp.includes('collaborators:export'));
   const rh = await world.authorizer.permissionsOf(world.identity('rh'));
-  assert.ok(rh.includes('collaborators:view') && !rh.includes('collaborators:export'));
+  assert.ok(rh.includes('collaborators:view') && rh.includes('collaborators:export')); // T-13 (Tadeu, 19/10)
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('gestor')), ['org-chart:view']); // 1.1-D (G10)
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), [
     'collaborators:view',

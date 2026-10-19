@@ -106,13 +106,13 @@ test('B7-TC-051 MySQL: ver o CPF sem máscara grava a trilha (sem o CPF); a list
   });
 });
 
-test('B7-TC-052 MySQL: retenção apaga só as linhas lidas antigas (fica o resumo); carga em conferência e prévia recente intactas', async () => {
+test('B7-TC-052 MySQL: retenção apaga só os relatórios antigos do eSocial (fica o resumo); cargas de colaboradores para sempre (T-10); recente e em conferência intactos', async () => {
   await withApp(async ({ app }) => {
-    const insert = async (id, daysAgo, status) =>
+    const insert = async (id, daysAgo, status, layout = 'esocial-checagem') =>
       database.prisma.importExecution.create({
         data: {
           id,
-          layout: 'colaboradores-cadastro-minimo',
+          layout,
           fileName: `${id}.xlsx`,
           origin: 'synthetic',
           fingerprint: 'a'.repeat(64),
@@ -123,7 +123,11 @@ test('B7-TC-052 MySQL: retenção apaga só as linhas lidas antigas (fica o resu
           totals: { lines: 1, toCreate: 1, unchanged: 0, invalid: 0, blankLines: 0 },
         },
       });
-    await insert(randomUUID(), 120, 'committed');
+    await insert(randomUUID(), 120, 'previewed');
+    const keepLoad = randomUUID(); // T-10 (Tadeu, 19/10): carga de colaboradores, aprovada, nunca é apagada
+    await insert(keepLoad, 400, 'committed', 'colaboradores-cadastro-minimo');
+    const keepRejected = randomUUID();
+    await insert(keepRejected, 400, 'rejected', 'colaboradores-cadastro-minimo');
     const keepReview = randomUUID();
     await insert(keepReview, 120, 'in-review');
     const keepRecent = randomUUID();
@@ -139,6 +143,8 @@ test('B7-TC-052 MySQL: retenção apaga só as linhas lidas antigas (fica o resu
     assert.ok(purged.purgedAt);
     assert.equal(Number(purged.totalLines), 1); // o resumo fica
     assert.equal(Number(byId[keepReview].n), 1);
+    assert.equal(Number(byId[keepLoad].n), 1);
+    assert.equal(Number(byId[keepRejected].n), 1);
     assert.equal(Number(byId[keepRecent].n), 1);
     const [trail] = await query("SELECT `operation`, `after` FROM `audit_entries` WHERE `entity_type` = 'lgpd-retention'");
     assert.deepEqual([trail.operation, trail.after.purged], ['purge', 1]);

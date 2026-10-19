@@ -4,6 +4,12 @@
 v2.4 e a estimativa de 16/10 (`estimativa-onda1-16-10.md`).* Na reunião de 23/10, os números da seção 1 são atualizados
 com as horas da semana até 22/10.
 
+> **Atualização de 19/10 (decisões do Tadeu, documento de decisões 19/10):** os números de horas e a ordem atualizados
+> estão no plano de impacto aprovado pelo Bruno (`impacto-decisoes-tadeu-19-10.md`). Nesta página: a **r3b sai** (a senha
+> provisória vai só por e-mail; sem entrega em mãos, T-05), o **e-mail do TI (29/10) é dependência crítica** do teste de
+> 04/11, a **r4 deixa de ser condicional** (P-112: CPF e salário embaralhados, T-01) e o **aceite final é 22/01/2027**
+> (Q-T8).
+
 ## Resposta curta
 
 - **O desenvolvimento está adiantado.** A entrega 1.0 inteira (b1 a b10) e quatro partes da 1.1 (centros de custo,
@@ -48,7 +54,7 @@ Horas no cenário principal (escala × 0,183). "Condicional" = só entra se a de
 | r1 | Dois ajustes pequenos do teste do organograma (cores da legenda e texto do pedido do nível de corte) | 0,5 – 1 | — |
 | r2 | Instalar a homologação na máquina do TI e conferir item a item (o roteiro já existe) | 1,5 – 2,9 | **Máquina do TI até 27/10** |
 | r3 | Ligar o envio de e-mail ao serviço do TI (hoje os e-mails ficam numa caixa de teste) | 1,5 – 2,9 | **Serviço de e-mail do TI até 29/10** |
-| r3b | **Plano B sem e-mail:** comando no servidor para criar o acesso de quem testa (Meire, Ivonilda e a outra pessoa do RH), com senha provisória gravada num arquivo e entregue em mãos, e troca obrigatória no 1º acesso. **Hoje esse comando não existe:** o servidor só cria o primeiro administrador | 0,7 – 1,5 | Decisão da P-130 (o comando passa pela dupla checagem ou é exceção, como o do primeiro administrador). Só é preciso se o e-mail do TI não estiver ligado até 29/10 |
+| r3b | ~~Plano B sem e-mail~~ — **retirada em 19/10** (T-05: a senha provisória vai só por e-mail; o reenvio do e-mail fica na tela Usuários, Q-T7) | — | — |
 | r4 | *Condicional:* trocar nomes e CPFs na carga, se o teste for com dados embaralhados | 1,5 – 2,9 | **P-112 até 27/10** |
 | | **Subtotal** | **4,2 – 8,3 h** (com r4: 5,7 – 11,2 h) | |
 

@@ -48,7 +48,9 @@ test('1. registro: encarregado e IA da carga; incompleto; o ADMIN registra a bas
   await expect(page.locator('.pf-details').first()).toContainText('Encarregado (D56)Antonio Tadeu');
   await expect(page.locator('.pf-details').first()).toContainText('Claude (IA da Anthropic); uso aprovado por Antonio Tadeu');
   await expect(page.getByText('Registro incompleto: dados reais ainda não podem entrar.')).toBeVisible();
-  await expect(page.getByText(/Valor PROVISÓRIO: a retenção está em aberto/)).toBeVisible();
+  // T-10 (Tadeu, 19/10): cargas de colaboradores sem prazo; o prazo em dias vale só para os relatórios do eSocial (P-133).
+  await expect(page.getByText(/as linhas das prévias aprovadas e rejeitadas ficam guardadas sem prazo/)).toBeVisible();
+  await expect(page.getByText(/Valor provisório \(P-133\)/)).toBeVisible();
 
   const card = page.locator('#pf-lgpd-collaborators');
   await card.getByText('Registrar base legal e retenção').click();
