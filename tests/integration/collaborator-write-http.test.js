@@ -1,5 +1,5 @@
 // F39 sobre a composição REAL (composition.js), Prisma e MySQL 8.4 (banco descartável pf_test_*; nunca Development).
-// - ambiente de teste: DP cadastra pela API → cadastro E trilha de auditoria gravados; /me informa a D10 como NÃO cumprida;
+// - ambiente de teste: RH cadastra pela API (1.1-A1, T-11; o DP aprova e desliga) → cadastro E trilha de auditoria gravados; /me informa a D10 como NÃO cumprida;
 // - outro ambiente (ex.: produção): escrita indisponível (políticas P-24/P-34 ausentes) e nada é gravado.
 // Usuários e dados FICTÍCIOS; senha gerada no teste.
 import { after, before, test } from 'node:test';
@@ -55,16 +55,23 @@ async function withApp(environment, run) {
   const login = await fetch(`${base}/api/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: base },
-    body: JSON.stringify({ login: 'dp.ficticio', password }),
+    body: JSON.stringify({ login: 'rh.ficticio', password }), // 1.1-A1 (T-11): o RH cadastra e altera
   });
   const cookie = login.headers.getSetCookie()[0].split(';')[0];
   const send = (method, path, body) =>
     fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json', origin: base, cookie }, body: JSON.stringify(body) });
-  // b1: toda gravação vira pedido; o RH aprova (sem gestor de centro de custo, a gestão também vai ao RH — A3).
-  const rh = await loginCookie(base, 'rh.ficticio', password);
-  const approve = (sent) => approveSent(base, sent, [rh]);
+  // b1: toda gravação vira pedido. 1.1-A1 (T-11, Q-T1): o DP aprova o cadastro do RH (sem gestor de centro de custo, a gestão
+  // também vai ao DP — P-134) e gera o desligamento, que o RH aprova. Cada sessão decide só as etapas que pode.
+  const dp = await loginCookie(base, 'dp.ficticio', password);
+  const sendAsDp = (method, path, body) =>
+    fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', origin: base, cookie: dp },
+      body: JSON.stringify(body),
+    });
+  const approve = (sent) => approveSent(base, sent, [dp, cookie]);
   try {
-    await run({ base, cookie, send, approve });
+    await run({ base, cookie, send, sendAsDp, approve });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -73,8 +80,8 @@ async function withApp(environment, run) {
 const count = async (table, where = '') =>
   Number((await database.prisma.$queryRawUnsafe(`SELECT COUNT(*) AS n FROM \`${table}\` ${where}`))[0].n);
 
-test('F39-TC-060 MySQL: cadastrar, editar e desligar viram pedidos; aprovados pelo RH, gravam o cadastro e a trilha com os dois', async () => {
-  await withApp('test', async ({ base, cookie, send, approve }) => {
+test('F39-TC-060 MySQL: cadastrar, editar e desligar viram pedidos; aprovados (DP / RH), gravam o cadastro e a trilha com os dois', async () => {
+  await withApp('test', async ({ base, cookie, send, sendAsDp, approve }) => {
     const me = await (await fetch(`${base}/api/usuarios/me`, { headers: { cookie } })).json();
     assert.deepEqual(me.d10, { cumprida: true, modo: 'fila-de-aprovacao' });
 
@@ -94,12 +101,12 @@ test('F39-TC-060 MySQL: cadastrar, editar e desligar viram pedidos; aprovados pe
     const update = await send('PUT', `/api/colaboradores/${id}`, { funcao: 'Operador', versao: 1 });
     assert.equal(await count('collaborators', `WHERE id = '${id}' AND version = 1`), 1); // ainda não mudou
     await approve(update);
-    await approve(await send('POST', `/api/colaboradores/${id}/desligar`, { versao: 2 }));
+    await approve(await sendAsDp('POST', `/api/colaboradores/${id}/desligar`, { versao: 2 })); // 1.1-A1 (Q-T1): o DP desliga
 
     assert.equal(await count('collaborators', `WHERE id = '${id}' AND status = 'terminated' AND version = 3`), 1);
     // create, update e terminate do colaborador, cada um na mesma transação da aprovação; e 2 itens por pedido (envio e decisão).
     assert.equal(await count('audit_entries', "WHERE entity_type = 'collaborator'"), 3);
-    // b7: visualizações do CPF sem máscara (o RH abrindo o pedido) entram na trilha à parte (restricted-access, P-105).
+    // b7: visualizações do CPF sem máscara (quem aprova abrindo o pedido) entram na trilha à parte (restricted-access, P-105).
     const views = await count('audit_entries', "WHERE entity_type = 'restricted-access'");
     assert.equal((await count('audit_entries')) - auditBefore - views, 9);
     const [entry] = await database.prisma.$queryRawUnsafe(

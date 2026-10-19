@@ -1,5 +1,5 @@
 // b3 + b4 — Carga inicial sobre a composição REAL (composition.js), Prisma e MySQL 8.4 (banco descartável pf_test_*;
-// nunca Development): planilha FICTÍCIA do npm run import:exemplos; o DP envia, o RH confere a amostra e aprova; tudo numa
+// nunca Development): planilha FICTÍCIA do npm run import:exemplos; o RH envia, o DP confere a amostra e aprova (1.1-A1, Q-T1); tudo numa
 // transação (falha no meio → nada gravado, a carga segue em conferência); trilha com "Carga inicial", arquivo e aprovador.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -95,15 +95,15 @@ async function withApp(run) {
 const query = async (sql, ...params) => database.prisma.$queryRawUnsafe(sql, ...params);
 const count = async (sql, ...params) => Number((await query(sql, ...params))[0].n);
 
-/** Envia a carga do DP e confere toda a amostra como RH; devolve o pedido e a execução. */
+/** Envia a carga do RH e confere toda a amostra como DP (1.1-A1, Q-T1); devolve o pedido e a execução. */
 async function submitAndReview({ call, upload }, fileName) {
-  const preview = await (await upload('dp.ficticio', VALID.bytes, fileName)).json();
-  const sent = await call('dp.ficticio', 'POST', `/api/importacoes/${preview.id}/enviar`);
+  const preview = await (await upload('rh.ficticio', VALID.bytes, fileName)).json();
+  const sent = await call('rh.ficticio', 'POST', `/api/importacoes/${preview.id}/enviar`);
   assert.equal(sent.status, 202);
   const { aprovacao } = await sent.json();
-  const review = await (await call('rh.ficticio', 'GET', `/api/importacoes/${preview.id}/conferencia`)).json();
+  const review = await (await call('dp.ficticio', 'GET', `/api/importacoes/${preview.id}/conferencia`)).json();
   for (const { linha } of review.linhas) {
-    assert.equal((await call('rh.ficticio', 'PUT', `/api/importacoes/${preview.id}/conferencia/${linha}`, { correta: true })).status, 200);
+    assert.equal((await call('dp.ficticio', 'PUT', `/api/importacoes/${preview.id}/conferencia/${linha}`, { correta: true })).status, 200);
   }
 
   return { executionId: preview.id, requestId: aprovacao };
@@ -118,7 +118,7 @@ test('B4-TC-050 MySQL: falha no meio da carga aprovada → nada gravado (nem tri
       "CREATE TRIGGER `pf_test_fail_load` BEFORE INSERT ON `collaborators` FOR EACH ROW BEGIN IF NEW.`registration` = 'FIC-X-0025' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'falha de teste'; END IF; END",
     );
     try {
-      const response = await app.decide('rh.ficticio', requestId);
+      const response = await app.decide('dp.ficticio', requestId);
       assert.equal(response.status, 500);
     } finally {
       await sql.query('DROP TRIGGER `pf_test_fail_load`');
@@ -131,7 +131,7 @@ test('B4-TC-050 MySQL: falha no meio da carga aprovada → nada gravado (nem tri
     assert.equal((await query('SELECT `status` FROM `approval_requests` WHERE `id` = ?', requestId))[0].status, 'pending');
 
     // Sem a falha, a mesma carga aprovada grava tudo.
-    assert.equal((await app.decide('rh.ficticio', requestId)).status, 200);
+    assert.equal((await app.decide('dp.ficticio', requestId)).status, 200);
     assert.equal(await count("SELECT COUNT(*) AS n FROM `collaborators` WHERE `registration` LIKE 'FIC-X-%'"), 50);
   });
 });
@@ -143,18 +143,18 @@ test('B4-TC-051 MySQL: trilha de cada colaborador com "Carga inicial", arquivo, 
     for (const { context } of entries) {
       assert.deepEqual(
         [context.origin, context.fileName, context.actorLogin, context.approvedBy],
-        ['initial-load', 'falha.xlsx', 'dp.ficticio', 'rh.ficticio'],
+        ['initial-load', 'falha.xlsx', 'rh.ficticio', 'dp.ficticio'],
       );
     }
 
     const [batch] = await query("SELECT `after` FROM `audit_entries` WHERE `entity_type` = 'import-execution'");
-    assert.deepEqual([batch.after.created, batch.after.checkedBy, batch.after.fileName], [50, ['rh.ficticio'], 'falha.xlsx']);
+    assert.deepEqual([batch.after.created, batch.after.checkedBy, batch.after.fileName], [50, ['dp.ficticio'], 'falha.xlsx']);
     assert.ok(!JSON.stringify(batch.after).includes('Pessoa Fictícia')); // o registro do lote não leva os dados das linhas
     const [execution] = await query("SELECT `status`, `review` FROM `import_executions` WHERE `status` = 'committed'");
-    assert.ok(Object.values(execution.review.checks).every((check) => check.byLogin === 'rh.ficticio' && check.correct === true));
+    assert.ok(Object.values(execution.review.checks).every((check) => check.byLogin === 'dp.ficticio' && check.correct === true));
 
     // Reenviar o mesmo arquivo: tudo "já cadastrado, igual"; nada a enviar.
-    const again = await (await app.upload('dp.ficticio', VALID.bytes, 'de-novo.xlsx')).json();
+    const again = await (await app.upload('rh.ficticio', VALID.bytes, 'de-novo.xlsx')).json();
     assert.deepEqual([again.totais.jaCadastradas, again.gravacao.disponivel], [50, false]);
     assert.equal(await count("SELECT COUNT(*) AS n FROM `collaborators` WHERE `registration` LIKE 'FIC-X-%'"), 50);
   });
@@ -176,10 +176,10 @@ test('B4-TC-052 MySQL: dois envios simultâneos da mesma prévia → um só pedi
       'D',
       'T',
     ]);
-    const preview = await (await upload('dp.ficticio', buildXlsx([header, ...rows]), 'simultaneo.xlsx')).json();
+    const preview = await (await upload('rh.ficticio', buildXlsx([header, ...rows]), 'simultaneo.xlsx')).json();
     const results = await Promise.all([
-      call('dp.ficticio', 'POST', `/api/importacoes/${preview.id}/enviar`),
-      call('dp.ficticio', 'POST', `/api/importacoes/${preview.id}/enviar`),
+      call('rh.ficticio', 'POST', `/api/importacoes/${preview.id}/enviar`),
+      call('rh.ficticio', 'POST', `/api/importacoes/${preview.id}/enviar`),
     ]);
     const statuses = results.map((response) => response.status).sort();
     assert.equal(statuses[0], 202);

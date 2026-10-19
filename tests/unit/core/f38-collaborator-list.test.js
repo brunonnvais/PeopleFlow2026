@@ -72,18 +72,20 @@ const COLUMN_KEYS = [
 ];
 const CSV_HEADER = 'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Regime;Unidade;Situação';
 
-test('F38-TC-030 ADMIN, RH, DP, DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) veem a lista; GESTOR recebe negação, não lista vazia', async () => {
+test('F38-TC-030 ADMIN, RH, DP, DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) veem a lista; GESTOR só a da equipe (1.1-A1, Q-T2)', async () => {
   const { world, service } = await setup();
   for (const key of ['admin', 'rh', 'dp', 'diretoria', 'gestorArea']) {
     assert.equal((await service.list(world.identity(key), params())).total, 3, key);
   }
 
-  await assert.rejects(service.list(world.identity('gestor'), params()), AccessDeniedError);
+  // 1.1-A1 (Q-T2): o GESTOR vê só os centros de custo de que é gestor; sem nenhum, lista vazia (não a lista toda).
+  assert.deepEqual((({ total, rows }) => [total, rows])(await service.list(world.identity('gestor'), params())), [0, []]);
   // A DIRETORIA vê o CPF mascarado (sem "CPF do colaborador × ver"); o GESTOR DE ÁREA vê o CPF (S7, P-86).
   assert.equal((await service.list(world.identity('diretoria'), params())).rows[0].cpf, '***.000.001-**');
   assert.equal((await service.list(world.identity('gestorArea'), params())).rows[0].cpf, '000.000.001-91');
 
-  await assert.rejects(service.list({ userId: 'u-gestor', profiles: ['DP'] }, params()), AccessDeniedError); // forjado
+  assert.equal((await service.list({ userId: 'u-gestor', profiles: ['DP'] }, params())).total, 0); // forjado: continua só a equipe
+  await assert.rejects(service.list({ userId: 'u-inexistente', profiles: ['DP'] }, params()), AccessDeniedError); // forjado, sem usuário
 });
 
 test('F38-TC-031 resposta: colunas do catálogo, linhas só com colunas visíveis, ordem padrão por nome', async () => {
@@ -241,7 +243,10 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
   assert.ok(dp.includes('collaborators:view') && dp.includes('collaborators:export'));
   const rh = await world.authorizer.permissionsOf(world.identity('rh'));
   assert.ok(rh.includes('collaborators:view') && rh.includes('collaborators:export')); // T-13 (Tadeu, 19/10)
-  assert.deepEqual(await world.authorizer.permissionsOf(world.identity('gestor')), ['org-chart:view']); // 1.1-D (G10)
+  assert.deepEqual(await world.authorizer.permissionsOf(world.identity('gestor')), [
+    'collaborators-team:view', // 1.1-A1 (Q-T2)
+    'org-chart:view', // 1.1-D (G10)
+  ]);
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), [
     'collaborators:view',
     'approvals-access:approve',

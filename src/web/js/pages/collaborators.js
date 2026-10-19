@@ -1,11 +1,14 @@
-// F38 × F39 — Lista de colaboradores (primeira lista do grid padrão, P-50). ADMIN, RH e DP veem (P-51, provisória); só o
-// DP exporta CSV (P-56, provisória) e cadastra (F39). A proteção é do servidor: sem permissão, a API responde 403.
+// F38 × F39 — Lista de colaboradores (primeira lista do grid padrão, P-50). Quem tem "ver" vê todos; o Gestor vê só a sua
+// equipe (1.1-A1, Q-T2). RH e DP exportam (T-13); o RH cadastra (T-11). A proteção é do servidor (403 sem permissão).
 import { el } from '../dom.js';
 import { createGrid } from '../components/grid.js';
 
 /** @param {{ user: { permissions?: string[] } }} context */
 export function collaboratorsPage({ user }) {
   const canCreate = (user?.permissions ?? []).includes('collaborators:create');
+  // 1.1-A1 (Q-T2): o Gestor vê só a sua equipe — a lista vazia diz isso (o filtro é do servidor).
+  const teamOnly =
+    !(user?.permissions ?? []).includes('collaborators:view') && (user?.permissions ?? []).includes('collaborators-team:view');
   return [
     el('h1', {}, ['Colaboradores']),
     createGrid({
@@ -13,7 +16,7 @@ export function collaboratorsPage({ user }) {
       exportEndpoint: '/api/colaboradores/exportar.csv',
       label: 'colaboradores',
       singular: 'colaborador',
-      emptyText: 'Nenhum colaborador cadastrado.',
+      emptyText: teamOnly ? 'Nenhum colaborador nos centros de custo de que você é gestor.' : 'Nenhum colaborador cadastrado.',
       primaryAction: canCreate
         ? el('a', { href: '/colaboradores/novo', 'data-link': '', class: 'pf-button pf-button--confirm' }, ['Novo colaborador'])
         : null,

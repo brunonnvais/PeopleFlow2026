@@ -1,21 +1,21 @@
 // F37 — "Histórico de alterações" no detalhe do colaborador, no navegador real (Edge), servidor real (PF_ENV=test) e banco
 // de TESTE pf_test_e2e. Só colaboradores criados pelo teste (matrícula E2E-..., apagados pelo setup). Sem retry.
-// P-40 (provisória): ADMIN e DP veem o histórico; RH vê o detalhe sem a seção.
+// P-40: ADMIN e DP veem o histórico; o RH também desde 19/10 (T-15, P-111). 1.1-A1 (T-11): o RH altera e o DP aprova.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 import { openSession } from './e2e-approvals.js';
 
 const errors = new WeakMap();
-/** b1: o RH (outra sessão) aprova os pedidos gerados pelo DP. */
-let rh;
+/** 1.1-A1 (T-11): o DP (outra sessão) aprova os pedidos gerados pelo RH. */
+let dp;
 test.beforeAll(async ({ browser }, testInfo) => {
-  rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+  dp = await openSession(browser, 'e2e.dp', testInfo.project.use.baseURL);
 });
 
 // Os colaboradores criados aqui (E2E-...) saem no fim: a lista do F38 conta só os 30 do seed, em qualquer ordem de execução.
 test.afterAll(async () => {
-  await rh?.close();
+  await dp?.close();
   await deleteE2ECollaborators();
 });
 
@@ -35,7 +35,7 @@ test.afterEach(async ({ page }) => {
 let sequence = 0;
 const newRegistration = () => `E2E-H-${Date.now().toString(36)}-${(sequence += 1)}`;
 
-async function signIn(page, login = process.env.PF_E2E_LOGIN) {
+async function signIn(page, login = 'e2e.rh') {
   await page.goto('/login');
   await page.getByLabel('Usuário').fill(login);
   await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
@@ -65,18 +65,18 @@ async function createCollaborator(page) {
     situacao: 'ativo',
   });
   expect(status).toBe(202);
-  const { registro } = await rh.decide(body.aprovacao);
+  const { registro } = await dp.decide(body.aprovacao);
   return { ...(await api(page, 'GET', `/api/colaboradores/${registro}`)).body, registration };
 }
 
-/** Alteração pela API (vira pedido) já aprovada pelo RH. */
+/** Alteração pela API (vira pedido) já aprovada pelo DP. */
 async function changeApproved(page, id, body) {
   const { status, body: sent } = await api(page, 'PUT', `/api/colaboradores/${id}`, body);
   expect(status).toBe(202);
-  await rh.decide(sent.aprovacao);
+  await dp.decide(sent.aprovacao);
 }
 
-test('DP edita pela tela e vê o item novo no topo do histórico; RH abre o mesmo detalhe e também vê o histórico (P-111)', async ({
+test('RH edita pela tela e vê o item novo no topo do histórico (o DP aprova); o DP abre o mesmo detalhe e vê o histórico', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -94,11 +94,11 @@ test('DP edita pela tela e vê o item novo no topo do histórico; RH abre o mesm
   await page.getByRole('button', { name: 'Salvar alterações' }).click();
   await expect(page.locator('.pf-flash')).toBeVisible();
   await expect(page.locator('.pf-history-item')).toHaveCount(1); // pedido: o histórico só muda depois de aprovado
-  await rh.approveAll();
+  await dp.approveAll();
   await page.reload();
   const top = page.locator('.pf-history-item').first();
   await expect(top).toContainText('Alteração');
-  await expect(top).toContainText(`por ${process.env.PF_E2E_LOGIN} · aprovada por e2e.rh`); // b1: quem gerou e quem aprovou
+  await expect(top).toContainText('por e2e.rh · aprovada por e2e.dp'); // quem gerou (RH) e quem aprovou (DP, T-11)
   await expect(top).not.toContainText('Aplicada direto');
   await expect(top.locator('dt')).toHaveText(['Situação']); // só o que mudou
   await expect(top.locator('dd')).toHaveText('de Ativo → para Afastado');
@@ -107,11 +107,11 @@ test('DP edita pela tela e vê o item novo no topo do histórico; RH abre o mesm
 
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await signIn(page, 'e2e.rh');
+  await signIn(page, 'e2e.dp');
   await page.goto(`/colaboradores/${created.id}`);
   await expect(page.locator('.pf-details')).toContainText('Afastado');
-  // T-15 (Tadeu, 19/10; P-111): o RH consulta o histórico (só leitura: sem "Editar").
-  await expect(page.locator('.pf-history .pf-history-item').first()).toContainText('aprovada por e2e.rh');
+  // O DP consulta o histórico (P-40), mas não edita o cadastro (T-11): sem "Editar".
+  await expect(page.locator('.pf-history .pf-history-item').first()).toContainText('aprovada por e2e.dp');
   await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
 });
 

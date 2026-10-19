@@ -14,11 +14,15 @@ test('F38-TC-040 sem sessão → 401 na lista e na exportação', async () => {
   });
 });
 
-test('F38-TC-041 GESTOR → 403 sem nenhum dado (nunca lista vazia); DIRETORIA vê a lista sem exportar (P-85)', async () => {
+test('F38-TC-041 GESTOR só vê a equipe (sem centro de custo: lista vazia) e não exporta; DIRETORIA vê a lista sem exportar (P-85)', async () => {
   await withServer(async ({ get }) => {
+    // 1.1-A1 (Q-T2): o GESTOR tem "Colaboradores da minha equipe × ver"; sem centro de custo no registro, nenhum dado.
     const response = await get('/api/colaboradores', 'gestor');
-    assert.equal(response.status, 403);
-    assert.deepEqual(await response.json(), { error: 'Você não tem permissão para esta ação.' });
+    assert.equal(response.status, 200);
+    const team = await response.json();
+    assert.deepEqual([team.total, team.itens, team.podeExportar], [0, [], false]);
+    assert.equal((await get('/api/colaboradores/c1', 'gestor')).status, 404); // fora da equipe: "não encontrado"
+    assert.equal((await get('/api/colaboradores/exportar.csv', 'gestor')).status, 403);
     const diretoria = await (await get('/api/colaboradores', 'diretoria')).json();
     assert.deepEqual([diretoria.total, diretoria.podeExportar], [3, false]);
     assert.equal((await get('/api/colaboradores/exportar.csv', 'diretoria')).status, 403);

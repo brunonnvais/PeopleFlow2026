@@ -32,6 +32,10 @@ export const MODULES = Object.freeze({
     feature: 'F39',
     actions: Object.freeze(['view', 'create', 'edit', 'export']),
   }),
+  // 1.1-A1 (T-11, Q-T1): desligamento é permissão própria — o DP gera o desligamento; o cadastro (criar/editar) é do RH.
+  'collaborator-termination': Object.freeze({ label: 'Desligamento de colaborador', feature: 'F39', actions: Object.freeze(['create']) }),
+  // 1.1-A1 (Q-T2): o Gestor vê só os colaboradores dos centros de custo de que é gestor (registro da entrega C).
+  'collaborators-team': Object.freeze({ label: 'Colaboradores da minha equipe', feature: 'F39', actions: Object.freeze(['view']) }),
   // CPF sem máscara (v2.4, 39: "o CPF é guardado no cadastro, com acesso restrito"). Quem recebe: P-83 (assunção, b2).
   'collaborator-cpf': Object.freeze({
     label: 'CPF do colaborador',
@@ -52,6 +56,8 @@ export const MODULES = Object.freeze({
   // b1 (D10, D51; 6.9): quem aprova na fila. "O resto" (dados cadastrais e pessoais) → RH (A2); acesso sensível (pessoas em
   // grupo com salário, S5; Gestor de área, S9) → P-93. O gestor do centro de custo aprova pelo registro (P-89), sem permissão.
   'approvals-hr': Object.freeze({ label: 'Aprovações (RH)', feature: 'F37', actions: Object.freeze(['approve']) }),
+  // 1.1-A1 (T-11): o cadastro iniciado pelo RH é aprovado pelo DP ("quem aprova é a outra área", Q-T1).
+  'approvals-dp': Object.freeze({ label: 'Aprovações (DP)', feature: 'F37', actions: Object.freeze(['approve']) }),
   'approvals-access': Object.freeze({ label: 'Aprovações de acesso sensível', feature: 'F37', actions: Object.freeze(['approve']) }),
   // 42 (1.1-C): gestor por centro de custo sobre a cópia dos centros de custo, usado para rotear a aprovação de gestão (A2).
   'cost-center-managers': Object.freeze({

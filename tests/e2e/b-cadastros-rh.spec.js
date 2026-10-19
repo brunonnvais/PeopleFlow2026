@@ -76,11 +76,16 @@ test('1. RH pede uma etiqueta de regime: vai para aprovação; outro RH aprova; 
   await expect(page.locator('tbody')).toContainText(TAG);
 });
 
-test('2. a etiqueta nova aparece no regime do formulário do colaborador (DP); o DP só vê o cadastro', async ({ page }) => {
-  await signIn(page, 'e2e.dp');
+test('2. a etiqueta nova aparece no regime do formulário do colaborador (RH, que cadastra — T-11); o DP só vê o cadastro', async ({
+  page,
+}) => {
+  await signIn(page, 'e2e.rh');
   await page.goto('/colaboradores/novo');
   await expect(page.getByLabel('Regime de contratação')).toHaveValue('CLT');
   await expect(page.getByLabel('Regime de contratação').locator('option', { hasText: TAG })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Sair' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(page, 'e2e.dp');
   await openRegister(page, 'Etiquetas de regime de contratação');
   await expect(page.getByRole('link', { name: 'Nova etiqueta' })).toHaveCount(0);
   await page
@@ -133,7 +138,7 @@ test('3. feriado: tipo do cadastro, abrangência da cópia dos centros de custo 
 test('4. tipo de efeito só com os campos [DEF] (nome, descrição, situação)', async ({ page, browser }, testInfo) => {
   await signIn(page, 'e2e.rh');
   await openRegister(page, 'Tipos de efeito da emenda');
-  await expect(page.getByText('esperam a P-123')).toBeVisible();
+  await expect(page.getByText('foram confirmados pelo Tadeu em 19/10 (P-123), sem o Jurídico')).toBeVisible(); // QA de 19/10
   await page.getByRole('link', { name: 'Novo tipo de efeito' }).click();
   await page.getByLabel('Nome').fill(EFFECT);
   await page.getByLabel('Descrição (opcional)').fill('Tipo fictício do teste automatizado.');
@@ -169,15 +174,10 @@ test('5. inativar a etiqueta pela fila: some da escolha do regime; nada é exclu
   await page.reload();
   await expect(page.getByRole('row', { name: new RegExp(TAG) })).toContainText('Inativo');
 
-  // O DP, em outra sessão: a etiqueta inativa não é mais oferecida para um cadastro novo.
-  const dp = await openSession(browser, 'e2e.dp', testInfo.project.use.baseURL);
-  try {
-    await dp.page.goto('/colaboradores/novo');
-    await expect(dp.page.getByLabel('Regime de contratação')).toHaveValue('CLT');
-    await expect(dp.page.getByLabel('Regime de contratação').locator('option', { hasText: TAG })).toHaveCount(0);
-  } finally {
-    await dp.close();
-  }
+  // A etiqueta inativa não é mais oferecida para um cadastro novo (o formulário é do RH, 1.1-A1 T-11).
+  await page.goto('/colaboradores/novo');
+  await expect(page.getByLabel('Regime de contratação')).toHaveValue('CLT');
+  await expect(page.getByLabel('Regime de contratação').locator('option', { hasText: TAG })).toHaveCount(0);
 });
 
 test.describe('celular 390×844', () => {

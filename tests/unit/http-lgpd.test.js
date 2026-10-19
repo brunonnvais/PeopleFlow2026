@@ -75,18 +75,19 @@ test('B7-TC-002 base legal: o ADMIN registra (vira pedido), não aprova o própr
 test('B7-TC-003 dados reais só com o registro completo: a origem "Alterdata convertido por IA" é recusada com o que falta; completo, é aceita', async () => {
   await withCollaboratorServer(
     async (ctx) => {
-      const send = () => ctx.upload(PREVIEW, 'dp', VALID.bytes, { fileName: VALID.name, headers: { 'x-origem': 'alterdata-ia' } });
+      // 1.1-A1 (Q-T1): quem envia a carga é o RH.
+      const send = () => ctx.upload(PREVIEW, 'rh', VALID.bytes, { fileName: VALID.name, headers: { 'x-origem': 'alterdata-ia' } });
       const refused = await send();
       assert.equal(refused.status, 422);
       assert.match(
         (await refused.json()).error,
         /^Dados reais só com o registro LGPD completo\. Falta: base legal confirmada de "Cadastro do colaborador"/,
       );
-      assert.equal((await ctx.upload(PREVIEW, 'dp', VALID.bytes, { fileName: VALID.name })).status, 200); // fictício segue
+      assert.equal((await ctx.upload(PREVIEW, 'rh', VALID.bytes, { fileName: VALID.name })).status, 200); // fictício segue
       for (const chave of ['collaborators', 'access', 'audit', 'salary', 'initial-load']) await confirmTreatment(ctx, chave);
       assert.equal((await (await ctx.get('/api/lgpd', 'admin')).json()).prontoParaDadosReais, true);
       assert.equal((await send()).status, 200);
-      const badOrigin = await ctx.upload(PREVIEW, 'dp', VALID.bytes, {
+      const badOrigin = await ctx.upload(PREVIEW, 'rh', VALID.bytes, {
         fileName: VALID.name,
         headers: { 'x-origem': 'planilha-qualquer' },
       });

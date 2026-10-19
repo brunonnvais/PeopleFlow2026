@@ -101,7 +101,7 @@ export default async function globalSetup() {
     await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` LIKE 'organograma.%'");
     // 1.1-B: itens dos cadastros do RH criados pelos testes saem; as etiquetas PJ e Terceiro (dos colaboradores do seed) ficam.
     await prisma.$executeRawUnsafe("DELETE FROM `hr_records` WHERE NOT (`register` = 'regime-tags' AND `name` IN ('PJ', 'Terceiro'))");
-    await seedFictitiousCollaborators({ prisma, environment: 'test', dpUserId: ids.DP, count: 30 });
+    await seedFictitiousCollaborators({ prisma, environment: 'test', rhUserId: ids.RH, dpUserId: ids.DP, count: 30 });
     // b8: empresas fictícias do eSocial (código × raiz do CNPJ), sempre do zero.
     await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` = 'companies.registry'");
     await seedFictitiousCompanies({ prisma, environment: 'test' });

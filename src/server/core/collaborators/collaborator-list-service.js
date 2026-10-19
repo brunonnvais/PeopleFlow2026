@@ -6,9 +6,11 @@ import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, parseGridQuery, projectRow, visibleColumns } from '../grid/grid.js';
 import { COLLABORATOR_GRID, CPF_PERMISSION } from './collaborator-grid.js';
 import { formatCpf, maskCpf } from '../shared/values.js';
+import { caseInsensitiveKey } from '../shared/values.js';
 import { NotFoundError } from '../shared/errors.js';
 
 const MODULE = 'collaborators';
+const TEAM_MODULE = 'collaborators-team'; // 1.1-A1 (Q-T2)
 const EXPORT_BATCH = 500;
 
 /**
@@ -16,7 +18,31 @@ const EXPORT_BATCH = 500;
  *           regimeNames?: () => Promise<string[]> }} deps
  *   regimeNames: nomes de TODAS as etiquetas de regime (ativas e inativas), para o filtro "Regime" (46; QA da B).
  */
-export function createCollaboratorListService({ store, authorizer, grid = COLLABORATOR_GRID, regimeNames = async () => [] }) {
+export function createCollaboratorListService({
+  store,
+  authorizer,
+  grid = COLLABORATOR_GRID,
+  regimeNames = async () => [],
+  teamCostCenters = async () => [],
+}) {
+  /**
+   * 1.1-A1 (Q-T2): quem tem "Cadastro de colaboradores × ver" vê todos (null); quem só tem "Colaboradores da minha equipe ×
+   * ver" vê os dos centros de custo de que é gestor (a lista de códigos). Sem nenhuma das duas: 403. Pela permissão, nunca
+   * pelo nome do grupo.
+   */
+  async function scopeOf(identity) {
+    if (await authorizer.can(identity, MODULE, 'view')) return null;
+    await authorizer.ensure(identity, TEAM_MODULE, 'view');
+    const codes = await teamCostCenters(identity.userId);
+    return { codes, keys: new Set(codes.map((code) => caseInsensitiveKey(code))) };
+  }
+
+  const inScope = (scope, record) =>
+    scope === null || (record.costCenter !== null && scope.keys.has(caseInsensitiveKey(record.costCenter)));
+  /** A equipe vira um filtro a mais da mesma consulta (centro de custo em [os do Gestor]), em memória e no banco. */
+  const scoped = (scope, query) =>
+    scope === null ? query : { ...query, filters: [...query.filters, { type: 'list', field: 'costCenter', values: scope.codes }] };
+
   const canSeeCpf = (identity) => authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action);
 
   /**
@@ -60,13 +86,19 @@ export function createCollaboratorListService({ store, authorizer, grid = COLLAB
      * @returns {Promise<{ record: object, canEdit: boolean }>}
      */
     async get(identity, id) {
-      await authorizer.ensure(identity, MODULE, 'view');
+      const scope = await scopeOf(identity);
       const record = typeof id === 'string' ? await store.findById(id) : null;
-      if (!record) {
+      // Fora da equipe do Gestor: "não encontrado", sem revelar que existe (A1-d).
+      if (!record || !inScope(scope, record)) {
         throw new NotFoundError();
       }
 
-      return { record, canEdit: await authorizer.can(identity, MODULE, 'edit'), canSeeCpf: await canSeeCpf(identity) };
+      return {
+        record,
+        canEdit: await authorizer.can(identity, MODULE, 'edit'),
+        canTerminate: await authorizer.can(identity, 'collaborator-termination', 'create'), // 1.1-A1 (Q-T1)
+        canSeeCpf: await canSeeCpf(identity),
+      };
     },
 
     /**
@@ -74,11 +106,15 @@ export function createCollaboratorListService({ store, authorizer, grid = COLLAB
      * @returns {Promise<{ columns: object[], rows: object[], page: number, pageSize: number, total: number, sort: object, canExport: boolean }>}
      */
     async list(identity, entries) {
-      await authorizer.ensure(identity, MODULE, 'view');
+      const scope = await scopeOf(identity);
       const view = await columnsFor(identity);
       const { columns } = view;
       const query = parseGridQuery(entries, columns, { defaultSort: grid.defaultSort });
-      const { total, rows } = await store.queryPage({ ...query, fields: columns.map((column) => column.field) });
+      // Gestor sem nenhum centro de custo: lista vazia (sem consultar o banco com um IN vazio).
+      const { total, rows } =
+        scope !== null && scope.codes.length === 0
+          ? { total: 0, rows: [] }
+          : await store.queryPage({ ...scoped(scope, query), fields: columns.map((column) => column.field) });
       return {
         columns,
         rows: rows.map((row) => present(row, view)),

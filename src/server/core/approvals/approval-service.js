@@ -18,6 +18,7 @@ import { caseInsensitiveKey, normalizeText } from '../shared/values.js';
 /** Permissão que decide cada tipo de etapa (o gestor decide pelo registro de gestores, sem permissão). */
 export const STEP_PERMISSIONS = Object.freeze({
   hr: Object.freeze({ module: 'approvals-hr', action: 'approve' }),
+  dp: Object.freeze({ module: 'approvals-dp', action: 'approve' }), // 1.1-A1 (T-11): o cadastro do RH é aprovado pelo DP
   access: Object.freeze({ module: 'approvals-access', action: 'approve' }),
   load: Object.freeze({ module: 'imports', action: 'approve' }),
   lgpd: Object.freeze({ module: 'lgpd', action: 'approve' }),
@@ -25,6 +26,7 @@ export const STEP_PERMISSIONS = Object.freeze({
 
 export const STEP_LABELS = Object.freeze({
   hr: 'RH',
+  dp: 'DP',
   access: 'Aprovação de acesso sensível',
   load: 'Conferência e aprovação da carga',
   lgpd: 'Confirmação do encarregado (LGPD)',
@@ -58,8 +60,11 @@ export function createApprovalService({
   /** Pedidos sendo aplicados agora (o portão só aceita `approval` de um pedido que esta fila está executando). */
   const executing = new Set();
 
-  /** Etapa do gestor do centro de custo, ou do RH quando não há gestor utilizável (A3, provisório). */
-  async function managerStep(costCenter, requestedBy) {
+  /**
+   * Etapa do gestor do centro de custo, ou da outra área quando não há gestor utilizável (A3: o RH; 1.1-A1, P-134: o DP
+   * quando quem gerou foi o RH). `fallback`: tipo de etapa de reserva (padrão "hr").
+   */
+  async function managerStep(costCenter, requestedBy, fallback = 'hr') {
     const text = typeof costCenter === 'string' ? normalizeText(costCenter) : '';
     const found = text ? await managers.find(text) : null;
     if (found && found.userId !== requestedBy && (await users.isActive(found.userId))) {
@@ -73,7 +78,7 @@ export function createApprovalService({
     }
 
     const why = !found ? 'centro de custo sem gestor' : found.userId === requestedBy ? 'o gestor é quem gerou' : 'gestor inativo';
-    return { kind: 'hr', costCenter: text || null, label: `RH (${why}${text ? `: ${text}` : ''})` };
+    return { kind: fallback, costCenter: text || null, label: `${STEP_LABELS[fallback] ?? fallback} (${why}${text ? `: ${text}` : ''})` };
   }
 
   /** Etapas a partir da rota declarada pelo caso de uso; etapas iguais (ex.: dois "RH") viram uma só. */
@@ -82,7 +87,7 @@ export function createApprovalService({
     for (const wanted of routing?.steps ?? []) {
       const step =
         wanted.kind === 'manager'
-          ? await managerStep(wanted.costCenter, requestedBy)
+          ? await managerStep(wanted.costCenter, requestedBy, wanted.fallback)
           : {
               kind: wanted.kind,
               label: wanted.label ?? STEP_LABELS[wanted.kind] ?? wanted.kind,

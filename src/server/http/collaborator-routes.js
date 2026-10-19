@@ -78,7 +78,7 @@ const toApiColumn = (column) => ({
 });
 
 /** Registro do núcleo → detalhe no contrato da API. */
-const toApiDetail = (record, canEdit, canSeeCpf) => ({
+const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false) => ({
   id: record.id,
   // CPF sem máscara só para quem tem "CPF do colaborador × ver" (P-83); para os demais, só o miolo.
   cpf: record.cpf ? (canSeeCpf ? formatCpf(record.cpf) : maskCpf(record.cpf)) : null,
@@ -96,6 +96,7 @@ const toApiDetail = (record, canEdit, canSeeCpf) => ({
   situacao: COLLABORATOR_STATUS[record.status] ?? null,
   versao: record.version,
   podeEditar: canEdit,
+  podeDesligar: canTerminate, // 1.1-A1 (Q-T1): o DP desliga; o RH cadastra e altera
 });
 
 class UnsupportedMediaError extends Error {}
@@ -225,6 +226,12 @@ export function createCollaboratorRoutes({
   }
 
   const seesCpf = (identity) => authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action);
+  /** [podeEditar, podeVerCpf, podeDesligar] desta identidade, para as respostas de escrita (1.1-A1). */
+  const abilities = async (identity) => [
+    await authorizer.can(identity, 'collaborators', 'edit'),
+    await seesCpf(identity),
+    await authorizer.can(identity, 'collaborator-termination', 'create'),
+  ];
 
   const logWrite = (operation, identity, id, response) =>
     logger.info('Cadastro de colaborador alterado.', {
@@ -270,11 +277,11 @@ export function createCollaboratorRoutes({
   }
 
   async function detail(_request, response, identity, id) {
-    const { record, canEdit, canSeeCpf } = await listService.get(identity, id);
+    const { record, canEdit, canSeeCpf, canTerminate } = await listService.get(identity, id);
     if (canSeeCpf && record.cpf) await logCpf(identity, response, 'Detalhe do colaborador', { entityId: id, label: labelOf(record) });
     // b1: há alteração deste colaborador esperando aprovação? (a tela avisa; uma nova alteração seria recusada — P-92)
     const pending = approvals ? await approvals.pendingFor(`collaborator:${id}`) : null;
-    sendJson(response, 200, { ...toApiDetail(record, canEdit, canSeeCpf), aprovacaoPendente: pending ? pending.id : null });
+    sendJson(response, 200, { ...toApiDetail(record, canEdit, canSeeCpf, canTerminate), aprovacaoPendente: pending ? pending.id : null });
   }
 
   async function create(request, response, identity) {
@@ -282,7 +289,7 @@ export function createCollaboratorRoutes({
     const input = readInput(await readBody(request, response), { allowVersion: false });
     const record = await service.register(identity, input, response.locals.correlationId);
     logWrite('create', identity, record.id, response);
-    sendJson(response, 201, toApiDetail(record, true, await seesCpf(identity)));
+    sendJson(response, 201, toApiDetail(record, ...(await abilities(identity))));
   }
 
   async function update(request, response, identity, id) {
@@ -297,7 +304,7 @@ export function createCollaboratorRoutes({
       logWrite('update', identity, id, response);
     }
 
-    sendJson(response, 200, { ...toApiDetail(record, true, await seesCpf(identity)), semMudanca: unchanged });
+    sendJson(response, 200, { ...toApiDetail(record, ...(await abilities(identity))), semMudanca: unchanged });
   }
 
   async function terminate(request, response, identity, id) {
@@ -305,7 +312,7 @@ export function createCollaboratorRoutes({
     const body = await readBody(request, response);
     const record = await service.terminate(identity, id, readVersion(body), response.locals.correlationId);
     logWrite('terminate', identity, id, response);
-    sendJson(response, 200, toApiDetail(record, true, await seesCpf(identity)));
+    sendJson(response, 200, toApiDetail(record, ...(await abilities(identity))));
   }
 
   async function history(request, response, identity, id) {
@@ -345,11 +352,12 @@ export function createCollaboratorRoutes({
     }
 
     if (parts.length === 5) {
-      if (parts[4] === 'desligar' && method === 'POST') return [terminate, parts[3], 'edit'];
+      // 1.1-A1 (Q-T1): desligar é permissão própria (o DP), não "editar" (o RH).
+      if (parts[4] === 'desligar' && method === 'POST') return [terminate, parts[3], ['collaborator-termination', 'create']];
       return parts[4] === 'historico' && read ? [history, parts[3]] : null;
     }
 
-    return read ? [detail, parts[3]] : method === 'PUT' ? [update, parts[3], 'edit'] : null;
+    return read ? [detail, parts[3]] : method === 'PUT' ? [update, parts[3], ['collaborators', 'edit']] : null;
   }
 
   return async function collaboratorRoutes(request, response, next) {
@@ -366,9 +374,10 @@ export function createCollaboratorRoutes({
     }
 
     try {
-      const [handler, id, action] = route;
-      if (action) {
-        await authorizer.ensure(identity, 'collaborators', action); // permissão primeiro (403 antes de 415/400/503)
+      const [handler, id, permission] = route;
+      if (permission) {
+        const [module, action] = Array.isArray(permission) ? permission : ['collaborators', permission];
+        await authorizer.ensure(identity, module, action); // permissão primeiro (403 antes de 415/400/503)
       }
 
       await handler(request, response, identity, id);

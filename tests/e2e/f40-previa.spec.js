@@ -39,10 +39,10 @@ async function sendFile(page, name) {
   await page.getByRole('button', { name: 'Ver prévia' }).click();
 }
 
-test.describe('DP envia arquivos fictícios', () => {
+test.describe('RH envia arquivos fictícios (Q-T1)', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await signIn(page, 'e2e.dp');
+    await signIn(page, 'e2e.rh'); // 1.1-A1 (Q-T1): o RH importa
   });
 
   test('arquivo válido: prévia com endereço próprio, totais, amostra, relatório vazio e o envio para conferência (b4); nada gravado', async ({
@@ -119,7 +119,7 @@ test.describe('DP envia arquivos fictícios', () => {
 });
 
 test.describe('quem não importa', () => {
-  // O RH também gera a carga (6.8 C7, b4): só gestor e ADMIN não importam.
+  // 1.1-A1 (Q-T1): o RH gera a carga e o DP aprova; gestor e ADMIN não importam.
   for (const login of ['e2e.gestor', 'e2e.admin']) {
     test(`${login}: sem o item de menu; a tela diz "sem permissão"; API 403`, async ({ page }) => {
       expected.get(page).push('status of 403');
@@ -141,7 +141,7 @@ test.describe('celular 390×844', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('envio e prévia: sem rolagem horizontal, relatório em cartões, alvos de 44 px', async ({ page }) => {
-    await signIn(page, 'e2e.dp');
+    await signIn(page, 'e2e.rh');
     await page.goto('/importacoes/colaboradores');
     await sendFile(page, '02-erros-por-linha.csv');
     await expect(page).toHaveURL(/\/importacoes\/[A-Za-z0-9-]+$/);

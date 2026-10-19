@@ -1,6 +1,12 @@
 // Usuários FICTÍCIOS de desenvolvimento, um por grupo oficial, e o seed que os grava. Usado pelo `npm run db:seed:dev`
 // (banco de Development) e pelo teste de integração dos 5 usuários (banco descartável pf_test_*). Nenhum dado real.
-import { applyInitialAccessSeed, INITIAL_GRANTS, INITIAL_PROFILES, RETIRED_PROFILE_KEYS } from '../../src/server/core/access/seed.js';
+import {
+  applyInitialAccessSeed,
+  INITIAL_GRANTS,
+  INITIAL_PROFILES,
+  RETIRED_INITIAL_GRANTS,
+  RETIRED_PROFILE_KEYS,
+} from '../../src/server/core/access/seed.js';
 import { hashPassword } from '../../src/server/core/auth/password.js';
 
 export const FICTITIOUS_USERS = Object.freeze([
@@ -76,6 +82,15 @@ export async function seedFictitiousUsers({ access, credentials, password, newId
     if (profileId && !existingGrants.has(`${profileId}|${grant.module}|${grant.action}`)) {
       await access.addGrant({ profileId, module: grant.module, action: grant.action });
       log(`Permissão inicial acrescentada: ${grant.profile} × ${grant.module} × ${grant.action} (${grant.origin})`);
+    }
+  }
+
+  // Permissões retiradas por decisão posterior (ex.: o DP deixou de cadastrar, 1.1-A1): saem dos grupos oficiais.
+  for (const grant of RETIRED_INITIAL_GRANTS) {
+    const profileId = officialId.get(grant.profile);
+    if (profileId && existingGrants.has(`${profileId}|${grant.module}|${grant.action}`)) {
+      await access.removeGrant({ profileId, module: grant.module, action: grant.action });
+      log(`Permissão retirada: ${grant.profile} × ${grant.module} × ${grant.action} (${grant.origin})`);
     }
   }
 

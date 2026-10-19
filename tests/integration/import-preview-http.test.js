@@ -99,7 +99,7 @@ async function withApp(environment, run) {
       body: bytes,
     });
   try {
-    await run({ get, send, upload, approve: async (sent) => approveSent(base, sent, [await cookieOf('rh.ficticio')]) });
+    await run({ get, send, upload, approve: async (sent) => approveSent(base, sent, [await cookieOf('dp.ficticio')]) });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -129,10 +129,10 @@ test('F40-TC-060 contrato: a regra da chave do importador (memória) é a mesma 
   }
 });
 
-test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra grafia contra o banco viram erro; igual vira aviso', async () => {
+test('F40-TC-061 MySQL: prévia do RH (1.1-A1, Q-T1) não grava; repetição no arquivo e outra grafia contra o banco viram erro; igual vira aviso', async () => {
   await withApp('test', async ({ get, send, upload, approve }) => {
     const banco = payrollOf('FIC-BANCO');
-    const created = await send('POST', '/api/colaboradores', 'dp.ficticio', {
+    const created = await send('POST', '/api/colaboradores', 'rh.ficticio', {
       cpf: banco.cpf,
       empresa: 'FIC-01',
       nome: banco.name,
@@ -146,12 +146,12 @@ test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra
       unidade: 'Unidade Fictícia',
       situacao: 'ativo',
     });
-    await approve(created); // b1: o cadastro vira pedido; o RH aprova
+    await approve(created); // b1: o cadastro vira pedido; 1.1-A1 (T-11): o RH gera, o DP aprova
     const collaborators = await count('collaborators');
     const audit = await count('audit_entries');
 
     const response = await upload(
-      'dp.ficticio',
+      'rh.ficticio',
       file(
         'FIC-BANCO;10/01/2024;Conferente;CLT;Unidade Fictícia;ativo',
         'FIC-N1;10/01/2024;Porteiro;CLT;;ativo',
@@ -162,7 +162,7 @@ test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.deepEqual(body.totais, { linhas: 4, novas: 1, jaCadastradas: 1, comErro: 2, linhasEmBranco: 0, colunasIgnoradas: 0 });
-    const report = await (await get(`/api/importacoes/${body.id}/relatorio`, 'dp.ficticio')).json();
+    const report = await (await get(`/api/importacoes/${body.id}/relatorio`, 'rh.ficticio')).json();
     assert.deepEqual(
       report.itens.map((item) => [item.linha, item.tipo, item.motivo.split(' (')[0]]),
       [
@@ -173,14 +173,14 @@ test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra
     );
     // Contra o banco (busca pela collation real da chave): só a grafia diferente → erro próprio.
     const spelling = await (
-      await upload('dp.ficticio', file(['FIC-BANCO;10/01/2024;Conferente;CLT;Unidade Fictícia;ativo', 'fic-01']))
+      await upload('rh.ficticio', file(['FIC-BANCO;10/01/2024;Conferente;CLT;Unidade Fictícia;ativo', 'fic-01']))
     ).json();
-    const spellingReport = await (await get(`/api/importacoes/${spelling.id}/relatorio`, 'dp.ficticio')).json();
+    const spellingReport = await (await get(`/api/importacoes/${spelling.id}/relatorio`, 'rh.ficticio')).json();
     assert.equal(spellingReport.itens[0].motivo, 'Chave (CPF + empresa) já cadastrada com outra grafia (maiúsculas/minúsculas).');
     assert.equal(await count('collaborators'), collaborators); // nada gravado
     assert.equal(await count('audit_entries'), audit); // prévia não é alteração de dado
-    // O RH também gera a carga (6.8 C7, b4); os demais não importam.
-    for (const login of ['admin.ficticio', 'gestor.ficticio', 'diretoria.ficticio']) {
+    // 1.1-A1 (Q-T1): só o RH gera a carga; os demais (inclusive o DP, que aprova o lote) não importam.
+    for (const login of ['admin.ficticio', 'dp.ficticio', 'gestor.ficticio', 'diretoria.ficticio']) {
       assert.equal((await upload(login, file('FIC-X;10/01/2024;Porteiro;CLT;;ativo'))).status, 403, login);
     }
   });
@@ -189,7 +189,7 @@ test('F40-TC-061 MySQL: prévia do DP não grava; repetição no arquivo e outra
 test('F40-TC-062 MySQL produção: a importação responde 503 (registro LGPD pendente) e nada é lido nem guardado', async () => {
   await withApp('production', async ({ upload }) => {
     const executions = await count('import_executions');
-    const response = await upload('dp.ficticio', file('FIC-P;10/01/2024;Porteiro;CLT;;ativo'));
+    const response = await upload('rh.ficticio', file('FIC-P;10/01/2024;Porteiro;CLT;;ativo'));
     assert.equal(response.status, 503);
     assert.match((await response.json()).error, /registro LGPD da carga ainda não existe/);
     assert.equal(await count('import_executions'), executions);

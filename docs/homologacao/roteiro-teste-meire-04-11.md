@@ -16,7 +16,7 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
 | **Seu acesso** | Você recebe um e-mail do PeopleFlow com um link e uma senha provisória. Se o e-mail não chegar, veja logo abaixo |
 | **Dados do teste** | Os dados vêm da folha, mas o **CPF e o salário** de cada pessoa são trocados por valores de teste (decisão de 19/10). Os outros campos ficam como na folha. Por isso o CPF e o salário que aparecem no sistema não batem com os documentos: é esperado |
-| **Quem mais participa** | Algumas ações vão para a aprovação de outra pessoa (a Ivonilda ou outra pessoa do RH). Combine com ela um horário em que as duas possam estar no sistema |
+| **Quem mais participa** | A **Ivonilda (RH)** envia a carga e cadastra; **você aprova**. O desligamento é seu, e o RH aprova. Combine com ela um horário em que as duas possam estar no sistema |
 | **Tempo previsto** | Cerca de 2 horas |
 
 ### Se o e-mail do PeopleFlow não chegar
@@ -41,39 +41,41 @@ empresa**, nunca por WhatsApp.
 
 ## 2. Carga dos colaboradores pela planilha
 
-Use a planilha dos colaboradores preparada a partir do relatório do Alterdata.
+Quem **envia** a planilha é a **Ivonilda (RH)**; quem **confere e aprova** o lote é **você (DP)**. Quem envia não aprova.
+A planilha é a dos colaboradores preparada a partir do relatório do Alterdata.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 2.1 | No menu, clique em **Importar colaboradores** | A tela de importação, com o botão para escolher o arquivo | ☐ Sim ☐ Não |
-| 2.2 | Escolha a planilha e clique em **Ver prévia** | A prévia: total de linhas, quantas são novas, quantas têm erro, e uma amostra das primeiras linhas. Nada é gravado nesta etapa | ☐ Sim ☐ Não |
-| 2.3 | Desça até **Relatório: erros e avisos** | A lista de cada problema com a linha e a coluna da planilha. **Erro** impede a carga; **aviso** só pede atenção (exemplos de aviso: admissão em data futura, centro de custo que não está na lista do Vértice) | ☐ Sim ☐ Não |
-| 2.4 | Se houver erro: corrija a planilha e envie de novo | Os erros corrigidos somem. Com qualquer erro, nada é gravado (a carga é tudo ou nada) | ☐ Sim ☐ Não |
-| 2.5 | Sem erros, clique em **Enviar a carga para conferência** | Mensagem de que a carga foi para conferência. Você não aprova a sua própria carga | ☐ Sim ☐ Não |
-| 2.6 | Peça à Ivonilda (ou outra pessoa do RH) para abrir **Aprovações** e conferir a carga | Ela vê uma amostra sorteada das linhas, por empresa, para conferir com o relatório original, e aprova | ☐ Sim ☐ Não |
-| 2.7 | Depois da aprovação, abra **Colaboradores** | Os colaboradores da planilha aparecem na lista | ☐ Sim ☐ Não |
-| 2.8 | Envie a mesma planilha de novo e veja a prévia | As linhas aparecem como "já cadastradas, iguais": nada é duplicado | ☐ Sim ☐ Não |
+| 2.1 | Combine com a Ivonilda: ela abre **Importar colaboradores**, escolhe a planilha e clica em **Ver prévia** | Ela vê a prévia: total de linhas, quantas são novas, quantas têm erro e uma amostra. Nada é gravado nesta etapa | ☐ Sim ☐ Não |
+| 2.2 | A Ivonilda confere **Relatório: erros e avisos** e, sem erros, clica em **Enviar a carga para conferência** | **Erro** impede a carga (ela corrige a planilha e envia de novo; a carga é tudo ou nada). **Aviso** só pede atenção (ex.: admissão em data futura, centro de custo que não está na lista do Vértice) | ☐ Sim ☐ Não |
+| 2.3 | Você abre **Aprovações** › **Para eu decidir** e abre a carga | Uma amostra sorteada das linhas, por empresa, para conferir com o relatório original | ☐ Sim ☐ Não |
+| 2.4 | Confira as linhas da amostra e aprove | A carga é gravada. Se uma linha da amostra estiver errada, o sistema pede para conferir todas | ☐ Sim ☐ Não |
+| 2.5 | Abra **Colaboradores** | Os colaboradores da planilha aparecem na lista | ☐ Sim ☐ Não |
+| 2.6 | Peça à Ivonilda para enviar a mesma planilha de novo e ver a prévia | As linhas aparecem como "já cadastradas, iguais": nada é duplicado | ☐ Sim ☐ Não |
 
 ## 3. Cadastro de colaboradores
+
+O **RH cadastra e altera**; **você aprova** o que não é de gestão. Cargo (função) e centro de custo vão também ao gestor
+do centro de custo (sem gestor, a você). O **desligamento é seu**, e quem aprova é o gestor e o RH.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
 | 3.1 | Em **Colaboradores**, procure uma pessoa pelo nome na busca e aperte Enter | A lista mostra só quem tem aquele nome | ☐ Sim ☐ Não |
 | 3.2 | Clique em **Filtros** e filtre por regime (ex.: PJ) ou por situação | A lista mostra só quem atende ao filtro. **Limpar filtros** volta à lista completa | ☐ Sim ☐ Não |
 | 3.3 | Clique em **CSV** | Baixa um arquivo com as linhas e colunas que estão na tela | ☐ Sim ☐ Não |
-| 3.4 | Clique em **Visualizar** numa pessoa | Os dados da pessoa, com o CPF completo (você tem permissão para ver o CPF) | ☐ Sim ☐ Não |
-| 3.5 | Clique em **Editar**, troque o turno e salve | Mensagem de que a alteração foi para aprovação. **Os dados só mudam depois de aprovados** | ☐ Sim ☐ Não |
-| 3.6 | No menu, abra **Aprovações** e depois **Minhas solicitações** | O seu pedido aparece como pendente, com o que muda (de → para) | ☐ Sim ☐ Não |
-| 3.7 | Peça à pessoa do RH para aprovar. Depois abra o colaborador de novo | O turno novo aparece | ☐ Sim ☐ Não |
-| 3.8 | Em **Colaboradores**, clique em **Novo colaborador** e preencha os campos. No **Centro de custo**, digite parte do código ou do nome e escolha da lista | O sistema só aceita centro de custo da lista. Ao salvar, o cadastro vai para aprovação | ☐ Sim ☐ Não |
-| 3.9 | Digite no **Centro de custo** um código que não existe e tente salvar | Aparece a mensagem "Escolha um centro de custo ativo da cópia dos centros de custo" no campo | ☐ Sim ☐ Não |
-| 3.10 | Abra um colaborador e clique em **Desligar** | O sistema pede confirmação. Confirmando, o desligamento vai para aprovação do gestor do centro de custo da pessoa (sem gestor, vai para o RH) | ☐ Sim ☐ Não |
+| 3.4 | Clique em **Visualizar** numa pessoa | Os dados da pessoa, com o CPF completo. Não aparecem os botões **Editar** nem **Novo colaborador** (quem cadastra é o RH) | ☐ Sim ☐ Não |
+| 3.5 | Peça à Ivonilda para trocar o turno dessa pessoa (**Editar** › salvar) | Para ela: mensagem de que a alteração foi para aprovação. **Os dados só mudam depois de aprovados** | ☐ Sim ☐ Não |
+| 3.6 | Você abre **Aprovações** › **Para eu decidir** e abre o pedido | O que muda (de → para), quem pediu. Aprove | ☐ Sim ☐ Não |
+| 3.7 | Abra o colaborador de novo | O turno novo aparece | ☐ Sim ☐ Não |
+| 3.8 | Peça à Ivonilda para cadastrar um colaborador novo (**Novo colaborador**), escolhendo o **Centro de custo** da lista | O cadastro vai para aprovação: a sua e, se o centro de custo tiver gestor, a do gestor. O sistema só aceita centro de custo da lista | ☐ Sim ☐ Não |
+| 3.9 | Aprove o cadastro em **Aprovações** | Depois de todas as aprovações, o colaborador aparece na lista | ☐ Sim ☐ Não |
+| 3.10 | Abra um colaborador e clique em **Desligar** | O sistema pede confirmação. Confirmando, o desligamento vai para aprovação do gestor do centro de custo da pessoa **e do RH** (sem gestor, só do RH). Você não aprova o seu próprio pedido | ☐ Sim ☐ Não |
 
 ## 4. Histórico de alterações
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 4.1 | Abra o colaborador que você alterou no passo 3.5 e desça até **Histórico de alterações** | A alteração mais recente no topo: o que mudou (de → para), quando, quem pediu e quem aprovou | ☐ Sim ☐ Não |
+| 4.1 | Abra o colaborador alterado no passo 3.5 e desça até **Histórico de alterações** | A alteração mais recente no topo: o que mudou (de → para), quando, quem pediu (a Ivonilda) e quem aprovou (você) | ☐ Sim ☐ Não |
 | 4.2 | Abra um colaborador que veio pela planilha | O histórico mostra "Carga inicial", com o nome do arquivo | ☐ Sim ☐ Não |
 
 ## 5. Empresas do grupo e checagem do eSocial

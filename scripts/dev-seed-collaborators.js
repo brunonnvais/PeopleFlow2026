@@ -1,5 +1,6 @@
 // SOMENTE DEVELOPMENT: colaboradores FICTÍCIOS para o QA da lista (F38). Cadastrados pelo caso de uso real, em nome do
-// usuário fictício dp.ficticio (rode antes `npm run db:seed:dev`). Idempotente. Nenhum dado real.
+// usuário fictício rh.ficticio, que cadastra (1.1-A1, T-11); os desligamentos em nome do dp.ficticio (rode antes
+// `npm run db:seed:dev`). Idempotente. Nenhum dado real.
 import { loadConfig } from '../src/server/config.js';
 import { createPrismaClient, createPrismaContext } from '../src/server/adapters/prisma/prisma-context.js';
 import { createPrismaCredentialStore } from '../src/server/adapters/prisma/prisma-credential-store.js';
@@ -13,14 +14,17 @@ if (config.environment !== 'development') {
 
 const prisma = createPrismaClient(config);
 try {
-  const dp = await createPrismaCredentialStore(createPrismaContext(prisma)).findByLogin('dp.ficticio');
-  if (!dp) {
-    throw new Error('Usuário dp.ficticio não existe: rode antes "npm run db:seed:dev".');
+  const credentials = createPrismaCredentialStore(createPrismaContext(prisma));
+  const rh = await credentials.findByLogin('rh.ficticio');
+  const dp = await credentials.findByLogin('dp.ficticio');
+  if (!rh || !dp) {
+    throw new Error('Usuários rh.ficticio e dp.ficticio não existem: rode antes "npm run db:seed:dev".');
   }
 
   await seedFictitiousCollaborators({
     prisma,
     environment: config.environment,
+    rhUserId: rh.userId,
     dpUserId: dp.userId,
     count: 60,
     log: (line) => console.log(line),

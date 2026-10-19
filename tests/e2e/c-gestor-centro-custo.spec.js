@@ -203,7 +203,7 @@ test.describe('celular 390×844', () => {
 });
 
 test('7. QA da C: no cadastro do colaborador, o centro de custo é escolhido da lista dos ativos da cópia (com busca)', async ({ page }) => {
-  await signIn(page, 'e2e.dp');
+  await signIn(page, 'e2e.rh'); // 1.1-A1 (T-11): quem cadastra é o RH
   await page.goto('/colaboradores/novo');
   const field = page.getByLabel('Centro de custo');
   await expect(field).toHaveAttribute('list', 'pf-campo-centroCusto-opcoes');

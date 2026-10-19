@@ -115,6 +115,13 @@ fictício. A estrutura real depende de uma decisão em aberto (P-78). O que se t
 Entra neste teste **se estiver pronto até lá**: depende de uma resposta sobre como os níveis Júnior, Pleno e Sênior
 ficam no cadastro de cargos (P-115). Se entrar, o Bruno manda os passos antes do teste.
 
+## 8b. A sua parte no teste da Meire (04/11)
+
+No teste do DP, **quem gera é o RH e quem aprova é o DP**: você envia a carga e faz o cadastro; a Meire confere e aprova. O
+desligamento é do DP, e você aprova. Os passos estão no roteiro da Meire (seções 2 e 3): **Importar colaboradores** ›
+**Ver prévia** › **Enviar a carga para conferência**; **Colaboradores** › **Novo colaborador** ou **Editar** › salvar; e,
+em **Aprovações**, aprovar os desligamentos que ela pedir.
+
 ## 9. Onde anotar o que der errado
 
 Anote aqui cada passo que não deu certo, ou qualquer coisa estranha, mesmo que pareça pequena. Mande este documento

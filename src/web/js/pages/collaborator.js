@@ -47,8 +47,10 @@ const FIELDS = Object.freeze([
 const STATUS_LABELS = Object.freeze({ ativo: 'Ativo', afastado: 'Afastado', desligado: 'Desligado' });
 const SAVED = 'Alteração gravada e registrada na auditoria.';
 /** b1 (A2; A3 e P-89 a P-91 provisórios): quem aprova as alterações do cadastro. */
+// 1.1-A1 (T-11, Q-T1; P-134): o RH cadastra e altera; o DP aprova o resto. O DP desliga; o gestor e o RH aprovam.
 const APPROVAL_RULE =
-  'Desligamento, cargo (função) e centro de custo: o gestor do centro de custo (sem gestor, o RH). Os demais dados: o RH.';
+  'Cargo (função) e centro de custo: o gestor do centro de custo (sem gestor, o DP). Os demais dados: o DP. Quem gerou não aprova.';
+const TERMINATION_RULE = 'Desligamento: o gestor do centro de custo e o RH aprovam (sem gestor, só o RH).';
 const SENT = 'Enviado para aprovação. O cadastro só muda depois de aprovado.';
 const formatDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
 
@@ -63,7 +65,9 @@ function listHref() {
 
 const backToList = () => el('a', { href: listHref(), 'data-link': '', class: 'pf-back-link' }, ['‹ Voltar à lista']);
 
-const canViewList = (user) => (user?.permissions ?? []).includes('collaborators:view');
+// 1.1-A1 (Q-T2): o Gestor também tem a lista (só a sua equipe; o servidor filtra).
+const canViewList = (user) =>
+  ['collaborators:view', 'collaborators-team:view'].some((permission) => (user?.permissions ?? []).includes(permission));
 const toHome = () => el('a', { href: '/', 'data-link': '', class: 'pf-back-link' }, ['Ir para o início']);
 /** Caminho de volta útil: "Voltar à lista" só para quem pode ver a lista; senão "Ir para o início" (QA de 09/10/2026). */
 const wayBack = (user) => (canViewList(user) ? backToList() : toHome());
@@ -113,15 +117,18 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
           'Editar',
         ]),
       );
-      if (data.situacao !== 'desligado') {
-        actions.append(terminateButton(data));
-      }
+    }
+
+    // 1.1-A1 (Q-T1): desligar é do DP (permissão própria), separado de editar (RH).
+    if (data.podeDesligar && !pending && data.situacao !== 'desligado') {
+      actions.append(terminateButton(data));
     }
 
     body.replaceChildren(
       ...(pending ? [pending] : []),
       list,
       ...(data.podeEditar && !pending ? [d10Notice(user?.d10, APPROVAL_RULE)] : []),
+      ...(data.podeDesligar && !pending && data.situacao !== 'desligado' ? [d10Notice(user?.d10, TERMINATION_RULE)] : []),
       actions,
     );
     // F37: só para quem tem "auditoria × ver" (P-40 provisória: ADMIN e DP). A API confere de novo (403).

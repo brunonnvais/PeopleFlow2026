@@ -81,7 +81,9 @@ async function withApp(environment, run) {
       body: JSON.stringify(body),
     });
   try {
-    await run({ get, send, approve: async (sent) => approveSent(base, sent, [await cookieOf('rh.ficticio')]) });
+    // Cada sessão decide só as etapas que pode: o DP aprova o cadastro do RH (1.1-A1, T-11); o RH, as empresas do DP (D51).
+    const approvers = async () => [await cookieOf('dp.ficticio'), await cookieOf('rh.ficticio')];
+    await run({ get, send, approve: async (sent) => approveSent(base, sent, await approvers()) });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -97,7 +99,7 @@ const counts = async () => ({
 test('F41-TC-060 MySQL: checagem do DP aponta a divergência e NÃO grava cadastro, eventos nem auditoria; sem valores guardados', async () => {
   await withApp('test', async ({ get, send, approve }) => {
     const { input } = fictitiousCollaborators(4)[3]; // F-0004, como no seed fictício
-    const created = await send('POST', '/api/colaboradores', 'dp.ficticio', {
+    const created = await send('POST', '/api/colaboradores', 'rh.ficticio', {
       cpf: input.cpf,
       empresa: input.companyCode,
       nome: input.name,
@@ -111,7 +113,7 @@ test('F41-TC-060 MySQL: checagem do DP aponta a divergência e NÃO grava cadast
       unidade: input.unit,
       situacao: 'ativo',
     });
-    await approve(created); // b1: o cadastro vira pedido; o RH aprova
+    await approve(created); // b1: o cadastro vira pedido; 1.1-A1 (T-11): o RH gera, o DP aprova
     const before = await counts();
 
     const response = await send('POST', '/api/esocial/checagens', 'dp.ficticio', payload('04-funcao-diferente'));

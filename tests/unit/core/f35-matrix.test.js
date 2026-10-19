@@ -22,15 +22,15 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 50 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 53 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    50, // cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C
+    53, // cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
     PERMISSION_MATRIX.filter((entry) => entry.actions.includes('approve')).map((entry) => entry.module),
-    ['approvals-hr', 'approvals-access', 'lgpd', 'imports'],
+    ['approvals-hr', 'approvals-dp', 'approvals-access', 'lgpd', 'imports'], // 1.1-A1 (T-11): aprovações do DP
   );
   assert.deepEqual(PERMISSION_MATRIX.find((entry) => entry.module === 'collaborators').actions, ['view', 'create', 'edit', 'export']);
   assert.equal(PERMISSION_MATRIX.find((entry) => entry.module === 'audit-sensitive').sensitive, true);
@@ -40,11 +40,12 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
   const world = await createAccessWorld();
   const admin = world.identity('admin');
   const dp = await service(world).getProfile(admin, world.profileIds.get('DP'));
+  // 1.1-A1 (T-11, Q-T1): o DP aprova o cadastro (não cria nem edita), desliga e aprova a carga (não importa).
   assert.deepEqual(marked(dp).sort(), [
+    'approvals-dp:approve',
     'audit:view',
     'collaborator-cpf:view',
-    'collaborators:create',
-    'collaborators:edit',
+    'collaborator-termination:create',
     'collaborators:export',
     'collaborators:view',
     'companies:edit',
@@ -60,7 +61,6 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'holidays:export',
     'holidays:view',
     'imports:approve',
-    'imports:create',
     'imports:view',
     'job-titles:export', // 1.1-F8 (P-131)
     'job-titles:view',
@@ -86,6 +86,8 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
     [
       { module: 'parameters', action: 'view' }, // já tinha (F36)
       { module: 'collaborators', action: 'view' }, // já tinha (P-51)
+      { module: 'collaborators', action: 'create' }, // já tinha (1.1-A1, T-11)
+      { module: 'collaborators', action: 'edit' }, // já tinha (1.1-A1, T-11)
       { module: 'collaborator-cpf', action: 'view' }, // já tinha (P-83)
       { module: 'approvals-hr', action: 'approve' }, // já tinha (b1, D51)
       { module: 'cost-center-managers', action: 'view' }, // já tinha (b1, P-89)
@@ -93,7 +95,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'cost-center-managers', action: 'export' }, // já tinha (QA da C)
       { module: 'org-chart', action: 'view' }, // já tinha (1.1-D, G10)
       ...['view', 'edit', 'export'].map((action) => ({ module: 'job-titles', action })), // já tinha (1.1-F8, P-131)
-      ...['view', 'create', 'approve'].map((action) => ({ module: 'imports', action })), // já tinha (b4, 6.8 C7)
+      ...['view', 'create'].map((action) => ({ module: 'imports', action })), // já tinha (b4; 1.1-A1, Q-T1: o RH importa, não aprova)
       { module: 'companies', action: 'view' }, // já tinha (b8, P-107)
       { module: 'cost-centers', action: 'view' }, // já tinha (1.1-A, P-124)
       { module: 'cost-centers', action: 'export' }, // já tinha (1.1-A, P-124)
@@ -125,7 +127,16 @@ test('F35-TC-033 salvar sem mudança não grava (nem trilha nem versão); versã
   const admin = world.identity('admin');
   const gestor = world.profileIds.get('GESTOR');
   const before = (await world.audit.list()).length;
-  const same = await service(world).saveMatrix(admin, gestor, [{ module: 'org-chart', action: 'view' }], 1, 'c1'); // 1.1-D (G10)
+  const same = await service(world).saveMatrix(
+    admin,
+    gestor,
+    [
+      { module: 'org-chart', action: 'view' }, // 1.1-D (G10)
+      { module: 'collaborators-team', action: 'view' }, // 1.1-A1 (Q-T2)
+    ],
+    1,
+    'c1',
+  );
   assert.deepEqual([same.unchanged, same.profile.version], [true, 1]);
   assert.equal((await world.audit.list()).length, before);
   await assert.rejects(service(world).saveMatrix(admin, gestor, [{ module: 'audit', action: 'view' }], 9, 'c2'), ConcurrencyError);
@@ -233,11 +244,13 @@ test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × 
   // Em um grupo que não administra grupos, o salário pode ser dado (quem recebe é decisão do Tadeu, S6).
   const dp = world.profileIds.get('DP');
   const dpGrants = [
-    ...['view', 'create', 'edit', 'export'].map((action) => ({ module: 'collaborators', action })),
+    // 1.1-A1 (T-11, Q-T1): o DP vê e exporta o cadastro, aprova, desliga e aprova a carga.
+    ...['view', 'export'].map((action) => ({ module: 'collaborators', action })),
+    { module: 'collaborator-termination', action: 'create' },
+    { module: 'approvals-dp', action: 'approve' },
     { module: 'collaborator-cpf', action: 'view' },
     { module: 'audit', action: 'view' },
     { module: 'imports', action: 'view' },
-    { module: 'imports', action: 'create' },
     { module: 'imports', action: 'approve' },
     { module: 'companies', action: 'view' },
     { module: 'companies', action: 'edit' },

@@ -360,6 +360,9 @@ export function composeApp({ prisma, logger, config }) {
           store: collaboratorStore,
           authorizer,
           regimeNames: async () => (await hrRecordStore.list('regime-tags')).map((tag) => tag.name),
+          // 1.1-A1 (Q-T2): os centros de custo de que o usuário é gestor (registro da entrega C).
+          teamCostCenters: async (userId) =>
+            (await costCenterManagerStore.list()).filter((entry) => entry.userId === userId).map((entry) => entry.costCenter),
         }),
         writeService,
         approvals,

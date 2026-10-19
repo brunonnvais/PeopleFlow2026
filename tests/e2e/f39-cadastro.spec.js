@@ -1,6 +1,7 @@
 // F39 — detalhe, cadastrar, editar e desligar no navegador real (Edge), sobre o servidor real (PF_ENV=test, políticas de
-// TESTE) e o banco de TESTE pf_test_e2e. b1: toda gravação vira pedido; o RH (e2e.rh, outra sessão) aprova. Os testes só
-// criam e alteram colaboradores próprios (matrícula E2E-...), apagados no fim. UM clique = UM clique; sem retry.
+// TESTE) e o banco de TESTE pf_test_e2e. 1.1-A1 (T-11, Q-T1): o RH (e2e.rh) cadastra e altera e o DP (e2e.dp, outra sessão)
+// aprova; o DP desliga e o RH aprova. Os testes só criam e alteram colaboradores próprios (matrícula E2E-...), apagados no
+// fim. UM clique = UM clique; sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
@@ -10,15 +11,15 @@ const errors = new WeakMap();
 const expected = new WeakMap();
 
 const SENT = 'Enviado para aprovação. O cadastro só muda depois de aprovado.';
-/** Sessão do RH (outra pessoa: quem gerou não aprova — D51), aberta uma vez para o arquivo. */
-let rh;
+/** Sessão do DP (outra área: quem gerou não aprova — D51; o DP aprova o cadastro do RH, T-11), aberta uma vez. */
+let dp;
 test.beforeAll(async ({ browser }, testInfo) => {
-  rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+  dp = await openSession(browser, 'e2e.dp', testInfo.project.use.baseURL);
 });
 
 // Os colaboradores criados aqui (E2E-...) saem no fim: a lista do F38 conta só os 30 do seed, em qualquer ordem de execução.
 test.afterAll(async () => {
-  await rh?.close();
+  await dp?.close();
   await deleteE2ECollaborators();
 });
 
@@ -42,7 +43,7 @@ const newRegistration = () => `E2E-${Date.now().toString(36)}-${(sequence += 1)}
 /** CPF FICTÍCIO próprio deste arquivo (faixa 60000+; um só worker, e o setup apaga os E2E-... a cada execução). */
 const newCpf = () => fictitiousCpf(60_000 + sequence);
 
-async function signIn(page, login = process.env.PF_E2E_LOGIN) {
+async function signIn(page, login = 'e2e.rh') {
   await page.goto('/login');
   await page.getByLabel('Usuário').fill(login);
   await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
@@ -51,8 +52,8 @@ async function signIn(page, login = process.env.PF_E2E_LOGIN) {
 }
 
 /**
- * Cria um colaborador pela API com a sessão do DP, de DENTRO da página (como a tela faz): o cookie __Host- é Secure e só
- * o navegador o envia em http://127.0.0.1 (contexto seguro). b1: o cadastro vira pedido e o RH aprova (outra sessão).
+ * Cria um colaborador pela API com a sessão do RH, de DENTRO da página (como a tela faz): o cookie __Host- é Secure e só
+ * o navegador o envia em http://127.0.0.1 (contexto seguro). 1.1-A1: o cadastro vira pedido e o DP aprova (outra sessão).
  */
 async function createViaApi(page, overrides = {}) {
   const registration = newRegistration();
@@ -72,12 +73,12 @@ async function createViaApi(page, overrides = {}) {
     ...overrides,
   };
   const requestId = await submitViaApi(page, 'POST', '/api/colaboradores', data);
-  const { registro } = await rh.decide(requestId);
+  const { registro } = await dp.decide(requestId);
   const body = await page.evaluate(async (id) => (await fetch(`/api/colaboradores/${id}`)).json(), registro);
   return { ...body, registration, name: data.nome };
 }
 
-test.describe('DP mantém o cadastro', () => {
+test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await signIn(page);
@@ -92,7 +93,9 @@ test.describe('DP mantém o cadastro', () => {
     await expect(page).toHaveTitle('Novo colaborador · PeopleFlow');
     const notice = page.locator('.pf-d10');
     await expect(notice).toContainText('A alteração vai para aprovação e só vale depois de aprovada; quem gerou não aprova.');
-    await expect(notice).toContainText('Desligamento, cargo (função) e centro de custo: o gestor do centro de custo (sem gestor, o RH).');
+    await expect(notice).toContainText(
+      'Cargo (função) e centro de custo: o gestor do centro de custo (sem gestor, o DP). Os demais dados: o DP.',
+    );
 
     // Formulário vazio: TODOS os erros de uma vez, resumo no topo com links e foco no primeiro campo com erro.
     await page.getByRole('button', { name: 'Cadastrar' }).click();
@@ -137,17 +140,17 @@ test.describe('DP mantém o cadastro', () => {
     await page.getByLabel('Turno').fill('2º turno');
     await page.getByRole('button', { name: 'Cadastrar' }).click();
 
-    // b1: o cadastro novo ainda não existe — a tela abre o pedido; o RH aprova; depois o colaborador existe.
+    // b1: o cadastro novo ainda não existe — a tela abre o pedido; o DP aprova (T-11); depois o colaborador existe.
     await expect(page.locator('.pf-flash')).toHaveText(SENT);
     await expect(page).toHaveURL(/\/aprovacoes\/[A-Za-z0-9-]+$/);
     await expect(page.locator('h1')).toHaveText(`Colaborador Pessoa ${registration} (matrícula ${registration})`);
     await expect(page.getByText('Você gerou este pedido: outra pessoa precisa decidi-lo (D51).')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
-    await rh.decide(page.url().split('/').at(-1));
+    await dp.decide(page.url().split('/').at(-1));
     await page.reload();
     await page.getByRole('link', { name: 'Abrir o colaborador' }).click();
     await expect(page.locator('h1')).toHaveText(`Colaborador Pessoa ${registration}`);
-    // O DP vê o CPF formatado (P-83).
+    // O RH vê o CPF formatado (P-83).
     await expect(page.locator('.pf-details')).toContainText(`${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`);
     await expect(page).toHaveTitle('Colaborador · PeopleFlow'); // a aba nunca repete o id
     await expect(page.locator('.pf-details')).toContainText('10/03/2025');
@@ -167,15 +170,25 @@ test.describe('DP mantém o cadastro', () => {
     await expect(page.getByText('Alteração esperando aprovação.')).toBeVisible();
     await expect(page.locator('.pf-details')).toContainText('Ativo'); // ainda não mudou
     await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0); // P-92: outra só depois da decisão
-    await rh.approveAll();
+    await dp.approveAll();
     await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Afastado');
     await expect(page.locator('.pf-details')).toContainText('Operador');
   });
 
-  test('desligar: confirmação (Esc cancela e devolve o foco); depois só "Editar" (P-61), sem "Desligar"', async ({ page }) => {
+  test('desligar (o DP pede, o RH aprova — Q-T1): confirmação (Esc cancela e devolve o foco); depois sem "Desligar"', async ({
+    page,
+    browser,
+  }, testInfo) => {
     const created = await createViaApi(page);
+    await page.getByRole('button', { name: 'Sair' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await signIn(page, 'e2e.dp');
     await page.goto(`/colaboradores/${created.id}`);
+    await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0); // o DP não edita o cadastro (T-11)
+    await expect(page.locator('.pf-detail > .pf-d10')).toContainText(
+      'Desligamento: o gestor do centro de custo e o RH aprovam (sem gestor, só o RH).',
+    );
     const open = page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' });
     await open.click();
     const dialog = page.locator('dialog[open]');
@@ -189,12 +202,18 @@ test.describe('DP mantém o cadastro', () => {
     await page.locator('dialog[open]').getByRole('button', { name: 'Desligar' }).click();
     await expect(page.getByText('Desligamento enviado para aprovação. O cadastro só muda depois de aprovado.')).toBeVisible();
     await expect(page.locator('.pf-details')).toContainText('Ativo');
-    await rh.approveAll(); // sem gestor no centro de custo, o desligamento vai ao RH (A3)
-    await page.reload();
-    await expect(page.locator('.pf-details')).toContainText('Desligado');
-    await expect(page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' })).toHaveCount(0);
-    await page.getByRole('link', { name: 'Editar' }).click();
-    await expect(page.getByText('Desligado (a readmissão depende de decisão — P-37)')).toBeVisible();
+    const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+    try {
+      await rh.approveAll(); // sem gestor no centro de custo, o desligamento vai só ao RH (P-134)
+      await page.reload();
+      await expect(page.locator('.pf-details')).toContainText('Desligado');
+      await expect(page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' })).toHaveCount(0);
+      // O RH, que edita o cadastro, vê a situação travada (readmissão: P-37).
+      await rh.page.goto(`/colaboradores/${created.id}/editar`);
+      await expect(rh.page.getByText('Desligado (a readmissão depende de decisão — P-37)')).toBeVisible();
+    } finally {
+      await rh.close();
+    }
   });
 
   test('duas abas editando o mesmo colaborador: a segunda é bloqueada até decidir a primeira (P-92) e leva ao pedido', async ({
@@ -220,7 +239,7 @@ test.describe('DP mantém o cadastro', () => {
     await other.getByRole('link', { name: 'Ver o pedido pendente' }).click();
     await expect(other.locator('main')).toContainText('Primeira aba');
     await other.close();
-    await rh.approveAll();
+    await dp.approveAll();
   });
 
   test('colaborador inexistente: "não encontrado" com volta à lista', async ({ page }) => {
@@ -232,19 +251,19 @@ test.describe('DP mantém o cadastro', () => {
 });
 
 test.describe('permissões do cadastro (F39, P-51)', () => {
-  test('RH vê o detalhe só para leitura: sem "Novo", "Editar" nem "Desligar"; /novo diz sem permissão', async ({ page }) => {
+  test('DP vê o detalhe sem "Novo" nem "Editar" (o cadastro é do RH, T-11), com "Desligar"; /novo diz sem permissão', async ({ page }) => {
     await signIn(page);
     const created = await createViaApi(page);
     await page.getByRole('button', { name: 'Sair' }).click();
     await expect(page).toHaveURL(/\/login$/);
-    await signIn(page, 'e2e.rh');
+    await signIn(page, 'e2e.dp');
     await page.goto('/colaboradores');
     await expect(page.locator('.pf-grid-table')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Novo colaborador' })).toHaveCount(0);
     await page.goto(`/colaboradores/${created.id}`);
     await expect(page.locator('h1')).toHaveText(`Colaborador ${created.name}`);
     await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Desligar' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Desligar' })).toHaveCount(1);
     await page.goto('/colaboradores/novo');
     await expect(page.getByText('Você não tem permissão para cadastrar colaboradores.')).toBeVisible();
   });
@@ -266,20 +285,18 @@ test.describe('permissões do cadastro (F39, P-51)', () => {
     await expect(page.getByRole('button', { name: /^CPF/ })).toHaveCount(0); // sem ordenar pelo CPF
   });
 
-  test('GESTOR pelo endereço direto do detalhe: sem permissão (403), nada do colaborador aparece', async ({ page }) => {
-    expected.get(page).push('status of 403');
+  test('GESTOR, colaborador fora da sua equipe (Q-T2): "não encontrado" (404), nada do colaborador aparece', async ({ page }) => {
+    expected.get(page).push('status of 404');
     await signIn(page);
     const created = await createViaApi(page);
     await page.getByRole('button', { name: 'Sair' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await signIn(page, 'e2e.gestor');
     await page.goto(`/colaboradores/${created.id}`);
-    await expect(page.getByText('Você não tem permissão para ver este colaborador.')).toBeVisible();
+    await expect(page.getByText('Colaborador não encontrado.')).toBeVisible();
     await expect(page.locator('main')).not.toContainText(created.registration);
-    // Sem permissão de ver a lista, o caminho de volta é o início (a lista também seria negada).
-    await expect(page.getByRole('link', { name: 'Voltar à lista' })).toHaveCount(0);
-    await page.getByRole('link', { name: 'Ir para o início' }).click();
-    await expect(page).toHaveURL(/\/$/);
+    // O Gestor tem a lista da sua equipe (Q-T2): o caminho de volta é a lista.
+    await expect(page.getByRole('link', { name: '‹ Voltar à lista' })).toBeVisible();
   });
 });
 

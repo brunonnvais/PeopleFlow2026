@@ -29,7 +29,8 @@ before(async () => {
     newId: randomUUID,
   });
   const [dp] = await database.prisma.$queryRawUnsafe("SELECT `id` FROM `users` WHERE `login` = 'dp.ficticio'");
-  await seedFictitiousCollaborators({ prisma: database.prisma, environment: 'test', dpUserId: dp.id, count: 30 });
+  const [rh] = await database.prisma.$queryRawUnsafe("SELECT `id` FROM `users` WHERE `login` = 'rh.ficticio'");
+  await seedFictitiousCollaborators({ prisma: database.prisma, environment: 'test', rhUserId: rh.id, dpUserId: dp.id, count: 30 });
   const app = composeApp({
     prisma: database.prisma,
     logger: createLogger({ sink: () => {} }),

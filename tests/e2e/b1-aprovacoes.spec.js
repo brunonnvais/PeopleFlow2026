@@ -39,11 +39,11 @@ async function signIn(page, login) {
   await expect(page).toHaveURL(/\/$/);
 }
 
-/** Colaborador próprio do teste, cadastrado pelo DP e aprovado pelo RH (API). */
-async function createCollaborator(dpPage, rh, overrides = {}) {
+/** Colaborador próprio do teste, cadastrado pelo RH e aprovado pelo DP (API) — 1.1-A1 (T-11). */
+async function createCollaborator(rhPage, dp, overrides = {}) {
   sequence += 1;
   const registration = `E2E-B1-${Date.now().toString(36)}-${sequence}`;
-  const requestId = await submitViaApi(dpPage, 'POST', '/api/colaboradores', {
+  const requestId = await submitViaApi(rhPage, 'POST', '/api/colaboradores', {
     ...payrollApiFields(80_000 + sequence, { nome: `Pessoa ${registration}`, centroCusto: COST_CENTER }),
     matricula: registration,
     admissao: '2025-04-01',
@@ -52,21 +52,21 @@ async function createCollaborator(dpPage, rh, overrides = {}) {
     situacao: 'ativo',
     ...overrides,
   });
-  const { registro } = await rh.decide(requestId);
+  const { registro } = await dp.decide(requestId);
   return { id: registro, registration, name: `Pessoa ${registration}` };
 }
 
-test('roteiro: dp altera → pendente; dp não aprova (nem pela API); RH reprova com motivo, depois aprova; trilha com os dois', async ({
+test('roteiro: RH altera → pendente; RH não aprova (nem pela API); DP reprova com motivo, depois aprova; trilha com os dois (T-11)', async ({
   page,
   browser,
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+  const dp = await openSession(browser, 'e2e.dp', testInfo.project.use.baseURL);
   try {
-    await signIn(page, 'e2e.dp');
-    const created = await createCollaborator(page, rh);
+    await signIn(page, 'e2e.rh');
+    const created = await createCollaborator(page, dp);
 
-    // 1. O DP altera o turno: fica pendente e o cadastro não muda.
+    // 1. O RH altera o turno: fica pendente e o cadastro não muda.
     await page.goto(`/colaboradores/${created.id}/editar`);
     await page.getByLabel('Turno').fill('3º turno');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
@@ -79,54 +79,51 @@ test('roteiro: dp altera → pendente; dp não aprova (nem pela API); RH reprova
     await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
     const requestId = page.url().split('/').at(-1);
     expected.get(page).push('status of 403');
-    const forged = await page.evaluate(
-      async (id) =>
-        (
-          await fetch(`/api/aprovacoes/${id}/decisao`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ decisao: 'aprovar', versao: 1 }),
-          })
-        ).status,
-      requestId,
-    );
-    expect(forged).toBe(403);
+    const forged = await page.evaluate(async (id) => {
+      const response = await fetch(`/api/aprovacoes/${id}/decisao`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ decisao: 'aprovar', versao: 1 }),
+      });
+      return { status: response.status, error: (await response.json()).error };
+    }, requestId);
+    expect(forged).toEqual({ status: 403, error: 'Quem gerou o pedido não pode aprová-lo (D51).' }); // QA do F8b
     await page.goto('/aprovacoes/minhas');
     await expect(page.locator('.pf-grid-table tbody tr').first()).toContainText(created.name);
 
-    // 3. O RH reprova pela tela: sem motivo, erro no campo; com motivo, reprovada e nada muda.
-    await rh.page.getByRole('link', { name: 'Aprovações' }).click();
-    await expect(rh.page.locator('.pf-grid-table tbody tr', { hasText: created.name })).toHaveCount(1);
-    await rh.page.locator('.pf-grid-table tbody tr', { hasText: created.name }).getByRole('link', { name: /Abrir/ }).click();
-    await expect(rh.page.locator('.pf-history-changes')).toContainText('Turno');
-    await expect(rh.page.locator('.pf-history-changes')).toContainText('3º turno');
-    await rh.page.getByRole('button', { name: 'Reprovar' }).click();
-    await rh.page.locator('dialog[open]').getByRole('button', { name: 'Reprovar' }).click();
-    await expect(rh.page.locator('#pf-reprovar-motivo-erro')).toHaveText('Informe o motivo da reprovação.');
-    await rh.page.getByLabel('Motivo da reprovação').fill('Turno não confere com a escala');
-    await rh.page.locator('dialog[open]').getByRole('button', { name: 'Reprovar' }).click();
-    await expect(rh.page.locator('.pf-flash')).toHaveText('Pedido reprovado. Nada foi alterado.');
-    await expect(rh.page.locator('.pf-details')).toContainText('Turno não confere com a escala');
+    // 3. O DP reprova pela tela: sem motivo, erro no campo; com motivo, reprovada e nada muda.
+    await dp.page.getByRole('link', { name: 'Aprovações' }).click();
+    await expect(dp.page.locator('.pf-grid-table tbody tr', { hasText: created.name })).toHaveCount(1);
+    await dp.page.locator('.pf-grid-table tbody tr', { hasText: created.name }).getByRole('link', { name: /Abrir/ }).click();
+    await expect(dp.page.locator('.pf-history-changes')).toContainText('Turno');
+    await expect(dp.page.locator('.pf-history-changes')).toContainText('3º turno');
+    await dp.page.getByRole('button', { name: 'Reprovar' }).click();
+    await dp.page.locator('dialog[open]').getByRole('button', { name: 'Reprovar' }).click();
+    await expect(dp.page.locator('#pf-reprovar-motivo-erro')).toHaveText('Informe o motivo da reprovação.');
+    await dp.page.getByLabel('Motivo da reprovação').fill('Turno não confere com a escala');
+    await dp.page.locator('dialog[open]').getByRole('button', { name: 'Reprovar' }).click();
+    await expect(dp.page.locator('.pf-flash')).toHaveText('Pedido reprovado. Nada foi alterado.');
+    await expect(dp.page.locator('.pf-details')).toContainText('Turno não confere com a escala');
 
-    // 4. O DP envia de novo; o RH aprova pela tela; o cadastro muda e o histórico mostra quem gerou e quem aprovou.
+    // 4. O RH envia de novo; o DP aprova pela tela; o cadastro muda e o histórico mostra quem gerou e quem aprovou.
     await page.goto(`/colaboradores/${created.id}/editar`);
     await page.getByLabel('Turno').fill('2º turno');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.locator('.pf-flash')).toHaveText('Enviado para aprovação. O cadastro só muda depois de aprovado.');
-    const second = (await rh.pendingIds())[0];
-    await rh.page.goto(`/aprovacoes/${second}`);
-    await rh.page.getByRole('button', { name: 'Aprovar' }).click();
-    await rh.page.locator('dialog[open]').getByRole('button', { name: 'Aprovar' }).click();
-    await expect(rh.page.locator('.pf-flash')).toHaveText('Pedido aprovado. A alteração foi aplicada e registrada na auditoria.');
+    const second = (await dp.pendingIds())[0];
+    await dp.page.goto(`/aprovacoes/${second}`);
+    await dp.page.getByRole('button', { name: 'Aprovar' }).click();
+    await dp.page.locator('dialog[open]').getByRole('button', { name: 'Aprovar' }).click();
+    await expect(dp.page.locator('.pf-flash')).toHaveText('Pedido aprovado. A alteração foi aplicada e registrada na auditoria.');
     await page.goto(`/colaboradores/${created.id}`);
     await expect(page.locator('.pf-details')).toContainText('2º turno');
-    await expect(page.locator('.pf-history-item').first()).toContainText('por e2e.dp · aprovada por e2e.rh');
+    await expect(page.locator('.pf-history-item').first()).toContainText('por e2e.rh · aprovada por e2e.dp');
   } finally {
-    await rh.close();
+    await dp.close();
   }
 });
 
-test('gestão vai ao gestor do centro de custo (registro P-89); o RH não vê o desligamento; o gestor aprova', async ({
+test('desligamento (o DP pede) vai ao gestor do centro de custo e ao RH (A2 + Q-T1, P-134); os dois aprovam', async ({
   page,
   browser,
 }, testInfo) => {
@@ -135,10 +132,11 @@ test('gestão vai ao gestor do centro de custo (registro P-89); o RH não vê o 
   const rh = await openSession(browser, 'e2e.rh', baseURL);
   const gestor = await openSession(browser, 'e2e.gestor', baseURL);
   const admin = await openSession(browser, 'e2e.admin', baseURL);
+  const dpApprover = await openSession(browser, 'e2e.dp', baseURL);
   try {
-    // Colaborador do centro de custo, cadastrado antes de haver gestor (o cadastro com gestor também passaria por ele — P-91).
+    // Colaborador do centro de custo, cadastrado pelo RH antes de haver gestor (o DP aprova; com gestor, ele também — P-91).
+    const created = await createCollaborator(rh.page, dpApprover);
     await signIn(page, 'e2e.dp');
-    const created = await createCollaborator(page, rh);
 
     // O ADMIN define o gestor do centro de custo pela tela (centro de custo da cópia, 1.1-C); o RH aprova.
     await admin.page.evaluate(() =>
@@ -160,22 +158,25 @@ test('gestão vai ao gestor do centro de custo (registro P-89); o RH não vê o 
     await admin.page.reload();
     await expect(admin.page.locator('.pf-details')).toContainText('e2e.gestor');
 
-    // O DP desliga o colaborador desse centro de custo: o pedido vai ao gestor, não ao RH.
+    // O DP desliga o colaborador desse centro de custo: o pedido vai ao gestor e ao RH (os dois aprovam).
     await page.goto(`/colaboradores/${created.id}`);
     await page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' }).click();
     await page.locator('dialog[open]').getByRole('button', { name: 'Desligar' }).click();
     await expect(page.getByText('Desligamento enviado para aprovação. O cadastro só muda depois de aprovado.')).toBeVisible();
-    expect(await rh.pendingIds()).toEqual([]);
     const [requestId] = await gestor.pendingIds();
+    expect(await rh.pendingIds()).toEqual([requestId]); // P-134: o RH também aprova o desligamento
     await gestor.page.goto(`/aprovacoes/${requestId}`);
     await expect(gestor.page.locator('.pf-approval-steps')).toContainText(`Gestor do centro de custo ${COST_CENTER}`);
     await gestor.page.getByRole('button', { name: 'Aprovar' }).click();
     await gestor.page.locator('dialog[open]').getByRole('button', { name: 'Aprovar' }).click();
-    await expect(gestor.page.locator('.pf-flash')).toHaveText('Pedido aprovado. A alteração foi aplicada e registrada na auditoria.');
+    await expect(gestor.page.locator('.pf-flash')).toHaveText('Sua aprovação foi registrada. O pedido ainda espera outra aprovação.');
+    await page.reload();
+    await expect(page.locator('.pf-details')).toContainText('Ativo'); // falta o RH
+    await rh.decide(requestId);
     await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Desligado');
   } finally {
-    await Promise.all([rh.close(), gestor.close(), admin.close()]);
+    await Promise.all([rh.close(), gestor.close(), admin.close(), dpApprover.close()]);
   }
 });
 

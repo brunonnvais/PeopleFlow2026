@@ -42,7 +42,13 @@ export const INITIAL_GRANTS = Object.freeze([
   // F36: "Parametrização pelo RH".
   ...grants('RH', 'parameters', ['view', 'edit'], 'F36'),
   // F39 [DEF]: "o DP cadastra, edita e desliga o colaborador". Desligar = editar: [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-39.
-  ...grants('DP', 'collaborators', ['view', 'create', 'edit'], 'F39; P-39'),
+  // 1.1-A1 (T-11, Q-T1): o RH gera o cadastro (incluir e alterar) e o DP aprova; o DP gera o desligamento.
+  ...grants('DP', 'collaborators', ['view'], 'F39'),
+  ...grants('RH', 'collaborators', ['create', 'edit'], 'T-11; Q-T1 (Tadeu/Bruno, 19/10)'),
+  ...grants('DP', 'approvals-dp', ['approve'], 'T-11; Q-T1'),
+  ...grants('DP', 'collaborator-termination', ['create'], 'Q-T1 (desligamento segue a v2.4)'),
+  // 1.1-A1 (Q-T2): o Gestor consulta os colaboradores dos centros de custo dele.
+  ...grants('GESTOR', 'collaborators-team', ['view'], 'Q-T2 (Bruno, 19/10)'),
   // F38/P-51 [DECISÃO PROVISÓRIA até o organograma (1.1)]: ADMIN e RH também veem a lista de colaboradores (o DP já vê, F39).
   ...grants('ADMIN', 'collaborators', ['view'], 'P-51 (provisória)'),
   ...grants('RH', 'collaborators', ['view'], 'P-51 (provisória)'),
@@ -55,10 +61,11 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('ADMIN', 'audit', ['view'], 'P-40 (provisória)'),
   ...grants('DP', 'audit', ['view'], 'P-40 (provisória)'),
   // F40 [DEF]: "gravação só depois da conferência do DP"; backlog 0.7/0.8 (piloto Meire).
-  ...grants('DP', 'imports', ['view', 'create'], 'F40'),
+  // 1.1-A1 (Q-T1): a carga inicial é importada pelo RH e o lote é aprovado pelo DP.
+  ...grants('DP', 'imports', ['view'], 'F40'),
   // b4 (6.8 C7 [DEF]): a Meire (DP) gera e a Ivonilda (RH) confere e aprova; e o contrário. Ninguém aprova o próprio arquivo.
-  ...grants('DP', 'imports', ['approve'], '6.8 C7'),
-  ...grants('RH', 'imports', ['view', 'create', 'approve'], '6.8 C7'),
+  ...grants('DP', 'imports', ['approve'], '6.8 C7; Q-T1'),
+  ...grants('RH', 'imports', ['view', 'create'], '6.8 C7; Q-T1'),
   // F41 [DEF]: o DP carrega os XML e vê as divergências. (Salário do S-1200: regra própria, não permissão — ver catalog.js.)
   ...grants('DP', 'esocial', ['view', 'create'], 'F41'),
   // P-85 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b6): a DIRETORIA vê a lista de colaboradores (CPF mascarado), sem exportar.
@@ -118,6 +125,16 @@ export const INITIAL_GRANTS = Object.freeze([
   // 1.1-D (01, G10 [DEF]): o organograma geral é visível a todos os grupos.
   ...['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA'].flatMap((profile) => grants(profile, 'org-chart', ['view'], 'G10')),
   // "Salário × ver" (S1): nenhum grupo no seed — os membros iniciais são definidos pelo Tadeu antes de 04/11 (S6).
+]);
+
+/**
+ * Permissões iniciais RETIRADAS por decisão posterior. O seed fictício (desenvolvimento e teste) as tira dos grupos oficiais
+ * de um banco já semeado; na homologação e em produção, a retirada é pela tela Grupos (dupla checagem).
+ */
+export const RETIRED_INITIAL_GRANTS = Object.freeze([
+  ...grants('DP', 'collaborators', ['create', 'edit'], 'T-11; Q-T1 (Tadeu/Bruno, 19/10): o cadastro é do RH'),
+  ...grants('DP', 'imports', ['create'], 'Q-T1: a carga é importada pelo RH'),
+  ...grants('RH', 'imports', ['approve'], 'Q-T1: o lote é aprovado pelo DP'),
 ]);
 
 /**

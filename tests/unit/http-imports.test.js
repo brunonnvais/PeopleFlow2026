@@ -1,5 +1,5 @@
 // F40 fase A — prévia e relatório da importação sobre HTTP (sessão real, seed de F35, repositórios em memória).
-// Só "Importador × criar" (seed: DP) envia; a gravação NÃO existe. Arquivos 100% FICTÍCIOS montados aqui; nenhum dado real.
+// Só "Importador × criar" (seed: RH, 1.1-A1 Q-T1) envia; a gravação NÃO existe. Arquivos 100% FICTÍCIOS montados aqui; nenhum dado real.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withCollaboratorServer } from './../helpers/collaborator-http.js';
@@ -29,10 +29,11 @@ const csvLines = async (response) => {
   return bytes.subarray(3).toString('utf8').split('\r\n');
 };
 
-test('F40-TC-040 permissões com os 5 perfis: DP e RH enviam (6.8 C7); os demais 403 ANTES de ler o corpo; sem sessão 401', async () => {
+test('F40-TC-040 permissões com os 5 perfis: só o RH envia (1.1-A1, Q-T1); os demais 403 ANTES de ler o corpo; sem sessão 401', async () => {
   await withCollaboratorServer(
     async ({ get, upload }) => {
-      for (const key of ['admin', 'gestor', 'diretoria']) {
+      // 1.1-A1 (Q-T1): o RH importa a carga; o DP só aprova o lote (não envia).
+      for (const key of ['admin', 'dp', 'gestor', 'diretoria']) {
         assert.equal((await upload(PREVIEW, key, Buffer.from('x'), { type: 'text/plain', fileName: null })).status, 403, key);
         assert.equal((await get('/api/importacoes/qualquer/relatorio', key)).status, 403, key);
         assert.equal((await get('/api/importacoes/qualquer/relatorio.csv', key)).status, 403, key);
@@ -40,10 +41,10 @@ test('F40-TC-040 permissões com os 5 perfis: DP e RH enviam (6.8 C7); os demais
         assert.equal(me.permissions.includes('imports:create'), false, key); // sem o item de menu
       }
 
-      for (const key of ['dp', 'rh']) {
-        const me = await (await get('/api/usuarios/me', key)).json();
-        assert.ok(me.permissions.includes('imports:create') && me.permissions.includes('imports:approve'), key);
-      }
+      const rh = await (await get('/api/usuarios/me', 'rh')).json();
+      assert.ok(rh.permissions.includes('imports:create') && !rh.permissions.includes('imports:approve'));
+      const dp = await (await get('/api/usuarios/me', 'dp')).json();
+      assert.ok(dp.permissions.includes('imports:approve') && !dp.permissions.includes('imports:create'));
       assert.equal((await upload(PREVIEW, null, file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 401);
     },
     { writable: true },
@@ -63,13 +64,13 @@ test('F40-TC-041 só "Importador × ver": vê o item de menu, mas prévia e rela
   );
 });
 
-test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65), outra grafia é erro; NADA gravado', async () => {
+test('F40-TC-042 prévia do RH (1.1-A1, Q-T1): totais, prévia, aviso de já cadastrado (P-65), outra grafia é erro; NADA gravado', async () => {
   await withCollaboratorServer(
     async ({ upload, store, get, lines }) => {
       const before = (await store.list()).length;
       const response = await upload(
         PREVIEW,
-        'dp',
+        'rh',
         file(
           'FIC-1;10/01/2026;Conferente;CLT;Unidade Fictícia;ativo',
           'T-001;01/03/2024;Função;CLT;Unidade A;ativo', // igual ao cadastrado (T-001 do servidor de teste)
@@ -108,7 +109,7 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
       );
       assert.equal(body.situacao, 'previa');
 
-      const report = await (await get(`/api/importacoes/${body.id}/relatorio`, 'dp')).json();
+      const report = await (await get(`/api/importacoes/${body.id}/relatorio`, 'rh')).json();
       assert.deepEqual(
         report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
         [
@@ -118,7 +119,7 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
         ],
       );
       assert.equal(report.colunas[0].tipo, 'numero');
-      const errorsOnly = await (await get(`/api/importacoes/${body.id}/relatorio?filtro.tipo=erro&ordem=linha&direcao=desc`, 'dp')).json();
+      const errorsOnly = await (await get(`/api/importacoes/${body.id}/relatorio?filtro.tipo=erro&ordem=linha&direcao=desc`, 'rh')).json();
       assert.deepEqual(
         errorsOnly.itens.map((item) => item.linha),
         [5, 4],
@@ -130,7 +131,7 @@ test('F40-TC-042 prévia do DP: totais, prévia, aviso de já cadastrado (P-65),
       assert.ok(!JSON.stringify(lines).includes('FIC-1') && !JSON.stringify(lines).includes('Unidade Fictícia'), 'conteúdo fora do log');
       assert.ok(!JSON.stringify(lines).includes(cpf) && !JSON.stringify(lines).includes(fictitiousCpf(2)), 'CPF fora do log');
       // A gravação não existe nesta fase.
-      assert.ok((await upload(`/api/importacoes/${body.id}/confirmar`, 'dp', Buffer.from('{}'))).status >= 400);
+      assert.ok((await upload(`/api/importacoes/${body.id}/confirmar`, 'rh', Buffer.from('{}'))).status >= 400);
     },
     { writable: true },
   );
@@ -140,7 +141,7 @@ test('F40-TC-043 recusas do arquivo: tipo, tamanho, codificação, separador, va
   await withCollaboratorServer(
     async ({ upload }) => {
       const expectRefusal = async (bytes, options, status, error) => {
-        const response = await upload(PREVIEW, 'dp', bytes, options);
+        const response = await upload(PREVIEW, 'rh', bytes, options);
         assert.equal(response.status, status, error);
         const body = await response.json();
         if (error) assert.match(body.error, error);
@@ -171,23 +172,23 @@ test('F40-TC-043 recusas do arquivo: tipo, tamanho, codificação, separador, va
           '000.000.100-73;FIC-01;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;FIC-V1;10/01/2026;Conferente;CLT',
         ].join('\n'),
       );
-      const accepted = await upload(PREVIEW, 'dp', variants);
+      const accepted = await upload(PREVIEW, 'rh', variants);
       assert.equal(accepted.status, 200);
       assert.deepEqual((await accepted.json()).totais.novas, 1);
       // Com BOM e "application/octet-stream" (o que alguns navegadores mandam para .csv): aceito.
       const withBom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), valid]);
-      assert.equal((await upload(PREVIEW, 'dp', withBom, { type: 'application/octet-stream' })).status, 200);
+      assert.equal((await upload(PREVIEW, 'rh', withBom, { type: 'application/octet-stream' })).status, 200);
     },
     { writable: true },
   );
 });
 
-test('F40-TC-044 fora de development/test (sem as políticas de teste): 503 para o DP; 403 para quem não importa', async () => {
+test('F40-TC-044 fora de development/test (sem as políticas de teste): 503 para o RH (1.1-A1, Q-T1); 403 para quem não importa', async () => {
   await withCollaboratorServer(async ({ upload, get }) => {
-    const response = await upload(PREVIEW, 'dp', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'));
+    const response = await upload(PREVIEW, 'rh', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'));
     assert.equal(response.status, 503);
     assert.match((await response.json()).error, /registro LGPD da carga ainda não existe \(P-25\/P-26\)/);
-    assert.equal((await get('/api/importacoes/x/relatorio', 'dp')).status, 503);
+    assert.equal((await get('/api/importacoes/x/relatorio', 'rh')).status, 503);
     assert.equal((await upload(PREVIEW, 'gestor', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).status, 403);
   });
 });
@@ -202,8 +203,8 @@ test('F40-TC-045 CSV do relatório: BOM, ";", CRLF, filtro respeitado; nome de c
           withPayroll('FIC-2;;Conferente;CLT;a;b'),
         ].join('\r\n'),
       );
-      const { id } = await (await upload(PREVIEW, 'dp', content)).json();
-      const response = await get(`/api/importacoes/${id}/relatorio.csv`, 'dp');
+      const { id } = await (await upload(PREVIEW, 'rh', content)).json();
+      const response = await get(`/api/importacoes/${id}/relatorio.csv`, 'rh');
       assert.equal(response.status, 200);
       assert.match(
         response.headers.get('content-disposition'),
@@ -216,9 +217,9 @@ test('F40-TC-045 CSV do relatório: BOM, ";", CRLF, filtro respeitado; nome de c
         '3;Erro;admissão;Campo obrigatório vazio.',
         '',
       ]);
-      const onlyErrors = await get(`/api/importacoes/${id}/relatorio.csv?filtro.tipo=erro`, 'dp');
+      const onlyErrors = await get(`/api/importacoes/${id}/relatorio.csv?filtro.tipo=erro`, 'rh');
       assert.deepEqual((await csvLines(onlyErrors)).slice(1), ['3;Erro;admissão;Campo obrigatório vazio.', '']);
-      assert.equal((await get(`/api/importacoes/${id}/relatorio.csv?pagina=1`, 'dp')).status, 400);
+      assert.equal((await get(`/api/importacoes/${id}/relatorio.csv?pagina=1`, 'rh')).status, 400);
     },
     { writable: true },
   );
@@ -227,12 +228,12 @@ test('F40-TC-045 CSV do relatório: BOM, ";", CRLF, filtro respeitado; nome de c
 test('F40-TC-046 resumo da prévia por endereço (GET /api/importacoes/:id): o mesmo da prévia; outra pessoa → 404', async () => {
   await withCollaboratorServer(
     async ({ upload, get, world }) => {
-      const sent = await (await upload(PREVIEW, 'dp', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).json();
-      const again = await (await get(`/api/importacoes/${sent.id}`, 'dp')).json();
+      const sent = await (await upload(PREVIEW, 'rh', file('FIC-1;10/01/2026;Conferente;CLT;U;ativo'))).json();
+      const again = await (await get(`/api/importacoes/${sent.id}`, 'rh')).json();
       assert.deepEqual(again, sent);
-      await world.store.addGrant({ profileId: world.profileIds.get('RH'), module: 'imports', action: 'create' });
-      assert.equal((await get(`/api/importacoes/${sent.id}`, 'rh')).status, 404); // tem a permissão, mas não gerou a prévia
-      assert.equal((await get(`/api/importacoes/${sent.id}/relatorio`, 'rh')).status, 404);
+      await world.store.addGrant({ profileId: world.profileIds.get('DP'), module: 'imports', action: 'create' });
+      assert.equal((await get(`/api/importacoes/${sent.id}`, 'dp')).status, 404); // tem a permissão, mas não gerou a prévia
+      assert.equal((await get(`/api/importacoes/${sent.id}/relatorio`, 'dp')).status, 404);
     },
     { writable: true },
   );
@@ -244,7 +245,7 @@ test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026; b2): cha
       const sent = await (
         await upload(
           PREVIEW,
-          'dp',
+          'rh',
           file(
             'FIC-R001;10/01/2024;Conferente;CLT;U;ativo',
             ['FIC-R001;10/01/2024;Conferente;CLT;U;ativo', 'fic-01'], // mesma chave, empresa em minúsculas
@@ -257,7 +258,7 @@ test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026; b2): cha
           ),
         )
       ).json();
-      const report = await (await get(`/api/importacoes/${sent.id}/relatorio?tamanho=25`, 'dp')).json();
+      const report = await (await get(`/api/importacoes/${sent.id}/relatorio?tamanho=25`, 'rh')).json();
       assert.deepEqual(
         report.itens.map((item) => [item.linha, item.coluna, item.motivo]),
         [
@@ -273,7 +274,7 @@ test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026; b2): cha
       );
 
       // Coluna obrigatória faltando: a lista aparece UMA vez na mensagem.
-      const missing = await (await upload(PREVIEW, 'dp', Buffer.from('matrícula;admissão;unidade\nFIC-1;10/01/2024;U'))).json();
+      const missing = await (await upload(PREVIEW, 'rh', Buffer.from('matrícula;admissão;unidade\nFIC-1;10/01/2024;U'))).json();
       assert.equal(
         missing.error,
         'Colunas obrigatórias ausentes: cpf, empresa (código da empresa), nome, função, centro de custo, departamento, turno.',
@@ -287,8 +288,8 @@ test('F40-TC-048 já cadastrado com dados diferentes: o erro aponta a coluna "cp
   await withCollaboratorServer(
     async ({ upload, get }) => {
       // T-003 = c3 do servidor de teste (mesma chave CPF + empresa), com outra função.
-      const sent = await (await upload(PREVIEW, 'dp', file('T-003;01/03/2024;Outra função;CLT;Unidade A;ativo'))).json();
-      const report = await (await get(`/api/importacoes/${sent.id}/relatorio`, 'dp')).json();
+      const sent = await (await upload(PREVIEW, 'rh', file('T-003;01/03/2024;Outra função;CLT;Unidade A;ativo'))).json();
+      const report = await (await get(`/api/importacoes/${sent.id}/relatorio`, 'rh')).json();
       assert.deepEqual(
         report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
         [[2, 'erro', 'cpf', 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.']],
@@ -303,10 +304,10 @@ test('C-TC-020 QA da C (P-128): centro de custo fora da cópia é AVISO na linha
     async ({ upload, get }) => {
       const outside = withPayroll('FIC-9;10/01/2026;Conferente;CLT;U;ativo').split(';');
       outside[3] = 'CC.FORA.DA.COPIA';
-      const response = await upload(PREVIEW, 'dp', Buffer.from([HEADER, outside.join(';')].join('\r\n'), 'utf8'));
+      const response = await upload(PREVIEW, 'rh', Buffer.from([HEADER, outside.join(';')].join('\r\n'), 'utf8'));
       const body = await response.json();
       assert.deepEqual([body.totais.novas, body.totais.comErro], [1, 0]);
-      const report = await (await get(`/api/importacoes/${body.id}/relatorio`, 'dp')).json();
+      const report = await (await get(`/api/importacoes/${body.id}/relatorio`, 'rh')).json();
       assert.deepEqual(
         report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
         [[2, 'aviso', 'centro de custo', 'Centro de custo fora da cópia dos centros de custo: confira (não impede a carga; P-128).']],

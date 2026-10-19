@@ -30,7 +30,9 @@ test('F35-TC-001 ações oficiais e grupos iniciais como dados (seed), não enum
 
 test('F35-TC-002 autorizado passa; sem permissão é negado', async () => {
   const { authorizer, identity } = await createAccessWorld();
-  assert.equal(await authorizer.can(identity('dp'), 'collaborators', 'create'), true);
+  // 1.1-A1 (T-11): o RH cadastra; o DP não (só aprova).
+  assert.equal(await authorizer.can(identity('rh'), 'collaborators', 'create'), true);
+  assert.equal(await authorizer.can(identity('dp'), 'collaborators', 'create'), false);
   assert.equal(await authorizer.can(identity('gestor'), 'collaborators', 'create'), false);
   assert.equal(await authorizer.can(identity('dp'), 'collaborators', 'delete'), false);
   await assert.rejects(authorizer.ensure(identity('gestor'), 'collaborators', 'view'), AccessDeniedError);
@@ -77,7 +79,7 @@ test('F35-TC-018 múltiplos perfis: UNIÃO é [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]
   const duplo = { userId: 'u-duplo' };
   const union = createAuthorizer({ store: world.store, combineProfiles: unionOfActiveProfiles });
   assert.equal(await union.can(duplo, 'parameters', 'edit'), true); // vem do RH
-  assert.equal(await union.can(duplo, 'collaborators', 'create'), true); // vem do DP
+  assert.equal(await union.can(duplo, 'collaborator-termination', 'create'), true); // vem do DP (1.1-A1, Q-T1)
 
   // Outra estratégia (ex.: "perfil principal" = primeiro da lista) entra sem mudar o autorizador.
   const primaryOnly = ({ user, activeProfiles, grants, module, action }) => {
@@ -86,7 +88,7 @@ test('F35-TC-018 múltiplos perfis: UNIÃO é [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]
   };
   const byPrimary = createAuthorizer({ store: world.store, combineProfiles: primaryOnly });
   assert.equal(await byPrimary.can(duplo, 'parameters', 'edit'), true);
-  assert.equal(await byPrimary.can(duplo, 'collaborators', 'create'), false);
+  assert.equal(await byPrimary.can(duplo, 'collaborator-termination', 'create'), false);
 });
 
 test('F35-TC-004 perfil inativo não concede; usuário inativo é negado mesmo com perfil válido', async () => {
@@ -105,12 +107,12 @@ test('F35-TC-005 união ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-47): dois perfis a
   await store.saveUser({ id: 'u-duplo', active: true, profileIds: [profileIds.get('RH'), profileIds.get('DP')] });
   const duplo = { userId: 'u-duplo' };
   assert.equal(await authorizer.can(duplo, 'parameters', 'edit'), true);
-  assert.equal(await authorizer.can(duplo, 'collaborators', 'create'), true);
+  assert.equal(await authorizer.can(duplo, 'collaborator-termination', 'create'), true); // do DP (1.1-A1, Q-T1)
 
   const rh = await store.getProfile(profileIds.get('RH'));
   await store.updateProfile({ ...rh, active: false, version: 2 }, 1);
   assert.equal(await authorizer.can(duplo, 'parameters', 'edit'), false);
-  assert.equal(await authorizer.can(duplo, 'collaborators', 'create'), true);
+  assert.equal(await authorizer.can(duplo, 'collaborator-termination', 'create'), true);
 });
 
 test('F35-TC-006 falha segura: identidade ausente, usuário inexistente, módulo/ação desconhecidos, sem perfil', async () => {
@@ -155,9 +157,10 @@ test('F35-TC-008 a identidade não carrega permissões: perfis enviados pelo cli
 
 test('F35-TC-009 sem cache: permissão removida deixa de valer na verificação seguinte', async () => {
   const { authorizer, identity, store, profileIds } = await createAccessWorld();
-  assert.equal(await authorizer.can(identity('dp'), 'imports', 'create'), true);
-  await store.removeGrant({ profileId: profileIds.get('DP'), module: 'imports', action: 'create' });
-  assert.equal(await authorizer.can(identity('dp'), 'imports', 'create'), false);
+  // 1.1-A1 (Q-T1): quem importa a carga é o RH.
+  assert.equal(await authorizer.can(identity('rh'), 'imports', 'create'), true);
+  await store.removeGrant({ profileId: profileIds.get('RH'), module: 'imports', action: 'create' });
+  assert.equal(await authorizer.can(identity('rh'), 'imports', 'create'), false);
 });
 
 function adminService(world, overrides = {}) {

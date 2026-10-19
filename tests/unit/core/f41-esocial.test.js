@@ -111,27 +111,28 @@ async function setup() {
     costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
   });
   const dp = world.identity('dp');
+  const rh = world.identity('rh'); // 1.1-A1 (T-11): o RH cadastra; o DP desliga
   const base = {
     admissionDate: '2026-01-10',
     jobFunction: 'Operador de Empilhadeira',
     employmentType: 'CLT (teste)',
     unit: 'Unidade Sintética A',
   };
-  await collaborators.register(dp, { ...base, ...payrollFields(1), registration: 'T-0001' }, 'seed');
+  await collaborators.register(rh, { ...base, ...payrollFields(1), registration: 'T-0001' }, 'seed');
   await collaborators.register(
-    dp,
+    rh,
     { ...base, ...payrollFields(2), registration: 'T-0002', admissionDate: '2025-02-15', jobFunction: 'Conferente' },
     'seed',
   );
   const third = await collaborators.register(
-    dp,
+    rh,
     { ...base, ...payrollFields(3), registration: 'T-0003', admissionDate: '2024-07-01', jobFunction: 'Porteiro' },
     'seed',
   );
   await collaborators.terminate(dp, third.id, 1, 'seed');
-  await collaborators.register(dp, { ...base, ...payrollFields(4), registration: 'T-0004', jobFunction: 'Conferente' }, 'seed');
+  await collaborators.register(rh, { ...base, ...payrollFields(4), registration: 'T-0004', jobFunction: 'Conferente' }, 'seed');
   await collaborators.register(
-    dp,
+    rh,
     { ...base, ...payrollFields(6), registration: 'T-0006', admissionDate: '2023-03-03', jobFunction: 'Ajudante' },
     'seed',
   );

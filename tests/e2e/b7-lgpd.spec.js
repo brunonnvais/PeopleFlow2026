@@ -79,7 +79,7 @@ test('1. registro: encarregado e IA da carga; incompleto; o ADMIN registra a bas
 test('2. dados reais recusados enquanto o registro estiver incompleto (com o que falta); fictícios seguem', async ({ page }) => {
   const sample = importSamples().find((item) => item.name === '11-excel-valido-50-linhas.xlsx');
   const file = { name: sample.name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: sample.bytes };
-  await signIn(page, 'e2e.dp');
+  await signIn(page, 'e2e.rh'); // 1.1-A1 (Q-T1): o RH importa
   await page.goto('/importacoes/colaboradores');
   await page.getByLabel('Planilha (.xlsx) ou arquivo CSV').setInputFiles(file);
   await page.getByLabel(/Relatório do Alterdata convertido por IA/).check();

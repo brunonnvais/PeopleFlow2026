@@ -29,8 +29,8 @@ test('F37-TC-030 os perfis: ADMIN, DP e RH (T-15, P-111) veem o histórico; GEST
 test('F37-TC-031 cadastro → alteração → desligamento: mais recente primeiro, login gravado, "aplicada direto", só o que mudou', async () => {
   await withCollaboratorServer(
     async ({ get, send }) => {
-      const { id } = await (await send('POST', '/api/colaboradores', 'dp', NEW)).json();
-      await send('PUT', `/api/colaboradores/${id}`, 'dp', { situacao: 'afastado', versao: 1 });
+      const { id } = await (await send('POST', '/api/colaboradores', 'rh', NEW)).json();
+      await send('PUT', `/api/colaboradores/${id}`, 'rh', { situacao: 'afastado', versao: 1 });
       await send('POST', `/api/colaboradores/${id}/desligar`, 'dp', { versao: 2 });
 
       const body = await (await get(`/api/colaboradores/${id}/historico`, 'admin')).json();
@@ -39,8 +39,12 @@ test('F37-TC-031 cadastro → alteração → desligamento: mais recente primeir
         body.itens.map((item) => item.operacao),
         ['Desligamento', 'Alteração', 'Cadastro'],
       );
+      // 1.1-A1 (T-11, Q-T1): o RH cadastra e altera; o DP desliga.
+      assert.deepEqual(
+        body.itens.map((item) => item.quem), // login de quem alterou, gravado no momento — nunca o id
+        ['dp.ficticio', 'rh.ficticio', 'rh.ficticio'],
+      );
       for (const item of body.itens) {
-        assert.equal(item.quem, 'dp.ficticio'); // login de quem alterou, gravado no momento — nunca o id
         assert.equal(item.aplicadaDireto, true);
         assert.match(item.quando, DATE_TIME);
       }
@@ -48,7 +52,7 @@ test('F37-TC-031 cadastro → alteração → desligamento: mais recente primeir
       assert.deepEqual(body.itens[0].mudancas, [{ campo: 'Situação', antes: 'Afastado', depois: 'Desligado' }]);
       assert.deepEqual(body.itens[1].mudancas, [{ campo: 'Situação', antes: 'Ativo', depois: 'Afastado' }]);
       assert.equal(body.itens[2].mudancas.length, 12); // cadastro: valores iniciais
-      assert.ok(!JSON.stringify(body).includes('u-dp'));
+      assert.ok(!JSON.stringify(body).includes('u-dp') && !JSON.stringify(body).includes('u-rh'));
       // CPF no histórico: o ADMIN não tem "CPF do colaborador × ver" (P-83) → mascarado; o DP vê formatado.
       const cpfOf = (history) => history.itens[2].mudancas.find((change) => change.campo === 'CPF').depois;
       assert.equal(cpfOf(body), '***.000.300-**');
@@ -63,9 +67,9 @@ test('F37-TC-031 cadastro → alteração → desligamento: mais recente primeir
 test('F37-TC-032 20 por página no servidor; "temMais" até a última; página e parâmetros validados; inexistente 404', async () => {
   await withCollaboratorServer(
     async ({ get, send }) => {
-      const { id } = await (await send('POST', '/api/colaboradores', 'dp', NEW)).json();
+      const { id } = await (await send('POST', '/api/colaboradores', 'rh', NEW)).json();
       for (let version = 1; version <= 24; version += 1) {
-        const response = await send('PUT', `/api/colaboradores/${id}`, 'dp', { funcao: `Função ${version}`, versao: version });
+        const response = await send('PUT', `/api/colaboradores/${id}`, 'rh', { funcao: `Função ${version}`, versao: version });
         assert.equal(response.status, 200);
       }
 
@@ -103,26 +107,27 @@ test('F37-TC-033 /api/usuarios/me informa "audit:view" só para quem vê o hist�
 test('F37-TC-034 salvar sem mudança: 200 com semMudanca, mesma versão e nenhum item novo no histórico', async () => {
   await withCollaboratorServer(
     async ({ get, send }) => {
-      const { id } = await (await send('POST', '/api/colaboradores', 'dp', NEW)).json();
-      const same = await send('PUT', `/api/colaboradores/${id}`, 'dp', { ...NEW, funcao: '  Conferente ', versao: 1 });
+      const { id } = await (await send('POST', '/api/colaboradores', 'rh', NEW)).json();
+      const same = await send('PUT', `/api/colaboradores/${id}`, 'rh', { ...NEW, funcao: '  Conferente ', versao: 1 });
       assert.equal(same.status, 200);
       const body = await same.json();
       assert.deepEqual([body.semMudanca, body.versao], [true, 1]);
       assert.equal((await (await get(`/api/colaboradores/${id}/historico`, 'dp')).json()).total, 1); // só o cadastro
-      const changed = await (await send('PUT', `/api/colaboradores/${id}`, 'dp', { funcao: 'Outra', versao: 1 })).json();
+      const changed = await (await send('PUT', `/api/colaboradores/${id}`, 'rh', { funcao: 'Outra', versao: 1 })).json();
       assert.deepEqual([changed.semMudanca, changed.versao], [false, 2]);
     },
     { writable: true },
   );
 });
 
-test('P-111 (T-15, Tadeu 19/10): o RH lê o histórico do colaborador, só leitura', async () => {
+test('P-111 (T-15, Tadeu 19/10): o RH lê o histórico do colaborador (e, desde a 1.1-A1, altera o cadastro)', async () => {
   await withCollaboratorServer(
     async ({ get, send }) => {
       const id = (await (await get('/api/colaboradores?tamanho=5', 'rh')).json()).itens[0].id;
       assert.equal((await get(`/api/colaboradores/${id}/historico`, 'rh')).status, 200);
-      // Só leitura: continua sem poder alterar o cadastro.
-      assert.equal((await send('PUT', `/api/colaboradores/${id}`, 'rh', { turno: 'outro', versao: 1 })).status, 403);
+      // 1.1-A1 (T-11): o RH passou a alterar o cadastro; a alteração aparece no histórico que ele lê.
+      assert.equal((await send('PUT', `/api/colaboradores/${id}`, 'rh', { turno: 'outro', versao: 1 })).status, 200);
+      assert.equal((await (await get(`/api/colaboradores/${id}/historico`, 'rh')).json()).itens[0].quem, 'rh.ficticio');
     },
     { writable: true },
   );

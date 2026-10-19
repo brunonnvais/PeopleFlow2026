@@ -253,7 +253,13 @@ export async function withCollaboratorServer(
     apiRoutes: [
       createCollaboratorRoutes({
         restrictedAccess,
-        listService: createCollaboratorListService({ store, authorizer: world.authorizer }),
+        listService: createCollaboratorListService({
+          store,
+          authorizer: world.authorizer,
+          // 1.1-A1 (Q-T2): como na composição — os centros de custo de que o usuário é gestor (registro da entrega C).
+          teamCostCenters: async (userId) =>
+            (await managerStore.list()).filter((entry) => entry.userId === userId).map((entry) => entry.costCenter),
+        }),
         writeService,
         approvals,
         historyService: createCollaboratorHistoryService({

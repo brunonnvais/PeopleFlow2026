@@ -21,7 +21,8 @@ test('CSV-TC-001 célula de texto com fórmula recebe apóstrofo; número e data
 test('CSV-TC-002 colaboradores (F38): função "=1+1" e unidade "@SOMA" saem neutralizadas no CSV do DP', async () => {
   await withCollaboratorServer(
     async ({ send, get }) => {
-      const created = await send('POST', '/api/colaboradores', 'dp', {
+      const created = await send('POST', '/api/colaboradores', 'rh', {
+        // 1.1-A1 (T-11): o RH cadastra
         ...payrollApiFields(200),
         matricula: 'FIC-FORMULA',
         admissao: '2025-02-03',

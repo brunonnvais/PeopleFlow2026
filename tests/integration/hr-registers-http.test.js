@@ -147,8 +147,9 @@ test('B-TC-052 MySQL: etiqueta sem trilha (criada pela migração do vínculo) g
 });
 
 test('B-TC-051 MySQL: regime do colaborador pela etiqueta — gravado como referência; a lista mostra, filtra e ordena pelo nome (visão)', async () => {
+  // 1.1-A1 (T-11): o RH cadastra; o DP (e o gestor do centro de custo, se houver) aprova.
+  const rh = await login('rh.ficticio');
   const dp = await login('dp.ficticio');
-  const rh2 = await login('rh2.ficticio');
   const [pj] = await query("SELECT `id` FROM `hr_records` WHERE `register` = 'regime-tags' AND `name` = 'PJ'");
   const create = async (n, regime) => {
     const body = {
@@ -159,7 +160,7 @@ test('B-TC-051 MySQL: regime do colaborador pela etiqueta — gravado como refer
       vinculo: regime,
     };
     const { cpf, companyCode, name, costCenter, department, shift } = body;
-    return call(dp, 'POST', '/api/colaboradores', {
+    return call(rh, 'POST', '/api/colaboradores', {
       cpf,
       empresa: companyCode,
       nome: name,
@@ -179,7 +180,7 @@ test('B-TC-051 MySQL: regime do colaborador pela etiqueta — gravado como refer
     const sent = await create(n, regime);
     assert.equal(sent.status, 202, `cadastro ${n}`);
     const { aprovacao } = await sent.json();
-    for (const who of [await login('gestor.ficticio'), rh2]) await approve(who, aprovacao).catch(() => null);
+    for (const who of [await login('gestor.ficticio'), dp]) await approve(who, aprovacao).catch(() => null);
   }
 
   const rows = await query(

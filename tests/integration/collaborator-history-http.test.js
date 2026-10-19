@@ -61,11 +61,11 @@ async function sessionOf(login) {
 }
 
 test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, mais recente primeiro, sem id técnico', async () => {
-  const dp = await sessionOf('dp.ficticio');
+  const rh = await sessionOf('rh.ficticio');
   const send = (method, path, body) =>
     fetch(`${base}${path}`, {
       method,
-      headers: { 'content-type': 'application/json', origin: base, cookie: dp },
+      headers: { 'content-type': 'application/json', origin: base, cookie: rh },
       body: JSON.stringify(body),
     });
   const created = await send('POST', '/api/colaboradores', {
@@ -77,10 +77,10 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
     unidade: 'Unidade Norte',
     situacao: 'ativo',
   });
-  // b1: cada gravação vira pedido; o RH aprova.
-  const rh = [await sessionOf('rh.ficticio')];
-  const id = (await approveSent(base, created, rh)).registro;
-  await approveSent(base, await send('PUT', `/api/colaboradores/${id}`, { unidade: '', versao: 1 }), rh);
+  // b1: cada gravação vira pedido. 1.1-A1 (T-11): o RH gera; o DP aprova.
+  const dp = [await sessionOf('dp.ficticio')];
+  const id = (await approveSent(base, created, dp)).registro;
+  await approveSent(base, await send('PUT', `/api/colaboradores/${id}`, { unidade: '', versao: 1 }), dp);
 
   for (const login of ['admin.ficticio', 'dp.ficticio', 'rh.ficticio']) {
     // RH desde 19/10 (T-15, P-111)
@@ -90,12 +90,12 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
     assert.deepEqual(
       body.itens.map((item) => [item.operacao, item.quem]),
       [
-        ['Alteração', 'dp.ficticio'],
-        ['Cadastro', 'dp.ficticio'],
+        ['Alteração', 'rh.ficticio'],
+        ['Cadastro', 'rh.ficticio'],
       ],
     );
     assert.deepEqual(body.itens[0].mudancas, [{ campo: 'Unidade', antes: 'Unidade Norte', depois: '—' }]);
-    assert.equal(body.itens[0].aprovadoPor, 'rh.ficticio'); // b1: quem aprovou, além de quem gerou
+    assert.equal(body.itens[0].aprovadoPor, 'dp.ficticio'); // b1: quem aprovou, além de quem gerou
     assert.match(body.itens[0].quando, /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
     assert.ok(!JSON.stringify(body).includes(id.slice(0, 8))); // nenhum id técnico na resposta
   }
@@ -107,11 +107,11 @@ test('F37-TC-040 MySQL: os 5 perfis no histórico; itens com o login gravado, ma
 });
 
 test('F37-TC-041 MySQL: PUT idêntico (ou só com espaços extras) não cria auditoria nem muda a versão', async () => {
-  const dp = await sessionOf('dp.ficticio');
+  const rh = await sessionOf('rh.ficticio');
   const send = (method, path, body) =>
     fetch(`${base}${path}`, {
       method,
-      headers: { 'content-type': 'application/json', origin: base, cookie: dp },
+      headers: { 'content-type': 'application/json', origin: base, cookie: rh },
       body: JSON.stringify(body),
     });
   const values = {
@@ -123,7 +123,7 @@ test('F37-TC-041 MySQL: PUT idêntico (ou só com espaços extras) não cria aud
     unidade: 'Unidade Sul',
     situacao: 'ativo',
   };
-  const id = (await approveSent(base, await send('POST', '/api/colaboradores', values), [await sessionOf('rh.ficticio')])).registro;
+  const id = (await approveSent(base, await send('POST', '/api/colaboradores', values), [await sessionOf('dp.ficticio')])).registro;
   const count = async () =>
     Number((await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_id` = ?', id))[0].n);
   const version = async () =>

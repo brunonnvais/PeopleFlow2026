@@ -88,8 +88,8 @@ export function fictitiousCollaborators(count) {
 }
 
 /**
- * @param {{ prisma: object, environment: string, dpUserId: string, count: number, log?: (line: string) => void }} deps
- *   dpUserId: usuário FICTÍCIO com o perfil DP (quem cadastra, F39).
+ * @param {{ prisma: object, environment: string, rhUserId: string, dpUserId: string, count: number, log?: (line: string) => void }} deps
+ *   rhUserId: usuário FICTÍCIO do RH (quem cadastra e altera, T-11); dpUserId: do DP (quem desliga, Q-T1).
  */
 /**
  * QA da C: a cópia dos centros de custo existe antes dos colaboradores (o cadastro escolhe dela). Sem cópia ativa, uma
@@ -109,7 +109,7 @@ export async function seedFictitiousCostCenterCopy({ prisma, environment }) {
   await sync.runScheduled();
 }
 
-export async function seedFictitiousCollaborators({ prisma, environment, dpUserId, count, log = () => {} }) {
+export async function seedFictitiousCollaborators({ prisma, environment, rhUserId, dpUserId, count, log = () => {} }) {
   // 1.1-B (46): o regime vem das etiquetas do RH — as fictícias (PJ, Terceiro) existem antes dos colaboradores.
   await seedFictitiousRegimeTags({ prisma, environment });
   await seedFictitiousCostCenterCopy({ prisma, environment }); // QA da C
@@ -126,7 +126,8 @@ export async function seedFictitiousCollaborators({ prisma, environment, dpUserI
     regimeTags: regimeTagsFrom(prisma),
     costCenters: () => createPrismaCostCenterStore(context).list(), // QA da C
   });
-  const dp = { userId: dpUserId };
+  const rh = { userId: rhUserId }; // 1.1-A1 (T-11): o RH cadastra e altera
+  const dp = { userId: dpUserId }; // o DP desliga (Q-T1)
   let created = 0;
   let corrected = 0;
   for (const { input, terminate } of fictitiousCollaborators(count)) {
@@ -136,14 +137,14 @@ export async function seedFictitiousCollaborators({ prisma, environment, dpUserI
       const fields = ['cpf', 'companyCode', 'name', 'admissionDate', 'employmentType', 'costCenter', 'department', 'shift'];
       const changes = Object.fromEntries(fields.filter((field) => existing[field] !== input[field]).map((field) => [field, input[field]]));
       if (Object.keys(changes).length > 0) {
-        await service.update(dp, existing.id, changes, existing.version, randomUUID());
+        await service.update(rh, existing.id, changes, existing.version, randomUUID());
         corrected += 1;
       }
 
       continue;
     }
 
-    const record = await service.register(dp, input, randomUUID());
+    const record = await service.register(rh, input, randomUUID());
     if (terminate) {
       await service.terminate(dp, record.id, record.version, randomUUID());
     }

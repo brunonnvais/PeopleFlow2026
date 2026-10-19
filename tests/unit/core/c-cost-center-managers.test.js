@@ -182,22 +182,22 @@ test('C-TC-008 QA da C: cadastro e troca do centro de custo do colaborador só c
     status: 'active',
   };
   for (const costCenter of ['FIC.99.001', 'FIC.09.999']) {
-    await assert.rejects(env.collaborators.register(env.as('dp'), { ...input, costCenter }, 'c'), {
+    await assert.rejects(env.collaborators.register(env.as('rh'), { ...input, costCenter }, 'c'), {
       code: 'cost-center-not-in-copy',
       message: 'Escolha um centro de custo ativo da cópia dos centros de custo.',
     });
   }
 
-  const id = await submit(() => env.collaborators.register(env.as('dp'), input, 'c'));
-  assert.equal((await env.approvals.get(env.as('dp'), id)).request.after.costCenter, 'FIC.03.001'); // o código da cópia
+  const id = await submit(() => env.collaborators.register(env.as('rh'), input, 'c'));
+  assert.equal((await env.approvals.get(env.as('rh'), id)).request.after.costCenter, 'FIC.03.001'); // o código da cópia
 
   // Cadastro antigo com código fora da cópia: alterar outro campo continua possível; trocar exige um código da cópia.
   const legacy = { ...input, id: 'c-antigo', costCenter: 'Centro antigo', registration: 'T-0006', version: 1 };
   await env.collaboratorStore.insert(legacy, collaboratorKey(legacy));
-  await submit(() => env.collaborators.update(env.as('dp'), 'c-antigo', { shift: '2º turno' }, 1, 'c'));
+  await submit(() => env.collaborators.update(env.as('rh'), 'c-antigo', { shift: '2º turno' }, 1, 'c'));
   const fresh = await createApprovalWorld();
   await fresh.collaboratorStore.insert(legacy, collaboratorKey(legacy));
-  await assert.rejects(fresh.collaborators.update(fresh.as('dp'), 'c-antigo', { costCenter: 'Outro texto' }, 1, 'c'), {
+  await assert.rejects(fresh.collaborators.update(fresh.as('rh'), 'c-antigo', { costCenter: 'Outro texto' }, 1, 'c'), {
     code: 'cost-center-not-in-copy',
   });
 });

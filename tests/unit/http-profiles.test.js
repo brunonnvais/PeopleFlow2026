@@ -8,11 +8,10 @@ import { USERS } from '../helpers/access-world.js';
 
 const DP_MATRIX_WITHOUT_EXPORT = [
   ['collaborators', 'view'],
-  ['collaborators', 'create'],
-  ['collaborators', 'edit'],
+  ['collaborator-termination', 'create'], // 1.1-A1 (Q-T1): o DP desliga; o cadastro é do RH (T-11)
+  ['approvals-dp', 'approve'], // 1.1-A1 (T-11): o DP aprova o cadastro do RH
   ['imports', 'view'],
-  ['imports', 'create'],
-  ['imports', 'approve'], // b4 (6.8 C7)
+  ['imports', 'approve'], // b4 (6.8 C7); 1.1-A1 (Q-T1): o DP aprova o lote, não importa
   ['companies', 'view'], // b8 (P-107)
   ['companies', 'edit'],
   ['esocial', 'view'],
@@ -83,7 +82,7 @@ test('F35-TC-042 novo perfil: todos os erros de uma vez; nome único sem maiúsc
     assert.equal(created.status, 201);
     const body = await created.json();
     assert.deepEqual([body.codigo, body.ativo, body.oficial, body.podeInativar], ['AUDITORIA', true, false, true]);
-    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 50);
+    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 53); // 1.1-A1: + desligamento, minha equipe, aprovações (DP)
     assert.ok(body.matriz.flatMap((entry) => entry.acoes).every((item) => item.concedida === false));
     const notes = Object.fromEntries(body.matriz.filter((entry) => entry.sensivel).map((entry) => [entry.modulo, entry.avisoSensivel]));
     assert.match(notes['collaborator-cpf'], /CPF completo.*\(P-83\)/);

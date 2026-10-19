@@ -15,7 +15,7 @@ const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito)'; // QA
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
   { path: '/sobre', title: 'Situação do projeto', page: 'about' },
-  { path: '/colaboradores', title: 'Colaboradores', page: 'collaborators', permission: 'collaborators:view' },
+  { path: '/colaboradores', title: 'Colaboradores', page: 'collaborators', permission: 'collaborators:view|collaborators-team:view' },
   { path: '/colaboradores/novo', title: 'Novo colaborador', page: 'collaboratorNew', section: '/colaboradores' },
   { pattern: new RegExp(`^/colaboradores/${ID}$`), title: 'Colaborador', page: 'collaboratorDetail', section: '/colaboradores' },
   {

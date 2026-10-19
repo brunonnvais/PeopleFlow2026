@@ -224,19 +224,19 @@ test('B-TC-020 regime do colaborador (46): vazio = CLT sem etiqueta; etiqueta at
     regimeTags: { activeTags: () => world.service.activeItems('regime-tags') },
     costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
   });
-  const dp = world.env.world.identity('dp');
+  const rh = world.env.world.identity('rh');
   const base = { ...payrollFields(1), registration: 'T-1', admissionDate: '2025-01-02', jobFunction: 'Conferente' };
-  const clt = await service.register(dp, { ...base, employmentType: '' }, 'c');
+  const clt = await service.register(rh, { ...base, employmentType: '' }, 'c');
   assert.deepEqual([clt.employmentType, clt.regimeTagId], ['CLT', null]);
   const intern = await service.register(
-    dp,
+    rh,
     { ...payrollFields(2), registration: 'T-2', admissionDate: '2025-01-02', jobFunction: 'X', employmentType: 'estagiário (TESTE)' },
     'c',
   );
   assert.deepEqual([intern.employmentType, intern.regimeTagId], ['Estagiário (teste)', tag.id]); // nome canônico da etiqueta
   await assert.rejects(
     service.register(
-      dp,
+      rh,
       { ...payrollFields(3), registration: 'T-3', admissionDate: '2025-01-02', jobFunction: 'X', employmentType: 'Freelancer' },
       'c',
     ),
@@ -245,7 +245,7 @@ test('B-TC-020 regime do colaborador (46): vazio = CLT sem etiqueta; etiqueta at
   // A etiqueta é inativada depois: quem já tem continua editável; ninguém novo a recebe.
   const off = await submit(() => world.service.setActive(world.env.as('rh'), 'regime-tags', tag.id, false, 1, 'c'));
   await decide(world.env, 'rh2', off);
-  const edited = await service.update(dp, intern.id, { jobFunction: 'Conferente' }, intern.version, 'c');
+  const edited = await service.update(rh, intern.id, { jobFunction: 'Conferente' }, intern.version, 'c');
   assert.deepEqual([edited.employmentType, edited.regimeTagId], ['Estagiário (teste)', tag.id]);
-  await assert.rejects(service.update(dp, clt.id, { employmentType: 'Estagiário (teste)' }, clt.version, 'c'), { code: 'unknown-regime' });
+  await assert.rejects(service.update(rh, clt.id, { employmentType: 'Estagiário (teste)' }, clt.version, 'c'), { code: 'unknown-regime' });
 });

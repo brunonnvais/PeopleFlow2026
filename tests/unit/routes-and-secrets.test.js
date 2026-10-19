@@ -10,7 +10,8 @@ test('rotas resolvem pela URL; desconhecida vira "não encontrado" sem repetir o
   assert.equal(resolveRoute('/sobre/').page, 'about');
   // F38: lista de colaboradores; o item de menu depende da permissão de ver (P-51).
   assert.equal(resolveRoute('/colaboradores').page, 'collaborators');
-  assert.equal(resolveRoute('/colaboradores').permission, 'collaborators:view');
+  // 1.1-A1 (Q-T2): o Gestor vê o item pela permissão da equipe.
+  assert.equal(resolveRoute('/colaboradores').permission, 'collaborators:view|collaborators-team:view');
   // F39: detalhe e edição com o id na URL; o título da aba nunca repete o id.
   const detail = resolveRoute('/colaboradores/abc-123');
   assert.deepEqual([detail.page, detail.params.id, documentTitle(detail)], ['collaboratorDetail', 'abc-123', 'Colaborador · PeopleFlow']);

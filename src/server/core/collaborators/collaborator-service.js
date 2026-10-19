@@ -15,18 +15,22 @@ const fieldsOf = (record) => Object.fromEntries(Object.keys(COLLABORATOR_FIELDS)
 
 /**
  * b1 (A2 [DEF]; P-90): o que é da GESTÃO — o gestor do centro de custo aprova. Cargo = "função" até o cadastro de cargos
- * (02). Desligar também é de gestão. O resto (dados cadastrais e pessoais) → RH.
+ * (02). Desligar também é de gestão. 1.1-A1 (T-11, Q-T1): o cadastro (incluir e alterar) é gerado pelo RH e o resto é
+ * aprovado pelo DP; o desligamento é gerado pelo DP e aprovado pelo gestor e pelo RH (P-134).
  */
 export const MANAGEMENT_FIELDS = Object.freeze(['jobFunction', 'costCenter']);
 
 /** Etapas da aprovação de uma alteração (P-91: cadastro novo e alteração mista → gestor do centro de custo de destino e RH). */
 export function collaboratorRouting(operation, before, after) {
-  if (operation === 'terminate') return { steps: [{ kind: 'manager', costCenter: before.costCenter }] };
-  if (operation === 'create') return { steps: [{ kind: 'manager', costCenter: after.costCenter }, { kind: 'hr' }] };
+  // Desligamento (o DP gera): gestor do centro de custo (A2) e RH (Q-T1); sem gestor, só o RH.
+  if (operation === 'terminate') return { steps: [{ kind: 'manager', costCenter: before.costCenter, fallback: 'hr' }, { kind: 'hr' }] };
+  // Cadastro (o RH gera): gestor do centro de custo (A2) e DP (T-11); sem gestor, o DP (P-134).
+  if (operation === 'create') return { steps: [{ kind: 'manager', costCenter: after.costCenter, fallback: 'dp' }, { kind: 'dp' }] };
   const changed = Object.keys(COLLABORATOR_FIELDS).filter((field) => (before[field] ?? null) !== (after[field] ?? null));
   const steps = [];
-  if (changed.some((field) => MANAGEMENT_FIELDS.includes(field))) steps.push({ kind: 'manager', costCenter: after.costCenter });
-  if (changed.some((field) => !MANAGEMENT_FIELDS.includes(field))) steps.push({ kind: 'hr' });
+  if (changed.some((field) => MANAGEMENT_FIELDS.includes(field)))
+    steps.push({ kind: 'manager', costCenter: after.costCenter, fallback: 'dp' });
+  if (changed.some((field) => !MANAGEMENT_FIELDS.includes(field))) steps.push({ kind: 'dp' });
   return { steps };
 }
 
@@ -261,9 +265,9 @@ export function createCollaboratorService({
       });
     },
 
-    /** Desligar (F39 [DEF]). Ação da matriz: editar — [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-39. Sem data/motivo (P-38). */
+    /** Desligar (F39 [DEF]). 1.1-A1 (Q-T1): permissão própria, "Desligamento de colaborador × criar" (o DP). Sem data/motivo (P-38). */
     async terminate(identity, id, expectedVersion, correlationId, { approval } = {}) {
-      await authorizer.ensure(identity, MODULE, 'edit');
+      await authorizer.ensure(identity, 'collaborator-termination', 'create');
       const before = await requireCollaborator(id);
       if (before.version !== expectedVersion) {
         throw new ConcurrencyError();

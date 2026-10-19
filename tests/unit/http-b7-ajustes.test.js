@@ -47,19 +47,20 @@ test('B8-TC-002 (ajuste 2) trilha de acesso: "Registro" legível (matrícula —
 test('B8-TC-003 (ajuste 3) origem do arquivo na prévia, na conferência, no pedido e no histórico da carga', async () => {
   await withCollaboratorServer(
     async ({ upload, get, send, store }) => {
-      const preview = await (await upload(PREVIEW, 'dp', VALID.bytes, { fileName: VALID.name })).json();
+      // 1.1-A1 (Q-T1): o RH envia a carga; o DP confere e aprova.
+      const preview = await (await upload(PREVIEW, 'rh', VALID.bytes, { fileName: VALID.name })).json();
       assert.equal(preview.origem, 'Dados fictícios');
-      const { aprovacao } = await (await send('POST', `/api/importacoes/${preview.id}/enviar`, 'dp')).json();
-      const review = await (await get(`/api/importacoes/${preview.id}/conferencia`, 'rh')).json();
+      const { aprovacao } = await (await send('POST', `/api/importacoes/${preview.id}/enviar`, 'rh')).json();
+      const review = await (await get(`/api/importacoes/${preview.id}/conferencia`, 'dp')).json();
       assert.equal(review.origem, 'Dados fictícios');
-      const request = await (await get(`/api/aprovacoes/${aprovacao}`, 'rh')).json();
+      const request = await (await get(`/api/aprovacoes/${aprovacao}`, 'dp')).json();
       assert.deepEqual(request.mudancas.find((change) => change.campo === 'Origem do arquivo').depois, 'Dados fictícios');
       for (const { linha } of review.linhas)
-        await send('PUT', `/api/importacoes/${preview.id}/conferencia/${linha}`, 'rh', { correta: true });
-      const { versao } = await (await get(`/api/aprovacoes/${aprovacao}`, 'rh')).json();
-      assert.equal((await send('POST', `/api/aprovacoes/${aprovacao}/decisao`, 'rh', { decisao: 'aprovar', versao })).status, 200);
+        await send('PUT', `/api/importacoes/${preview.id}/conferencia/${linha}`, 'dp', { correta: true });
+      const { versao } = await (await get(`/api/aprovacoes/${aprovacao}`, 'dp')).json();
+      assert.equal((await send('POST', `/api/aprovacoes/${aprovacao}/decisao`, 'dp', { decisao: 'aprovar', versao })).status, 200);
       const loaded = (await store.list()).find((item) => item.registration.startsWith('FIC-X-'));
-      const history = await (await get(`/api/colaboradores/${loaded.id}/historico`, 'dp')).json();
+      const history = await (await get(`/api/colaboradores/${loaded.id}/historico`, 'rh')).json();
       assert.deepEqual(history.itens[0].cargaInicial, { arquivo: VALID.name, origem: 'Dados fictícios' });
     },
     { writable: true, queue: true },

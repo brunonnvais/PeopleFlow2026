@@ -62,12 +62,13 @@ test('B10-TC-050 homologação: faixa com a versão (pública); sem ferramentas 
       body: JSON.stringify({ login: 'admin.ficticio', password }),
     });
     const admin = login.headers.getSetCookie()[0].split(';')[0];
-    const dpLogin = await fetch(`${base}/api/login`, {
+    // 1.1-A1 (Q-T1): quem importa a carga é o RH.
+    const rhLogin = await fetch(`${base}/api/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: base },
-      body: JSON.stringify({ login: 'dp.ficticio', password }),
+      body: JSON.stringify({ login: 'rh.ficticio', password }),
     });
-    const dp = dpLogin.headers.getSetCookie()[0].split(';')[0];
+    const rh = rhLogin.headers.getSetCookie()[0].split(';')[0];
 
     assert.equal((await fetch(`${base}/api/dev/caixa-de-saida`, { headers: { cookie: admin } })).status, 404);
     const me = await (await fetch(`${base}/api/usuarios/me`, { headers: { cookie: admin } })).json();
@@ -92,7 +93,7 @@ test('B10-TC-050 homologação: faixa com a versão (pública); sem ferramentas 
           'x-nome-arquivo': sample.name,
           'x-origem': origin,
           origin: base,
-          cookie: dp,
+          cookie: rh,
         },
         body: sample.bytes,
       });
@@ -192,7 +193,7 @@ test('B10-TC-060 trilha (F37): troca de senha e redefinição pelo link ficam na
         'x-nome-arquivo': sample.name,
         'x-origem': 'alterdata-ia',
         origin: homolog.base,
-        cookie: await homolog.login('dp.ficticio'),
+        cookie: await homolog.login('rh.ficticio'), // 1.1-A1 (Q-T1): o RH importa
       },
       body: sample.bytes,
     });

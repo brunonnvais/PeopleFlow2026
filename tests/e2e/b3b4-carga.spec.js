@@ -68,7 +68,7 @@ async function approveOnScreen(page) {
 test('1. Excel com as regras do CSV: mesclagem, fórmula sem valor e #N/D são erro; com uma linha errada, nada pode seguir', async ({
   page,
 }) => {
-  await signIn(page, 'e2e.dp');
+  await signIn(page, 'e2e.rh'); // 1.1-A1 (Q-T1): o RH importa
   await uploadFile(page, sample('12-excel-mesclada-formula-e-erro.xlsx'));
   await expect(page.getByText('Célula mesclada: desfaça a mesclagem para cada linha ter o próprio valor.').first()).toBeVisible();
   await expect(page.getByText('Fórmula sem valor calculado — abra no Excel, salve e envie de novo.')).toBeVisible();
@@ -89,11 +89,11 @@ test('1. Excel com as regras do CSV: mesclagem, fórmula sem valor e #N/D são e
   await expect(page.getByRole('button', { name: 'Enviar a carga para conferência' })).toHaveCount(0);
 });
 
-test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de quem conferiu) e aprova; quem gerou não aprova', async ({
+test('2. RH gera a carga da planilha válida; DP confere a amostra (registro de quem conferiu) e aprova; quem gerou não aprova (Q-T1)', async ({
   page,
   browser,
 }, testInfo) => {
-  await signIn(page, 'e2e.dp');
+  await signIn(page, 'e2e.rh');
   await uploadFile(page, sample(VALID));
   await expect(page.locator('.pf-details')).toContainText('Novas50');
   await expect(page.locator('.pf-details')).toContainText('Origem do arquivoDados fictícios'); // ajuste 3 (QA do b7)
@@ -111,19 +111,19 @@ test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de 
   await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
   const requestUrl = page.url();
 
-  const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+  const dp = await openSession(browser, 'e2e.dp', testInfo.project.use.baseURL);
   try {
     // Ajuste 5 (QA do b7): em ~1120 px, "Para eu decidir" com a ação visível e sem rolagem lateral da página.
-    await rh.page.setViewportSize({ width: 1120, height: 800 });
-    await rh.page.goto('/aprovacoes');
-    const openAction = rh.page.locator('td.pf-grid-row-action').first().getByRole('link');
+    await dp.page.setViewportSize({ width: 1120, height: 800 });
+    await dp.page.goto('/aprovacoes');
+    const openAction = dp.page.locator('td.pf-grid-row-action').first().getByRole('link');
     await expect(openAction).toBeInViewport();
     expect((await openAction.boundingBox()).x + (await openAction.boundingBox()).width).toBeLessThanOrEqual(1120);
-    expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect(await dp.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     // Ajuste 2 (QA do b8): em ~1060 px a coluna Ações fixa não cobre a anterior (as secundárias saem).
-    await rh.page.setViewportSize({ width: 1060, height: 800 });
-    await expect(rh.page.locator('th.pf-grid-secondary').first()).toBeHidden();
-    const lastVisible = await rh.page
+    await dp.page.setViewportSize({ width: 1060, height: 800 });
+    await expect(dp.page.locator('th.pf-grid-secondary').first()).toBeHidden();
+    const lastVisible = await dp.page
       .locator('tbody tr')
       .first()
       .evaluate((row) => {
@@ -132,82 +132,82 @@ test('2. DP gera a carga da planilha válida; RH confere a amostra (registro de 
         return { previousRight: cells.at(-1).getBoundingClientRect().right, actionLeft: action.left };
       });
     expect(lastVisible.previousRight).toBeLessThanOrEqual(lastVisible.actionLeft + 1);
-    await rh.page.setViewportSize({ width: 1366, height: 800 });
-    await rh.page.goto(new URL(requestUrl).pathname);
-    await expect(rh.page.locator('main')).toContainText('Origem do arquivo'); // ajuste 3: no pedido de aprovação
+    await dp.page.setViewportSize({ width: 1366, height: 800 });
+    await dp.page.goto(new URL(requestUrl).pathname);
+    await expect(dp.page.locator('main')).toContainText('Origem do arquivo'); // ajuste 3: no pedido de aprovação
     // Aprovar antes de conferir: recusado.
-    await approveOnScreen(rh.page);
-    await expect(rh.page.locator('dialog[open]')).toContainText('Falta conferir');
-    await rh.page.locator('dialog[open]').getByRole('button', { name: 'Cancelar' }).click();
+    await approveOnScreen(dp.page);
+    await expect(dp.page.locator('dialog[open]')).toContainText('Falta conferir');
+    await dp.page.locator('dialog[open]').getByRole('button', { name: 'Cancelar' }).click();
 
-    await rh.page.getByRole('link', { name: 'Abrir a conferência da carga' }).click();
-    await expect(rh.page.getByRole('heading', { name: 'Amostra sorteada' })).toBeVisible();
-    const required = await rh.page.locator('.pf-review-item').count();
+    await dp.page.getByRole('link', { name: 'Abrir a conferência da carga' }).click();
+    await expect(dp.page.getByRole('heading', { name: 'Amostra sorteada' })).toBeVisible();
+    const required = await dp.page.locator('.pf-review-item').count();
     // QA do b3/b4 (ajuste 3): em 1366 px, sem rolagem lateral e com Correta/Errada visíveis; ações separadas.
-    await rh.page.setViewportSize({ width: 1366, height: 800 });
-    expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    const firstCorrect = rh.page.getByRole('button', { name: /^Correta/ }).first();
+    await dp.page.setViewportSize({ width: 1366, height: 800 });
+    expect(await dp.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const firstCorrect = dp.page.getByRole('button', { name: /^Correta/ }).first();
     await expect(firstCorrect).toBeInViewport();
     const box = await firstCorrect.boundingBox();
     expect(box.x + box.width).toBeLessThanOrEqual(1366);
-    const back = await rh.page.getByRole('link', { name: '‹ Enviar outro arquivo' }).boundingBox();
-    const request = await rh.page.getByRole('link', { name: 'Ver o pedido de aprovação' }).boundingBox();
+    const back = await dp.page.getByRole('link', { name: '‹ Enviar outro arquivo' }).boundingBox();
+    const request = await dp.page.getByRole('link', { name: 'Ver o pedido de aprovação' }).boundingBox();
     expect(request.x - (back.x + back.width)).toBeGreaterThanOrEqual(12);
     // Ajuste 1 (QA do b8): em ~1060 px, CPF, matrícula e data numa linha; nenhum rótulo quebrado no meio.
-    await rh.page.setViewportSize({ width: 1060, height: 800 });
-    for (const dd of await rh.page.locator('.pf-review-item').first().locator('.pf-review-field--nowrap dd').all()) {
+    await dp.page.setViewportSize({ width: 1060, height: 800 });
+    for (const dd of await dp.page.locator('.pf-review-item').first().locator('.pf-review-field--nowrap dd').all()) {
       expect(await dd.evaluate((node) => getComputedStyle(node).whiteSpace)).toBe('nowrap');
       expect((await dd.boundingBox()).height).toBeLessThan(30);
     }
 
-    for (const dt of await rh.page.locator('.pf-review-item').first().locator('.pf-review-field dt').all()) {
+    for (const dt of await dp.page.locator('.pf-review-item').first().locator('.pf-review-field dt').all()) {
       expect((await dt.boundingBox()).height, await dt.innerText()).toBeLessThan(26);
     }
 
-    expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect(await dp.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     // Em 390 px: cartões empilhados, sem rolagem lateral.
-    await rh.page.setViewportSize({ width: 390, height: 844 });
-    expect(await rh.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    const card = await rh.page.locator('.pf-review-item').first().boundingBox();
+    await dp.page.setViewportSize({ width: 390, height: 844 });
+    expect(await dp.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const card = await dp.page.locator('.pf-review-item').first().boundingBox();
     expect(card.width).toBeLessThanOrEqual(390);
-    await rh.page.setViewportSize({ width: 1366, height: 800 });
+    await dp.page.setViewportSize({ width: 1366, height: 800 });
     for (let index = 0; index < required; index += 1) {
-      await rh.page
+      await dp.page
         .getByRole('button', { name: /^Correta/ })
         .first()
         .click();
-      await expect(rh.page.locator('.pf-flash')).toContainText('conferida: correta');
+      await expect(dp.page.locator('.pf-flash')).toContainText('conferida: correta');
     }
 
-    await expect(rh.page.locator('.pf-review-list')).toContainText('Correta · por e2e.rh');
-    await expect(rh.page.locator('.pf-details')).toContainText(`Conferidas${required} de ${required} (amostra)`);
-    await rh.page.getByRole('link', { name: 'Ver o pedido de aprovação' }).click();
-    await approveOnScreen(rh.page);
-    await expect(rh.page.locator('.pf-flash')).toContainText(/aprovad/i);
+    await expect(dp.page.locator('.pf-review-list')).toContainText('Correta · por e2e.dp');
+    await expect(dp.page.locator('.pf-details')).toContainText(`Conferidas${required} de ${required} (amostra)`);
+    await dp.page.getByRole('link', { name: 'Ver o pedido de aprovação' }).click();
+    await approveOnScreen(dp.page);
+    await expect(dp.page.locator('.pf-flash')).toContainText(/aprovad/i);
   } finally {
-    await rh.close();
+    await dp.close();
   }
 
-  // Histórico de um colaborador da carga: "Carga inicial · arquivo · por e2e.dp · aprovada por e2e.rh".
+  // Histórico de um colaborador da carga: "Carga inicial · arquivo · por e2e.rh · aprovada por e2e.dp".
   await page.goto('/colaboradores?busca=FIC-X-0001');
   await page
     .getByRole('link', { name: /Visualizar/ })
     .first()
     .click();
   await expect(page.locator('.pf-history-head').first()).toContainText(`Carga inicial · arquivo ${VALID}`);
-  await expect(page.locator('.pf-history-head').first()).toContainText('por e2e.dp · aprovada por e2e.rh');
+  await expect(page.locator('.pf-history-head').first()).toContainText('por e2e.rh · aprovada por e2e.dp');
   await expect(page.locator('.pf-history-head').first()).toContainText('origem Dados fictícios'); // ajuste 3
 });
 
 test('3. reenviar o mesmo arquivo depois de gravado não duplica: "Nada novo para gravar"', async ({ page }) => {
-  await signIn(page, 'e2e.dp');
+  await signIn(page, 'e2e.rh');
   await uploadFile(page, sample(VALID));
   await expect(page.locator('.pf-details')).toContainText('Já cadastradas, iguais (aviso)50');
   await expect(page.locator('.pf-import-commit-off')).toContainText('Nada novo para gravar');
   await expect(page.getByRole('button', { name: 'Enviar a carga para conferência' })).toHaveCount(0);
 });
 
-test('4. e o contrário: RH gera, DP confere; uma linha errada obriga a conferir todas e impede aprovar; o DP reprova', async ({
+test('4. RH gera, DP confere (Q-T1); uma linha errada obriga a conferir todas e impede aprovar; o DP reprova', async ({
   page,
   browser,
 }, testInfo) => {

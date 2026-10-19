@@ -60,8 +60,9 @@ test('F40-TC-051 cada exemplo, enviado pela API, dá o resultado do roteiro (nad
   await withCollaboratorServer(
     async ({ upload, get, store }) => {
       const before = (await store.list()).length;
-      const send = (name) => upload(PREVIEW, 'dp', byName[name].bytes, { fileName: name });
-      const report = async (id) => (await (await get(`/api/importacoes/${id}/relatorio?tamanho=25`, 'dp')).json()).itens;
+      // 1.1-A1 (Q-T1): o RH importa a carga.
+      const send = (name) => upload(PREVIEW, 'rh', byName[name].bytes, { fileName: name });
+      const report = async (id) => (await (await get(`/api/importacoes/${id}/relatorio?tamanho=25`, 'rh')).json()).itens;
 
       const valid = await (await send('01-valido-50-linhas.csv')).json();
       assert.deepEqual(valid.totais, { linhas: 50, novas: 50, jaCadastradas: 0, comErro: 0, linhasEmBranco: 0, colunasIgnoradas: 0 });

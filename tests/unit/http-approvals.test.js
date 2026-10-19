@@ -10,10 +10,11 @@ const decide = async (send, get, key, id, decisao, motivo) => {
   return send('POST', `/api/aprovacoes/${id}/decisao`, key, { decisao, ...(motivo === undefined ? {} : { motivo }), versao });
 };
 
-test('B1-TC-040 dp altera → 202 e o cadastro não muda; segunda alteração → 409; quem gerou → 403; RH aprova e o histórico mostra os dois', async () => {
+test('B1-TC-040 RH altera → 202 e o cadastro não muda; segunda alteração → 409; quem gerou → 403; DP aprova e o histórico mostra os dois', async () => {
   await withCollaboratorServer(
     async ({ get, send }) => {
-      const sent = await send('PUT', '/api/colaboradores/c1', 'dp', { turno: '3º turno', versao: 1 });
+      // 1.1-A1 (T-11): o RH gera a alteração; o DP aprova.
+      const sent = await send('PUT', '/api/colaboradores/c1', 'rh', { turno: '3º turno', versao: 1 });
       assert.equal(sent.status, 202);
       const pending = await sent.json();
       assert.deepEqual(
@@ -30,33 +31,33 @@ test('B1-TC-040 dp altera → 202 e o cadastro não muda; segunda alteração �
         aprovacao: pending.aprovacao,
       });
 
-      const own = await (await get(`/api/aprovacoes/${pending.aprovacao}`, 'dp')).json();
+      const own = await (await get(`/api/aprovacoes/${pending.aprovacao}`, 'rh')).json();
       assert.deepEqual([own.podeDecidir, own.souSolicitante, own.situacao], [false, true, 'pendente']);
       assert.equal(
-        (await send('POST', `/api/aprovacoes/${pending.aprovacao}/decisao`, 'dp', { decisao: 'aprovar', versao: 1 })).status,
+        (await send('POST', `/api/aprovacoes/${pending.aprovacao}/decisao`, 'rh', { decisao: 'aprovar', versao: 1 })).status,
         403,
       );
 
-      const forRh = await (await get('/api/aprovacoes/decidir', 'rh')).json();
-      assert.equal(forRh.total, 1);
-      assert.equal(forRh.itens[0].oque, 'Colaborador Pessoa Fictícia 001 (matrícula T-001)');
-      const rhView = await (await get(`/api/aprovacoes/${pending.aprovacao}`, 'rh')).json();
-      assert.deepEqual(rhView.mudancas, [{ campo: 'Turno', antes: '1º turno', depois: '3º turno' }]);
+      const forDp = await (await get('/api/aprovacoes/decidir', 'dp')).json();
+      assert.equal(forDp.total, 1);
+      assert.equal(forDp.itens[0].oque, 'Colaborador Pessoa Fictícia 001 (matrícula T-001)');
+      const dpView = await (await get(`/api/aprovacoes/${pending.aprovacao}`, 'dp')).json();
+      assert.deepEqual(dpView.mudancas, [{ campo: 'Turno', antes: '1º turno', depois: '3º turno' }]);
       assert.deepEqual(
-        rhView.etapas.map((etapa) => [etapa.aprovador, etapa.decisao]),
-        [['RH', 'Pendente']],
+        dpView.etapas.map((etapa) => [etapa.aprovador, etapa.decisao]),
+        [['DP', 'Pendente']],
       );
 
-      const approved = await decide(send, get, 'rh', pending.aprovacao, 'aprovar');
+      const approved = await decide(send, get, 'dp', pending.aprovacao, 'aprovar');
       assert.equal(approved.status, 200);
       assert.equal((await approved.json()).situacao, 'aprovada');
       assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).turno, '3º turno');
       const history = await (await get('/api/colaboradores/c1/historico', 'dp')).json();
       assert.deepEqual(
         [history.itens[0].quem, history.itens[0].aprovadoPor, history.itens[0].aplicadaDireto],
-        ['dp.ficticio', 'rh.ficticio', false],
+        ['rh.ficticio', 'dp.ficticio', false],
       );
-      const mine = await (await get('/api/aprovacoes/minhas', 'dp')).json();
+      const mine = await (await get('/api/aprovacoes/minhas', 'rh')).json();
       assert.deepEqual([mine.total, mine.itens[0].situacao], [1, 'aprovada']);
     },
     { writable: true, queue: true },
@@ -66,15 +67,15 @@ test('B1-TC-040 dp altera → 202 e o cadastro não muda; segunda alteração �
 test('B1-TC-041 reprovar exige motivo (400) e não muda nada; quem não tem relação com o pedido recebe 404', async () => {
   await withCollaboratorServer(
     async ({ get, send }) => {
-      const { aprovacao } = await (await send('PUT', '/api/colaboradores/c1', 'dp', { funcao: 'Operador', versao: 1 })).json();
+      const { aprovacao } = await (await send('PUT', '/api/colaboradores/c1', 'rh', { funcao: 'Operador', versao: 1 })).json();
       assert.equal((await get(`/api/aprovacoes/${aprovacao}`, 'diretoria')).status, 404);
-      // Sem gestor no centro de custo, a função (gestão) vai para o RH (A3).
-      const view = await (await get(`/api/aprovacoes/${aprovacao}`, 'rh')).json();
-      assert.equal(view.etapas[0].aprovador, 'RH (centro de custo sem gestor: 01.002.002.004)');
-      const noReason = await decide(send, get, 'rh', aprovacao, 'reprovar');
+      // Sem gestor no centro de custo, a função (gestão) do pedido do RH vai para o DP (1.1-A1, P-134).
+      const view = await (await get(`/api/aprovacoes/${aprovacao}`, 'dp')).json();
+      assert.equal(view.etapas[0].aprovador, 'DP (centro de custo sem gestor: 01.002.002.004)');
+      const noReason = await decide(send, get, 'dp', aprovacao, 'reprovar');
       assert.equal(noReason.status, 400);
       assert.equal((await noReason.json()).campo, 'motivo');
-      const rejected = await (await decide(send, get, 'rh', aprovacao, 'reprovar', 'Função não confere com o cargo')).json();
+      const rejected = await (await decide(send, get, 'dp', aprovacao, 'reprovar', 'Função não confere com o cargo')).json();
       assert.deepEqual([rejected.situacao, rejected.motivo], ['reprovada', 'Função não confere com o cargo']);
       assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).funcao, 'Função');
     },
@@ -82,7 +83,7 @@ test('B1-TC-041 reprovar exige motivo (400) e não muda nada; quem não tem rela
   );
 });
 
-test('B1-TC-042 desligamento vai ao gestor do centro de custo (registro P-89, aprovado pelo RH); o RH não decide o desligamento', async () => {
+test('B1-TC-042 desligamento (o DP gera) vai ao gestor do centro de custo (registro P-89) e ao RH; os dois aprovam (Q-T1)', async () => {
   await withCollaboratorServer(
     async ({ get, send }) => {
       const candidates = await (await get('/api/gestores-centro-custo/candidatos', 'admin')).json();
@@ -108,10 +109,16 @@ test('B1-TC-042 desligamento vai ao gestor do centro de custo (registro P-89, ap
         [['01.002.002.004', 'gestor.ficticio']],
       );
 
-      const { aprovacao } = await (await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 })).json();
-      assert.equal((await (await get('/api/aprovacoes/decidir', 'rh')).json()).total, 0);
+      // 1.1-A1 (Q-T1): o DP gera o desligamento; o gestor do centro de custo E o RH aprovam.
+      const terminated = await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 });
+      assert.equal(terminated.status, 202);
+      const { aprovacao } = await terminated.json();
+      assert.equal((await (await get('/api/aprovacoes/decidir', 'rh')).json()).total, 1);
       assert.equal((await (await get('/api/aprovacoes/decidir', 'gestor')).json()).total, 1);
-      assert.equal((await decide(send, get, 'gestor', aprovacao, 'aprovar')).status, 200);
+      const half = await decide(send, get, 'gestor', aprovacao, 'aprovar');
+      assert.deepEqual([half.status, (await half.json()).situacao], [200, 'pendente']);
+      assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).situacao, 'ativo'); // só muda na última
+      assert.equal((await decide(send, get, 'rh', aprovacao, 'aprovar')).status, 200);
       assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).situacao, 'desligado');
     },
     { writable: true, queue: true },

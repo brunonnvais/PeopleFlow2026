@@ -99,7 +99,7 @@ async function setup(options = {}) {
 }
 
 /** Envia a carga para conferência; devolve o número do pedido (a fila responde "pendente"). */
-async function submit(ctx, executionId, who = ctx.dp) {
+async function submit(ctx, executionId, who = ctx.rh) {
   try {
     await ctx.engine.submitForReview(who, executionId, 'corr-envio');
   } catch (error) {
@@ -111,18 +111,18 @@ async function submit(ctx, executionId, who = ctx.dp) {
 }
 
 /** Confere todas as linhas exigidas (a amostra, ou todas depois de uma errada). */
-async function checkAll(ctx, executionId, checker = ctx.rh, correct = true) {
+async function checkAll(ctx, executionId, checker = ctx.dp, correct = true) {
   for (const { line } of (await ctx.engine.reviewView(checker, executionId)).lines) {
     await ctx.engine.checkLine(checker, executionId, line, { correct });
   }
 }
 
-async function decide(ctx, requestId, who = ctx.rh, decision = 'approve', reason) {
+async function decide(ctx, requestId, who = ctx.dp, decision = 'approve', reason) {
   const { request } = await ctx.approvals.get(who, requestId);
   return ctx.approvals.decide(who, requestId, { decision, reason, expectedVersion: request.version }, 'corr-decisao');
 }
 
-/** Carga completa: o DP envia, o RH confere a amostra e aprova. */
+/** Carga completa: o RH envia, o DP confere a amostra e aprova (1.1-A1, Q-T1). */
 async function commitLoad(ctx, executionId) {
   const requestId = await submit(ctx, executionId);
   await checkAll(ctx, executionId);
@@ -132,14 +132,14 @@ async function commitLoad(ctx, executionId) {
 
 test('F40-TC-018 "tudo ou nada" é atômico: falha no meio da carga aprovada desfaz linhas e auditoria; a carga segue em conferência', async () => {
   const ctx = await setup({ refuseNthWrite: 3 });
-  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(FIXTURE));
   const requestId = await submit(ctx, executionId);
   await checkAll(ctx, executionId);
   await assert.rejects(decide(ctx, requestId), ChangeNotApprovedError);
   assert.equal((await ctx.store.list()).length, 0);
   assert.equal((await ctx.world.audit.list({ entityType: 'collaborator' })).length, 0);
   assert.equal((await ctx.executions.get(executionId)).status, 'in-review');
-  assert.equal((await ctx.approvals.get(ctx.rh, requestId)).request.status, 'pending');
+  assert.equal((await ctx.approvals.get(ctx.dp, requestId)).request.status, 'pending');
 });
 
 test('F40-TC-019 "tudo ou nada" sem transação não monta (T-04)', async () => {
@@ -158,27 +158,27 @@ test('F40-TC-019 "tudo ou nada" sem transação não monta (T-04)', async () => 
 
 test('F40-TC-020 dois envios simultâneos da mesma prévia: um só pedido; a carga fica em conferência uma vez', async () => {
   const ctx = await setup();
-  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(FIXTURE));
   const results = await Promise.allSettled([submit(ctx, executionId), submit(ctx, executionId)]);
   assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
   assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
-  assert.equal((await ctx.approvals.listForDecision(ctx.rh)).length, 1);
+  assert.equal((await ctx.approvals.listForDecision(ctx.dp)).length, 1);
   assert.equal((await ctx.executions.get(executionId)).status, 'in-review');
 });
 
 test('F40-TC-021 o envio revalida também as linhas "sem mudança" da prévia', async () => {
   const ctx = await setup();
-  const first = await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
+  const first = await ctx.engine.preview(ctx.rh, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
   await commitLoad(ctx, first.executionId);
-  const again = await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
+  const again = await ctx.engine.preview(ctx.rh, source(csv('S-1;10/01/2026;Conferente;CLT;U')));
   assert.equal(again.totals.unchanged, 1);
 
   const [stored] = await ctx.store.list();
   await assert.rejects(
-    ctx.collaborators.update(ctx.dp, stored.id, { jobFunction: 'Supervisor' }, stored.version, 'c2'),
+    ctx.collaborators.update(ctx.rh, stored.id, { jobFunction: 'Supervisor' }, stored.version, 'c2'),
     PendingApprovalError,
   );
-  const [pending] = await ctx.approvals.listForDecision(ctx.rh);
+  const [pending] = await ctx.approvals.listForDecision(ctx.dp);
   await decide(ctx, pending.id);
   await assert.rejects(submit(ctx, again.executionId), { code: 'batch-has-errors' });
   assert.equal((await ctx.store.list())[0].jobFunction, 'Supervisor');
@@ -254,8 +254,8 @@ test('F40-TC-027 nome do arquivo é texto não confiável: sem caminho, sem cont
 });
 
 test('F40-TC-003 arquivo válido: prévia normalizada, colunas ignoradas listadas e NADA gravado', async () => {
-  const { world, store, engine, dp } = await setup();
-  const preview = await engine.preview(dp, source(FIXTURE));
+  const { world, store, engine, rh } = await setup();
+  const preview = await engine.preview(rh, source(FIXTURE));
 
   assert.deepEqual(preview.totals, { lines: 5, toCreate: 5, unchanged: 0, invalid: 0, blankLines: 0 });
   assert.deepEqual(preview.ignoredColumns, ['observação']);
@@ -287,20 +287,20 @@ test('F40-TC-003 arquivo válido: prévia normalizada, colunas ignoradas listada
 });
 
 test('F40-TC-004 colunas obrigatórias faltando: arquivo recusado inteiro, com a lista', async () => {
-  const { engine, dp } = await setup();
-  await assert.rejects(engine.preview(dp, source('matrícula;função\nS-1;Conferente')), (error) => {
+  const { engine, rh } = await setup();
+  await assert.rejects(engine.preview(rh, source('matrícula;função\nS-1;Conferente')), (error) => {
     assert.equal(error.code, 'missing-columns');
     // 1.1-B (P-126): a coluna do regime (vínculo) é opcional.
     assert.deepEqual(error.details.columns, ['cpf', 'empresa', 'nome', 'admissão', 'centro de custo', 'departamento', 'turno']);
     return true;
   });
-  await assert.rejects(engine.preview(dp, source('matrícula;matricula;admissão;função;vínculo\n')), { code: 'duplicate-column' });
+  await assert.rejects(engine.preview(rh, source('matrícula;matricula;admissão;função;vínculo\n')), { code: 'duplicate-column' });
 });
 
 test('F40-TC-005 datas inválidas e obrigatórios vazios: erro por linha e coluna, sem o valor', async () => {
-  const { engine, dp } = await setup();
+  const { engine, rh } = await setup();
   const preview = await engine.preview(
-    dp,
+    rh,
     source(csv('S-1;31/02/2026;Conferente;CLT;U', 'S-2;10/01/2026;;CLT;U', 'S-3;ontem;Conferente;CLT;U')),
   );
   assert.deepEqual(
@@ -319,7 +319,7 @@ test('F40-TC-006 CPF (v2.4): inválido apontado sem o valor; válido, com ou sem
   const ctx = await setup();
   const rest = 'FIC-01;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno';
   const invalid = [HEADER, `123.456.789-00;${rest};S-2;10/01/2026;Conferente;CLT;U`].join('\n');
-  const preview = await ctx.engine.preview(ctx.dp, source(invalid));
+  const preview = await ctx.engine.preview(ctx.rh, source(invalid));
   assert.deepEqual(
     preview.errors.map(({ line, column, code }) => [line, column, code]),
     [[2, 'cpf', 'invalid-cpf']],
@@ -331,14 +331,14 @@ test('F40-TC-006 CPF (v2.4): inválido apontado sem o valor; válido, com ou sem
     `000.000.001-91;${rest};S-1;10/01/2026;Conferente;CLT;U`,
     `00000000272;${rest};S-3;10/01/2026;Conferente;CLT;U`,
   ].join('\n');
-  await commitLoad(ctx, (await ctx.engine.preview(ctx.dp, source(valid))).executionId);
+  await commitLoad(ctx, (await ctx.engine.preview(ctx.rh, source(valid))).executionId);
   assert.deepEqual((await ctx.store.list()).map((stored) => stored.cpf).sort(), ['00000000191', '00000000272']);
 });
 
 test('F40-TC-007 duplicidade no arquivo e linhas repetidas apontadas com as linhas envolvidas', async () => {
-  const { engine, dp } = await setup();
+  const { engine, rh } = await setup();
   const preview = await engine.preview(
-    dp,
+    rh,
     source(
       csv(
         'S-1;10/01/2026;Conferente;CLT;U',
@@ -362,19 +362,19 @@ test('F40-TC-007 duplicidade no arquivo e linhas repetidas apontadas com as linh
 test('F40-TC-009 tudo ou nada (6.8 C3): com qualquer linha errada, a carga não segue e nada é gravado', async () => {
   const ctx = await setup();
   const content = csv('S-1;10/01/2026;Conferente;CLT;U', 'S-2;99/99/2026;Porteiro;CLT;U', 'S-3;10/01/2026;Porteiro;CLT;U');
-  const preview = await ctx.engine.preview(ctx.dp, source(content));
+  const preview = await ctx.engine.preview(ctx.rh, source(content));
   await assert.rejects(submit(ctx, preview.executionId), { code: 'batch-has-errors' });
   assert.equal((await ctx.store.list()).length, 0);
-  assert.equal((await ctx.approvals.listForDecision(ctx.rh)).length, 0);
+  assert.equal((await ctx.approvals.listForDecision(ctx.dp)).length, 0);
 });
 
 test('F40-TC-010 reenviar o mesmo arquivo depois de gravado não duplica: "nada novo para gravar"; a carga gravada não é reenviada', async () => {
   const ctx = await setup();
-  const first = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const first = await ctx.engine.preview(ctx.rh, source(FIXTURE));
   await commitLoad(ctx, first.executionId);
   await assert.rejects(submit(ctx, first.executionId), { code: 'already-committed' });
 
-  const again = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const again = await ctx.engine.preview(ctx.rh, source(FIXTURE));
   assert.equal(again.alreadyCommittedExecutionId, first.executionId);
   assert.deepEqual(again.totals, { lines: 5, toCreate: 0, unchanged: 5, invalid: 0, blankLines: 0 });
   await assert.rejects(submit(ctx, again.executionId), { code: 'nothing-to-create' });
@@ -383,16 +383,16 @@ test('F40-TC-010 reenviar o mesmo arquivo depois de gravado não duplica: "nada 
 
 test('F40-TC-011 registro já existente com dados diferentes: erro; nada é alterado em silêncio', async () => {
   const ctx = await setup();
-  await commitLoad(ctx, (await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Conferente;CLT;U')))).executionId);
-  const changed = await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Supervisor;CLT;U')));
+  await commitLoad(ctx, (await ctx.engine.preview(ctx.rh, source(csv('S-1;10/01/2026;Conferente;CLT;U')))).executionId);
+  const changed = await ctx.engine.preview(ctx.rh, source(csv('S-1;10/01/2026;Supervisor;CLT;U')));
   assert.equal(changed.errors[0].code, 'exists-with-different-data');
   assert.equal((await ctx.store.list())[0].jobFunction, 'Conferente');
 });
 
 test('F40-TC-012 estado mudou entre a prévia e o envio: revalida e não duplica', async () => {
   const ctx = await setup();
-  const a = await ctx.engine.preview(ctx.dp, source(FIXTURE));
-  const b = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const a = await ctx.engine.preview(ctx.rh, source(FIXTURE));
+  const b = await ctx.engine.preview(ctx.rh, source(FIXTURE));
   await commitLoad(ctx, a.executionId);
   await assert.rejects(submit(ctx, b.executionId), { code: 'nothing-to-create' });
   assert.equal((await ctx.store.list()).length, 5);
@@ -400,7 +400,7 @@ test('F40-TC-012 estado mudou entre a prévia e o envio: revalida e não duplica
 
 test('F40-TC-013 trilha: o lote e cada registro passam pelo portão com o id do lote; cada colaborador como "Carga inicial", arquivo e quem aprovou', async () => {
   const ctx = await setup();
-  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(FIXTURE));
   const requestId = await commitLoad(ctx, executionId);
 
   assert.ok(ctx.gateRequests.every((request) => request.batchId === executionId));
@@ -411,7 +411,7 @@ test('F40-TC-013 trilha: o lote e cada registro passam pelo portão com o id do 
   const [batch] = await ctx.world.audit.list({ entityType: 'import-execution' });
   const { companies, sampleSize, checkedBy, fullReview, fileName, fingerprint, ...counts } = batch.after;
   assert.deepEqual(counts, { status: 'committed', layout: COLLABORATOR_LAYOUT.name, lines: 5, created: 5, unchanged: 0, invalid: 0 });
-  assert.deepEqual([fileName, fullReview, checkedBy, sampleSize], ['colaboradores.csv', false, ['rh.ficticio'], 2]);
+  assert.deepEqual([fileName, fullReview, checkedBy, sampleSize], ['colaboradores.csv', false, ['dp.ficticio'], 2]);
   assert.deepEqual(companies, [
     { company: 'FIC-01', total: 3, sample: 1 },
     { company: 'FIC-02', total: 2, sample: 1 },
@@ -423,26 +423,26 @@ test('F40-TC-013 trilha: o lote e cada registro passam pelo portão com o id do 
     assert.equal(entry.context.batchId, executionId);
     assert.deepEqual(
       [entry.context.origin, entry.context.fileName, entry.context.approvalRef, entry.context.approvedBy, entry.context.actorLogin],
-      ['initial-load', 'colaboradores.csv', requestId, 'rh.ficticio', 'dp.ficticio'],
+      ['initial-load', 'colaboradores.csv', requestId, 'dp.ficticio', 'rh.ficticio'],
     );
-    assert.deepEqual(historyItemBase(entry, 'dp.ficticio').cargaInicial, { arquivo: 'colaboradores.csv', origem: 'Dados fictícios' });
+    assert.deepEqual(historyItemBase(entry, 'rh.ficticio').cargaInicial, { arquivo: 'colaboradores.csv', origem: 'Dados fictícios' });
   }
 });
 
-test('F40-TC-015 autorização: DP e RH geram (6.8 C7); os demais não; a prévia é só de quem a gerou', async () => {
+test('F40-TC-015 autorização: só o RH gera (1.1-A1, Q-T1); os demais não; a prévia é só de quem a gerou', async () => {
   const ctx = await setup();
-  for (const key of ['gestor', 'diretoria', 'admin']) {
+  // 1.1-A1 (Q-T1): a carga é importada pelo RH; o DP só aprova o lote.
+  for (const key of ['dp', 'gestor', 'diretoria', 'admin']) {
     await assert.rejects(ctx.engine.preview(ctx.as(key), source(FIXTURE)), AccessDeniedError);
   }
 
-  await ctx.engine.preview(ctx.rh, source(FIXTURE)); // a Ivonilda também gera
-  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
-  await assert.rejects(submit(ctx, executionId, ctx.rh), NotFoundError);
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(FIXTURE));
+  await assert.rejects(submit(ctx, executionId, ctx.as('rh2')), NotFoundError); // outra pessoa do RH
 });
 
 test('F40-TC-016 log técnico só com contagens: sem matrícula, função, CPF ou nome', async () => {
   const ctx = await setup();
-  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(FIXTURE));
   await commitLoad(ctx, executionId);
   const log = ctx.logLines.join('\n');
   assert.equal(ctx.logLines.length, 3); // prévia, envio para conferência, gravação
@@ -454,14 +454,14 @@ test('F40-TC-016 log técnico só com contagens: sem matrícula, função, CPF o
 test('F40-TC-017 política do lote (P-36) só é exigida na GRAVAÇÃO; situação desconhecida e colunas a mais são erros', async () => {
   // Sem política: a prévia funciona e o envio recusa por falta de decisão, sem gravar nada.
   const bare = await setup({ commitPolicy: undefined });
-  const draft = await bare.engine.preview(bare.dp, source(FIXTURE));
+  const draft = await bare.engine.preview(bare.rh, source(FIXTURE));
   assert.equal(draft.totals.toCreate, 5);
   await assert.rejects(submit(bare, draft.executionId), { code: 'policy-required' });
   assert.equal((await bare.store.list()).length, 0);
 
-  const { engine, dp } = await setup();
+  const { engine, rh } = await setup();
   const preview = await engine.preview(
-    dp,
+    rh,
     source(
       [
         `${PAYROLL_HEADER};matrícula;admissão;função;vínculo;situação`,
@@ -510,11 +510,11 @@ test('F40-TC-023 fronteira: o núcleo recebe tabela pelo leitor injetado e não 
     ...base,
     tableReader: { format: 'csv', read: () => ({ header: ['matrícula', 1], records: [], blankLines: [] }) },
   });
-  await assert.rejects(broken.preview(world.identity('dp'), source('qualquer')), /formato inválido/);
+  await assert.rejects(broken.preview(world.identity('rh'), source('qualquer')), /formato inválido/);
 
   // Um leitor de outro formato (ex.: tabela vinda de outra fonte) funciona sem mudar o núcleo, se entregar a mesma tabela.
-  const { engine: csvEngine, dp } = await setup();
-  const viaCsv = await csvEngine.preview(dp, source(FIXTURE));
+  const { engine: csvEngine, rh } = await setup();
+  const viaCsv = await csvEngine.preview(rh, source(FIXTURE));
   assert.equal(viaCsv.totals.lines, 5);
 });
 
@@ -551,30 +551,30 @@ test('F40-TC-024 tabela do leitor: buracos, linhas inválidas/repetidas e linhas
     { header, records: [{ line: 2, values: row }], blankLines: ['x', {}] },
   ];
   for (const table of bad) {
-    await assert.rejects(engineWith(table).preview(world.identity('dp'), source('qualquer')), /formato inválido/);
+    await assert.rejects(engineWith(table).preview(world.identity('rh'), source('qualquer')), /formato inválido/);
   }
 });
 
 test('F40-TC-028 limites: só cabeçalho e linhas em branco → sem dados; acima de 10.000 linhas → recusado com o total', async () => {
-  const { engine, dp } = await setup();
-  await assert.rejects(engine.preview(dp, source(HEADER)), { code: 'no-data-rows' });
-  await assert.rejects(engine.preview(dp, source(`${HEADER}\n\n\n`)), { code: 'no-data-rows' });
+  const { engine, rh } = await setup();
+  await assert.rejects(engine.preview(rh, source(HEADER)), { code: 'no-data-rows' });
+  await assert.rejects(engine.preview(rh, source(`${HEADER}\n\n\n`)), { code: 'no-data-rows' });
   const lines = Array.from({ length: 10_001 }, (_, n) => `FIC-${n};10/01/2026;Conferente;CLT;U`);
-  await assert.rejects(engine.preview(dp, source(csv(...lines))), (error) => {
+  await assert.rejects(engine.preview(rh, source(csv(...lines))), (error) => {
     assert.equal(error.code, 'too-many-rows');
     assert.match(error.message, /10\.001 linhas de dados; o limite é 10\.000/);
     return true;
   });
-  const ok = await engine.preview(dp, source(csv(...lines.slice(0, 10_000))));
+  const ok = await engine.preview(rh, source(csv(...lines.slice(0, 10_000))));
   assert.equal(ok.totals.lines, 10_000);
 });
 
 test('F40-TC-029 R1: chave CPF + empresa repetida no arquivo, inclusive só por maiúsculas na empresa ou pontuação no CPF', async () => {
-  const { engine, dp } = await setup();
+  const { engine, rh } = await setup();
   const line = (cpf, companyCode, registration) =>
     `${cpf};${companyCode};Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;${registration};10/01/2026;Conferente;CLT;U`;
   const preview = await engine.preview(
-    dp,
+    rh,
     source(
       [
         HEADER,
@@ -601,12 +601,12 @@ test('F40-TC-029 R1: chave CPF + empresa repetida no arquivo, inclusive só por 
 
 test('F40-TC-030 contra o banco: igual → AVISO (P-65); só maiúsculas diferentes → erro próprio; coluna ignorada → aviso', async () => {
   const ctx = await setup();
-  const { engine, dp } = ctx;
-  const first = await engine.preview(dp, source(csv('FIC-1;10/01/2026;Conferente;CLT;U', 'FIC-2;10/01/2026;Porteiro;CLT;U')));
+  const { engine, rh } = ctx;
+  const first = await engine.preview(rh, source(csv('FIC-1;10/01/2026;Conferente;CLT;U', 'FIC-2;10/01/2026;Porteiro;CLT;U')));
   await commitLoad(ctx, first.executionId);
 
   const again = await engine.preview(
-    dp,
+    rh,
     source(
       [
         `${HEADER};=cmd`,
@@ -631,16 +631,16 @@ test('F40-TC-030 contra o banco: igual → AVISO (P-65); só maiúsculas diferen
 });
 
 test('F40-TC-031 relatório: só quem gerou a prévia consulta (outra pessoa com a mesma permissão recebe "não encontrado")', async () => {
-  const { world, engine, dp } = await setup();
-  const preview = await engine.preview(dp, source(csv('FIC-1;10/01/2026;Conferente;CLT;U', 'FIC-1;10/01/2026;Conferente;CLT;U')));
-  const report = await engine.report(dp, preview.executionId);
+  const { world, engine, rh } = await setup();
+  const preview = await engine.preview(rh, source(csv('FIC-1;10/01/2026;Conferente;CLT;U', 'FIC-1;10/01/2026;Conferente;CLT;U')));
+  const report = await engine.report(rh, preview.executionId);
   assert.equal(report.fileName, 'colaboradores.csv');
   assert.equal(report.items.length, 2); // as duas linhas idênticas (R1)
-  await world.store.saveUser({ id: 'u-dp-2', active: true, profileIds: [world.profileIds.get('DP')] });
-  await assert.rejects(engine.report({ userId: 'u-dp-2' }, preview.executionId), { code: 'not-found' });
-  await assert.rejects(engine.report(world.identity('rh'), preview.executionId), { code: 'not-found' }); // o RH também gera (C7)
+  await assert.rejects(engine.report(world.identity('rh2'), preview.executionId), { code: 'not-found' });
+  // 1.1-A1 (Q-T1): o DP não gera carga (só aprova o lote), como o Gestor: sem a permissão, negado.
+  await assert.rejects(engine.report(world.identity('dp'), preview.executionId), (error) => error instanceof AccessDeniedError);
   await assert.rejects(engine.report(world.identity('gestor'), preview.executionId), (error) => error instanceof AccessDeniedError);
-  await assert.rejects(engine.report(dp, 'nao-existe'), { code: 'not-found' });
+  await assert.rejects(engine.report(rh, 'nao-existe'), { code: 'not-found' });
 });
 
 test('F40-TC-032 nome de coluna: sem maiúsculas e acentos; "_", espaço, ponto e hífen iguais; "de/da/do" podem faltar', () => {
@@ -656,7 +656,7 @@ test('F40-TC-032 nome de coluna: sem maiúsculas e acentos; "_", espaço, ponto 
 });
 
 test('B3-TC-010 Excel com as regras do CSV: número do Excel na data, CPF numérico, fórmula pelo valor; mesclagem e fórmula sem valor = erro', async () => {
-  const { engine, dp } = await setup();
+  const { engine, rh } = await setup();
   const header = [
     'cpf',
     'código da empresa',
@@ -688,7 +688,7 @@ test('B3-TC-010 Excel com as regras do CSV: número do Excel na data, CPF numér
     ],
     { merges: ['B6:B7'] },
   );
-  const preview = await engine.preview(dp, source(new Uint8Array(bytes), { format: 'xlsx', fileName: 'colaboradores.xlsx' }));
+  const preview = await engine.preview(rh, source(new Uint8Array(bytes), { format: 'xlsx', fileName: 'colaboradores.xlsx' }));
   assert.equal(preview.totals.toCreate, 3);
   assert.deepEqual(
     preview.report.map((item) => [item.line, item.column, item.code]),
@@ -719,9 +719,9 @@ const twoCompanies = () =>
 
 test('B4-TC-001 amostra (C5; P-100): 20% das linhas novas EM CADA EMPRESA, arredondado para cima, sorteada no envio', async () => {
   const ctx = await setup({ pickIndex: () => 0 }); // sorteio determinístico: sempre o primeiro que sobra
-  const { executionId } = await ctx.engine.preview(ctx.dp, source(twoCompanies()));
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(twoCompanies()));
   await submit(ctx, executionId);
-  const view = await ctx.engine.reviewView(ctx.rh, executionId);
+  const view = await ctx.engine.reviewView(ctx.dp, executionId);
   assert.deepEqual(view.companies, [
     { company: 'FIC-01', total: 7, sample: 2 },
     { company: 'FIC-02', total: 3, sample: 1 },
@@ -740,62 +740,65 @@ test('B4-TC-001 amostra (C5; P-100): 20% das linhas novas EM CADA EMPRESA, arred
 
 test('B4-TC-002 quem gerou não confere nem aprova (C7; D51): acompanha a conferência; quem não tem "Importador × aprovar" não vê', async () => {
   const ctx = await setup();
-  const { executionId } = await ctx.engine.preview(ctx.dp, source(FIXTURE));
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(FIXTURE));
   const requestId = await submit(ctx, executionId);
-  const own = await ctx.engine.reviewView(ctx.dp, executionId);
+  const own = await ctx.engine.reviewView(ctx.rh, executionId);
   assert.deepEqual([own.isGenerator, own.canCheck], [true, false]);
-  await assert.rejects(ctx.engine.checkLine(ctx.dp, executionId, own.lines[0].line, { correct: true }), AccessDeniedError);
-  await assert.rejects(ctx.approvals.decide(ctx.dp, requestId, { decision: 'approve', expectedVersion: 1 }, 'c'), AccessDeniedError);
+  await assert.rejects(ctx.engine.checkLine(ctx.rh, executionId, own.lines[0].line, { correct: true }), AccessDeniedError);
+  await assert.rejects(ctx.approvals.decide(ctx.rh, requestId, { decision: 'approve', expectedVersion: 1 }, 'c'), AccessDeniedError);
   await assert.rejects(ctx.engine.reviewView(ctx.as('gestor'), executionId), NotFoundError);
   await assert.rejects(ctx.engine.checkLine(ctx.as('gestor'), executionId, own.lines[0].line, { correct: true }), AccessDeniedError);
 });
 
 test('B4-TC-003 aprovar antes de conferir a amostra inteira é recusado; nada é gravado e o pedido continua pendente', async () => {
   const ctx = await setup({ pickIndex: () => 0 });
-  const { executionId } = await ctx.engine.preview(ctx.dp, source(twoCompanies()));
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(twoCompanies()));
   const requestId = await submit(ctx, executionId);
-  await ctx.engine.checkLine(ctx.rh, executionId, 2, { correct: true });
+  await ctx.engine.checkLine(ctx.dp, executionId, 2, { correct: true });
   await assert.rejects(decide(ctx, requestId), {
     code: 'review-incomplete',
     message: 'Falta conferir 2 linhas da amostra antes de aprovar.',
   });
-  await assert.rejects(ctx.engine.checkLine(ctx.rh, executionId, 4, { correct: true }), { code: 'line-not-required' });
+  await assert.rejects(ctx.engine.checkLine(ctx.dp, executionId, 4, { correct: true }), { code: 'line-not-required' });
   assert.equal((await ctx.store.list()).length, 0);
-  assert.equal((await ctx.approvals.get(ctx.rh, requestId)).request.status, 'pending');
-  const view = await ctx.engine.reviewView(ctx.rh, executionId);
+  assert.equal((await ctx.approvals.get(ctx.dp, requestId)).request.status, 'pending');
+  const view = await ctx.engine.reviewView(ctx.dp, executionId);
   assert.deepEqual(view.lines[0].check, {
     line: 2,
     correct: true,
-    by: ctx.rh.userId,
-    byLogin: 'rh.ficticio',
+    by: ctx.dp.userId,
+    byLogin: 'dp.ficticio',
     at: fixedClock().toISOString(),
   });
 });
 
 test('B4-TC-004 linha errada na amostra obriga a conferir todas; "errada" não volta; com erro não aprova; reprovar libera reenviar', async () => {
   const ctx = await setup({ pickIndex: () => 0 });
-  const { executionId } = await ctx.engine.preview(ctx.dp, source(twoCompanies()));
+  const { executionId } = await ctx.engine.preview(ctx.rh, source(twoCompanies()));
   const requestId = await submit(ctx, executionId);
-  await ctx.engine.checkLine(ctx.rh, executionId, 3, { correct: false });
-  const view = await ctx.engine.reviewView(ctx.rh, executionId);
+  await ctx.engine.checkLine(ctx.dp, executionId, 3, { correct: false });
+  const view = await ctx.engine.reviewView(ctx.dp, executionId);
   assert.equal(view.full, true);
   assert.deepEqual(view.totals, { toCreate: 10, required: 10, checked: 1, wrong: 1 });
-  await assert.rejects(ctx.engine.checkLine(ctx.rh, executionId, 3, { correct: true }), { code: 'wrong-is-final' });
-  await checkAll(ctx, executionId, ctx.rh, true).catch(() => {}); // a linha 3 continua errada (as demais ficam corretas)
+  await assert.rejects(ctx.engine.checkLine(ctx.dp, executionId, 3, { correct: true }), { code: 'wrong-is-final' });
+  await checkAll(ctx, executionId, ctx.dp, true).catch(() => {}); // a linha 3 continua errada (as demais ficam corretas)
   await assert.rejects(decide(ctx, requestId), { code: 'review-has-wrong-lines' });
   assert.equal((await ctx.store.list()).length, 0);
 
-  await decide(ctx, requestId, ctx.rh, 'reject', 'Linha 3 diferente do PDF.');
+  await decide(ctx, requestId, ctx.dp, 'reject', 'Linha 3 diferente do PDF.');
   assert.equal((await ctx.executions.get(executionId)).status, 'rejected');
-  const again = await ctx.engine.preview(ctx.dp, source(twoCompanies()));
+  const again = await ctx.engine.preview(ctx.rh, source(twoCompanies()));
   assert.ok(await submit(ctx, again.executionId)); // o mesmo arquivo pode ser enviado de novo (outra carga)
 });
 
-test('B4-TC-005 e o contrário (C7): o RH gera e o DP confere e aprova; gravado como "Carga inicial" aprovada pelo DP', async () => {
+// 1.1-A1 (Q-T1): não há mais "o contrário" (C7) — o DP não gera a carga e o RH não aprova o lote.
+test('B4-TC-005 só o RH gera e só o DP confere e aprova (Q-T1); gravado como "Carga inicial" aprovada pelo DP', async () => {
   const ctx = await setup();
+  await assert.rejects(ctx.engine.preview(ctx.dp, source(FIXTURE)), AccessDeniedError);
   const { executionId } = await ctx.engine.preview(ctx.rh, source(FIXTURE));
   const requestId = await submit(ctx, executionId, ctx.rh);
   await assert.rejects(ctx.engine.checkLine(ctx.rh, executionId, 2, { correct: true }), AccessDeniedError);
+  await assert.rejects(ctx.engine.checkLine(ctx.as('rh2'), executionId, 2, { correct: true }), AccessDeniedError); // outra pessoa do RH
   await checkAll(ctx, executionId, ctx.dp);
   await decide(ctx, requestId, ctx.dp);
   assert.equal((await ctx.store.list()).length, 5);
@@ -807,7 +810,7 @@ test('B4-TC-005 e o contrário (C7): o RH gera e o DP confere e aprova; gravado 
 
 test('B10-TC-001 (P-110) admissão em data futura: aviso na prévia, sem bloquear a carga', async () => {
   const ctx = await setup();
-  const preview = await ctx.engine.preview(ctx.dp, source(csv('S-1;10/01/2026;Conferente;CLT;U', 'S-2;10/01/2099;Porteiro;CLT;U')));
+  const preview = await ctx.engine.preview(ctx.rh, source(csv('S-1;10/01/2026;Conferente;CLT;U', 'S-2;10/01/2099;Porteiro;CLT;U')));
   assert.equal(preview.totals.toCreate, 2);
   assert.deepEqual(
     preview.report.map((item) => [item.line, item.kind, item.code, item.column]),
