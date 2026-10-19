@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 47 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 50 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    47, // organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C
+    50, // cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
@@ -62,6 +62,8 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'imports:approve',
     'imports:create',
     'imports:view',
+    'job-titles:export', // 1.1-F8 (P-131)
+    'job-titles:view',
     'org-chart:view', // 1.1-D (G10)
     'regime-tags:export',
     'regime-tags:view',
@@ -90,6 +92,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'cost-center-managers', action: 'edit' }, // já tinha (1.1-C, P-127)
       { module: 'cost-center-managers', action: 'export' }, // já tinha (QA da C)
       { module: 'org-chart', action: 'view' }, // já tinha (1.1-D, G10)
+      ...['view', 'edit', 'export'].map((action) => ({ module: 'job-titles', action })), // já tinha (1.1-F8, P-131)
       ...['view', 'create', 'approve'].map((action) => ({ module: 'imports', action })), // já tinha (b4, 6.8 C7)
       { module: 'companies', action: 'view' }, // já tinha (b8, P-107)
       { module: 'cost-centers', action: 'view' }, // já tinha (1.1-A, P-124)
@@ -244,6 +247,8 @@ test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × 
     { module: 'cost-center-managers', action: 'view' }, // 1.1-C (P-127)
     { module: 'cost-center-managers', action: 'export' }, // QA da C
     { module: 'org-chart', action: 'view' }, // 1.1-D (G10)
+    { module: 'job-titles', action: 'view' }, // 1.1-F8 (P-131)
+    { module: 'job-titles', action: 'export' },
     { module: 'salary', action: 'view' },
   ];
   const result = await service(world).saveMatrix(admin, dp, dpGrants, 1, 'c2');

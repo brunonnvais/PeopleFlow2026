@@ -97,6 +97,11 @@ export const ROUTES = Object.freeze([
     page: 'hrRecordDetail',
     section: '/cadastros-rh',
   },
+  // 1.1-F8 (02): cargos e salários. "novo" vem antes do id.
+  { path: '/cargos', title: 'Cargos e salários', page: 'jobTitles', permission: 'job-titles:view' },
+  { path: '/cargos/novo', title: 'Novo cargo', page: 'jobTitleNew', section: '/cargos' },
+  { pattern: new RegExp(`^/cargos/${ID}/editar$`), title: 'Alterar cargo', page: 'jobTitleEdit', section: '/cargos' },
+  { pattern: new RegExp(`^/cargos/${ID}$`), title: 'Cargo', page: 'jobTitleDetail', section: '/cargos' },
   // 1.1-D (01; G10): organograma, visível a todos os grupos (o detalhe segue a permissão, no servidor).
   { path: '/organograma', title: 'Organograma', page: 'orgChart', permission: 'org-chart:view' },
   // 1.1-A: cópia somente leitura dos centros de custo do ERP e o registro das sincronizações (ADMIN, 7.1).

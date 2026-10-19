@@ -88,7 +88,7 @@ test.describe('ADMIN administra grupos', () => {
     expected.get(page).push('status of 400');
     await page.getByRole('link', { name: 'Grupos de usuários' }).click();
     await expect(page).toHaveTitle('Grupos de usuários · PeopleFlow');
-    await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(6); // 6 grupos oficiais (b6: sem COLABORADOR)
+    await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(7); // 6 oficiais (b6: sem COLABORADOR) + o de teste de salário (F8-g)
     await page.getByRole('link', { name: 'Novo grupo' }).click();
     await page.getByRole('button', { name: 'Criar grupo' }).click();
     const summary = page.locator('.pf-form-errors');
@@ -106,7 +106,7 @@ test.describe('ADMIN administra grupos', () => {
     await page.reload();
     await page.getByRole('link', { name: 'Abrir o grupo' }).click();
     await expect(page.locator('.pf-details')).toContainText('Criado na aplicação');
-    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(47); // + centros de custo (1.1-A), cadastros do RH (1.1-B), gestores × exportar (QA da C) e organograma (1.1-D)
+    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(50); // + centros de custo (1.1-A), cadastros do RH (1.1-B), gestores × exportar (QA da C), organograma (1.1-D) e cargos (1.1-F8)
     await expect(page.locator('.pf-matrix input:checked')).toHaveCount(0);
     await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro');
     await expect(page.locator('.pf-history-item').first()).toContainText('aprovada por e2e.rh');

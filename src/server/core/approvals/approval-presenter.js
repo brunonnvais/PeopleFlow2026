@@ -8,6 +8,7 @@ import { STATUS_LABELS } from './approval-service.js';
 import { LEGAL_BASES } from '../lgpd/lgpd-catalog.js';
 import { HR_REGISTER_MODULES } from '../hr-registers/hr-register-definitions.js';
 import { presentHrChanges } from '../hr-registers/hr-register-history.js';
+import { JOB_TITLE_MODULE, presentJobTitleChanges } from '../job-titles/job-title-definitions.js';
 
 export const OPERATION_LABELS = Object.freeze({
   create: 'Cadastro',
@@ -137,6 +138,8 @@ export function presentChanges(request, viewer = {}) {
 
   // 1.1-B: cadastros do RH (retratos já legíveis: nomes, datas, abrangência).
   if (HR_REGISTER_MODULES.includes(request.module)) return presentHrChanges(before, after);
+  // 1.1-F8: o salário praticado só para quem tem "Salário × ver"; os demais leem "valor restrito".
+  if (request.module === JOB_TITLE_MODULE) return presentJobTitleChanges(before, after, { canSeeSalary: viewer.canSeeSalary === true });
 
   if (request.module === 'parameters') {
     const changes = [];

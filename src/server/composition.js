@@ -53,6 +53,8 @@ import { createCostCenterSync } from './core/cost-centers/cost-center-sync.js';
 import { createCostCenterService } from './core/cost-centers/cost-center-service.js';
 import { createCostCenterRoutes } from './http/cost-center-routes.js';
 import { createOrgChartRoutes } from './http/org-chart-routes.js';
+import { createJobTitleRoutes } from './http/job-title-routes.js';
+import { createJobTitleService, jobTitleExecutor } from './core/job-titles/job-title-service.js';
 import { createOrgChartService } from './core/org-chart/org-chart-service.js';
 import { createFictitiousOrgChartSource } from './adapters/org-chart/fictitious-org-chart-source.js';
 import { createParameterService, parameterExecutor } from './core/parameters/parameter-service.js';
@@ -304,6 +306,19 @@ export function composeApp({ prisma, logger, config }) {
     transaction: context.transaction,
   });
   approvals.registerExecutor('parameters', parameterExecutor(parameterService));
+  // 1.1-F8 (02): cargos e salários, na tabela genérica dos cadastros do RH; o salário só com "Salário × ver" e cada
+  // visualização na trilha de acesso a dado restrito (P-105).
+  const jobTitleService = createJobTitleService({
+    store: hrRecordStore,
+    authorizer,
+    gate,
+    audit,
+    auditReader: createPrismaAuditStore(context),
+    transaction: context.transaction,
+    restrictedAccess,
+    currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
+  });
+  approvals.registerExecutor('job-titles', jobTitleExecutor(jobTitleService));
   // 1.1-D (01): árvore do organograma. A hierarquia vem de uma fonte trocável (PF_ORG_SOURCE; por enquanto só a fictícia,
   // até a P-78); nome, função e regime vêm do cadastro; o nível de corte é o parâmetro da G6.
   const orgChartService = createOrgChartService({
@@ -371,6 +386,7 @@ export function composeApp({ prisma, logger, config }) {
       createCompanyRoutes({ companyService, authorizer, logger }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createOrgChartRoutes({ orgChartService, logger }),
+      createJobTitleRoutes({ jobTitleService, logger }),
       createCostCenterRoutes({
         costCenterService,
         authorizer,

@@ -40,7 +40,7 @@ function cell(value, column) {
   }
 
   if (column.type === 'number') {
-    return String(value);
+    return column.money ? Number(value).toFixed(2).replace('.', ',') : String(value);
   }
 
   if (column.type === 'datetime') {

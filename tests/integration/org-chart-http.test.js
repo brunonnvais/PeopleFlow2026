@@ -85,7 +85,10 @@ test('D-TC-050 MySQL: árvore sobre o cadastro (nomes até o corte 4, grupos aba
   assert.equal(sent.status, 202);
   const { aprovacao } = await sent.json();
   const pending = await (await call(rh, 'GET', '/api/organograma')).json();
-  assert.deepEqual([pending.nivelCorte, pending.pendenteCorte.aprovacao, pending.pendenteCorte.pedidoPor], [4, aprovacao, 'rh.ficticio']);
+  assert.deepEqual(
+    [pending.nivelCorte, pending.pendenteCorte.aprovacao, pending.pendenteCorte.pedidoPor, pending.pendenteCorte.valor],
+    [4, aprovacao, 'rh.ficticio', 3],
+  );
   assert.equal((await approve(rh, aprovacao)).status, 403); // quem pediu não aprova
   assert.equal((await approve(await login('rh2.ficticio'), aprovacao)).status, 200);
 

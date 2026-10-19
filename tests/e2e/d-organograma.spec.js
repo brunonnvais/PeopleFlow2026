@@ -43,7 +43,7 @@ test('1. aberta até o corte (até coordenador): nome e numeração; legenda por
   await expect(page.getByText('Estrutura de demonstração:')).toBeVisible();
   await expect(page.getByText('Até o nível 4, a caixa mostra o nome.')).toBeVisible();
   const legend = page.getByRole('list', { name: 'Cor por nível' });
-  await expect(legend.getByRole('listitem')).toHaveText(['Presidência', 'Diretoria', 'Gerência', 'Coordenação', 'Nível 5', 'Nível 6']);
+  await expect(legend.getByRole('listitem')).toHaveText(['Presidência', 'Diretoria', 'Gerência', 'Coordenação', 'Nível 5 ou mais']); // QA da D
   await expect(boxNamed(page, 'Pessoa Fictícia 001')).toContainText('1');
   await expect(boxNamed(page, 'Pessoa Fictícia 008')).toContainText('1.1.1.1');
   await expect(boxNamed(page, 'Pessoa Fictícia 008')).toBeVisible();
@@ -103,8 +103,8 @@ test('5. o RH pede o corte 3 (aguardando aprovação); outro RH aprova; a coorde
   await expect(page.locator('.pf-flash')).toHaveText(
     'Enviado para aprovação (outra pessoa do RH aprova). O nível de corte só muda depois de aprovado.',
   );
-  const note = page.locator('.pf-note', { hasText: 'Aguardando aprovação de outro nível de corte' });
-  await expect(note).toContainText('por e2e.rh');
+  const note = page.locator('.pf-note', { hasText: 'Aguardando aprovação do nível de corte 3' });
+  await expect(note).toContainText(/Aguardando aprovação do nível de corte 3 \(pedido de \d{2}\/\d{2} por e2e\.rh\)/); // QA da D
   await expect(page.getByLabel('Nível de corte da liderança')).toHaveCount(0);
 
   const other = await openSession(browser, 'e2e.rh2', testInfo.project.use.baseURL);

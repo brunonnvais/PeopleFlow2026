@@ -49,10 +49,13 @@ export function historyItemBase(entry, who) {
  *           viewPermission: { module: string, action: string }, exists: (id: string) => Promise<boolean>,
  *           present: (entry: object, who: string, viewer: object) => object,
  *           viewerContext?: (identity: object) => Promise<object>,
- *           allowWithoutAudit?: (identity: object) => Promise<boolean> }} deps
+ *           allowWithoutAudit?: (identity: object) => Promise<boolean>,
+ *           canSeeSensitive?: (identity: object) => Promise<boolean> }} deps
  *   currentLoginOf: só para entradas antigas, gravadas antes do login no contexto (mostra "(login atual)").
  *   viewerContext: o que esta identidade pode ver na apresentação (ex.: CPF sem máscara), calculado uma vez por página.
  *   allowWithoutAudit: quem pode ver o histórico SEM "Auditoria × ver" (1.1-B, P-125: quem mantém os cadastros do RH).
+ *   canSeeSensitive: quem vê os campos sensíveis sem máscara (padrão: "valores sensíveis da auditoria × ver", P-48; 1.1-F8:
+ *     o salário do cargo, para quem tem "Salário × ver").
  */
 export function createEntityHistoryService({
   audit,
@@ -64,6 +67,7 @@ export function createEntityHistoryService({
   present,
   viewerContext = async () => ({}),
   allowWithoutAudit = async () => false,
+  canSeeSensitive: sensitiveViewer = null,
 }) {
   async function who(entry, cache) {
     if (entry.context?.actorLogin) return entry.context.actorLogin;
@@ -86,14 +90,16 @@ export function createEntityHistoryService({
         throw new NotFoundError();
       }
 
-      const canSeeSensitive = await authorizer.can(identity, 'audit-sensitive', 'view');
+      const canSeeSensitive = sensitiveViewer ? await sensitiveViewer(identity) : await authorizer.can(identity, 'audit-sensitive', 'view');
       const offset = (page - 1) * HISTORY_PAGE_SIZE;
       const { total, entries } = await audit.listPage({ entityType, entityId: id, offset, limit: HISTORY_PAGE_SIZE });
       const cache = new Map();
       const viewer = await viewerContext(identity);
       const itens = [];
       for (const entry of entries) {
-        itens.push(present(projectAuditEntry(entry, { canSeeSensitive }), await who(entry, cache), viewer));
+        // O registro sem máscara vai junto só para saber O QUE mudou (dois valores mascarados parecem iguais); a tela mostra o
+        // projetado.
+        itens.push(present(projectAuditEntry(entry, { canSeeSensitive }), await who(entry, cache), viewer, entry));
       }
 
       return { itens, total, temMais: offset + entries.length < total, pagina: page };

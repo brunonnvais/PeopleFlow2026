@@ -54,7 +54,12 @@ export function createOrgChartRoutes({ orgChartService, logger = { info() {}, er
       podeAlterarCorte: result.canChangeCut,
       podeAbrir: result.canOpen,
       pendenteCorte: result.pending
-        ? { aprovacao: result.pending.requestId, pedidoEm: result.pending.requestedAt, pedidoPor: result.pending.requestedByLogin }
+        ? {
+            aprovacao: result.pending.requestId,
+            pedidoEm: result.pending.requestedAt,
+            pedidoPor: result.pending.requestedByLogin,
+            valor: result.pending.requestedValue,
+          }
         : null,
       niveis: result.levels.map((item) => ({ nivel: item.level, rotulo: item.label })),
       raizes: result.roots,

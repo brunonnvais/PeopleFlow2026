@@ -71,7 +71,18 @@ export default async function globalSetup() {
 
     // 1.1-B (P-125): o pedido do RH nos cadastros do RH é aprovado por OUTRA pessoa do RH.
     ids.RH2 = randomUUID();
-    await access.saveUser({ id: ids.RH2, active: true, profileIds: [profileIds.get('RH')] });
+    // 1.1-F8 (F8-g): o e2e.rh2 também está no grupo de TESTE com "Salário × ver" (o seed oficial não dá salário a ninguém, S6).
+    const salaryGroup = randomUUID();
+    await access.insertProfile({
+      id: salaryGroup,
+      systemKey: null,
+      code: 'SALARIO_TESTE',
+      name: 'Ver salário (teste)',
+      active: true,
+      version: 1,
+    });
+    await access.addGrant({ profileId: salaryGroup, module: 'salary', action: 'view' });
+    await access.saveUser({ id: ids.RH2, active: true, profileIds: [profileIds.get('RH'), salaryGroup] });
     await credentials.setCredentials(ids.RH2, 'e2e.rh2', hash);
 
     process.env.PF_E2E_LOGIN = 'e2e.dp';

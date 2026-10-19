@@ -55,14 +55,14 @@ const sessionCookie = (response) =>
     .find((cookie) => cookie.startsWith('__Host-pf_session='))
     ?.split(';')[0];
 
-test('DEV-USERS-TC-001 o seed é idempotente: 6 grupos oficiais e 7 usuários (dois do RH, P-125), cada um com um grupo', async () => {
+test('DEV-USERS-TC-001 o seed é idempotente: 6 grupos oficiais + o grupo de teste de salário (F8-g) e 7 usuários (dois do RH, P-125); o rh2 também no de salário', async () => {
   const [profiles] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM profiles');
   const [users] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM users');
   const [links] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM user_profiles');
-  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [6, 7, 7]);
+  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [7, 7, 8]);
 });
 
-for (const { login, profile } of FICTITIOUS_USERS) {
+for (const { login, profile, extraGroups = [] } of FICTITIOUS_USERS) {
   test(`DEV-USERS-TC-002 ${login}: login, perfil ${profile} em /api/usuarios/me, logout e sessão encerrada`, async () => {
     const loginResponse = await fetch(`${base}/api/login`, {
       method: 'POST',
@@ -79,13 +79,14 @@ for (const { login, profile } of FICTITIOUS_USERS) {
     assert.equal(body.login, login);
     assert.deepEqual(
       body.profiles.map((item) => item.code),
-      [profile],
+      [profile, ...extraGroups],
     );
     assert.equal(JSON.stringify(body).includes(password), false, 'a senha nunca volta na resposta');
     // P-51 (provisória): ADMIN, RH e DP veem a lista; DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) também. P-56: só o DP exporta.
     const viewers = ['ADMIN', 'RH', 'DP', 'DIRETORIA', 'GESTOR_AREA'];
     assert.equal(body.permissions.includes('collaborators:view'), viewers.includes(profile), 'ver colaboradores');
-    assert.equal(body.permissions.includes('salary:view'), false, 'ninguém vê salário no seed (S6)');
+    // S6: nenhum grupo OFICIAL tem salário; só o grupo de TESTE do rh2 (F8-g, desenvolvimento e teste).
+    assert.equal(body.permissions.includes('salary:view'), extraGroups.includes('SALARIO_TESTE'), 'ver salário');
     assert.equal(body.permissions.includes('collaborators:export'), profile === 'DP', 'exportar colaboradores');
 
     const logout = await fetch(`${base}/api/logout`, { method: 'POST', headers: { cookie, origin: base } });
@@ -123,7 +124,16 @@ test('DEV-USERS-TC-003 banco anterior ao b6: o seed cria DIRETORIA e GESTOR DE �
 
     const profiles = await access.listProfiles();
     const byCode = Object.fromEntries(profiles.map((profile) => [profile.code, profile]));
-    assert.deepEqual(Object.keys(byCode).sort(), ['ADMIN', 'COLABORADOR', 'DIRETORIA', 'DP', 'GESTOR', 'GESTOR_AREA', 'RH']);
+    assert.deepEqual(Object.keys(byCode).sort(), [
+      'ADMIN',
+      'COLABORADOR',
+      'DIRETORIA',
+      'DP',
+      'GESTOR',
+      'GESTOR_AREA',
+      'RH',
+      'SALARIO_TESTE',
+    ]);
     assert.deepEqual([byCode.COLABORADOR.active, byCode.COLABORADOR.id], [false, ids.COLABORADOR]); // inativado, não apagado
     assert.equal((await access.getUser(oldUser)).active, false);
     assert.equal(byCode.DIRETORIA.active, true);

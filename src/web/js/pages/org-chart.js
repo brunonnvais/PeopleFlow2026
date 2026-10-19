@@ -119,7 +119,7 @@ export function orgChartPage({ navigate, takeFlash }) {
     if (data.pendenteCorte) {
       const pending = data.pendenteCorte;
       return el('p', { class: 'pf-note', role: 'note' }, [
-        `Aguardando aprovação de outro nível de corte (pedido de ${formatDay(pending.pedidoEm)} por ${pending.pedidoPor ?? '—'}). `,
+        `Aguardando aprovação do nível de corte ${pending.valor ?? '—'} (pedido de ${formatDay(pending.pedidoEm)} por ${pending.pedidoPor ?? '—'}). `,
         el('a', { href: `/aprovacoes/${encodeURIComponent(pending.aprovacao)}`, 'data-link': '' }, ['Ver o pedido']),
       ]);
     }

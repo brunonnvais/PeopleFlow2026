@@ -61,7 +61,7 @@ test('D-TC-001 até o corte (4, até coordenador): nome, função e numeração 
   assert.deepEqual([vacant.tipo, vacant.nome, vacant.funcao, vacant.colaborador], ['vaga', null, 'Gerente (fictício)', null]);
   assert.deepEqual(
     tree.levels.map((item) => item.label),
-    ['Presidência', 'Diretoria', 'Gerência', 'Coordenação', 'Nível 5', 'Nível 6'],
+    ['Presidência', 'Diretoria', 'Gerência', 'Coordenação', 'Nível 5 ou mais'], // QA da D
   );
 });
 

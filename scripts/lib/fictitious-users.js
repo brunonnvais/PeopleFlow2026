@@ -7,12 +7,19 @@ export const FICTITIOUS_USERS = Object.freeze([
   Object.freeze({ login: 'admin.ficticio', profile: 'ADMIN' }),
   Object.freeze({ login: 'rh.ficticio', profile: 'RH' }),
   // 1.1-B (P-125): alteração nos cadastros do RH é aprovada por OUTRA pessoa do RH — sem um segundo RH, nada seria aprovado.
-  Object.freeze({ login: 'rh2.ficticio', profile: 'RH' }),
+  // 1.1-F8 (F8-g): o rh2 também está no grupo de TESTE com "Salário × ver" — o QA vê o salário com ele e o esconde com o rh.
+  Object.freeze({ login: 'rh2.ficticio', profile: 'RH', extraGroups: Object.freeze(['SALARIO_TESTE']) }),
   Object.freeze({ login: 'dp.ficticio', profile: 'DP' }),
   Object.freeze({ login: 'gestor.ficticio', profile: 'GESTOR' }),
   Object.freeze({ login: 'diretoria.ficticio', profile: 'DIRETORIA' }),
   Object.freeze({ login: 'gestor-area.ficticio', profile: 'GESTOR_AREA' }),
 ]);
+
+/**
+ * 1.1-F8 (F8-g) — Grupo de TESTE (não oficial, só desenvolvimento/teste) com "Salário × ver". O seed oficial continua sem
+ * nenhum grupo com salário (S6: os membros reais são definidos pelo Tadeu). Não administra grupos (P-87).
+ */
+export const FICTITIOUS_SALARY_GROUP = Object.freeze({ code: 'SALARIO_TESTE', name: 'Ver salário (teste)' });
 
 /** Usuários fictícios retirados (o grupo deles saiu, P-88): inativados, nunca apagados. */
 export const RETIRED_FICTITIOUS_LOGINS = Object.freeze(['colaborador.ficticio']);
@@ -48,6 +55,13 @@ export async function seedFictitiousUsers({ access, credentials, password, newId
     }
   }
 
+  if (!(await access.listProfiles()).some((profile) => profile.code === FICTITIOUS_SALARY_GROUP.code)) {
+    const id = newId();
+    await access.insertProfile({ id, systemKey: null, ...FICTITIOUS_SALARY_GROUP, active: true, version: 1 });
+    await access.addGrant({ profileId: id, module: 'salary', action: 'view' });
+    log(`Grupo de teste criado: ${FICTITIOUS_SALARY_GROUP.code} (Salário × ver).`);
+  }
+
   const profiles = await access.listProfiles();
   const profileIdByCode = new Map(profiles.map((profile) => [profile.code, profile.id]));
   // Perfil oficial pela identidade técnica (systemKey), nunca pelo código visível.
@@ -63,10 +77,11 @@ export async function seedFictitiousUsers({ access, credentials, password, newId
     }
   }
 
-  for (const { login, profile } of FICTITIOUS_USERS) {
+  for (const { login, profile, extraGroups = [] } of FICTITIOUS_USERS) {
     const existing = await credentials.findByLogin(login);
     const userId = existing?.userId ?? newId();
-    await access.saveUser({ id: userId, active: true, profileIds: [profileIdByCode.get(profile)] });
+    const profileIds = [profileIdByCode.get(profile), ...extraGroups.map((code) => profileIdByCode.get(code))];
+    await access.saveUser({ id: userId, active: true, profileIds });
     await credentials.setCredentials(userId, login, passwordHash);
     log(`${existing ? 'Atualizado' : 'Criado'}: ${login} (${profile})`);
   }

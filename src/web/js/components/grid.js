@@ -31,6 +31,7 @@ function display(column, value) {
   if (column.tipo === 'data') return formatDate(value);
   if (column.tipo === 'datahora') return formatDateTime(value);
   if (column.tipo === 'lista') return column.opcoes.find((option) => option.valor === value)?.rotulo ?? value;
+  if (column.moeda) return Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); // 1.1-F8
   return String(value);
 }
 

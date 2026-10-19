@@ -15,7 +15,11 @@ export const CUT_LOCK_KEY = `parameter:${ORG_CHART_CUT_LEVEL}`;
 
 /** Rótulos da legenda de cor por nível (G7), pelo padrão do plano de contas da G6. */
 export const LEVEL_LABELS = Object.freeze(['Presidência', 'Diretoria', 'Gerência', 'Coordenação']);
-const levelLabel = (level) => LEVEL_LABELS[level - 1] ?? `Nível ${level}`;
+/** QA da D: do nível 5 em diante, uma entrada só na legenda (a cor é a mesma). */
+const legendOf = (depth) => [
+  ...LEVEL_LABELS.slice(0, Math.min(depth, LEVEL_LABELS.length)).map((label, index) => ({ level: index + 1, label })),
+  ...(depth > LEVEL_LABELS.length ? [{ level: LEVEL_LABELS.length + 1, label: `Nível ${LEVEL_LABELS.length + 1} ou mais` }] : []),
+];
 
 /**
  * @param {{ source: { positions(): Promise<Array<{ key: string, parentKey: string|null, registration: string|null,
@@ -139,8 +143,16 @@ export function createOrgChartService({ source, collaborators, authorizer, cutLe
         cutVersion: cut.version,
         canChangeCut,
         canOpen,
-        pending: pending ? { requestId: pending.id, requestedAt: pending.requestedAt, requestedByLogin: pending.requestedByLogin } : null,
-        levels: Array.from({ length: depth }, (_, index) => ({ level: index + 1, label: levelLabel(index + 1) })),
+        // QA da D: o pedido pendente diz qual nível foi pedido.
+        pending: pending
+          ? {
+              requestId: pending.id,
+              requestedAt: pending.requestedAt,
+              requestedByLogin: pending.requestedByLogin,
+              requestedValue: pending.after?.value ?? null,
+            }
+          : null,
+        levels: legendOf(depth),
         roots,
       };
     },

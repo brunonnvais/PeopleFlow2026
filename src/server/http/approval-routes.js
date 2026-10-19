@@ -15,6 +15,7 @@ import { CPF_PERMISSION } from '../core/collaborators/collaborator-grid.js';
 import { presentChanges, presentSteps, statusLabel, OPERATION_LABELS } from '../core/approvals/approval-presenter.js';
 import { formatDateTime } from '../core/audit/entity-history.js';
 import { sendCsv } from './csv-response.js';
+import { JOB_TITLE_MODULE, SALARY_PERMISSION, salaryShownIn } from '../core/job-titles/job-title-definitions.js';
 import { sendApprovalOutcome } from './approval-responses.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -128,7 +129,10 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
 
   async function detailBody(identity, id) {
     const { request, canDecide, isRequester } = await approvals.get(identity, id);
-    const viewer = { canSeeCpf: await authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action) };
+    const viewer = {
+      canSeeCpf: await authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action),
+      canSeeSalary: await authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action), // 1.1-F8
+    };
     return {
       id: request.id,
       oQue: request.label,
@@ -159,6 +163,18 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
     if (cpfShown) {
       await restrictedAccess.record(identity, {
         data: 'cpf',
+        where: 'Pedido de aprovação',
+        entityId: id,
+        label: body.oQue,
+        count: 1,
+        correlationId: response.locals.correlationId,
+      });
+    }
+
+    // 1.1-F8: pedido de cargo com o salário à vista (só para quem vê salário) — trilha de acesso (P-105).
+    if (body.modulo === JOB_TITLE_MODULE && salaryShownIn(body.mudancas)) {
+      await restrictedAccess.record(identity, {
+        data: 'salary',
         where: 'Pedido de aprovação',
         entityId: id,
         label: body.oQue,

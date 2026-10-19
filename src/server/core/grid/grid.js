@@ -76,6 +76,7 @@ export function defineGrid({ id, columns, defaultSort }) {
       digitsOnly: column.digitsOnly === true,
       nowrap: column.nowrap === true,
       secondary: column.secondary === true, // QA do b8: some em telas médias (a coluna Ações fixa não cobre outras)
+      money: type === 'number' && column.money === true, // 1.1-F8: valor em reais (R$ 4.500,00 na tela; 4500,00 no CSV)
       options: type === 'list' ? Object.freeze(column.options.map((option) => Object.freeze({ ...option }))) : undefined,
       requires: column.requires ? Object.freeze({ ...column.requires }) : undefined,
     });
