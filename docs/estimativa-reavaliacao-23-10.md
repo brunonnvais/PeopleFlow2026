@@ -48,8 +48,9 @@ Horas no cenário principal (escala × 0,183). "Condicional" = só entra se a de
 | r1 | Dois ajustes pequenos do teste do organograma (cores da legenda e texto do pedido do nível de corte) | 0,5 – 1 | — |
 | r2 | Instalar a homologação na máquina do TI e conferir item a item (o roteiro já existe) | 1,5 – 2,9 | **Máquina do TI até 27/10** |
 | r3 | Ligar o envio de e-mail ao serviço do TI (hoje os e-mails ficam numa caixa de teste) | 1,5 – 2,9 | **Serviço de e-mail do TI até 29/10** |
+| r3b | **Plano B sem e-mail:** comando no servidor para criar o acesso de quem testa (Meire, Ivonilda e a outra pessoa do RH), com senha provisória gravada num arquivo e entregue em mãos, e troca obrigatória no 1º acesso. **Hoje esse comando não existe:** o servidor só cria o primeiro administrador | 0,7 – 1,5 | Decisão da P-130 (o comando passa pela dupla checagem ou é exceção, como o do primeiro administrador). Só é preciso se o e-mail do TI não estiver ligado até 29/10 |
 | r4 | *Condicional:* trocar nomes e CPFs na carga, se o teste for com dados embaralhados | 1,5 – 2,9 | **P-112 até 27/10** |
-| | **Subtotal** | **3,5 – 6,8 h** (com r4: 5,0 – 9,7 h) | |
+| | **Subtotal** | **4,2 – 8,3 h** (com r4: 5,7 – 11,2 h) | |
 
 ### Teste da Ivonilda (RH) — 05/11
 
@@ -76,13 +77,13 @@ Bruno, 30 h/semana (6 h por dia útil), a partir de 19/10 (segunda), sem o feria
 
 | Precisa estar pronto até | Dias úteis desde 19/10 | Horas disponíveis | O que falta (acumulado, mínimo – máximo, com os condicionais) | Cabe? |
 |---|---|---|---|---|
-| 03/11 (véspera do teste da Meire) | 11 | 66 h | 3,5 – 9,7 h | **Sim, com folga** |
-| 04/11 (véspera do teste da Ivonilda) | 12 | 72 h | 7,2 – 19,9 h | **Sim, com folga** |
-| 06/11 (véspera do teste de 09/11) | 14 | 84 h | 23,4 – 49,1 h | **Sim** |
-| 11/11 (véspera do aceite; inclui corrigir o que os testes apontarem) | 17 | 102 h | 23,4 – 49,1 h + correções | **Sim, com cerca de 50 h para correções** |
+| 03/11 (véspera do teste da Meire) | 11 | 66 h | 4,2 – 11,2 h | **Sim, com folga** |
+| 04/11 (véspera do teste da Ivonilda) | 12 | 72 h | 7,9 – 21,4 h | **Sim, com folga** |
+| 06/11 (véspera do teste de 09/11) | 14 | 84 h | 24,1 – 50,6 h | **Sim** |
+| 11/11 (véspera do aceite; inclui corrigir o que os testes apontarem) | 17 | 102 h | 24,1 – 50,6 h + correções | **Sim, com cerca de 50 h para correções** |
 
 Em 16/10, a conta era 65 – 124 h para a Onda 1 contra 114 h disponíveis, ou seja, apertada no caso máximo. Agora o caso
-máximo do que falta (49 h) é menos da metade das horas que restam.
+máximo do que falta (51 h) é cerca da metade das horas que restam.
 
 ## 4. Riscos
 
@@ -91,7 +92,7 @@ máximo do que falta (49 h) é menos da metade das horas que restam.
 | **P-112** — teste de 04/11 com dados reais ou embaralhados | Sem resposta, nenhum dado real é carregado: o teste da Meire acontece com dados fictícios | **27/10** | Tadeu |
 | **Retenção dos dados da IA** (completa o registro LGPD) | Sem ela, nenhum dado real entra, mesmo com a P-112 respondida | **27/10** | Tadeu (encarregado) |
 | **TI** — máquina da homologação | Sem ela, não há onde rodar com dados reais (rodar no computador do Bruno não é recomendado): os testes de 04/11 e 05/11 acontecem com dados fictícios | **27/10** | TI |
-| **TI** — serviço de e-mail | Sem ele, ninguém recebe o link e a senha provisória: o Bruno entrega as senhas em mãos ou o teste usa usuários de teste | **29/10** | TI |
+| **TI** — serviço de e-mail | Sem ele, criar usuário pela tela responde "indisponível" (de propósito) e ninguém recebe o link e a senha provisória. **Sem o plano B (r3b), o teste de 04/11 não começa:** a Meire e a pessoa do RH não conseguem entrar. Com o plano B, o Bruno cria os acessos no servidor, entrega as senhas provisórias em mãos (nunca por chat ou WhatsApp), a troca no 1º acesso continua obrigatória e o "Esqueci a senha" não é testado | **29/10** (decidir o plano B até 27/10, para dar tempo de fazer o r3b) | TI; P-130: Bruno e Tadeu |
 | **P-115** — nível Júnior/Pleno/Sênior no cadastro de cargos | Sem resposta, Cargos e salários começa em 24/10 com a assunção "um cargo por linha, nível opcional, sem regra"; se a resposta vier diferente depois, há retrabalho de 1 a 3 h | **24/10** | Tadeu, com o RH |
 | **P-78** — quem é o aprovador padrão e de onde vem a hierarquia | Sem resposta, o organograma de 09/11 mostra a estrutura de demonstração, e a Central de aprovações não tem como montar a matriz de aprovadores: a parte de aprovação do teste de 09/11 fica para o reteste de 10 e 11/11 ou depois do aceite | **30/10** | Tadeu |
 | **D26** — API dos centros de custo da Alessandra | Sem ela, o teste de 05/11 usa o simulador com centros de custo de teste | **23/10** | Alessandra |
@@ -101,7 +102,7 @@ máximo do que falta (49 h) é menos da metade das horas que restam.
 ## 5. Pedidos para a reunião de 23/10
 
 1. **Tadeu:** responder a P-112 e a retenção dos dados até 27/10, e a P-78 até 30/10.
-2. **TI:** confirmar a máquina da homologação até 27/10 e o serviço de e-mail até 29/10.
+2. **TI:** confirmar a máquina da homologação até 27/10 e o serviço de e-mail até 29/10. Se o e-mail não tiver data firme, decidir a P-130 até 27/10 para o plano B ficar pronto antes de 04/11.
 3. **Alessandra:** confirmar a API dos centros de custo (D26) em 23/10.
 4. **RH:** responder a P-115 até 24/10, ou confirmar que o Bruno começa com a assunção.
 5. **Decisão:** se a P-78 não vier até 30/10, aceitar que a parte de aprovação (Central, emenda e procuração) do teste de
