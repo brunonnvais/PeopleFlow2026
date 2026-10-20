@@ -40,6 +40,7 @@ export default defineConfig({
       PF_LOG_LEVEL: 'warn',
       // 1.1-A5 (P-112): o E2E nunca embaralha, mesmo que o .env de desenvolvimento tenha a chave.
       PF_SCRAMBLE_KEY: '',
+      PF_SMTP_HOST: '', // 1.1-A7: o E2E usa a caixa de saída, nunca o SMTP do .env de desenvolvimento (Mailpit)
     },
   },
 });

@@ -53,7 +53,38 @@ export function loadConfig(env = process.env) {
   const costCenterSource = parseCostCenterSource(environment, env.PF_CC_SOURCE);
   const orgChartSource = parseOrgChartSource(environment, env.PF_ORG_SOURCE);
   const scrambleKey = parseScrambleKey(environment, env.PF_SCRAMBLE_KEY);
-  return Object.freeze({ environment, port, database, auth, trustProxy, version, costCenterSource, orgChartSource, scrambleKey });
+  const smtp = parseSmtp(environment, env);
+  return Object.freeze({ environment, port, database, auth, trustProxy, version, costCenterSource, orgChartSource, scrambleKey, smtp });
+}
+
+const SMTP_SECURITY = Object.freeze(['tls', 'starttls', 'none']);
+
+/**
+ * 1.1-A7 (D53): SMTP do TI pelas variáveis de ambiente (A7-1). Sem PF_SMTP_HOST, não há envio real (desenvolvimento e teste
+ * usam a caixa de saída; homologação e produção respondem 503 até o TI). Incompleta ou inválida: o servidor não sobe, e a
+ * mensagem diz a variável, nunca o valor da senha. "none" (sem cifra) só fora da homologação e da produção.
+ * [DECISÃO TÉCNICA DE SEGURANÇA]
+ */
+function parseSmtp(environment, env) {
+  const host = (env.PF_SMTP_HOST ?? '').trim();
+  if (host === '') return null;
+  const security = (env.PF_SMTP_SECURITY ?? '').trim().toLowerCase();
+  if (!SMTP_SECURITY.includes(security)) throw new Error('PF_SMTP_SECURITY deve ser tls, starttls ou none.');
+  if (security === 'none' && (environment === 'homologacao' || environment === 'production')) {
+    throw new Error('PF_SMTP_SECURITY=none (sem cifra) não é permitido na homologação nem em produção: use tls ou starttls.');
+  }
+
+  const port = parsePort(env.PF_SMTP_PORT ?? '', 'PF_SMTP_PORT');
+  const user = (env.PF_SMTP_USER ?? '').trim() || null;
+  const password = env.PF_SMTP_PASSWORD ?? '';
+  if ((user === null) !== (password === '')) throw new Error('PF_SMTP_USER e PF_SMTP_PASSWORD vão juntos (os dois ou nenhum).');
+  const from = (env.PF_SMTP_FROM ?? '').trim();
+  const address = '[^\\s@<>,"]+@[^\\s@<>,"]+\\.[^\\s@<>,"]+';
+  if (!new RegExp(`^(?:[^<>,"@]+ <${address}>|${address})$`).test(from)) {
+    throw new Error('PF_SMTP_FROM deve ser o remetente (ex.: PeopleFlow <peopleflow@empresa.com.br>).');
+  }
+
+  return Object.freeze({ host, port, security, user, password: user ? password : null, from });
 }
 
 /**

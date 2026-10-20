@@ -24,7 +24,7 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
 | T4 | **Regra de firewall**: entrada **só na TCP 8443**, só da rede interna (perfil de domínio/privado). Nada para 5090 nem 3311 | 27/10 | Só o proxy HTTPS fica visível na rede | Idem |
 | T5 | **Instalação**: Docker Desktop (ou MySQL 8.4 como serviço), Node.js 24 LTS, Git, Nginx para Windows e PM2 (`npm i -g pm2`); **conta de serviço** para rodar o PM2 | 27/10 | Executar o sistema | Idem |
 | T6 | **Destino da cópia de segurança** (pasta de rede ou sistema de backup da casa), com guarda de 14 dias | 27/10 | Cópia diária cifrada | **Sem dado real** enquanto não houver cópia e restauração testada |
-| T7 | **Serviço de e-mail** (D53): servidor SMTP (ou API da casa), porta, usuário técnico, remetente (ex.: `peopleflow@...`) e se exige TLS | **29/10** | Senha provisória, "esqueci a senha" e criação dos logins de quem testa | Sem e-mail, criar usuário responde 503: **só as duas pessoas iniciais (Tadeu e Douglas) entram**. O adaptador de envio é feito quando o TI disser o tipo de serviço |
+| T7 | **Serviço de e-mail** (D53): servidor SMTP (ou API da casa), porta, usuário técnico, remetente (ex.: `peopleflow@...`) e se exige TLS (**com cifra: TLS ou STARTTLS**; relay sem cifra exige decisão, V-7; certificado da autoridade interna: V-6) | **29/10** | Senha provisória, "esqueci a senha" e criação dos logins de quem testa | Sem e-mail, criar usuário responde 503: **só as duas pessoas iniciais (Tadeu e Douglas) entram**. O adaptador de envio é feito quando o TI disser o tipo de serviço |
 | T8 | Como o código chega à máquina: **remoto Git da casa** (Azure DevOps, GitHub da empresa) **ou** cópia por arquivo (`git bundle`) | 27/10 | Atualizar a versão de forma rastreável | Cópia por arquivo |
 | T9 | **Quem administra a máquina** (console, RDP/SSH): nomes, para o registro da seção 11 | 27/10 | Saber quem pode ver o banco e o `.env` | Bruno não sobe a homologação sem essa lista |
 
@@ -53,6 +53,14 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
      ao salário reais. Sem a chave, a homologação recusa a carga e a checagem do eSocial com dado real ("Dados reais só
      entram embaralhados nos testes (P-112)…").
    - Gerar cada valor com o comando do próprio modelo. Não existe `PF_DEV_USERS_PASSWORD` na homologação.
+   - **E-mail do TI (1.1-A7, T7, em 29/10):** `PF_SMTP_HOST`, `PF_SMTP_PORT`, `PF_SMTP_SECURITY` (`tls` ou `starttls`;
+     `none` é recusado), `PF_SMTP_USER`/`PF_SMTP_PASSWORD` (se o TI exigir; os dois juntos) e `PF_SMTP_FROM`. É **só
+     configuração**: reiniciar o servidor (`pm2 restart`). Configuração errada = o servidor não sobe e diz qual variável
+     (nunca o valor da senha). Conferir: criar um usuário de teste do Bruno pela tela; aprovado, o e-mail chega e, em
+     **Usuários › E-mails de acesso**, aparece "Entregue". Se ficar "Aguardando"/"Falhou", o motivo é o código do erro do
+     SMTP (ex.: ESOCKET, EAUTH): conferir com o TI. O texto do e-mail sai do banco depois da entrega.
+     Certificado do SMTP da autoridade interna: `NODE_EXTRA_CA_CERTS` com a raiz interna (V-6), nunca desligar a conferência.
+     Se o TI só tiver relay sem cifra (porta 25), parar e falar com o Bruno (V-7).
 3. **Proteger o `.env`** (o equivalente a permissão 600: só o dono lê e escreve):
    - Windows: `icacls .env /inheritance:r /grant:r "<conta-de-serviço>:(R,W)" "<Bruno>:(R,W)"`. Conferir com
      `icacls .env`: só essas duas contas podem aparecer.

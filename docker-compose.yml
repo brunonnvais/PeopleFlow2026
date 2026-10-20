@@ -29,5 +29,16 @@ services:
       timeout: 5s
       retries: 30
 
+  # 1.1-A7: servidor de e-mail FICTÍCIO para o desenvolvimento (Mailpit). Só em 127.0.0.1: SMTP 1025 e tela http://127.0.0.1:8025.
+  # Com PF_SMTP_HOST=127.0.0.1, PF_SMTP_PORT=1025, PF_SMTP_SECURITY=none no .env, os e-mails do dev aparecem na tela dele.
+  # Nunca na homologação nem em produção (lá é o SMTP do TI, com tls/starttls). Sobe com: docker compose up -d mailpit
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    container_name: peopleflow-v21-mailpit
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+    restart: unless-stopped
+
 volumes:
   pf21-mysql-data:

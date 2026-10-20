@@ -42,6 +42,15 @@ const runCostCenterSync = (options) =>
 runCostCenterSync({ startup: true });
 setInterval(() => runCostCenterSync(), 60 * 60 * 1000).unref();
 
+// 1.1-A7 (U-4): entrega dos e-mails pendentes ao iniciar e a cada 30 s (as tentativas esperam o próprio prazo). Sem SMTP
+// configurado, não há entregador. Falha não derruba o servidor (fica no log, sem o conteúdo).
+if (app.locals.emailDelivery) {
+  const runEmailDelivery = () =>
+    app.locals.emailDelivery.deliverDue().catch((error) => logger.error('E-mail: falha na rodada de entrega.', { error }));
+  runEmailDelivery();
+  setInterval(runEmailDelivery, 30 * 1000).unref();
+}
+
 const shutdown = (signal) => {
   logger.info('Encerrando.', { signal });
   server.close(async () => {

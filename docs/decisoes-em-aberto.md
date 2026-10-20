@@ -404,3 +404,15 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | U-3 | **Um reenvio por usuário a cada 1 minuto** (controle em memória: vale para um processo só, como a homologação; reinicia com o servidor) | [DECISÃO TÉCNICA DE SEGURANÇA] |
 | U-4 | **Para a A7:** o envio real de e-mail tem de sair **depois** do commit (caixa de saída gravada na transação e entregue em seguida); senão um e-mail pode sair com uma senha que não foi gravada. O reenvio já grava tudo numa transação | [DECISÃO TÉCNICA] (revisão da A8; entra no plano da A7) |
 | U-5 | **Provisória do comando inicial vencida antes do e-mail do TI:** sem reenvio e sem segunda execução do comando. Mitigação no roteiro de subida (rodar só quando Tadeu e Douglas fizerem o primeiro acesso no mesmo dia). Sem caminho técnico de recuperação hoje | **Decidida (Bruno, 20/10):** o comando inicial ganha `--renovar <e-mail> --arquivo <arquivo novo>` — renova a provisória (24 h, arquivo novo) de uma das duas pessoas criadas por ele, só se ela ainda não fez o 1º acesso; recusa quem já tem senha definitiva; trilha sem a senha (exceção U-1); não cria usuário nem muda grupos. Implementada no primeiro commit da A7 |
+
+## V. Entrega 1.1-A7 (20/10/2026) — envio de e-mail pelo SMTP do TI
+
+| # | Registro | Situação |
+|---|---|---|
+| V-1 | **Envio pelo SMTP configurado por variáveis de ambiente**; em 29/10 os dados do TI entram só como configuração (roteiro de subida, seção 2) | Decisão do Bruno (20/10) |
+| V-2 | **Entrega depois do commit (U-4):** caixa de saída gravada na transação; entregador depois; 5 tentativas (1, 2, 4, 8 min); texto apagado depois da entrega ou da 5ª falha | [DECISÃO TÉCNICA] |
+| V-3 | **Biblioteca `nodemailer` 10.0.15** (fixada; `npm audit` sem alertas) e **Mailpit v1.21.8** como servidor fictício do desenvolvimento | [DECISÃO TÉCNICA] |
+| V-4 | **Um processo só** na entrega (como a homologação); a vaga de cada e-mail é condicional, então um segundo processo não duplica o envio | [ASSUNÇÃO TÉCNICA TEMPORÁRIA] |
+| V-5 | **Texto do e-mail no banco enquanto pendente:** a senha provisória e o link ficam na caixa de saída só até a entrega (segundos, ou até 15 min com as tentativas) e aparecem em cópias de segurança e logs binários desse intervalo; entregue, esgotado ou substituído, o texto é apagado | [DECISÃO TÉCNICA DE SEGURANÇA] — risco aceito, registrado na revisão |
+| V-6 | **Certificado do SMTP do TI emitido pela autoridade interna da empresa:** confiar com `NODE_EXTRA_CA_CERTS=<arquivo da raiz interna>` no ambiente do PM2; **nunca** desligar a conferência do certificado | [DECISÃO TÉCNICA DE SEGURANÇA] |
+| V-7 | **E se o TI só tiver um relay SMTP sem cifra (porta 25, rede interna)?** Hoje a homologação recusa `PF_SMTP_SECURITY=none` | **[EM ABERTO] — perguntar ao TI junto com a T7** (se for o caso, decidir com o Bruno; não é só configuração) |

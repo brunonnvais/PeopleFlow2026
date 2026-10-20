@@ -31,13 +31,79 @@ export function createMemoryResetTokenStore() {
 }
 
 /** Caixa de saída (também implementa o envio de e-mail de desenvolvimento/teste). */
-export function createMemoryOutbox({ clock = () => new Date(), newId = randomUUID } = {}) {
+export function createMemoryOutbox({ clock = () => new Date(), newId = randomUUID, deliver = false } = {}) {
   const messages = new Map();
+  const update = (id, fromStatus, change) => {
+    const message = messages.get(id);
+    if (message && message.status === fromStatus) messages.set(id, { ...message, ...change });
+  };
   return Object.freeze({
     ...transactional([messages]),
     async send({ to, subject, text, kind }) {
       const id = newId();
-      messages.set(id, { id, sentAt: clock().toISOString(), to, subject, text, kind });
+      const now = clock();
+      messages.set(id, {
+        id,
+        sentAt: now.toISOString(),
+        to,
+        subject,
+        text,
+        kind,
+        status: deliver ? 'pending' : 'stored',
+        attempts: 0,
+        nextAttemptAt: deliver ? now.toISOString() : null,
+        deliveredAt: null,
+        lastError: null,
+      });
+    },
+    async claimDue(now, limit) {
+      const due = [...messages.values()]
+        .filter((message) => message.status === 'pending' && message.nextAttemptAt <= now.toISOString())
+        .slice(0, limit);
+      for (const message of due) update(message.id, 'pending', { status: 'sending', nextAttemptAt: now.toISOString() });
+      return due.map(({ id, to, subject, text, kind, attempts }) => ({ id, to, subject, text, kind, attempts }));
+    },
+    async markSent(id, at, attempts) {
+      update(id, 'sending', { status: 'sent', deliveredAt: at.toISOString(), attempts, text: '', lastError: null, nextAttemptAt: null });
+    },
+    async markRetry(id, { attempts, lastError, nextAttemptAt }) {
+      update(id, 'sending', { status: 'pending', attempts, lastError, nextAttemptAt: nextAttemptAt.toISOString() });
+    },
+    async markFailed(id, { attempts, lastError }) {
+      update(id, 'sending', { status: 'failed', attempts, lastError, text: '', nextAttemptAt: null });
+    },
+    async releaseStale(before) {
+      let count = 0;
+      for (const message of messages.values()) {
+        if (message.status === 'sending' && message.nextAttemptAt < before.toISOString()) {
+          update(message.id, 'sending', { status: 'pending', attempts: message.attempts + 1 });
+          count += 1;
+        }
+      }
+
+      return count;
+    },
+    async supersede(to, kinds) {
+      for (const message of messages.values()) {
+        if (message.to === to && kinds.includes(message.kind))
+          update(message.id, 'pending', { status: 'superseded', text: '', nextAttemptAt: null });
+      }
+    },
+    async recent(limit = 50) {
+      return [...messages.values()]
+        .filter((message) => message.status !== 'stored')
+        .reverse()
+        .slice(0, limit)
+        .map(({ id, sentAt, to, kind, status, attempts, deliveredAt, lastError }) => ({
+          id,
+          createdAt: sentAt,
+          to,
+          kind,
+          status,
+          attempts,
+          deliveredAt,
+          lastError,
+        }));
     },
     /** Mais recentes primeiro. */
     async list() {

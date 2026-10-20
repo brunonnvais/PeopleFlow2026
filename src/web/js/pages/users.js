@@ -32,7 +32,63 @@ export function usersPage({ user }) {
           ['Visualizar', el('span', { class: 'pf-visually-hidden' }, [` ${item.email}`])],
         ),
     }),
+    ...(can(user, 'users:edit') ? [emailStatusSection()] : []),
   ];
+}
+
+const formatDateTime = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+
+/**
+ * 1.1-A7 (A7-6): situação dos últimos e-mails de acesso (aguardando, entregue, falhou), sem o texto. Sem o SMTP configurado a
+ * API responde 404 e o quadro não aparece. Quem não recebeu: "Reenviar e-mail de acesso" no usuário (A8).
+ */
+function emailStatusSection() {
+  const section = el('section', { class: 'pf-block', 'aria-labelledby': 'pf-emails-titulo', hidden: '' });
+  requestJson('GET', '/api/usuarios/emails').then(({ status, body }) => {
+    if (status !== 200 || body.disponivel !== true) return; // sem SMTP configurado ou sem permissão: nada a mostrar
+    const columns = [
+      ['Quando', (row) => formatDateTime(row.quando)],
+      ['Para', (row) => row.para],
+      ['Tipo', (row) => row.tipo],
+      ['Situação', (row) => row.situacao],
+      ['Tentativas', (row) => String(row.tentativas)],
+      ['Motivo da falha', (row) => row.motivo ?? '—'],
+    ];
+    const table = el('table', { class: 'pf-grid-table' }, [
+      el('caption', { class: 'pf-visually-hidden' }, ['Últimos e-mails enviados pelo PeopleFlow.']),
+      el('thead', {}, [
+        el(
+          'tr',
+          {},
+          columns.map(([label]) => el('th', { scope: 'col' }, [label])),
+        ),
+      ]),
+      el(
+        'tbody',
+        {},
+        body.itens.map((row) =>
+          el(
+            'tr',
+            {},
+            columns.map(([label, value], index) =>
+              el('td', { 'data-label': label, class: index === 0 ? 'pf-grid-principal' : '' }, [value(row)]),
+            ),
+          ),
+        ),
+      ),
+    ]);
+    section.replaceChildren(
+      el('h2', { id: 'pf-emails-titulo' }, ['E-mails de acesso']),
+      el('p', { class: 'pf-muted' }, [
+        'Os últimos envios (sem o texto do e-mail). "Falhou" depois de 5 tentativas: confira o endereço e use "Reenviar e-mail de acesso" no usuário.',
+      ]),
+      body.itens.length === 0
+        ? stateView('empty', 'Nenhum e-mail enviado ainda.')
+        : el('section', { class: 'pf-grid' }, [el('div', { class: 'pf-grid-table-wrap' }, [table])]),
+    );
+    section.hidden = false;
+  });
+  return section;
 }
 
 /**

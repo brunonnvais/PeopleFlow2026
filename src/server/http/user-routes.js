@@ -6,6 +6,7 @@
 // - PUT  /api/usuarios/:id/situacao { ativo }             inativar/reativar (vira pedido: 202)
 // - PUT  /api/usuarios/:id/colaborador { colaborador }    vínculo ao cadastro (id da lista; null tira) — vira pedido
 // - POST /api/usuarios/:id/reenviar-acesso                 1.1-A8: reenvia o e-mail de acesso com senha provisória nova (direto, com trilha)
+// - GET  /api/usuarios/emails                              1.1-A7: situação dos últimos e-mails (sem o texto); disponivel=false sem SMTP
 // - GET  /api/dev/caixa-de-saida                          e-mails "enviados" (dev/teste; ADMIN)
 // - GET  /api/dev/relogio  |  PUT /api/dev/relogio { dias }    data simulada das regras de senha (dev/teste; ADMIN)
 import express from 'express';
@@ -36,7 +37,7 @@ const toApiColumn = (column) => ({
  *           devTools?: { outbox: { list(): Promise<object[]> }, getOffsetDays(): number, setOffsetDays(days: number): void }|null }} deps
  *   devTools: só em desenvolvimento/teste; nos demais ambientes as rotas /api/dev/* não existem (404).
  */
-export function createUserRoutes({ userService, authorizer, logger, devTools = null }) {
+export function createUserRoutes({ userService, authorizer, logger, devTools = null, emailStatus = null }) {
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
     if (error instanceof UnsupportedMediaError) {
@@ -162,6 +163,37 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
     sendJson(response, 200, { semMudanca: true });
   }
 
+  const STATUS_LABELS = Object.freeze({
+    pending: 'Aguardando',
+    sending: 'Enviando',
+    sent: 'Entregue',
+    failed: 'Falhou',
+    superseded: 'Substituído',
+  });
+  const KIND_LABELS = Object.freeze({ acesso: 'Acesso', 'reenvio-acesso': 'Reenvio do acesso', 'redefinir-senha': 'Esqueci a senha' });
+
+  async function emails(_request, response) {
+    if (!emailStatus) {
+      sendJson(response, 200, { disponivel: false, itens: [] }); // sem SMTP configurado (D53): o quadro não aparece
+      return;
+    }
+
+    const rows = await emailStatus();
+    sendJson(response, 200, {
+      disponivel: true,
+      itens: rows.map((row) => ({
+        id: row.id,
+        quando: row.createdAt,
+        para: row.to,
+        tipo: KIND_LABELS[row.kind] ?? row.kind,
+        situacao: STATUS_LABELS[row.status] ?? row.status,
+        tentativas: row.attempts,
+        entregueEm: row.deliveredAt,
+        motivo: row.lastError,
+      })),
+    });
+  }
+
   async function outbox(_request, response) {
     const messages = await devTools.outbox.list();
     sendJson(response, 200, {
@@ -203,6 +235,7 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
     if (path === '/api/usuarios')
       return read ? [list, null, 'users', 'view'] : method === 'POST' ? [create, null, 'users', 'create'] : null;
     if (path === '/api/usuarios/grupos') return read ? [groups, null, 'users', 'create'] : null;
+    if (path === '/api/usuarios/emails') return read ? [emails, null, 'users', 'edit'] : null; // 1.1-A7
     const parts = path.split('/'); // ['', 'api', 'usuarios', id, sub?]
     if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'usuarios' || !ID_PATTERN.test(parts[3])) return null;
     if (parts[3] === 'me') return null; // /api/usuarios/me é do login

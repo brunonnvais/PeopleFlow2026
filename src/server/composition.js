@@ -50,6 +50,8 @@ import { createUserDirectory } from './user-directory.js';
 import { createAccountService } from './core/auth/account-service.js';
 import { createUserAdminService, userAdminExecutor } from './core/users/user-admin-service.js';
 import { createPrismaOutbox, createPrismaResetTokenStore } from './adapters/prisma/prisma-account-stores.js';
+import { createEmailDelivery } from './core/email/email-delivery.js';
+import { createSmtpTransport } from './adapters/email/smtp-transport.js';
 import { createUserRoutes } from './http/user-routes.js';
 import { createPrismaCostCenterStore } from './adapters/prisma/prisma-cost-center-store.js';
 import { createSimulatedCostCenterSource } from './adapters/cost-centers/simulated-cost-center-source.js';
@@ -217,8 +219,23 @@ export function composeApp({ prisma, logger, config }) {
   const devMode = DIRECT_GATE_ENVIRONMENTS.includes(config.environment);
   let offsetDays = 0;
   const passwordClock = devMode ? () => new Date(Date.now() + offsetDays * 86_400_000) : () => new Date();
-  // D53: o envio de e-mail do TI entra depois; em desenvolvimento/teste, a caixa de saída no banco faz o papel dele.
-  const outbox = devMode ? createPrismaOutbox(context) : null;
+  // D53: em desenvolvimento/teste sem SMTP, a caixa de saída no banco faz o papel do e-mail. 1.1-A7 (U-4): com o SMTP
+  // configurado (PF_SMTP_*), o e-mail é gravado como pendente na transação de quem envia e entregue DEPOIS do commit.
+  const smtp = config.smtp ?? null;
+  const outboxStore = smtp || devMode ? createPrismaOutbox(context, { deliver: Boolean(smtp), root: prisma }) : null;
+  const emailDelivery = smtp
+    ? createEmailDelivery({ outbox: outboxStore, transport: createSmtpTransport(smtp), from: smtp.from, logger })
+    : null;
+  const outbox = outboxStore
+    ? {
+        async send(message) {
+          await outboxStore.send(message);
+          emailDelivery?.soon(); // a rodada periódica pega o que a transação ainda não confirmou
+        },
+        list: () => outboxStore.list(),
+        supersede: (to, kinds) => outboxStore.supersede(to, kinds),
+      }
+    : null;
   const appOrigin = config.auth.publicOrigin ?? `http://localhost:${config.port ?? 5080}`;
   const accountService = createAccountService({
     credentials,
@@ -441,6 +458,7 @@ export function composeApp({ prisma, logger, config }) {
         userService,
         authorizer,
         logger,
+        emailStatus: emailDelivery ? () => outboxStore.recent(50) : null, // 1.1-A7 (A7-6): sem o texto
         devTools: devMode
           ? {
               outbox,
@@ -472,6 +490,7 @@ export function composeApp({ prisma, logger, config }) {
     },
   });
   app.locals.retentionJob = retentionJob;
+  app.locals.emailDelivery = emailDelivery; // 1.1-A7: rodada periódica no index.js (null sem SMTP)
   app.locals.costCenterSync = costCenterSync;
   return app;
 }

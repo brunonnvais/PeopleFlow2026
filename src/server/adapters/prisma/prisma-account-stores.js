@@ -30,11 +30,104 @@ export function createPrismaResetTokenStore({ db }) {
   });
 }
 
-/** Caixa de saída de e-mails (desenvolvimento/teste): grava a mensagem em vez de enviar. */
-export function createPrismaOutbox({ db }, { clock = () => new Date(), newId = randomUUID } = {}) {
+/**
+ * Caixa de saída de e-mails. Sem SMTP (desenvolvimento/teste): grava a mensagem em vez de enviar ("stored"). 1.1-A7 (U-4),
+ * com `deliver`: grava como "pendente", na transação de quem chama, e o entregador manda depois do commit.
+ */
+export function createPrismaOutbox({ db }, { clock = () => new Date(), newId = randomUUID, deliver = false, root = null } = {}) {
+  const ERASED = ''; // texto apagado depois da entrega (a senha provisória e o link não ficam no banco)
+  // Revisão da A7 (U-4): o entregador usa SEMPRE o cliente raiz, fora de qualquer transação aberta — assim nunca vê (nem
+  // manda) um e-mail de uma transação que ainda não confirmou, e não segura bloqueios dela. Só send() usa a transação.
+  const worker = root ? () => root : db;
   return Object.freeze({
     async send({ to, subject, text, kind }) {
-      await db().emailOutbox.create({ data: { id: newId(), sentAt: clock(), toAddress: to, subject, body: text, kind } });
+      const now = clock();
+      await db().emailOutbox.create({
+        data: {
+          id: newId(),
+          sentAt: now,
+          toAddress: to,
+          subject,
+          body: text,
+          kind,
+          ...(deliver ? { status: 'pending', nextAttemptAt: now } : {}),
+        },
+      });
+    },
+    /** 1.1-A7: toma os pendentes vencidos (pendente → enviando, condicional: um entregador por e-mail). */
+    async claimDue(now, limit) {
+      const candidates = await worker().emailOutbox.findMany({
+        where: { status: 'pending', nextAttemptAt: { lte: now } },
+        orderBy: { seq: 'asc' },
+        take: limit,
+      });
+      const claimed = [];
+      for (const row of candidates) {
+        const { count } = await worker().emailOutbox.updateMany({
+          // revisão: confere de novo o prazo e as tentativas (outro entregador pode ter tentado no meio)
+          where: { id: row.id, status: 'pending', attempts: row.attempts, nextAttemptAt: { lte: now } },
+          data: { status: 'sending', nextAttemptAt: now },
+        });
+        if (count === 1)
+          claimed.push({ id: row.id, to: row.toAddress, subject: row.subject, text: row.body, kind: row.kind, attempts: row.attempts });
+      }
+
+      return claimed;
+    },
+    async markSent(id, at, attempts) {
+      await worker().emailOutbox.updateMany({
+        where: { id, status: 'sending' },
+        data: { status: 'sent', deliveredAt: at, attempts, body: ERASED, lastError: null, nextAttemptAt: null },
+      });
+    },
+    async markRetry(id, { attempts, lastError, nextAttemptAt }) {
+      await worker().emailOutbox.updateMany({
+        where: { id, status: 'sending' },
+        data: { status: 'pending', attempts, lastError, nextAttemptAt },
+      });
+    },
+    async markFailed(id, { attempts, lastError }) {
+      await worker().emailOutbox.updateMany({
+        where: { id, status: 'sending' },
+        data: { status: 'failed', attempts, lastError, body: ERASED, nextAttemptAt: null },
+      });
+    },
+    /** "Enviando" há muito tempo (o servidor caiu no meio): volta a pendente. */
+    async releaseStale(before) {
+      const { count } = await worker().emailOutbox.updateMany({
+        where: { status: 'sending', nextAttemptAt: { lt: before } },
+        data: { status: 'pending' },
+      });
+      return count;
+    },
+    /**
+     * Revisão da A7: um e-mail de acesso novo (reenvio) substitui os antigos ainda não entregues para a mesma pessoa — na
+     * transação do reenvio. O texto (com a senha que já não vale) é apagado e o antigo não sai mais.
+     */
+    async supersede(to, kinds) {
+      await db().emailOutbox.updateMany({
+        where: { toAddress: to, kind: { in: kinds }, status: 'pending' },
+        data: { status: 'superseded', body: ERASED, nextAttemptAt: null },
+      });
+    },
+    /** 1.1-A7 (A7-6): últimos envios para o Administrador — SEM o texto. */
+    async recent(limit = 50) {
+      const rows = await worker().emailOutbox.findMany({
+        where: { status: { not: 'stored' } },
+        orderBy: { seq: 'desc' },
+        take: limit,
+        select: { id: true, sentAt: true, toAddress: true, kind: true, status: true, attempts: true, deliveredAt: true, lastError: true },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        createdAt: iso(row.sentAt),
+        to: row.toAddress,
+        kind: row.kind,
+        status: row.status,
+        attempts: row.attempts,
+        deliveredAt: row.deliveredAt ? iso(row.deliveredAt) : null,
+        lastError: row.lastError,
+      }));
     },
     /** Mais recentes primeiro (até 200). */
     async list() {

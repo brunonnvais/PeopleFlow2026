@@ -319,6 +319,8 @@ export function createUserAdminService({
           context: { actorLogin: identity.login, origin: 'resend-access', exception: 'U-1' },
         });
         // Hoje o envio é um registro na caixa de saída (na mesma transação). A7: a entrega real sai DEPOIS do commit.
+        // revisão da A7: o e-mail antigo ainda não entregue (senha que deixou de valer) não sai mais
+        await emailSender.supersede?.(account.login, ['acesso', 'reenvio-acesso']);
         await emailSender.send(accessEmail(account.login, temporary, { resend: true }));
       };
       try {

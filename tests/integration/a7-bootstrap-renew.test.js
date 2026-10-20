@@ -34,7 +34,7 @@ after(async () => {
 
 const provisionalIn = (file) => /troca obrigatória no 1º acesso\): (\S+)/.exec(secrets.get(file))[1];
 
-test('A7-TC-050 MySQL: renova a provisória de quem não fez o 1º acesso (senha nova, sessão nova, trilha U-1 sem a senha); recusa senha definitiva', async () => {
+test('A7-TC-052 MySQL: renova a provisória de quem não fez o 1º acesso (senha nova, sessão nova, trilha U-1 sem a senha); recusa senha definitiva', async () => {
   await bootstrapInitialUsers({
     ...deps,
     people: [
