@@ -31,7 +31,13 @@ export function companiesPage({ navigate, takeFlash }) {
     };
     const code = field('pf-empresa-codigo', 'Código da empresa (o mesmo do cadastro e da carga)', { maxlength: '20' });
     const name = field('pf-empresa-nome', 'Nome', { maxlength: '100' });
-    const cnpj = field('pf-empresa-cnpj', 'CNPJ completo do estabelecimento (matriz ou filial)', { inputmode: 'numeric', maxlength: '18' });
+    // 1.1-A15 (P-146): o CNPJ pode ter letras (IN RFB 2.229/2024): teclado de texto, em maiúsculas.
+    const cnpj = field('pf-empresa-cnpj', 'CNPJ completo do estabelecimento (matriz ou filial; pode ter letras)', {
+      maxlength: '18',
+      autocapitalize: 'characters',
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
     const cpf = field('pf-empresa-cpf', 'CPF do empregador', { inputmode: 'numeric', maxlength: '14', autocomplete: 'off' });
     const caepf = field('pf-empresa-caepf', 'CAEPF do estabelecimento (se houver)', { inputmode: 'numeric', maxlength: '18' });
     // Tipo do empregador: um grupo de opções; mostra só os campos do tipo escolhido.

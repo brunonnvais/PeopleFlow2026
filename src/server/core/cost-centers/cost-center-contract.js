@@ -1,6 +1,7 @@
 // 1.1-A (03; v2.4 7.1 [PROPOSTA]; P5) — Contrato v1 da API de centros de custo (docs/contratos/centros-de-custo-v1.md),
 // visto pelo núcleo: a porta da ORIGEM (Vértice real ou simulador) e a conferência de cada item recebido. Item inválido
 // não entra na cópia: vira falha no registro da sincronização, com o código e o motivo (centro de custo não é dado pessoal).
+import { CNPJ_PATTERN } from '../companies/inscriptions.js';
 import { DomainError } from '../shared/errors.js';
 
 export const COST_CENTER_STATUS = Object.freeze({ active: 'ATIVO', inactive: 'INATIVO' });
@@ -34,7 +35,12 @@ function part(item, key, label, { cnpj = false } = {}) {
   if (name === '' || name.length > MAX_NAME) return { error: `${label}: nome ausente ou com mais de ${MAX_NAME} caracteres.` };
   if (!cnpj) return { code, name };
   const digits = text(value.cnpj);
-  if (!/^\d{14}$/.test(digits)) return { error: `${label}: CNPJ ausente ou fora do formato (14 dígitos, sem pontuação).` };
+  // 1.1-A15 (P-146): o CNPJ da filial pode ter letras nos 12 primeiros caracteres (IN RFB 2.229/2024)
+  if (!CNPJ_PATTERN.test(digits)) {
+    return {
+      error: `${label}: CNPJ ausente ou fora do formato (14 caracteres, letras maiúsculas ou números, os 2 últimos números, sem pontuação).`,
+    };
+  }
   return { code, name, cnpj: digits };
 }
 

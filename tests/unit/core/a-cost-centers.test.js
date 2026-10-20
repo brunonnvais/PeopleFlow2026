@@ -414,3 +414,13 @@ test('B-TC-003 (QA da A, ajuste 2) coluna de data e hora: o CSV e a tela mostram
     /não tem filtro/,
   );
 });
+
+test('A15-TC-020 (revisão) cópia dos centros de custo: CNPJ da filial alfanumérico aceito (maiúsculas, sem pontuação) e mostrado com a máscara', () => {
+  const value = item('01.001.002.003');
+  value.filial.cnpj = '12ABC34501DE35'; // exemplo público da Receita Federal
+  const parsed = parseCostCenter(value);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.record.branchCnpj, '12ABC34501DE35');
+  value.filial.cnpj = '12abc34501de35'; // o contrato pede maiúsculas, sem pontuação
+  assert.match(parseCostCenter(value).reason, /letras maiúsculas ou números/);
+});

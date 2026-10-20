@@ -368,12 +368,35 @@ test('A15-TC-002 S-5 revista (Bruno, 20/10): renomeado pelo RH, a recarga manté
   assert.deepEqual(
     preview.rows.map((row) => [row.code, row.status, row.name, row.level, row.warning]),
     [
-      ['900119', 'alterada', 'Porteiro diurno', 'Pleno', 'Nome no Alterdata mudou; o nome do cargo foi mantido.'],
+      ['900119', 'alterada', 'Porteiro diurno', null, 'Nome no Alterdata mudou; o nome do cargo foi mantido.'], // nome e nível do RH
       ['900120', 'alterada', 'GERENTE ADMINISTRATIVO', 'Sênior', null], // nunca renomeado: acompanha o Alterdata
     ],
   );
   const id = await submit(() => service.submitLoad(env.as('rh'), sheet, { fileName: 'f.csv' }, 'c'));
   await decide(env, 'rh2', id);
   const saved = await store.get(porter.id);
-  assert.deepEqual([saved.name, saved.data.alterdataName, saved.data.level], ['Porteiro diurno', 'PORTEIRO PLENO', 'Pleno']);
+  assert.deepEqual(
+    [saved.name, saved.data.alterdataName, saved.data.level, saved.data.cbo],
+    ['Porteiro diurno', 'PORTEIRO PLENO', null, '517410'],
+  );
+  // Só o CBO muda no Alterdata: nome e nível continuam os do RH, sem aviso; voltar ao nome da carga faz acompanhar de novo.
+  const cboOnly = await service.previewLoad(env.as('rh'), table(HEADER, ['900119', 'PORTEIRO PLENO', '5174-15']));
+  assert.deepEqual(
+    cboOnly.rows.map((row) => [row.status, row.name, row.level, row.warning]),
+    [['alterada', 'Porteiro diurno', null, null]],
+  );
+  const latest = await store.get(porter.id);
+  const back = await submit(() =>
+    service.save(
+      env.as('rh'),
+      { id: porter.id, input: { departamento: 'Portaria', cargo: 'PORTEIRO', nivel: '' }, expectedVersion: latest.version },
+      'c',
+    ),
+  );
+  await decide(env, 'rh2', back);
+  const follows = await service.previewLoad(env.as('rh'), table(HEADER, ['900119', 'PORTEIRO SENIOR', '5174-10']));
+  assert.deepEqual(
+    follows.rows.map((row) => [row.name, row.level, row.warning]),
+    [['PORTEIRO', 'Sênior', null]],
+  );
 });

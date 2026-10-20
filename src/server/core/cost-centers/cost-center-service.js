@@ -2,6 +2,7 @@
 // "Sincronizar agora" do administrador. A cópia é somente leitura (E2): não há criar, editar nem inativar aqui.
 // Só os centros de custo ATIVOS aparecem (reunião de 16/10, R-05; 03: só ativos recebem posições); o inativo continua
 // guardado para o histórico. Quem vê: P-124 ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA]). Em memória: centenas a poucos milhares.
+import { formatCnpj } from '../companies/inscriptions.js';
 import { ValidationError } from '../shared/errors.js';
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
@@ -54,7 +55,7 @@ export const SYNC_RUN_GRID = defineGrid({
   defaultSort: { key: 'inicio', direction: 'desc' },
 });
 
-const formatCnpj = (digits) => digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+// 1.1-A15: a máscara do CNPJ é a mesma das empresas (aceita letras)
 const labelled = (code, name) => `${code} — ${name}`;
 
 function toCopyRow(record) {

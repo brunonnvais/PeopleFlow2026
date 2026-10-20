@@ -6,11 +6,24 @@
 import { cpfDigits, isValidCpf, maskCpf } from '../shared/values.js';
 
 const onlyDigits = (value) => String(value ?? '').replace(/\D/g, '');
-const repeated = (digits) => /^(\d)\1+$/.test(digits);
+const repeated = (chars) => /^(.)\1+$/.test(chars);
+/**
+ * 1.1-A15 (P-146; IN RFB 2.229/2024): CNPJ alfanumérico — maiúsculas, sem pontuação (. / -) nem espaços. Os 12 primeiros
+ * caracteres podem ser letras ou números; os 2 últimos (dígitos verificadores) são números.
+ */
+export const cnpjChars = (value) =>
+  String(value ?? '')
+    .replace(/[^\p{L}\p{N}]/gu, '') // separadores de qualquer tipo saem; letras e números ficam (acentuadas reprovam no padrão)
+    .replace(/[a-z]/g, (char) => char.toUpperCase());
+/** Revisão da A15: o padrão do CNPJ alfanumérico (também o da cópia dos centros de custo, F03). */
+export const CNPJ_PATTERN = /^[0-9A-Z]{12}\d{2}$/;
+const CNPJ_ROOT_PATTERN = /^[0-9A-Z]{8}$/;
+/** Valor do caractere no cálculo do dígito: código ASCII − 48 (0–9 → 0–9; A → 17 … Z → 42). Para os números, o próprio dígito. */
+const charValue = (char) => char.charCodeAt(0) - 48;
 
 /** Dígito do módulo 11 com os pesos dados (resto < 2 → 0). */
 function mod11(digits, weights) {
-  const sum = weights.reduce((total, weight, index) => total + Number(digits[index]) * weight, 0);
+  const sum = weights.reduce((total, weight, index) => total + charValue(digits[index]) * weight, 0);
   const rest = sum % 11;
   return rest < 2 ? 0 : 11 - rest;
 }
@@ -18,15 +31,15 @@ function mod11(digits, weights) {
 const CNPJ_WEIGHTS_1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 const CNPJ_WEIGHTS_2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 
-/** Os 2 dígitos verificadores do CNPJ para uma base de 12 dígitos. */
+/** Os 2 dígitos verificadores do CNPJ para uma base de 12 caracteres (números ou, desde a A15, letras maiúsculas). */
 export function cnpjCheckDigits(base12) {
   const first = mod11(base12, CNPJ_WEIGHTS_1);
   return `${first}${mod11(`${base12}${first}`, CNPJ_WEIGHTS_2)}`;
 }
 
 export function isValidCnpj(value) {
-  const digits = onlyDigits(value);
-  return digits.length === 14 && !repeated(digits) && digits.slice(12) === cnpjCheckDigits(digits.slice(0, 12));
+  const chars = cnpjChars(value);
+  return CNPJ_PATTERN.test(chars) && !repeated(chars) && chars.slice(12) === cnpjCheckDigits(chars.slice(0, 12));
 }
 
 /**
@@ -34,6 +47,7 @@ export function isValidCnpj(value) {
  * resultado": os 2 dígitos do CNPJ sobre os 12 primeiros, mais 12, módulo 100. Conferir com um CAEPF real (P-142).
  */
 export function caepfCheckDigits(base12) {
+  // CAEPF continua só números (é do CPF do titular); o cálculo de base é o do CNPJ.
   return String((Number(cnpjCheckDigits(base12)) + 12) % 100).padStart(2, '0');
 }
 
@@ -94,17 +108,25 @@ export function eventEmployer(event) {
   const digits = onlyDigits(event.employer);
   const type = String(event.employerType ?? '').trim();
   if (type === '2') return digits.length === 11 ? { type: 'cpf', number: cpfDigits(digits) } : null;
-  if (type === '1' || type === '') return digits.length === 8 || digits.length === 14 ? { type: 'cnpj', number: digits.slice(0, 8) } : null;
+  if (type === '1' || type === '') {
+    // 1.1-A15: a raiz (8) ou o CNPJ completo (14) podem ter letras
+    const chars = cnpjChars(event.employer);
+    return CNPJ_ROOT_PATTERN.test(chars) || CNPJ_PATTERN.test(chars) ? { type: 'cnpj', number: chars.slice(0, 8) } : null;
+  }
+
   return null;
 }
 
 /** Estabelecimento do evento (localTrabGeral do S-2200; estabelecimento do S-1200): CNPJ completo ou CAEPF. */
 export function eventEstablishment(event) {
-  const digits = onlyDigits(event.establishment);
   const type = String(event.establishmentType ?? '').trim();
-  if (digits.length !== 14) return null;
-  if (type === '1') return { type: 'cnpj', number: digits };
-  if (type === '3') return { type: 'caepf', number: digits };
+  if (type === '1') {
+    const chars = cnpjChars(event.establishment); // 1.1-A15: CNPJ alfanumérico
+    return CNPJ_PATTERN.test(chars) ? { type: 'cnpj', number: chars } : null;
+  }
+
+  const digits = onlyDigits(event.establishment);
+  if (type === '3' && digits.length === 14) return { type: 'caepf', number: digits };
   return null;
 }
 

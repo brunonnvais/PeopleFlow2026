@@ -12,7 +12,7 @@ import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
 import { cpfDigits } from '../shared/values.js';
-import { describeCompany, isValidCaepf, isValidCnpj, isValidCpf, normalizeCompany } from './inscriptions.js';
+import { cnpjChars, describeCompany, isValidCaepf, isValidCnpj, isValidCpf, normalizeCompany } from './inscriptions.js';
 
 /** QA do b8: a lista segue o padrão (F38): busca, filtros, ordenação e CSV, em memória (poucas empresas). */
 export const COMPANY_GRID = defineGrid({
@@ -73,10 +73,11 @@ export function createCompanyService({ store, authorizer, gate, audit, transacti
       if (!isValidCnpj(cnpj)) {
         errors.push({
           field: 'cnpj',
-          message: 'Informe o CNPJ completo do estabelecimento (14 dígitos, com dígitos verificadores corretos).',
+          message:
+            'Informe o CNPJ completo do estabelecimento (14 caracteres: letras ou números, os 2 últimos números; dígitos verificadores corretos).',
         });
       } else {
-        const full = digits(cnpj);
+        const full = cnpjChars(cnpj); // 1.1-A15: com letras, em maiúsculas
         company = { cnpjRoot: full.slice(0, 8), employerCpf: null, establishmentType: 'cnpj', establishment: full };
       }
     } else if (employerType === 'cpf') {

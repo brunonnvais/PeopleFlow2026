@@ -66,13 +66,13 @@ test('1. Empresas do grupo: o DP vê FIC-01 e FIC-02, inclui a FIC-03 (vira pedi
   await page.getByLabel('Código da empresa (o mesmo do cadastro e da carga)').fill('FIC-08');
   await page.locator('#pf-empresa-nome').fill('Empresa Fictícia 08');
   await expect(page.getByLabel('CPF do empregador')).toBeHidden(); // pessoa jurídica: só o CNPJ completo
-  await page.getByLabel('CNPJ completo do estabelecimento (matriz ou filial)').fill('123');
+  await page.getByLabel(/^CNPJ completo do estabelecimento/).fill('123');
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
   await expect(page.locator('#pf-empresa-cnpj-erro')).toHaveText(
-    'Informe o CNPJ completo do estabelecimento (14 dígitos, com dígitos verificadores corretos).',
-  );
+    'Informe o CNPJ completo do estabelecimento (14 caracteres: letras ou números, os 2 últimos números; dígitos verificadores corretos).',
+  ); // 1.1-A15
   // Filial da FIC-01 (mesma raiz): aceita.
-  await page.getByLabel('CNPJ completo do estabelecimento (matriz ou filial)').fill(BRANCH_OF_FIC_01);
+  await page.getByLabel(/^CNPJ completo do estabelecimento/).fill(BRANCH_OF_FIC_01);
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
   await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação (RH)');
   await expect(page.locator('tbody')).not.toContainText('FIC-08');
@@ -120,4 +120,31 @@ test('4. XML do portal é dado real: recusado enquanto o registro LGPD estiver i
   await page.getByLabel(/XML baixados do portal do eSocial/).check();
   await page.getByRole('button', { name: 'Checar' }).click();
   await expect(page.locator('main').getByRole('alert')).toContainText('Dados reais só com o registro LGPD completo. Falta:');
+});
+
+test('5. 1.1-A15 (P-146): CNPJ alfanumérico pela tela, no celular — minúsculas viram maiúsculas, o RH aprova e a lista mostra a máscara', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'e2e.dp');
+  await page.goto('/empresas');
+  await page.getByLabel('Código da empresa (o mesmo do cadastro e da carga)').fill('FIC-A1');
+  await page.locator('#pf-empresa-nome').fill('Matriz alfanumérica (fictícia)');
+  const cnpj = page.getByLabel(/^CNPJ completo do estabelecimento/);
+  await expect(cnpj).not.toHaveAttribute('inputmode', 'numeric'); // o teclado aceita letras
+  await cnpj.fill('12.abc.345/01de-35'); // exemplo público da Receita Federal
+  await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
+  await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação (RH)');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+  try {
+    await rh.approveAll();
+  } finally {
+    await rh.close();
+  }
+
+  await page.reload();
+  await expect(page.locator('main')).toContainText('CNPJ 12.ABC.345/01DE-35');
 });

@@ -55,7 +55,12 @@ const loadText = ({ name, level, cbo }) => `${name} · ${level ?? NO_LEVEL} · C
 /** Dados do Alterdata que a edição pela tela preserva (1.1-A13). */
 const alterdataOf = (record) =>
   record?.data.alterdataCode
-    ? { alterdataCode: record.data.alterdataCode, alterdataName: record.data.alterdataName ?? null, cbo: record.data.cbo ?? null }
+    ? {
+        alterdataCode: record.data.alterdataCode,
+        alterdataName: record.data.alterdataName ?? null,
+        cbo: record.data.cbo ?? null,
+        ...(record.data.loadedName ? { loadedName: record.data.loadedName } : {}),
+      }
     : {};
 
 const WHERE = Object.freeze({
@@ -413,7 +418,11 @@ export function createJobTitleService({
         const status = !current ? 'nova' : same ? 'igual' : 'alterada';
         // S-5 revista (Bruno, 20/10): se o RH renomeou o cargo pela tela (o nome não é mais o que vem do Alterdata), a recarga
         // mantém o nome dele e só atualiza o "Nome no Alterdata"; senão, o nome do cargo acompanha o Alterdata.
-        const renamed = Boolean(current) && current.name !== levelFromSuffix(current.data.alterdataName).name;
+        // Revisão: o nome que a carga gravou fica em data.loadedName (sem depender da lista de sufixos de hoje); registros da
+        // carga anteriores a ele são conferidos pelo nome calculado do "Nome no Alterdata".
+        const loadedName =
+          current?.data.loadedName ?? (current?.data.alterdataName ? levelFromSuffix(current.data.alterdataName).name : null);
+        const renamed = Boolean(current) && loadedName !== null && current.name !== loadedName;
         const warning =
           status === 'alterada' && renamed && current.data.alterdataName !== row.alterdataName
             ? 'Nome no Alterdata mudou; o nome do cargo foi mantido.'
@@ -422,9 +431,11 @@ export function createJobTitleService({
           ...row,
           status,
           warning,
+          renamed,
           name: renamed ? current.name : derived.name,
-          level: derived.level,
-          review: status !== 'igual' && derived.review,
+          // S-5 revista: renomeado pelo RH, o nível também é o dele (a carga só atualiza o que é do Alterdata: nome e CBO)
+          level: renamed ? (current.data.level ?? null) : derived.level,
+          review: status !== 'igual' && !renamed && derived.review,
           previous:
             current && !same ? loadText({ name: current.name, level: current.data.level ?? null, cbo: current.data.cbo ?? null }) : null,
         };
@@ -483,6 +494,7 @@ export function createJobTitleService({
         name: row.name,
         level: row.review ? chosen[row.code] || null : row.level,
         reviewed: row.review,
+        renamed: row.renamed,
         before: loadState(existing.get(alterdataCodeKey(row.code))),
       }));
       const name = safeFileName(fileName) || 'planilha';
@@ -557,7 +569,14 @@ export function createJobTitleService({
           ? {
               ...current,
               name: item.name,
-              data: { ...current.data, level: item.level, alterdataName: item.alterdataName, cbo: item.cbo },
+              data: {
+                ...current.data,
+                level: item.level,
+                alterdataName: item.alterdataName,
+                cbo: item.cbo,
+                // o nome que a carga deu (se o RH renomeou, continua o de antes: a recarga não "desfaz" a renomeação)
+                loadedName: item.renamed ? (current.data.loadedName ?? null) : item.name,
+              },
               version: current.version + 1,
             }
           : {
@@ -572,6 +591,7 @@ export function createJobTitleService({
                 alterdataCode: item.code,
                 alterdataName: item.alterdataName,
                 cbo: item.cbo,
+                loadedName: item.name, // S-5: para saber depois se o RH renomeou
               },
               active: true,
               version: 1,
