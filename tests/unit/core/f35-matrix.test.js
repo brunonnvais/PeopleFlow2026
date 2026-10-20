@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 54 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 56 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    54, // salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
+    56, // pendências × ver, exportar — 1.1-A9; salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
@@ -95,6 +95,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'cost-center-managers', action: 'edit' }, // já tinha (1.1-C, P-127)
       { module: 'cost-center-managers', action: 'export' }, // já tinha (QA da C)
       { module: 'org-chart', action: 'view' }, // já tinha (1.1-D, G10)
+      ...['view', 'export'].map((action) => ({ module: 'pending-items', action })), // já tinha (1.1-A9, P-118)
       ...['view', 'edit', 'export'].map((action) => ({ module: 'job-titles', action })), // já tinha (1.1-F8, P-131)
       ...['view', 'create'].map((action) => ({ module: 'imports', action })), // já tinha (b4; 1.1-A1, Q-T1: o RH importa, não aprova)
       { module: 'companies', action: 'view' }, // já tinha (b8, P-107)

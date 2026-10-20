@@ -122,6 +122,13 @@ desligamento é do DP, e você aprova. Os passos estão no roteiro da Meire (se�
 **Ver prévia** › **Enviar a carga para conferência**; **Colaboradores** › **Novo colaborador** ou **Editar** › salvar; e,
 em **Aprovações**, aprovar os desligamentos que ela pedir.
 
+## 8c. Pendências (1.1-A9)
+
+| # | O que fazer | O que deve aparecer | Deu certo? |
+|---|---|---|---|
+| 8c.1 | Em **Aprovações**, abra a aba **Pendências** | O número de pendências na aba. Cada linha diz o tipo ("Centro de custo inativado" ou "Sem centro de custo"), o colaborador e o que fazer | ☐ Sim ☐ Não |
+| 8c.2 | Clique em **Abrir o colaborador** numa pendência e troque o centro de custo | Vai para aprovação; depois de aprovado, a pendência some da lista sozinha | ☐ Sim ☐ Não |
+
 ## 9. Onde anotar o que der errado
 
 Anote aqui cada passo que não deu certo, ou qualquer coisa estranha, mesmo que pareça pequena. Mande este documento

@@ -11,27 +11,35 @@ const LISTS = Object.freeze({
   decidir: { path: '/aprovacoes', label: 'Para eu decidir', empty: 'Nenhum pedido esperando a sua decisão.' },
   minhas: { path: '/aprovacoes/minhas', label: 'Minhas solicitações', empty: 'Você ainda não enviou nenhuma alteração para aprovação.' },
 });
+/** 1.1-A9 (P-118, T-08): a aba "Pendências" da Central provisória, só para quem tem "Pendências × ver". */
+const PENDING_TAB = Object.freeze({ path: '/aprovacoes/pendencias', label: 'Pendências' });
+const can = (user, permission) => (user?.permissions ?? []).includes(permission);
 
-/** Abas das duas listas (links: cada lista tem o próprio endereço). */
-function tabs(current) {
-  return el(
-    'nav',
-    { class: 'pf-tabs', 'aria-label': 'Listas de aprovação' },
-    Object.entries(LISTS).map(([key, list]) =>
-      el('a', { href: list.path, 'data-link': '', class: 'pf-tab', ...(key === current ? { 'aria-current': 'page' } : {}) }, [list.label]),
-    ),
-  );
+/** Abas das listas (links: cada lista tem o próprio endereço). A de pendências mostra o número, lido do servidor. */
+function tabs(current, user) {
+  const link = (key, { path, label }) =>
+    el('a', { href: path, 'data-link': '', class: 'pf-tab', ...(key === current ? { 'aria-current': 'page' } : {}) }, [label]);
+  const links = Object.entries(LISTS).map(([key, list]) => link(key, list));
+  if (can(user, 'pending-items:view')) {
+    const pending = link('pendencias', PENDING_TAB);
+    links.push(pending);
+    requestJson('GET', '/api/pendencias?tamanho=5').then(({ status, body }) => {
+      if (status === 200) pending.textContent = `${PENDING_TAB.label} (${body.total})`;
+    });
+  }
+
+  return el('nav', { class: 'pf-tabs', 'aria-label': 'Listas de aprovação' }, links);
 }
 
 /** @param {'decidir'|'minhas'} list */
-export function approvalsPage(list) {
+export function approvalsPage(list, { user } = {}) {
   const config = LISTS[list];
   return [
     el('h1', {}, ['Aprovações']),
     el('p', { class: 'pf-muted' }, [
       'Toda alteração de dado passa por aprovação antes de valer (D10). Quem gerou o pedido não pode aprová-lo (D51).',
     ]),
-    tabs(list),
+    tabs(list, user),
     createGrid({
       endpoint: `/api/aprovacoes/${list}`,
       exportEndpoint: `/api/aprovacoes/${list}/exportar.csv`,
@@ -43,6 +51,43 @@ export function approvalsPage(list) {
           'a',
           { href: `/aprovacoes/${encodeURIComponent(item.id)}`, 'data-link': '', class: 'pf-button pf-button--view pf-button--small' },
           ['Abrir', el('span', { class: 'pf-visually-hidden' }, [` ${item.oque}`])],
+        ),
+    }),
+  ];
+}
+
+/**
+ * 1.1-A9 (P-118, T-08): pendências da Central provisória — colaboradores num centro de custo inativado no Vértice ou sem
+ * centro de custo. Calculadas pelo servidor; somem quando o colaborador é corrigido (pela fila). A ação abre o colaborador.
+ */
+export function pendingItemsPage({ user } = {}) {
+  const title = el('h1', {}, ['Aprovações']);
+  if (!can(user, 'pending-items:view')) {
+    return [title, stateView('denied', 'Você não tem permissão para ver as pendências.')];
+  }
+
+  return [
+    title,
+    el('p', { class: 'pf-muted' }, [
+      'Pendências: o que precisa ser corrigido no cadastro. Some sozinha quando o colaborador é corrigido (a correção passa pela aprovação, como toda alteração).',
+    ]),
+    tabs('pendencias', user),
+    createGrid({
+      endpoint: '/api/pendencias',
+      exportEndpoint: '/api/pendencias/exportar.csv',
+      label: 'pendências',
+      singular: 'pendência',
+      gender: 'f',
+      emptyText: 'Nenhuma pendência.',
+      rowAction: (item) =>
+        el(
+          'a',
+          {
+            href: `/colaboradores/${encodeURIComponent(item.colaboradorId)}`,
+            'data-link': '',
+            class: 'pf-button pf-button--view pf-button--small',
+          },
+          ['Abrir o colaborador', el('span', { class: 'pf-visually-hidden' }, [` ${item.colaborador}`])],
         ),
     }),
   ];

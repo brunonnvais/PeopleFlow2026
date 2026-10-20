@@ -12,7 +12,7 @@ import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborat
 import { profilesPage, profileDetailPage, profileFormPage } from './pages/profiles.js';
 import { importPreviewPage, importReviewPage, importUploadPage } from './pages/imports.js';
 import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
-import { approvalDetailPage, approvalsPage } from './pages/approvals.js';
+import { approvalDetailPage, approvalsPage, pendingItemsPage } from './pages/approvals.js';
 import { costCenterManagerDetailPage, costCenterManagersPage } from './pages/cost-center-managers.js';
 import { orgChartPage } from './pages/org-chart.js';
 import { jobTitleDetailPage, jobTitleFormPage, jobTitlesPage } from './pages/job-titles.js';
@@ -53,8 +53,9 @@ const pages = {
   importUpload: (_route, context) => importUploadPage(context),
   importPreview: (route, context) => importPreviewPage(route.params.id, context),
   importReview: (route, context) => importReviewPage(route.params.id, context),
-  approvals: () => approvalsPage('decidir'),
-  approvalsMine: () => approvalsPage('minhas'),
+  approvals: (_route, context) => approvalsPage('decidir', context),
+  approvalsMine: (_route, context) => approvalsPage('minhas', context),
+  approvalsPending: (_route, context) => pendingItemsPage(context), // 1.1-A9
   approvalDetail: (route, context) => approvalDetailPage(route.params.id, context),
   costCenterManagers: (_route, context) => costCenterManagersPage(context),
   orgChart: (_route, context) => orgChartPage(context),

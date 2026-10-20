@@ -59,6 +59,9 @@ export const MODULES = Object.freeze({
   // 1.1-A1 (T-11): o cadastro iniciado pelo RH é aprovado pelo DP ("quem aprova é a outra área", Q-T1).
   'approvals-dp': Object.freeze({ label: 'Aprovações (DP)', feature: 'F37', actions: Object.freeze(['approve']) }),
   'approvals-access': Object.freeze({ label: 'Aprovações de acesso sensível', feature: 'F37', actions: Object.freeze(['approve']) }),
+  // 1.1-A9 (P-118, T-08): a aba "Pendências" da Central provisória (centro de custo inativado, sem centro de custo).
+  // 1.1-A9: a Central provisória é a fila (D40). Revisão: exportar é ação própria (F-07), e ver exige também "Colaboradores × ver".
+  'pending-items': Object.freeze({ label: 'Pendências', feature: 'F37', actions: Object.freeze(['view', 'export']) }),
   // 42 (1.1-C): gestor por centro de custo sobre a cópia dos centros de custo, usado para rotear a aprovação de gestão (A2).
   'cost-center-managers': Object.freeze({
     label: 'Gestores de centro de custo',

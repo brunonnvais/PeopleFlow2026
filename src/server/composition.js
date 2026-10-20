@@ -34,6 +34,8 @@ import { scramblingFor } from './core/lgpd/scrambler.js';
 import { createLgpdRoutes } from './http/lgpd-routes.js';
 import { companyExecutor, createCompanyService } from './core/companies/company-service.js';
 import { createCompanyRoutes } from './http/company-routes.js';
+import { createPendingRoutes } from './http/pending-routes.js';
+import { createPendingItemsService } from './core/pending/pending-items-service.js';
 import { createPrismaParameterStore } from './adapters/prisma/prisma-parameter-store.js';
 import { createEsocialRoutes } from './http/esocial-routes.js';
 import { createEsocialCheckPreview } from './esocial-check-preview.js';
@@ -403,6 +405,15 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createImportRoutes({ ...importPreview, authorizer, logger, restrictedAccess }),
       createCompanyRoutes({ companyService, authorizer, logger }),
+      // 1.1-A9 (P-118, T-08): pendências da Central provisória, calculadas do cadastro e da cópia dos centros de custo.
+      createPendingRoutes({
+        pendingService: createPendingItemsService({
+          authorizer,
+          collaborators: () => collaboratorStore.list(),
+          costCenters: () => costCenterStore.list(),
+        }),
+        logger,
+      }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createOrgChartRoutes({ orgChartService, logger }),
       createJobTitleRoutes({ jobTitleService, logger }),
