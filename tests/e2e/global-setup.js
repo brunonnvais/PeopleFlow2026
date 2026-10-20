@@ -88,6 +88,24 @@ export default async function globalSetup() {
     await access.saveUser({ id: ids.RH3, active: true, profileIds: [profileIds.get('RH'), salaryGroup] });
     await credentials.setCredentials(ids.RH3, 'e2e.rh3', hash);
     await credentials.setCredentials(ids.RH2, 'e2e.rh2', hash);
+    // 1.1-S1 (Q-T4): o seed dá "Salário × ver" ao RH; o e2e.rh4 é um RH de TESTE sem ela (as permissões do RH menos o salário),
+    // para os testes de "quem não vê salário" (F8b, A6).
+    const rhWithoutSalary = randomUUID();
+    await access.insertProfile({
+      id: rhWithoutSalary,
+      systemKey: null,
+      code: 'RH_SEM_SALARIO_TESTE',
+      name: 'RH sem salário (teste)',
+      active: true,
+      version: 1,
+    });
+    for (const grant of await access.findGrants([profileIds.get('RH')])) {
+      if (grant.module !== 'salary') await access.addGrant({ profileId: rhWithoutSalary, module: grant.module, action: grant.action });
+    }
+
+    ids.RH4 = randomUUID();
+    await access.saveUser({ id: ids.RH4, active: true, profileIds: [rhWithoutSalary] });
+    await credentials.setCredentials(ids.RH4, 'e2e.rh4', hash);
 
     process.env.PF_E2E_LOGIN = 'e2e.dp';
     process.env.PF_E2E_PASSWORD = password;

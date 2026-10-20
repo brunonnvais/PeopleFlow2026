@@ -100,6 +100,10 @@ export function presentChanges(request, viewer = {}) {
       { campo: 'Origem do arquivo', antes: null, depois: text(after?.origin) },
       { campo: 'Linhas do arquivo', antes: null, depois: text(after?.lines) },
       { campo: 'Colaboradores novos', antes: null, depois: text(after?.toCreate) },
+      // 1.1-S1 (P-139): colaboradores já cadastrados sem salário que a carga preenche.
+      ...(after?.toFill ? [{ campo: 'Salário preenchido pela carga (já cadastrados)', antes: null, depois: text(after.toFill) }] : []),
+      // N-1: com salário, só quem vê salário aprova.
+      ...(after?.withSalary ? [{ campo: 'Salário', antes: null, depois: 'Com salário: aprova quem tem "Salário × ver"' }] : []),
       { campo: 'Amostra para conferir (20% por empresa)', antes: null, depois: text(after?.sample) },
       // 1.1-A5 (P-112): carga com dado real fora de produção.
       ...(after?.scrambled ? [{ campo: 'Embaralhamento', antes: null, depois: SCRAMBLED_NOTICE }] : []),

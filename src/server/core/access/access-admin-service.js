@@ -1,7 +1,16 @@
 // F35 — Administração de perfis e permissões (dados, sem código novo). Toda escrita: autorização + portão D10 + auditoria.
 // Gestão de USUÁRIOS (criar login, senha, vínculo com o colaborador) é a fase B do F35 (perguntas da pauta, itens 15-16).
 import { randomUUID } from 'node:crypto';
-import { ACTIONS, MODULES, PERMISSION_MATRIX, isKnownAction, isKnownModule, isMatrixPermission, segregationViolation } from './catalog.js';
+import {
+  ACTIONS,
+  MODULES,
+  PERMISSION_MATRIX,
+  SELF_GRANT_FORBIDDEN,
+  isKnownAction,
+  isKnownModule,
+  isMatrixPermission,
+  segregationViolation,
+} from './catalog.js';
 import { SYSTEM_PROFILE_KEYS } from './seed.js';
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
@@ -17,10 +26,14 @@ export const segregationMessage = (rule) =>
   `"${permissionLabel(rule)}" e "${permissionLabel(rule.conflict)}" não podem ficar no mesmo grupo: quem administra os grupos não vê salário (P-87).`;
 
 export const LAST_ADMIN_MESSAGE = 'Pelo menos um grupo ativo precisa administrar os grupos.';
+/** Q-T4 (substitui a P-87): quem administra grupos não dá "Salário × ver" a si mesmo. */
+export const SELF_SALARY_GRANT_MESSAGE =
+  'Você não pode dar a permissão de ver salário a um grupo do qual faz parte (Q-T4): peça a outra pessoa que administra os grupos.';
 
 const grantKey = (grant) => `${grant.module}|${grant.action}`;
 /** b1 (S5, P-93): mexer em "Salário × ver" de um grupo é acesso sensível; o resto das mudanças de grupos vai ao RH (P-94). */
-const SALARY = 'salary|view';
+/** T-16: o alcance de equipe também é acesso sensível. */
+const isSalaryGrant = (grant) => SELF_GRANT_FORBIDDEN.has(grantKey(grant));
 const ACCESS_ROUTING = Object.freeze({ steps: [Object.freeze({ kind: 'access' })] });
 const HR_ROUTING = Object.freeze({ steps: [Object.freeze({ kind: 'hr' })] });
 const foldName = (name) => String(name).normalize('NFC').toUpperCase();
@@ -93,7 +106,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       lockKey: `profile:${profile.id}`,
       before: { permissions: granting ? [] : [key] },
       after: { permissions: granting ? [key] : [] },
-      routing: key === SALARY ? ACCESS_ROUTING : HR_ROUTING,
+      routing: isSalaryGrant(grant) ? ACCESS_ROUTING : HR_ROUTING,
       replay: { action: granting ? 'grant' : 'revoke', args: { profileId: profile.id, module: grant.module, action: grant.action } },
     };
   }
@@ -104,8 +117,17 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
    */
   async function membershipRouting(profile) {
     const grants = await store.findGrants([profile.id]);
-    const sensitive = profile.systemKey === SYSTEM_PROFILE_KEYS.gestorArea || grants.some((grant) => grantKey(grant) === SALARY);
+    const sensitive = profile.systemKey === SYSTEM_PROFILE_KEYS.gestorArea || grants.some(isSalaryGrant);
     return sensitive ? ACCESS_ROUTING : HR_ROUTING;
+  }
+
+  /** Q-T4: quem gera o pedido não dá "Salário × ver" (total ou equipe) a um grupo do qual faz parte. */
+  async function assertNotSelfSalaryGrant(identity, profileId, newGrants) {
+    if (!newGrants.some(isSalaryGrant)) return;
+    const actor = await store.getUser(identity.userId);
+    if (actor?.profileIds?.includes(profileId)) {
+      throw new ValidationError('self-salary-grant', SELF_SALARY_GRANT_MESSAGE, { field: 'permissoes' });
+    }
   }
 
   /** Permissões do perfil que estão na matriz (as demais, se existirem, não são mexidas pela tela). */
@@ -218,13 +240,17 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         await assertAdministratorRemains({ profileOverride: { id: profileId, active: false } });
       }
 
+      // 1.1-S1 (revisão): reativar um grupo que tem salário dá salário a quem está nele — acesso sensível e Q-T4.
+      const reactivatesSalary = active === true && (await store.findGrants([profileId])).some(isSalaryGrant);
+      if (reactivatesSalary) await assertNotSelfSalaryGrant(identity, profileId, await store.findGrants([profileId]));
+
       const after = { ...before, active: active === true, version: before.version + 1 };
       const proposal = {
         label: `${active === true ? 'Ativar' : 'Inativar'} o grupo ${before.code}`,
         lockKey: `profile:${profileId}`,
         before: { code: before.code, name: before.name, active: before.active },
         after: { code: after.code, name: after.name, active: after.active },
-        routing: HR_ROUTING,
+        routing: reactivatesSalary ? ACCESS_ROUTING : HR_ROUTING,
         replay: { action: 'setProfileActive', args: { profileId, active: active === true, expectedVersion } },
       };
       return write(
@@ -236,6 +262,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
             await assertAdministratorRemains({ profileOverride: { id: profileId, active: false } });
           }
 
+          if (reactivatesSalary) await assertNotSelfSalaryGrant(identity, profileId, await store.findGrants([profileId]));
           await store.updateProfile(after, expectedVersion);
           return { before, after, result: after };
         },
@@ -282,13 +309,15 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         return { profile: before, unchanged: true, granted: 0, revoked: 0 };
       }
 
+      await assertNotSelfSalaryGrant(identity, profileId, toGrant);
+
       if (toRevoke.length > 0) {
         await assertAdministratorRemains({ removedGrants: toRevoke });
       }
 
       // b1: a matriz inteira é UM pedido (um só "de → para"). Aprovado, cada permissão vira um item da trilha, como antes.
       if (!approval) {
-        const touchesSalary = toGrant.concat(toRevoke).some((grant) => grantKey(grant) === SALARY);
+        const touchesSalary = toGrant.concat(toRevoke).some(isSalaryGrant);
         await gate.ensureCanApplyNow({
           actorUserId: identity.userId,
           actorLogin: identity.login,
@@ -314,6 +343,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
           await assertAdministratorRemains({ removedGrants: toRevoke }); // refeita dentro da transação (concorrência)
         }
 
+        await assertNotSelfSalaryGrant(identity, profileId, toGrant); // refeita na transação (Q-T4; duas aprovações juntas)
         // A versão do perfil sobe primeiro: se outra pessoa salvou no meio, 409 e nada é gravado.
         await store.updateProfile(after, expectedVersion);
         for (const grant of toGrant) {
@@ -363,6 +393,11 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
 
       const has = user.profileIds.includes(profileId);
       if (has === (member === true)) return { unchanged: true };
+      // Q-T4: incluir a si mesmo num grupo com "Salário × ver" também é dar a permissão a si mesmo.
+      if (member === true && userId === identity.userId && (await store.findGrants([profileId])).some(isSalaryGrant)) {
+        throw new ValidationError('self-salary-grant', SELF_SALARY_GRANT_MESSAGE, { field: 'usuario' });
+      }
+
       const profileIds = member === true ? [...user.profileIds, profileId] : user.profileIds.filter((id) => id !== profileId);
       if (member !== true) {
         if (profileIds.length === 0) {
@@ -385,6 +420,9 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       const operation = member === true ? 'add-member' : 'remove-member';
       return write(identity, { operation, entityType: 'profile', entityId: profileId, correlationId, proposal, approval }, async () => {
         if (member !== true) await assertAdministratorRemains({ userOverride: { id: userId, profileIds } }); // concorrência
+        if (member === true && userId === identity.userId && (await store.findGrants([profileId])).some(isSalaryGrant)) {
+          throw new ValidationError('self-salary-grant', SELF_SALARY_GRANT_MESSAGE, { field: 'usuario' }); // refeita (Q-T4)
+        }
         await store.saveUser({ ...user, profileIds });
         return { before: proposal.before, after: proposal.after, result: { profileId, userId, member: member === true } };
       });
@@ -395,11 +433,13 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       requireCatalogEntry(module, action);
       const profile = await requireProfile(profileId);
       const grant = { profileId, module, action };
+      await assertNotSelfSalaryGrant(identity, profileId, [grant]);
       const proposal = singleGrantProposal(profile, grant, true);
       return write(
         identity,
         { operation: 'grant', entityType: 'profile', entityId: profileId, correlationId, proposal, approval },
         async () => {
+          await assertNotSelfSalaryGrant(identity, profileId, [grant]); // refeita na transação (Q-T4)
           await store.addGrant(grant);
           return { before: null, after: grant, result: grant };
         },

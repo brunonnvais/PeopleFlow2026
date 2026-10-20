@@ -303,7 +303,8 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
     'lgpd:approve',
     'org-chart:view',
     'cost-centers:view',
-  ]); // P-93 (b1); P-103 (b7); P-124 (1.1-A); G10 (1.1-D)
+    'salary:view',
+  ]); // P-93 (b1); P-103 (b7); P-124 (1.1-A); G10 (1.1-D); Q-T4 (1.1-S1)
   assert.deepEqual((await authorizer.permissionsOf(identity('gestorArea'))).sort(), [
     'audit:view',
     'collaborator-cpf:view',
@@ -324,21 +325,32 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
   assert.equal(await authorizer.can(identity('gestorArea'), 'salary', 'view'), false);
 });
 
-test('F35-TC-021 "Salário × ver" (S1): ninguém tem no seed (S6); quem administra grupos não vê salário, mesmo somando grupos (P-87)', async () => {
+test('F35-TC-021 "Salário × ver" (S1; Q-T4): o seed dá o alcance total a RH, DP, DIRETORIA e ADMIN e o de equipe ao GESTOR; administrar grupos não impede ver salário', async () => {
   const world = await createAccessWorld();
-  for (const key of Object.keys(USERS)) assert.equal(await world.authorizer.can(world.identity(key), 'salary', 'view'), false, key);
+  // 1.1-S1 (Q-T4, T-16): alcance total para RH, DP, DIRETORIA e ADMIN; "Salário da minha equipe" só para o GESTOR.
+  const total = ['admin', 'rh', 'rh2', 'dp', 'diretoria'];
+  for (const key of Object.keys(USERS)) {
+    assert.equal(await world.authorizer.can(world.identity(key), 'salary', 'view'), total.includes(key), key);
+    assert.equal(await world.authorizer.can(world.identity(key), 'salary-team', 'view'), key === 'gestor', key);
+  }
 
-  // Grupo de salário (fictício) com o DP e com o ADMIN.
+  const salaryGrants = (await world.store.listGrants()).filter((grant) => ['salary', 'salary-team'].includes(grant.module));
+  const holders = [];
+  for (const grant of salaryGrants) holders.push(`${(await world.store.getProfile(grant.profileId)).code}:${grant.module}:${grant.action}`);
+  assert.deepEqual(holders.sort(), [
+    'ADMIN:salary:view',
+    'DIRETORIA:salary:view',
+    'DP:salary:view',
+    'GESTOR:salary-team:view',
+    'RH:salary:view',
+  ]);
+
+  // A segregação da P-87 saiu (Q-T4): o ADMIN administra grupos E vê salário, mesmo somando grupos.
   const salaryGroup = 'profile-salario';
   await world.store.insertProfile({ id: salaryGroup, systemKey: null, code: 'SALARIO', name: 'Salário', active: true, version: 1 });
   await world.store.addGrant({ profileId: salaryGroup, module: 'salary', action: 'view' });
-  await world.store.saveUser({ id: 'u-dp', active: true, profileIds: [world.profileIds.get('DP'), salaryGroup] });
   await world.store.saveUser({ id: 'u-admin', active: true, profileIds: [world.profileIds.get('ADMIN'), salaryGroup] });
-
-  assert.equal(await world.authorizer.can(world.identity('dp'), 'salary', 'view'), true);
-  assert.ok((await world.authorizer.permissionsOf(world.identity('dp'))).includes('salary:view'));
-  // O ADMIN administra grupos: o salário é negado, mesmo vindo de outro grupo; o resto do ADMIN continua.
-  assert.equal(await world.authorizer.can(world.identity('admin'), 'salary', 'view'), false);
-  assert.ok(!(await world.authorizer.permissionsOf(world.identity('admin'))).includes('salary:view'));
+  assert.equal(await world.authorizer.can(world.identity('admin'), 'salary', 'view'), true);
+  assert.ok((await world.authorizer.permissionsOf(world.identity('admin'))).includes('salary:view'));
   assert.equal(await world.authorizer.can(world.identity('admin'), 'access-profiles', 'edit'), true);
 });

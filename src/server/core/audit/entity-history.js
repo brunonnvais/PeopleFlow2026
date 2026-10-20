@@ -48,9 +48,9 @@ export function historyItemBase(entry, who) {
  *           currentLoginOf: (userId: string) => Promise<string|null>, entityType: string,
  *           viewPermission: { module: string, action: string }, exists: (id: string) => Promise<boolean>,
  *           present: (entry: object, who: string, viewer: object) => object,
- *           viewerContext?: (identity: object) => Promise<object>,
+ *           viewerContext?: (identity: object, id: string) => Promise<object>,
  *           allowWithoutAudit?: (identity: object) => Promise<boolean>,
- *           canSeeSensitive?: (identity: object) => Promise<boolean> }} deps
+ *           canSeeSensitive?: (identity: object, id: string) => Promise<boolean> }} deps
  *   currentLoginOf: só para entradas antigas, gravadas antes do login no contexto (mostra "(login atual)").
  *   viewerContext: o que esta identidade pode ver na apresentação (ex.: CPF sem máscara), calculado uma vez por página.
  *   allowWithoutAudit: quem pode ver o histórico SEM "Auditoria × ver" (1.1-B, P-125: quem mantém os cadastros do RH).
@@ -90,11 +90,13 @@ export function createEntityHistoryService({
         throw new NotFoundError();
       }
 
-      const canSeeSensitive = sensitiveViewer ? await sensitiveViewer(identity) : await authorizer.can(identity, 'audit-sensitive', 'view');
+      const canSeeSensitive = sensitiveViewer
+        ? await sensitiveViewer(identity, id)
+        : await authorizer.can(identity, 'audit-sensitive', 'view');
       const offset = (page - 1) * HISTORY_PAGE_SIZE;
       const { total, entries } = await audit.listPage({ entityType, entityId: id, offset, limit: HISTORY_PAGE_SIZE });
       const cache = new Map();
-      const viewer = await viewerContext(identity);
+      const viewer = await viewerContext(identity, id);
       const itens = [];
       for (const entry of entries) {
         // O registro sem máscara vai junto só para saber O QUE mudou (dois valores mascarados parecem iguais); a tela mostra o

@@ -50,11 +50,11 @@ async function newContextPage(browser, baseURL) {
   return { page: await context.newPage(), close: () => context.close() };
 }
 
-test('1. criar usuário: tela do ADMIN → pedido; quem criou não aprova; RH aprova; e-mail na caixa de saída; CPF mascarado', async ({
+test('1. criar usuário: tela do ADMIN → pedido; quem criou não aprova; a Diretoria aprova (DP tem salário: acesso sensível, P-143); e-mail na caixa de saída; CPF mascarado', async ({
   page,
   browser,
 }, testInfo) => {
-  const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+  const rh = await openSession(browser, 'e2e.diretoria', testInfo.project.use.baseURL); // 1.1-S1 (Q-T4; S5/P-93)
   try {
     await signIn(page, 'e2e.admin');
     await expect(page).toHaveURL(/\/$/);
@@ -68,7 +68,7 @@ test('1. criar usuário: tela do ADMIN → pedido; quem criou não aprova; RH ap
     await expect(page.getByLabel(/Pessoa Fictícia 001 · matrícula/)).toHaveAccessibleName(/CPF \*{3}\.\d{3}\.\d{3}-\*{2}/);
     await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
 
-    // Quem criou não aprova (D51): sem botões; o RH decide.
+    // Quem criou não aprova (D51): sem botões; a Diretoria decide (o DP tem "Salário × ver": acesso sensível).
     await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação');
     await expect(page.getByText('Você gerou este pedido: outra pessoa precisa decidi-lo (D51).')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
@@ -233,7 +233,7 @@ test('5. caixa de saída e data simulada só para o ADMIN (RH: sem menu, tela ne
 });
 
 test('6. inativar o usuário: vira pedido; aprovado, a sessão dele cai na próxima ação', async ({ page, browser }, testInfo) => {
-  const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
+  const rh = await openSession(browser, 'e2e.diretoria', testInfo.project.use.baseURL); // 1.1-S1: usuário do DP → acesso sensível
   const user = await newContextPage(browser, testInfo.project.use.baseURL);
   try {
     await signIn(user.page, email, THIRD);

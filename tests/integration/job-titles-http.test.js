@@ -27,6 +27,11 @@ before(async () => {
     password,
     newId: randomUUID,
   });
+  // 1.1-S1 (Q-T4): o seed dá "Salário × ver" ao RH; aqui o grupo RH fica sem ela, para o rh.ficticio ser o RH sem salário
+  // (o rh2 e o rh3 continuam com ela pelo grupo de teste SALARIO_TESTE).
+  await database.prisma.$executeRawUnsafe(
+    "DELETE g FROM `profile_grants` g JOIN `profiles` p ON p.`id` = g.`profile_id` WHERE p.`code` = 'RH' AND g.`module` = 'salary'",
+  );
   const app = composeApp({
     prisma: database.prisma,
     logger: createLogger({ sink: () => {} }),

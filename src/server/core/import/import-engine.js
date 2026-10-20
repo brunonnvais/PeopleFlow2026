@@ -15,7 +15,7 @@ import {
   requirePolicy,
 } from '../shared/errors.js';
 import { comparableText, cpfDigits, isValidCpf, parseDate } from '../shared/values.js';
-import { parseMoney } from '../job-titles/job-title-definitions.js';
+import { SALARY_PERMISSION, SALARY_WAITING, parseMoney } from '../job-titles/job-title-definitions.js';
 import { SCRAMBLE_KEY_MISSING } from '../lgpd/scrambler.js';
 
 const MODULE = 'imports';
@@ -53,6 +53,22 @@ const isCellMeta = (item) =>
 export const ALREADY_REGISTERED_WARNING = 'Já cadastrado, igual: não será importado de novo.';
 /** Aviso do relatório: coluna do arquivo que não faz parte do leiaute. */
 export const IGNORED_COLUMN_WARNING = 'Coluna fora do cadastro: foi ignorada.';
+/** 1.1-S1 (P-139): já cadastrado sem salário e a carga traz salário — entra no lote e preenche o salário. */
+export const SALARY_FILL_WARNING = 'Salário será preenchido pela carga.';
+/** 1.1-S1 (N-3): quais campos diferem — só os nomes, nunca os valores. */
+export const differentDataMessage = (fields) =>
+  fields.length > 0
+    ? `Já existe cadastro com a mesma chave e dados diferentes em: ${fields.join(', ')}.`
+    : 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.';
+/** 1.1-S1 (N-1): carga com salário — a etapa "Importador × aprovar" exige também "Salário × ver" (alcance total). */
+const LOAD_SALARY_STEP = Object.freeze({
+  kind: 'load',
+  label: 'Importador com "Salário × ver"',
+  requires: Object.freeze({ ...SALARY_PERMISSION, waiting: SALARY_WAITING }),
+});
+/** Linhas que a carga grava: novas e as que só preenchem o salário (P-139). */
+const WRITES = new Set(['new', 'fill']);
+
 /** Aviso (não bloqueia) — b10, P-110: admissão depois de hoje. */
 export const FUTURE_ADMISSION_WARNING = 'Admissão em data futura: confira (não impede a carga; P-110).';
 /** Aviso (não bloqueia) — QA da C, P-128: centro de custo que não está ativo na cópia dos centros de custo. */
@@ -386,10 +402,12 @@ export function createImportEngine({
 
   /**
    * Compara com o que já está gravado: idêntico → "sem mudança" (aviso; reexecução não duplica, P-65); mesma chave com
-   * outra grafia (ex.: só maiúsculas) → erro próprio (R1); dados diferentes → erro.
+   * outra grafia (ex.: só maiúsculas) → erro próprio (R1); só o salário vazio no cadastro e preenchido na carga →
+   * "preencher" (P-139, aviso, entra no lote); outros dados diferentes → erro com os nomes dos campos (N-3).
    */
   async function classifyAgainstExisting(identity, rows) {
-    for (const row of rows.filter((candidate) => candidate.status === 'valid' || candidate.status === 'new')) {
+    for (const row of rows.filter((candidate) => ['valid', 'new', 'fill'].includes(candidate.status))) {
+      delete row.existingId;
       const existing = await target.findExisting(identity, row.key);
       if (!existing) {
         row.status = 'new';
@@ -405,9 +423,13 @@ export function createImportEngine({
         ];
       } else if (target.isSame(existing, row.data)) {
         row.status = 'unchanged';
+      } else if (typeof target.fillsOnly === 'function' && target.fillsOnly(existing, row.data)) {
+        row.status = 'fill';
+        row.existingId = existing.id;
       } else {
         row.status = 'invalid';
-        row.errors = [rowError(row.line, keyColumn?.header ?? null, 'exists-with-different-data')];
+        const fields = typeof target.differences === 'function' ? target.differences(existing, row.data) : [];
+        row.errors = [rowError(row.line, keyColumn?.header ?? null, 'exists-with-different-data', differentDataMessage(fields))];
       }
     }
   }
@@ -420,6 +442,8 @@ export function createImportEngine({
       unchanged: count('unchanged'),
       invalid: count('invalid'),
       blankLines: blankLines.length,
+      // P-139: só aparece quando há linha que preenche o salário de quem já está cadastrado.
+      ...(count('fill') > 0 ? { toFill: count('fill') } : {}),
     };
   }
 
@@ -548,7 +572,10 @@ export function createImportEngine({
       if (execution.createdBy !== identity.userId) throw new NotFoundError(); // a prévia é de quem a gerou (P-69)
       const { rows, totals } = await reclassify(identity, execution);
       assertCommittable(totals);
-      const newRows = rows.filter((row) => row.status === 'new');
+      const newRows = rows.filter((row) => WRITES.has(row.status)); // novas e as que só preenchem o salário (P-139)
+      const fillCount = newRows.filter((row) => row.status === 'fill').length;
+      // N-1: com ao menos um salário preenchido, só quem vê salário (alcance total) aprova.
+      const withSalary = newRows.some((row) => row.data?.salary !== null && row.data?.salary !== undefined);
       if (newRows.length === 0) {
         throw new ValidationError('nothing-to-create', 'Nada novo para gravar: todas as linhas já estão cadastradas, iguais.', {
           field: 'importação',
@@ -557,18 +584,20 @@ export function createImportEngine({
 
       const { companies, sampleLines } = drawSample(newRows);
       const proposal = {
-        label: `Carga inicial: ${execution.fileName} (${newRows.length} colaboradores novos)`,
+        label: `Carga inicial: ${execution.fileName} (${newRows.length - fillCount} colaboradores novos${fillCount > 0 ? `, ${fillCount} com salário a preencher` : ''})`,
         lockKey: `import-file:${execution.fingerprint}`, // o mesmo arquivo não tem dois pedidos pendentes
         before: null,
         after: {
           fileName: execution.fileName,
           origin: originLabel(execution.origin),
           lines: execution.totals.lines,
-          toCreate: newRows.length,
+          toCreate: newRows.length - fillCount,
+          ...(fillCount > 0 ? { toFill: fillCount } : {}),
           sample: sampleLines.length,
           ...(execution.totals.scrambled ? { scrambled: true } : {}), // 1.1-A5: o pedido diz que CPF e salário são embaralhados
+          ...(withSalary ? { withSalary: true } : {}),
         },
-        routing: { steps: [{ kind: 'load' }] },
+        routing: { steps: [withSalary ? LOAD_SALARY_STEP : { kind: 'load' }] },
         replay: { action: 'commit-load', args: { executionId } },
       };
       try {
@@ -587,6 +616,8 @@ export function createImportEngine({
           submittedByLogin: identity.login ?? null,
           submittedAt: clock().toISOString(),
           newLines: newRows.map((row) => row.line),
+          fillLines: newRows.filter((row) => row.status === 'fill').map((row) => row.line),
+          withSalary, // N-1: a aprovação só grava salário se o pedido nasceu com a etapa de salário
           companies,
           sampleLines,
           full: false,
@@ -625,7 +656,8 @@ export function createImportEngine({
         companies: review.companies,
         full: review.full,
         totals: {
-          toCreate: review.newLines.length,
+          toCreate: review.newLines.length - (review.fillLines?.length ?? 0),
+          toFill: review.fillLines?.length ?? 0, // P-139
           required: required.length,
           checked: checks.filter((c) => required.includes(c.line)).length,
           wrong: checks.filter((c) => !c.correct).length,
@@ -776,6 +808,10 @@ export function createImportEngine({
         items.push({ line: row.line, column: null, kind: 'warning', code: 'already-registered', message: ALREADY_REGISTERED_WARNING });
       }
 
+      if (row.status === 'fill') {
+        items.push({ line: row.line, column: 'salário', kind: 'warning', code: 'salary-fill', message: SALARY_FILL_WARNING });
+      }
+
       if (row.status !== 'invalid') {
         for (const warning of row.warnings ?? []) {
           // Execuções gravadas antes do QA da C guardaram só o código (a admissão futura era o único aviso).
@@ -791,7 +827,7 @@ export function createImportEngine({
   /** Primeiras linhas válidas (novas ou já cadastradas iguais) para a prévia na tela. */
   function previewRowsOf(execution) {
     return execution.rows
-      .filter((row) => row.status === 'new' || row.status === 'unchanged')
+      .filter((row) => WRITES.has(row.status) || row.status === 'unchanged')
       .slice(0, previewSize)
       .map(({ line, status, data }) => ({ line, status, data }));
   }
@@ -880,17 +916,49 @@ export function createImportEngine({
     const executionId = execution.id;
     const { rows, totals } = await reclassify(identity, execution);
     assertCommittable(totals);
-    let created = 0;
-    // Tudo ou nada (6.8 C3): qualquer recusa numa linha interrompe o lote e a transação desfaz o que já foi gravado.
-    for (const row of rows.filter((candidate) => candidate.status === 'new')) {
-      await target.create(identity, row.data, correlationId, { batchId: executionId, approval, origin });
-      created += 1;
+    // 1.1-S1 (revisão): na aprovação, grava só linhas que foram enviadas (e conferidas por amostra) e só grava salário se o
+    // pedido nasceu exigindo "Salário × ver". Se o cadastro mudou e a carga ficou diferente, reprove e envie de novo.
+    if (execution.review) {
+      const sent = new Set(execution.review.newLines);
+      const writes = rows.filter((row) => WRITES.has(row.status));
+      const salaryNow = writes.some((row) => row.data?.salary !== null && row.data?.salary !== undefined);
+      if (writes.some((row) => !sent.has(row.line)) || (salaryNow && execution.review.withSalary === false)) {
+        throw new ValidationError('load-changed', 'O cadastro mudou desde o envio e a carga ficou diferente: reprove e envie de novo.', {
+          field: 'importação',
+        });
+      }
     }
 
-    const result = { executionId, created, unchanged: totals.unchanged, invalid: totals.invalid, ...(approvedBy ? { approvedBy } : {}) };
+    let created = 0;
+    let filled = 0;
+    // Tudo ou nada (6.8 C3): qualquer recusa numa linha interrompe o lote e a transação desfaz o que já foi gravado.
+    for (const row of rows.filter((candidate) => WRITES.has(candidate.status))) {
+      if (row.status === 'fill') {
+        await target.fill(identity, row.existingId, row.data, correlationId, { batchId: executionId, approval, origin }); // P-139
+        filled += 1;
+      } else {
+        await target.create(identity, row.data, correlationId, { batchId: executionId, approval, origin });
+        created += 1;
+      }
+    }
+
+    const result = {
+      executionId,
+      created,
+      ...(filled > 0 ? { filled } : {}),
+      unchanged: totals.unchanged,
+      invalid: totals.invalid,
+      ...(approvedBy ? { approvedBy } : {}),
+    };
     const committed = { ...execution, status: 'committed', committedAt: clock().toISOString(), committedBy: identity.userId, result };
     await executions.update(committed, expectedStatus);
-    const summary = { lines: execution.totals.lines, created, unchanged: totals.unchanged, invalid: totals.invalid };
+    const summary = {
+      lines: execution.totals.lines,
+      created,
+      ...(filled > 0 ? { filled } : {}),
+      unchanged: totals.unchanged,
+      invalid: totals.invalid,
+    };
     // C8: o registro da carga na trilha leva o arquivo, a amostra por empresa e quem conferiu (sem os dados das linhas).
     const review = execution.review
       ? {

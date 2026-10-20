@@ -31,13 +31,16 @@ const decide = async (send, get, key, id, decisao = 'aprovar') => {
   return send('POST', `/api/aprovacoes/${id}/decisao`, key, { decisao, versao });
 };
 
-/** Cria um usuário pela API (ADMIN), aprovado pelo RH; devolve e-mail e senha provisória (lida da caixa de saída). */
+/**
+ * Cria um usuário pela API (ADMIN); devolve e-mail e senha provisória (lida da caixa de saída). 1.1-S1 (Q-T4): o DP tem
+ * "Salário × ver" no seed → acesso sensível (S5/P-93), aprovado pela DIRETORIA.
+ */
 async function createUser({ get, send }, email, groupCode = 'DP') {
   const groups = (await (await get('/api/usuarios/grupos', 'admin')).json()).itens;
   const sent = await send('POST', '/api/usuarios', 'admin', { email, grupos: [groups.find((g) => g.codigo === groupCode).id] });
   assert.equal(sent.status, 202);
   const { aprovacao } = await sent.json();
-  assert.equal((await decide(send, get, 'rh', aprovacao)).status, 200);
+  assert.equal((await decide(send, get, 'diretoria', aprovacao)).status, 200);
   const outbox = (await (await get('/api/dev/caixa-de-saida', 'admin')).json()).itens;
   const mail = outbox.find((item) => item.para === email && item.tipo === 'acesso');
   return { email, temporary: /Senha provisória: (\S+)/.exec(mail.texto)[1], aprovacao };
@@ -45,12 +48,21 @@ async function createUser({ get, send }, email, groupCode = 'DP') {
 
 test('B5-TC-040 criar usuário: 202; quem criou não aprova (403); o RH aprova; o e-mail de acesso vai para a caixa de saída', async () => {
   await withCollaboratorServer(
-    async ({ get, send }) => {
+    async ({ get, send, world }) => {
+      // 1.1-S1 (Q-T4): os grupos do seed têm salário (acesso sensível); um grupo comum (fictício), que o RH aprova (P-94).
+      await world.store.insertProfile({
+        id: 'perfil-comum',
+        systemKey: null,
+        code: 'COMUM',
+        name: 'Comum (teste)',
+        active: true,
+        version: 1,
+      });
       const groups = (await (await get('/api/usuarios/grupos', 'admin')).json()).itens;
       assert.equal((await get('/api/usuarios/grupos', 'dp')).status, 403); // só o TI (ADMIN) cria
       const sent = await send('POST', '/api/usuarios', 'admin', {
         email: 'Nova@Empresa.Example',
-        grupos: [groups.find((g) => g.codigo === 'DP').id],
+        grupos: [groups.find((g) => g.codigo === 'COMUM').id],
       });
       assert.equal(sent.status, 202);
       const { aprovacao } = await sent.json();
@@ -59,7 +71,7 @@ test('B5-TC-040 criar usuário: 202; quem criou não aprova (403); o RH aprova; 
       const list = await (await get('/api/usuarios?busca=nova', 'admin')).json();
       assert.deepEqual(
         list.itens.map((item) => [item.email, item.grupos, item.senha, item.situacao]),
-        [['nova@empresa.example', 'DP', 'provisoria', 'ativo']],
+        [['nova@empresa.example', 'COMUM', 'provisoria', 'ativo']],
       );
       const outbox = await (await get('/api/dev/caixa-de-saida', 'admin')).json();
       assert.equal(outbox.itens[0].assunto, 'Seu acesso ao PeopleFlow');
@@ -171,7 +183,7 @@ test('B5-TC-044 vínculo ao colaborador (L8): o ADMIN escolhe na lista e vê o C
       const userId = (await (await get('/api/usuarios?busca=vinculo', 'admin')).json()).itens[0].id;
       const link = await send('PUT', `/api/usuarios/${userId}/colaborador`, 'admin', { colaborador: 'c1' });
       assert.equal(link.status, 202);
-      await decide(send, get, 'rh', (await link.json()).aprovacao);
+      await decide(send, get, 'diretoria', (await link.json()).aprovacao); // 1.1-S1 (Q-T4): usuário do DP → acesso sensível
       const detail = await (await get(`/api/usuarios/${userId}`, 'admin')).json();
       assert.deepEqual(detail.colaborador, {
         id: 'c1',
@@ -187,7 +199,9 @@ test('B5-TC-044 vínculo ao colaborador (L8): o ADMIN escolhe na lista e vê o C
       const off = await send('PUT', `/api/usuarios/${dpId}/situacao`, 'admin', { ativo: false });
       assert.equal(off.status, 202);
       assert.equal((await call(base, cookie, 'GET', '/api/colaboradores')).status, 200); // ainda não aprovado
-      await decide(send, get, 'rh', (await off.json()).aprovacao);
+      const offId = (await off.json()).aprovacao;
+      assert.equal((await get(`/api/aprovacoes/${offId}`, 'rh')).status, 404); // 1.1-S1 (Q-T4): dp com salário → acesso sensível
+      await decide(send, get, 'diretoria', offId);
       assert.equal((await call(base, cookie, 'GET', '/api/colaboradores')).status, 401);
       assert.equal((await loginAs(base, 'dp.ficticio', password)).status, 401);
       assert.ok(user.email);

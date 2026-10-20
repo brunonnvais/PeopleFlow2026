@@ -76,6 +76,8 @@ test('B5-TC-050 MySQL: criar pela fila (o criador não aprova) → e-mail na cai
   await withApp('test', async ({ login, call, decide }) => {
     const admin = (await login('admin.ficticio')).cookie;
     const rh = (await login('rh.ficticio')).cookie;
+    // 1.1-S1 (Q-T4): o DP tem "Salário × ver" → criar e inativar usuário do DP é acesso sensível (S5/P-93): a Diretoria aprova.
+    const diretoria = (await login('diretoria.ficticio')).cookie;
     const groups = (await (await call(admin, 'GET', '/api/usuarios/grupos')).json()).itens;
     const sent = await call(admin, 'POST', '/api/usuarios', {
       email: 'Integracao@Empresa.Example',
@@ -84,7 +86,8 @@ test('B5-TC-050 MySQL: criar pela fila (o criador não aprova) → e-mail na cai
     assert.equal(sent.status, 202);
     const { aprovacao } = await sent.json();
     assert.equal((await decide(admin, aprovacao)).status, 403); // quem criou não aprova (D51)
-    assert.equal((await decide(rh, aprovacao)).status, 200);
+    assert.notEqual((await decide(rh, aprovacao)).status, 200); // acesso sensível: não é do RH
+    assert.equal((await decide(diretoria, aprovacao)).status, 200);
 
     // A senha provisória só existe no e-mail (nunca no pedido nem na trilha).
     const [mail] = await query(
@@ -128,7 +131,7 @@ test('B5-TC-050 MySQL: criar pela fila (o criador não aprova) → e-mail na cai
     const off = await call(admin, 'PUT', `/api/usuarios/${userId}/situacao`, { ativo: false });
     assert.equal(off.status, 202);
     assert.equal((await call(session, 'GET', '/api/usuarios/me')).status, 200);
-    assert.equal((await decide(rh, (await off.json()).aprovacao)).status, 200);
+    assert.equal((await decide(diretoria, (await off.json()).aprovacao)).status, 200);
     assert.equal((await call(session, 'GET', '/api/usuarios/me')).status, 401);
   });
 });

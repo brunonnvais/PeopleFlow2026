@@ -739,7 +739,7 @@ test('B4-TC-001 amostra (C5; P-100): 20% das linhas novas EM CADA EMPRESA, arred
       [9, 'FIC-02'],
     ],
   );
-  assert.deepEqual(view.totals, { toCreate: 10, required: 3, checked: 0, wrong: 0 });
+  assert.deepEqual(view.totals, { toCreate: 10, toFill: 0, required: 3, checked: 0, wrong: 0 }); // toFill: P-139 (1.1-S1)
   assert.equal(view.canCheck, true);
 });
 
@@ -784,7 +784,7 @@ test('B4-TC-004 linha errada na amostra obriga a conferir todas; "errada" não v
   await ctx.engine.checkLine(ctx.dp, executionId, 3, { correct: false });
   const view = await ctx.engine.reviewView(ctx.dp, executionId);
   assert.equal(view.full, true);
-  assert.deepEqual(view.totals, { toCreate: 10, required: 10, checked: 1, wrong: 1 });
+  assert.deepEqual(view.totals, { toCreate: 10, toFill: 0, required: 10, checked: 1, wrong: 1 });
   await assert.rejects(ctx.engine.checkLine(ctx.dp, executionId, 3, { correct: true }), { code: 'wrong-is-final' });
   await checkAll(ctx, executionId, ctx.dp, true).catch(() => {}); // a linha 3 continua errada (as demais ficam corretas)
   await assert.rejects(decide(ctx, requestId), { code: 'review-has-wrong-lines' });

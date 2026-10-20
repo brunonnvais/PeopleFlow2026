@@ -245,6 +245,33 @@ export function createCollaboratorService({
       );
     },
 
+    /**
+     * 1.1-S1 (P-139): a carga aprovada preenche o salário de quem já está cadastrado sem salário (a única diferença da
+     * linha). Só pela carga (o mesmo "Importador × criar" de quem gerou e o pedido aprovado); salário já preenchido ou
+     * colaborador desligado: recusado. Trilha: "Carga inicial", arquivo e quem aprovou, com o salário mascarável.
+     */
+    async fillSalaryFromLoad(identity, id, salary, correlationId, { batchId, approval, origin } = {}) {
+      if (origin?.kind !== 'initial-load' || !approval) throw new TypeError('O salário só é preenchido pela carga aprovada.');
+      await authorizer.ensure(identity, 'imports', 'create');
+      const before = await requireCollaborator(id);
+      if (before.status === 'terminated') throw new StateConflictError('terminated-collaborator', TERMINATED_MESSAGE);
+      if ((before.salary ?? null) !== null) refuseSalary();
+      const validated = validate({ ...fieldsOf(before), salary }, await regimeCatalog());
+      const after = { ...before, salary: validated.data.salary, version: before.version + 1 };
+      const proposal = {
+        label: labelOf(before),
+        lockKey: `collaborator:${id}`,
+        before: snapshot(before),
+        after: snapshot(after),
+        routing: { steps: [] }, // nunca vira pedido próprio: vem dentro do pedido da carga, já aprovado
+        replay: null,
+      };
+      return write(identity, { operation: 'update', entityId: id, correlationId, batchId, proposal, approval, origin }, async () => {
+        await store.update(after, functionalKey(before), before.version);
+        return { before: snapshot(before), after: snapshot(after), result: after };
+      });
+    },
+
     /** Editar campos do cadastro mínimo (inclui ativo ↔ afastado — [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] P-37). */
     async update(identity, id, changes, expectedVersion, correlationId, { approval } = {}) {
       await authorizer.ensure(identity, MODULE, 'edit');

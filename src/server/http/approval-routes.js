@@ -24,6 +24,7 @@ import { formatDateTime } from '../core/audit/entity-history.js';
 import { sendCsv } from './csv-response.js';
 import { JOB_TITLE_MODULE, SALARY_PERMISSION, salaryShownIn } from '../core/job-titles/job-title-definitions.js';
 import { sendApprovalOutcome } from './approval-responses.js';
+import { createSalaryAccess } from '../core/collaborators/salary-access.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
@@ -59,7 +60,15 @@ const toApiColumn = (column) => ({
 // b7: trilha de acesso a dado restrito (CPF sem máscara); sem ela (testes antigos), nada é registrado.
 const NO_ACCESS_LOG = Object.freeze({ record: async () => null });
 
-export function createApprovalRoutes({ approvals, listService, managers, authorizer, logger, restrictedAccess = NO_ACCESS_LOG }) {
+export function createApprovalRoutes({
+  approvals,
+  listService,
+  managers,
+  authorizer,
+  logger,
+  restrictedAccess = NO_ACCESS_LOG,
+  salaryAccess = createSalaryAccess({ authorizer }),
+}) {
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
     if (error instanceof UnsupportedMediaError) {
@@ -136,11 +145,23 @@ export function createApprovalRoutes({ approvals, listService, managers, authori
     });
   }
 
+  /** Revisão da S1: com troca de centro de custo, o alcance de equipe tem de valer no de origem E no de destino. */
+  async function canSeeCollaboratorSalary(identity, request) {
+    const centers = [...new Set([request.before?.costCenter, request.after?.costCenter].filter((code) => typeof code === 'string'))];
+    if (centers.length === 0) return salaryAccess.total(identity);
+    for (const code of centers) if (!(await salaryAccess.ofCostCenter(identity, code))) return false;
+    return true;
+  }
+
   async function detailBody(identity, id) {
     const { request, canDecide, isRequester, waiting = [] } = await approvals.get(identity, id);
     const viewer = {
       canSeeCpf: await authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action),
-      canSeeSalary: await authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action), // 1.1-F8
+      // 1.1-F8: cargos, só o alcance total; 1.1-S1 (T-16): pedido de colaborador, total ou da equipe (centro de custo dele).
+      canSeeSalary:
+        request.module === 'collaborators'
+          ? await canSeeCollaboratorSalary(identity, request)
+          : await authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action),
     };
     return {
       id: request.id,

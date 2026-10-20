@@ -88,7 +88,7 @@ test.describe('ADMIN administra grupos', () => {
     expected.get(page).push('status of 400');
     await page.getByRole('link', { name: 'Grupos de usuários' }).click();
     await expect(page).toHaveTitle('Grupos de usuários · PeopleFlow');
-    await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(7); // 6 oficiais (b6: sem COLABORADOR) + o de teste de salário (F8-g)
+    await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(8); // 6 oficiais (b6: sem COLABORADOR) + o de teste de salário (F8-g) + o RH sem salário (1.1-S1)
     await page.getByRole('link', { name: 'Novo grupo' }).click();
     await page.getByRole('button', { name: 'Criar grupo' }).click();
     const summary = page.locator('.pf-form-errors');
@@ -106,7 +106,7 @@ test.describe('ADMIN administra grupos', () => {
     await page.reload();
     await page.getByRole('link', { name: 'Abrir o grupo' }).click();
     await expect(page.locator('.pf-details')).toContainText('Criado na aplicação');
-    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(53); // + centros de custo (1.1-A), cadastros do RH (1.1-B), gestores × exportar (QA da C), organograma (1.1-D), cargos (1.1-F8) e A1 (aprovações do DP, desligamento, equipe do gestor)
+    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(54); // + salário da minha equipe (1.1-S1, T-16); + centros de custo (1.1-A), cadastros do RH (1.1-B), gestores × exportar (QA da C), organograma (1.1-D), cargos (1.1-F8) e A1 (aprovações do DP, desligamento, equipe do gestor)
     await expect(page.locator('.pf-matrix input:checked')).toHaveCount(0);
     await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro');
     await expect(page.locator('.pf-history-item').first()).toContainText('aprovada por e2e.rh');
@@ -142,16 +142,21 @@ test.describe('ADMIN administra grupos', () => {
     }
   });
 
-  test('segregação (P-87): marcar "Salário — ver" no grupo que administra os grupos é recusado e nada é gravado', async ({ page }) => {
+  test('Q-T4 (substitui a P-87): o Administrador vê salário (seed); dar "Salário da minha equipe — ver" ao próprio grupo é recusado e nada é gravado', async ({
+    page,
+  }) => {
     expected.get(page).push('status of 400');
     const original = await profileByCode(page, 'ADMIN');
     await page.goto(`/grupos/${original.id}`);
-    const salary = page.getByLabel('Salário — ver');
-    await expect(salary).not.toBeChecked();
-    await salary.check();
-    await expect(page.getByText(/Permissão sensível: ver salário/)).toBeVisible();
+    await expect(page.getByLabel('Salário — ver')).toBeChecked(); // Q-T4: o Administrador tem o alcance total no seed
+    const team = page.getByLabel('Salário da minha equipe — ver');
+    await expect(team).not.toBeChecked();
+    await team.check();
+    await expect(page.getByText(/Permissão sensível: ver o salário só dos colaboradores/)).toBeVisible();
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.locator('main').getByText('quem administra os grupos não vê salário (P-87)', { exact: false })).toHaveCount(1);
+    await expect(
+      page.locator('main').getByText('Você não pode dar a permissão de ver salário a um grupo do qual faz parte (Q-T4)', { exact: false }),
+    ).toHaveCount(1);
     expect((await profileByCode(page, 'ADMIN')).versao).toBe(original.versao); // nada foi gravado
   });
 

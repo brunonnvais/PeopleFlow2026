@@ -7,6 +7,7 @@ import { randomInt as cryptoRandomInt, randomUUID } from 'node:crypto';
 import { applyChange } from '../shared/apply-change.js';
 import { NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
 import { SYSTEM_PROFILE_KEYS } from '../access/seed.js';
+import { SELF_GRANT_FORBIDDEN } from '../access/catalog.js';
 import { CPF_PERMISSION } from '../collaborators/collaborator-grid.js';
 import { formatCpf, maskCpf } from '../shared/values.js';
 import { defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
@@ -85,13 +86,13 @@ export function createUserAdminService({
     return profiles.sort((a, b) => a.code.localeCompare(b.code));
   }
 
-  /** Grupo com "Salário × ver" ou o Gestor de área → acesso sensível; o resto → RH. */
+  /** Grupo com "Salário × ver" (total ou equipe) ou o Gestor de área → acesso sensível; o resto → RH. */
   async function routingFor(profileIds) {
     const profiles = await accessStore.getProfiles(profileIds);
     const grants = await accessStore.findGrants(profileIds);
     const sensitive =
       profiles.some((profile) => profile.systemKey === SYSTEM_PROFILE_KEYS.gestorArea) ||
-      grants.some((grant) => grant.module === 'salary' && grant.action === 'view');
+      grants.some((grant) => SELF_GRANT_FORBIDDEN.has(`${grant.module}|${grant.action}`)); // 1.1-S1: também o alcance de equipe (T-16)
     return sensitive ? ACCESS_ROUTING : HR_ROUTING;
   }
 

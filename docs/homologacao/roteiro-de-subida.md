@@ -169,6 +169,15 @@ sistema.
 - **Depois do e-mail:** o ADMIN cria os logins pela tela Usuários (dupla checagem). A senha provisória chega por e-mail
   e é trocada no primeiro acesso.
 - Quem sai da lista é **inativado** no mesmo dia.
+- **Salário (1.1-S1, Q-T4 e T-16), conferir na tela Grupos antes de 04/11:** "Salário — ver" (alcance total) marcado nos
+  grupos **RH, DP, Diretoria e Administrador**; "Salário da minha equipe — ver" no **Gestor**; em nenhum outro. A Meire
+  (DP) só aprova a carga com salário se o DP tiver "Salário — ver". Quem administra os grupos **não** dá essas permissões
+  a um grupo do qual faz parte (nem se inclui nele): outra pessoa com acesso a Grupos faz a mudança.
+- **Atenção (P-143):** como esses grupos agora têm salário, **criar usuário ou trocar pessoas** em RH, DP, Diretoria,
+  Administrador ou Gestor é "acesso sensível" e vai para a **Diretoria** aprovar (regra S5/P-93), não mais para o RH. Quem
+  pede não aprova: é preciso uma segunda pessoa na Diretoria (ou a decisão da P-143) antes de cadastrar os pilotos.
+- **Ao atualizar para a versão da 1.1-S1:** pedidos de carga que já estavam pendentes nasceram sem a regra do salário
+  (N-1); reprove-os e peça que a carga seja enviada de novo.
 
 | Pessoa | Papel no teste | Grupos | Pedido/aprovação | Liberado em | Inativado em |
 |---|---|---|---|---|---|

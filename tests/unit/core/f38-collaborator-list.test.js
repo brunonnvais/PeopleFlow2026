@@ -246,6 +246,7 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('gestor')), [
     'collaborators-team:view', // 1.1-A1 (Q-T2)
     'org-chart:view', // 1.1-D (G10)
+    'salary-team:view', // 1.1-S1 (T-16)
   ]);
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), [
     'collaborators:view',
@@ -254,6 +255,7 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
     'lgpd:approve',
     'org-chart:view', // G10 (1.1-D)
     'cost-centers:view', // P-124 (1.1-A)
+    'salary:view', // Q-T4 (1.1-S1)
   ]);
   await world.store.saveUser({ id: 'u-dp', active: false, profileIds: [world.profileIds.get('DP')] });
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('dp')), []);

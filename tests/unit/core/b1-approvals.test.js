@@ -248,13 +248,27 @@ test('B1-TC-008 acesso sensível (S5, S9): pessoas do Gestor de área e de grupo
   await decide(env, 'diretoria', id, 'approve'); // P-93
   assert.ok((await env.world.store.getUser('u-gestor')).profileIds.includes(gestorArea));
 
-  // Grupo comum: RH (P-94).
+  // Grupo com salário: 1.1-S1 (Q-T4) o seed dá "Salário × ver" ao RH → incluir alguém no RH é acesso sensível.
   const rhGroup = env.world.profileIds.get('RH');
-  const normal = await submit(() => env.access.setMember(env.as('admin'), rhGroup, 'u-gestor', true, 'c'));
+  const withSalary = await submit(() => env.access.setMember(env.as('admin'), rhGroup, 'u-gestor', true, 'c'));
+  assert.equal((await env.approvals.get(env.as('admin'), withSalary)).request.steps[0].kind, 'access');
+
+  // Grupo comum (fictício, sem salário): RH (P-94). Todos os grupos do seed têm salário ou são o Gestor de área.
+  await env.world.store.insertProfile({
+    id: 'perfil-comum',
+    systemKey: null,
+    code: 'COMUM',
+    name: 'Comum (teste)',
+    active: true,
+    version: 1,
+  });
+  const normal = await submit(() => env.access.setMember(env.as('admin'), 'perfil-comum', 'u-gestor', true, 'c'));
   assert.equal((await env.approvals.get(env.as('admin'), normal)).request.steps[0].kind, 'hr');
 
   // Dar "Salário × ver" ao DP: acesso sensível; a matriz só muda depois de aprovada.
+  // 1.1-S1 (Q-T4): o seed dá "Salário × ver" ao DP; aqui um DP sem a permissão.
   const dp = env.world.profileIds.get('DP');
+  await env.world.store.removeGrant({ profileId: dp, module: 'salary', action: 'view' });
   const current = (await env.world.store.findGrants([dp])).map(({ module, action }) => ({ module, action }));
   const matrix = await submit(() => env.access.saveMatrix(env.as('admin'), dp, [...current, { module: 'salary', action: 'view' }], 1, 'c'));
   assert.equal((await env.approvals.get(env.as('admin'), matrix)).request.steps[0].kind, 'access');

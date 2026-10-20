@@ -18,6 +18,7 @@ import { DIRECT_GATE_ENVIRONMENTS } from './core/audit/change-gate.js';
 import { collaboratorExecutor, createCollaboratorService } from './core/collaborators/collaborator-service.js';
 import { collaboratorKey } from './core/collaborators/collaborator.js';
 import { createCollaboratorHistoryService } from './core/collaborators/collaborator-history.js';
+import { createSalaryAccess } from './core/collaborators/salary-access.js';
 import { accessAdminExecutor, createAccessAdminService } from './core/access/access-admin-service.js';
 import { createProfileListService } from './core/access/profile-list.js';
 import { createProfileHistoryService } from './core/access/profile-history.js';
@@ -353,6 +354,11 @@ export function composeApp({ prisma, logger, config }) {
     ]),
   );
 
+  // 1.1-A1 (Q-T2) e 1.1-S1 (T-16): os centros de custo de que o usuário é gestor (registro da entrega C) e o salário por
+  // alcance (total, ou só da equipe).
+  const teamCostCenters = async (userId) =>
+    (await costCenterManagerStore.list()).filter((entry) => entry.userId === userId).map((entry) => entry.costCenter);
+  const salaryAccess = createSalaryAccess({ authorizer, teamCostCenters });
   const app = createApp({
     environmentInfo: { environment: config.environment, version: config.version ?? null },
     logger,
@@ -360,14 +366,15 @@ export function composeApp({ prisma, logger, config }) {
     apiRoutes: [
       createCollaboratorRoutes({
         restrictedAccess,
+        // 1.1-S1 (T-16): o salário por alcance (total ou da equipe), o mesmo para o detalhe e o histórico.
         // 1.1-B (QA): o filtro "Regime" lista CLT e todas as etiquetas (ativas e inativas).
         listService: createCollaboratorListService({
           store: collaboratorStore,
           authorizer,
           regimeNames: async () => (await hrRecordStore.list('regime-tags')).map((tag) => tag.name),
           // 1.1-A1 (Q-T2): os centros de custo de que o usuário é gestor (registro da entrega C).
-          teamCostCenters: async (userId) =>
-            (await costCenterManagerStore.list()).filter((entry) => entry.userId === userId).map((entry) => entry.costCenter),
+          teamCostCenters,
+          salaryAccess,
         }),
         writeService,
         approvals,
@@ -376,6 +383,7 @@ export function composeApp({ prisma, logger, config }) {
           collaborators: collaboratorStore,
           authorizer,
           currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
+          salaryAccess,
         }),
         authorizer,
         logger,
@@ -409,6 +417,7 @@ export function composeApp({ prisma, logger, config }) {
       createApprovalRoutes({
         approvals,
         restrictedAccess,
+        salaryAccess,
         listService: createApprovalListService({ approvals }),
         managers: costCenterManagers,
         authorizer,

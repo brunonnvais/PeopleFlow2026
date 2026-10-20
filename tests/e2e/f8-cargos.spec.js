@@ -58,7 +58,7 @@ test('1. o RH (sem "Salário × ver") cadastra o cargo sem salário e não vê a
   browser,
 }, testInfo) => {
   await page.setViewportSize({ width: 1366, height: 900 });
-  await signIn(page, 'e2e.rh');
+  await signIn(page, 'e2e.rh4'); // 1.1-S1: RH sem "Salário × ver" (o seed dá ao RH, Q-T4)
   await page.getByRole('navigation').getByRole('link', { name: 'Cargos e salários' }).click();
   await expect(page).toHaveTitle('Cargos e salários · PeopleFlow');
   await page.getByRole('link', { name: 'Novo cargo' }).click();
@@ -105,7 +105,7 @@ test('2. o rh2 (com "Salário × ver") informa o salário; o RH lê "valor restr
       return list.itens.find((item) => JSON.stringify(item).includes(wanted) && item.situacao === 'pendente')?.id ?? null;
     }, JOB);
     expect(id, 'pedido do rh2').not.toBeNull();
-    await signIn(page, 'e2e.rh');
+    await signIn(page, 'e2e.rh4'); // 1.1-S1: RH sem "Salário × ver" (o seed dá ao RH, Q-T4)
     await page.goto(`/aprovacoes/${id}`);
     await expect(page.locator('main')).toContainText('Salário praticado');
     await expect(page.locator('main')).toContainText('valor restrito');
@@ -156,7 +156,7 @@ test('4. inativar pede confirmação (Cancelar não envia); o DP só vê; o gest
     await dp.page.goto('/cargos');
     await expect(dp.page.locator('.pf-grid-table tbody tr', { hasText: JOB })).toBeVisible();
     await expect(dp.page.getByRole('link', { name: 'Novo cargo' })).toHaveCount(0);
-    await expect(dp.page.getByRole('columnheader', { name: /Salário praticado/ })).toHaveCount(0);
+    await expect(dp.page.getByRole('columnheader', { name: /Salário praticado/ })).toHaveCount(1); // 1.1-S1 (Q-T4): o DP vê salário (alcance total)
   } finally {
     await dp.close();
   }

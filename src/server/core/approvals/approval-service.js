@@ -64,7 +64,7 @@ export function createApprovalService({
    * Etapa do gestor do centro de custo, ou da outra área quando não há gestor utilizável (A3: o RH; 1.1-A1, P-134: o DP
    * quando quem gerou foi o RH). `fallback`: tipo de etapa de reserva (padrão "hr").
    */
-  async function managerStep(costCenter, requestedBy, fallback = 'hr') {
+  async function managerStep(costCenter, requestedBy, fallback = 'hr', { requires = null, fallbackRequires = null } = {}) {
     const text = typeof costCenter === 'string' ? normalizeText(costCenter) : '';
     const found = text ? await managers.find(text) : null;
     if (found && found.userId !== requestedBy && (await users.isActive(found.userId))) {
@@ -74,11 +74,18 @@ export function createApprovalService({
         approverUserId: found.userId,
         approverLogin: await users.loginOf(found.userId),
         label: `Gestor do centro de custo ${text}`,
+        // 1.1-S1 (T-16): etapa de salário do gestor — exige o alcance de equipe (ou o total).
+        ...(requires ? { requires: { ...requires } } : {}),
       };
     }
 
     const why = !found ? 'centro de custo sem gestor' : found.userId === requestedBy ? 'o gestor é quem gerou' : 'gestor inativo';
-    return { kind: fallback, costCenter: text || null, label: `${STEP_LABELS[fallback] ?? fallback} (${why}${text ? `: ${text}` : ''})` };
+    return {
+      kind: fallback,
+      costCenter: text || null,
+      label: `${STEP_LABELS[fallback] ?? fallback} (${why}${text ? `: ${text}` : ''})`,
+      ...(fallbackRequires ? { requires: { ...fallbackRequires } } : {}),
+    };
   }
 
   /** Etapas a partir da rota declarada pelo caso de uso; etapas iguais (ex.: dois "RH") viram uma só. */
@@ -87,7 +94,7 @@ export function createApprovalService({
     for (const wanted of routing?.steps ?? []) {
       const step =
         wanted.kind === 'manager'
-          ? await managerStep(wanted.costCenter, requestedBy, wanted.fallback)
+          ? await managerStep(wanted.costCenter, requestedBy, wanted.fallback, wanted)
           : {
               kind: wanted.kind,
               label: wanted.label ?? STEP_LABELS[wanted.kind] ?? wanted.kind,
@@ -119,7 +126,13 @@ export function createApprovalService({
   async function canDecideStep(identity, step) {
     if (step.decision !== null) return false;
     if (!(await isEligible(identity, step))) return false;
-    return step.requires ? authorizer.can(identity, step.requires.module, step.requires.action) : true;
+    if (!step.requires) return true;
+    // 1.1-S1 (T-16): a permissão a mais pode ter alternativas (ex.: o gestor com o alcance de equipe OU o total).
+    for (const permission of [step.requires, ...(step.requires.alternatives ?? [])]) {
+      if (await authorizer.can(identity, permission.module, permission.action)) return true;
+    }
+
+    return false;
   }
 
   /** Avisos das etapas pendentes que a identidade veria decidir, mas não pode por falta da permissão a mais. */

@@ -1,6 +1,6 @@
 // 1.1-A6 (Q-T3) — salário vindo da carga, no navegador real (Edge), servidor real (PF_ENV=test) e banco de TESTE
 // pf_test_e2e. O e2e.rh envia uma planilha FICTÍCIA com a coluna "salário" (vê "valor restrito"); o e2e.dp confere e
-// aprova; o e2e.rh2 (grupo de teste com "Salário × ver") vê o valor no detalhe; o e2e.dp não vê a linha. O embaralhamento
+// aprova; o e2e.rh2 (grupo de teste com "Salário × ver") vê o valor no detalhe; o e2e.rh4 (sem a permissão) não vê a linha. O embaralhamento
 // (P-112) só vale para origem com dado real e está nos testes de unidade e de integração. Matrículas E2E-A6-…, apagadas no fim.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
@@ -61,7 +61,7 @@ test('1. o RH envia a planilha com salário: a amostra mostra "valor restrito" (
   page,
   browser,
 }, testInfo) => {
-  await signIn(page, 'e2e.rh');
+  await signIn(page, 'e2e.rh4'); // 1.1-S1: RH sem "Salário × ver" (o seed dá ao RH, Q-T4)
   await page.goto('/importacoes/colaboradores');
   const csv = [HEADER, lineOf(9601, withSalary, '4.500,00'), lineOf(9602, withoutSalary, '')].join('\n');
   await page
@@ -115,8 +115,8 @@ test('2. quem tem "Salário × ver" (e2e.rh2) vê o salário no detalhe; sem sal
   await expect(details.locator('dt', { hasText: /^Salário$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('—');
 });
 
-test('3. sem "Salário × ver" (e2e.dp): o detalhe não tem a linha "Salário" nem o valor', async ({ page }) => {
-  await signIn(page, 'e2e.dp');
+test('3. sem "Salário × ver" (e2e.rh4, RH de teste sem a permissão): o detalhe não tem a linha "Salário" nem o valor', async ({ page }) => {
+  await signIn(page, 'e2e.rh4'); // 1.1-S1 (Q-T4): o DP passou a ver salário
   await page.goto(`/colaboradores/${await idOf(page, withSalary)}`);
   await expect(page.locator('.pf-details')).toContainText(withSalary);
   await expect(page.locator('.pf-details dt', { hasText: /^Salário$/ })).toHaveCount(0);

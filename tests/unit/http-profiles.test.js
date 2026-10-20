@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createApprovalRequiredGate } from '../../src/server/core/audit/change-gate.js';
 import { withCollaboratorServer } from './../helpers/collaborator-http.js';
 import { USERS } from '../helpers/access-world.js';
+import { SELF_SALARY_GRANT_MESSAGE } from '../../src/server/core/access/access-admin-service.js';
 
 const DP_MATRIX_WITHOUT_EXPORT = [
   ['collaborators', 'view'],
@@ -31,6 +32,7 @@ const DP_MATRIX_WITHOUT_EXPORT = [
   ['org-chart', 'view'], // 1.1-D (G10)
   ['job-titles', 'view'], // 1.1-F8 (P-131)
   ['job-titles', 'export'],
+  ['salary', 'view'], // 1.1-S1 (Q-T4)
 ].map(([modulo, acao]) => ({ modulo, acao }));
 
 const profileIdByCode = async (get, code) =>
@@ -82,7 +84,7 @@ test('F35-TC-042 novo perfil: todos os erros de uma vez; nome único sem maiúsc
     assert.equal(created.status, 201);
     const body = await created.json();
     assert.deepEqual([body.codigo, body.ativo, body.oficial, body.podeInativar], ['AUDITORIA', true, false, true]);
-    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 53); // 1.1-A1: + desligamento, minha equipe, aprovações (DP)
+    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 54); // 1.1-A1: + desligamento, minha equipe, aprovações (DP); 1.1-S1 (T-16): + salário da minha equipe
     assert.ok(body.matriz.flatMap((entry) => entry.acoes).every((item) => item.concedida === false));
     const notes = Object.fromEntries(body.matriz.filter((entry) => entry.sensivel).map((entry) => [entry.modulo, entry.avisoSensivel]));
     assert.match(notes['collaborator-cpf'], /CPF completo.*\(P-83\)/);
@@ -270,19 +272,58 @@ test('F35-TC-050 b6: /api/perfis não existe mais; o endereço antigo de tela /p
   });
 });
 
-test('F35-TC-051 b6: a API recusa (400) o grupo com "Salário × ver" e "Grupos de usuários × editar" (P-87)', async () => {
-  await withCollaboratorServer(async ({ get, send }) => {
+test('F35-TC-051 Q-T4 (substitui a P-87): a API recusa (400) dar salário a um grupo do qual quem pede faz parte; salário e "Grupos × editar" convivem; dar a outro grupo vai ao acesso sensível', async () => {
+  const granted = (detail) =>
+    detail.matriz.flatMap((entry) =>
+      entry.acoes.filter((item) => item.concedida).map((item) => ({ modulo: entry.modulo, acao: item.acao })),
+    );
+  await withCollaboratorServer(async ({ get, send, world }) => {
+    // 1.1-S1 (Q-T4): o seed dá "Salário × ver" ao ADMIN; aqui um ADMIN sem a permissão, que tenta dá-la ao próprio grupo.
+    await world.store.removeGrant({ profileId: world.profileIds.get('ADMIN'), module: 'salary', action: 'view' });
     const adminId = await profileIdByCode(get, 'ADMIN');
+    const before = await (await get(`/api/grupos/${adminId}`, 'admin')).json();
+    for (const modulo of ['salary', 'salary-team']) {
+      const permissoes = [...granted(before), { modulo, acao: 'view' }];
+      const response = await send('PUT', `/api/grupos/${adminId}/permissoes`, 'admin', { permissoes, versao: before.versao });
+      assert.equal(response.status, 400, modulo);
+      const body = await response.json();
+      assert.deepEqual([body.error, body.campo, body.codigo], [SELF_SALARY_GRANT_MESSAGE, 'permissoes', 'self-salary-grant'], modulo);
+    }
+
+    const after = await (await get(`/api/grupos/${adminId}`, 'admin')).json();
+    assert.deepEqual([after.versao, granted(after)], [before.versao, granted(before)]); // nada gravado
+    // Incluir a si mesmo num grupo com salário (o DP) também é recusado.
+    const dpId = await profileIdByCode(get, 'DP');
+    const self = await send('PUT', `/api/grupos/${dpId}/pessoas`, 'admin', { usuario: USERS.admin.id, incluir: true });
+    assert.equal(self.status, 400);
+    assert.equal((await self.json()).codigo, 'self-salary-grant');
+
+    // Sem segregação: o DP (com "Salário × ver") pode também administrar os grupos.
     const permissoes = [
-      ...['view', 'create', 'edit', 'export'].map((acao) => ({ modulo: 'access-profiles', acao })),
-      { modulo: 'salary', acao: 'view' },
+      ...DP_MATRIX_WITHOUT_EXPORT,
+      { modulo: 'access-profiles', acao: 'view' },
+      { modulo: 'access-profiles', acao: 'edit' },
     ];
-    const response = await send('PUT', `/api/grupos/${adminId}/permissoes`, 'admin', { permissoes, versao: 1 });
-    assert.equal(response.status, 400);
-    const body = await response.json();
-    assert.match(body.error, /quem administra os grupos não vê salário \(P-87\)/);
-    assert.equal(body.campo, 'permissoes');
+    assert.equal((await send('PUT', `/api/grupos/${dpId}/permissoes`, 'admin', { permissoes, versao: 1 })).status, 200);
+    assert.equal(await world.authorizer.can({ userId: USERS.dp.id }, 'salary', 'view'), true);
+    assert.equal(await world.authorizer.can({ userId: USERS.dp.id }, 'access-profiles', 'edit'), true);
   });
+
+  // Dar salário a um grupo do qual o ADMIN não faz parte: permitido, como pedido de acesso sensível (DIRETORIA, P-93).
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const gestorId = await profileIdByCode(get, 'GESTOR');
+      const detail = await (await get(`/api/grupos/${gestorId}`, 'admin')).json();
+      const permissoes = [...granted(detail), { modulo: 'salary', acao: 'view' }];
+      const sent = await send('PUT', `/api/grupos/${gestorId}/permissoes`, 'admin', { permissoes, versao: detail.versao });
+      assert.equal(sent.status, 202);
+      const { aprovacao } = await sent.json();
+      assert.equal((await get(`/api/aprovacoes/${aprovacao}`, 'rh')).status, 404); // o RH não decide acesso sensível
+      const view = await (await get(`/api/aprovacoes/${aprovacao}`, 'diretoria')).json();
+      assert.equal(view.etapas[0].aprovador, 'Aprovação de acesso sensível');
+    },
+    { writable: true, queue: true },
+  );
 });
 
 test('F35-TC-052 b6: a trilha gravada antes da troca de nome continua no histórico do grupo (nada é reescrito)', async () => {

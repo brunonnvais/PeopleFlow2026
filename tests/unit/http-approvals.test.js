@@ -163,7 +163,16 @@ test('C-TC-010 HTTP: tela do centro de custo e histórico; só centro de custo a
 
 test('B1-TC-043 pessoas do grupo: incluir no Gestor de área vai para "acesso sensível" (DIRETORIA, P-93); RH aprova grupo comum', async () => {
   await withCollaboratorServer(
-    async ({ get, send }) => {
+    async ({ get, send, world }) => {
+      // 1.1-S1 (Q-T4): todos os grupos do seed têm salário ou são o Gestor de área; um grupo comum (fictício) para o RH.
+      await world.store.insertProfile({
+        id: 'perfil-comum',
+        systemKey: null,
+        code: 'COMUM',
+        name: 'Comum (teste)',
+        active: true,
+        version: 1,
+      });
       const groups = (await (await get('/api/grupos', 'admin')).json()).itens;
       const idOf = (code) => groups.find((item) => item.codigo === code).id;
       const people = await (await get(`/api/grupos/${idOf('GESTOR_AREA')}/pessoas`, 'admin')).json();
@@ -183,7 +192,15 @@ test('B1-TC-043 pessoas do grupo: incluir no Gestor de área vai para "acesso se
       const history = await (await get(`/api/grupos/${idOf('GESTOR_AREA')}/historico`, 'admin')).json();
       assert.deepEqual([history.itens[0].operacao, history.itens[0].aprovadoPor], ['Pessoa incluída', 'diretoria.ficticio']);
 
-      const common = await (await send('PUT', `/api/grupos/${idOf('RH')}/pessoas`, 'admin', { usuario: gestor, incluir: true })).json();
+      // Grupo com salário (o RH, Q-T4): acesso sensível também; o RH não decide.
+      const withSalary = await (await send('PUT', `/api/grupos/${idOf('RH')}/pessoas`, 'admin', { usuario: gestor, incluir: true })).json();
+      assert.equal((await get(`/api/aprovacoes/${withSalary.aprovacao}`, 'rh')).status, 404);
+      assert.equal(
+        (await (await get(`/api/aprovacoes/${withSalary.aprovacao}`, 'diretoria')).json()).etapas[0].aprovador,
+        'Aprovação de acesso sensível',
+      );
+
+      const common = await (await send('PUT', `/api/grupos/${idOf('COMUM')}/pessoas`, 'admin', { usuario: gestor, incluir: true })).json();
       assert.equal((await (await get(`/api/aprovacoes/${common.aprovacao}`, 'rh')).json()).etapas[0].aprovador, 'RH');
     },
     { writable: true, queue: true },

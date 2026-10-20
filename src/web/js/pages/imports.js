@@ -167,6 +167,7 @@ export function importPreviewPage(id, { user, navigate }) {
       ['Origem do arquivo', data.origem ?? '—'],
       ['Linhas de dados', totals.linhas],
       ['Novas', totals.novas],
+      ...(totals.salarioAPreencher ? [['Salário a preencher em já cadastrados (aviso)', totals.salarioAPreencher]] : []),
       ['Já cadastradas, iguais (aviso)', totals.jaCadastradas],
       ['Com erro', totals.comErro],
       ['Linhas em branco', totals.linhasEmBranco],
@@ -287,7 +288,7 @@ export function importPreviewPage(id, { user, navigate }) {
       ['Unidade', (row) => row.unidade ?? '—'],
       ['Situação', (row) => STATUS_LABELS[row.situacao] ?? '—'],
       ...(hasSalary(rows) ? [SALARY_COLUMN] : []),
-      ['Na importação', (row) => (row.situacaoNaImportacao === 'nova' ? 'Nova' : 'Já cadastrada')],
+      ['Na importação', (row) => IMPORT_STATUS[row.situacaoNaImportacao] ?? 'Já cadastrada'],
     ];
     const table = el('table', { class: 'pf-grid-table' }, [
       el('caption', { class: 'pf-visually-hidden' }, [`Amostra de ${rows.length} linhas válidas do arquivo.`]),
@@ -322,6 +323,9 @@ export function importPreviewPage(id, { user, navigate }) {
   load();
   return [title, body];
 }
+
+/** Situação da linha na importação (1.1-S1, P-139: o salário de quem já está cadastrado é preenchido). */
+const IMPORT_STATUS = Object.freeze({ nova: 'Nova', 'ja-cadastrada': 'Já cadastrada', 'salario-a-preencher': 'Salário a preencher' });
 
 /** 1.1-A5 (P-112): carga com dado real fora de produção — CPF e salário embaralhados. */
 const SCRAMBLED_NOTICE =
@@ -411,6 +415,7 @@ export function importReviewPage(id, { navigate, takeFlash }) {
       ['Gerada por', data.geradaPor ?? '—'],
       ['Enviada em', formatDateTime(data.enviadaEm)],
       ['Linhas novas', String(data.totais.novas)],
+      ...(data.totais.salarioAPreencher ? [['Salário a preencher (já cadastrados)', String(data.totais.salarioAPreencher)]] : []),
       ['Amostra por empresa', data.empresas.map((item) => `${item.empresa}: ${item.amostra} de ${item.linhasNovas}`).join(' · ')],
       [
         'Conferidas',

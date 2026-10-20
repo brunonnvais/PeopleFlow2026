@@ -2,11 +2,11 @@
 // Dados SINTÉTICOS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PERMISSION_MATRIX } from '../../../src/server/core/access/catalog.js';
-import { createAccessAdminService } from '../../../src/server/core/access/access-admin-service.js';
+import { PERMISSION_MATRIX, isMatrixPermission } from '../../../src/server/core/access/catalog.js';
+import { SELF_SALARY_GRANT_MESSAGE, createAccessAdminService } from '../../../src/server/core/access/access-admin-service.js';
 import { createApprovalRequiredGate } from '../../../src/server/core/audit/change-gate.js';
 import { ChangeNotApprovedError, ConcurrencyError, ValidationError } from '../../../src/server/core/shared/errors.js';
-import { createAccessWorld } from '../../helpers/access-world.js';
+import { createAccessWorld, USERS } from '../../helpers/access-world.js';
 import { sequentialIds } from '../../helpers/synthetic.js';
 
 const service = (world, overrides = {}) =>
@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 53 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 54 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    53, // cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
+    54, // salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
@@ -67,6 +67,7 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'org-chart:view', // 1.1-D (G10)
     'regime-tags:export',
     'regime-tags:view',
+    'salary:view', // 1.1-S1 (Q-T4)
   ]);
   assert.deepEqual([dp.official, dp.canDeactivate, dp.canEdit], [true, true, true]);
   assert.equal((await service(world).getProfile(admin, world.profileIds.get('ADMIN'))).canDeactivate, false);
@@ -102,6 +103,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       ...['regime-tags', 'holidays', 'effect-types'].flatMap((module) => ['view', 'edit', 'export'].map((action) => ({ module, action }))), // já tinha (1.1-B, P-125)
       { module: 'collaborators', action: 'export' }, // já tinha (T-13, Tadeu 19/10)
       { module: 'audit', action: 'view' }, // já tinha (T-15, P-111)
+      { module: 'salary', action: 'view' }, // já tinha (1.1-S1, Q-T4)
       { module: 'approvals-access', action: 'approve' }, // nova
       { module: 'esocial', action: 'view' }, // nova
     ], // "parâmetros × editar" foi desmarcada → retirada
@@ -133,6 +135,7 @@ test('F35-TC-033 salvar sem mudança não grava (nem trilha nem versão); versã
     [
       { module: 'org-chart', action: 'view' }, // 1.1-D (G10)
       { module: 'collaborators-team', action: 'view' }, // 1.1-A1 (Q-T2)
+      { module: 'salary-team', action: 'view' }, // 1.1-S1 (T-16)
     ],
     1,
     'c1',
@@ -220,28 +223,36 @@ test('F35-TC-037 ativar/inativar sem mudança não grava; perfil inativo perde o
   assert.equal(await world.authorizer.can({ userId: 'u-dp' }, 'collaborators', 'view'), false);
 });
 
-test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × ver" e "Grupos de usuários × editar"; nada é gravado', async () => {
+test('F35-TC-038 Q-T4 (substitui a P-87): quem administra grupos não dá "Salário × ver" (nem o de equipe) a um grupo do qual faz parte; nada é gravado; um grupo pode ter salário e "Grupos × editar"', async () => {
   const world = await createAccessWorld();
   const admin = world.identity('admin');
   const adminProfile = world.profileIds.get('ADMIN');
-  const keep = [
-    { module: 'access-profiles', action: 'view' },
-    { module: 'access-profiles', action: 'create' },
-    { module: 'access-profiles', action: 'edit' },
-    { module: 'access-profiles', action: 'export' },
-    { module: 'collaborators', action: 'view' },
-    { module: 'audit', action: 'view' },
-  ];
+  // 1.1-S1 (Q-T4): o seed já dá "Salário × ver" ao ADMIN; aqui um ADMIN sem a permissão, para tentar dá-la a si mesmo.
+  await world.store.removeGrant({ profileId: adminProfile, module: 'salary', action: 'view' });
+  const keep = (await world.store.findGrants([adminProfile]))
+    .filter((grant) => isMatrixPermission(grant.module, grant.action))
+    .map(({ module, action }) => ({ module, action }));
   const before = (await world.audit.list()).length;
-  await assert.rejects(service(world).saveMatrix(admin, adminProfile, [...keep, { module: 'salary', action: 'view' }], 1, 'c'), {
-    code: 'segregation',
-    message:
-      '"Salário — ver" e "Grupos de usuários — editar" não podem ficar no mesmo grupo: quem administra os grupos não vê salário (P-87).',
-  });
+  for (const module of ['salary', 'salary-team']) {
+    await assert.rejects(service(world).saveMatrix(admin, adminProfile, [...keep, { module, action: 'view' }], 1, 'c'), {
+      code: 'self-salary-grant',
+      message: SELF_SALARY_GRANT_MESSAGE,
+    });
+    await assert.rejects(service(world).grant(admin, adminProfile, module, 'view', 'c'), { code: 'self-salary-grant' });
+  }
+
   assert.equal((await world.store.getProfile(adminProfile)).version, 1);
   assert.equal((await world.audit.list()).length, before);
+  assert.equal(await world.authorizer.can(admin, 'salary', 'view'), false);
+  assert.equal(await world.authorizer.can(admin, 'salary-team', 'view'), false);
+  // Incluir a si mesmo num grupo com salário também é dar a permissão a si mesmo.
+  await assert.rejects(service(world).setMember(admin, world.profileIds.get('DP'), USERS.admin.id, true, 'c'), {
+    code: 'self-salary-grant',
+  });
+  assert.ok(!(await world.store.getUser(USERS.admin.id)).profileIds.includes(world.profileIds.get('DP')));
+  assert.equal((await world.audit.list()).length, before);
 
-  // Em um grupo que não administra grupos, o salário pode ser dado (quem recebe é decisão do Tadeu, S6).
+  // Sem segregação (Q-T4): o DP (que já vê salário) pode também administrar os grupos.
   const dp = world.profileIds.get('DP');
   const dpGrants = [
     // 1.1-A1 (T-11, Q-T1): o DP vê e exporta o cadastro, aprova, desliga e aprova a carga.
@@ -264,8 +275,18 @@ test('F35-TC-038 segregação (P-87): a matriz recusa um grupo com "Salário × 
     { module: 'org-chart', action: 'view' }, // 1.1-D (G10)
     { module: 'job-titles', action: 'view' }, // 1.1-F8 (P-131)
     { module: 'job-titles', action: 'export' },
-    { module: 'salary', action: 'view' },
+    { module: 'salary', action: 'view' }, // 1.1-S1 (Q-T4)
+    { module: 'access-profiles', action: 'view' },
+    { module: 'access-profiles', action: 'edit' },
   ];
   const result = await service(world).saveMatrix(admin, dp, dpGrants, 1, 'c2');
-  assert.deepEqual([result.granted, result.revoked], [1, 0]);
+  assert.deepEqual([result.granted, result.revoked], [2, 0]);
+  assert.equal(await world.authorizer.can(world.identity('dp'), 'salary', 'view'), true);
+  assert.equal(await world.authorizer.can(world.identity('dp'), 'access-profiles', 'edit'), true);
+
+  // Dar salário a um grupo do qual o ADMIN não faz parte é permitido: vai para a etapa de acesso sensível (DIRETORIA).
+  const granted = await service(world).grant(admin, world.profileIds.get('GESTOR'), 'salary', 'view', 'c3');
+  assert.deepEqual(granted, { profileId: world.profileIds.get('GESTOR'), module: 'salary', action: 'view' });
+  assert.deepEqual(world.gateRequests.at(-1).proposal.routing.steps, [{ kind: 'access' }]);
+  assert.equal(await world.authorizer.can(world.identity('gestor'), 'salary', 'view'), true);
 });

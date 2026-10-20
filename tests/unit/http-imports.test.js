@@ -293,7 +293,7 @@ test('F40-TC-048 já cadastrado com dados diferentes: o erro aponta a coluna "cp
       const report = await (await get(`/api/importacoes/${sent.id}/relatorio`, 'rh')).json();
       assert.deepEqual(
         report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
-        [[2, 'erro', 'cpf', 'Já existe cadastro com a mesma chave e dados diferentes; nada é alterado pela importação.']],
+        [[2, 'erro', 'cpf', 'Já existe cadastro com a mesma chave e dados diferentes em: Função.']], // 1.1-S1 (N-3): diz quais campos, nunca os valores
       );
     },
     { writable: true },

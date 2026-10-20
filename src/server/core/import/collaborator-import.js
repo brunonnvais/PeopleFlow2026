@@ -97,6 +97,22 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
 
     findExisting: (identity, key) => collaborators.findByKey(identity, key),
 
+    /** N-3: nomes dos campos que diferem (com inicial maiúscula), nunca os valores. */
+    differences: (existing, data) =>
+      Object.entries(COLLABORATOR_FIELDS)
+        .filter(([field]) => (field !== 'salary' || (data.salary ?? null) !== null) && (existing[field] ?? null) !== (data[field] ?? null))
+        .map(([field, label]) => (field === 'cpf' ? 'CPF' : label.charAt(0).toLocaleUpperCase('pt-BR') + label.slice(1))),
+
+    /** P-139: a única diferença é o salário vazio no cadastro e preenchido na carga. */
+    fillsOnly: (existing, data) =>
+      existing.status !== 'terminated' && // desligado não é alterado (L-1)
+      (existing.salary ?? null) === null &&
+      (data.salary ?? null) !== null &&
+      Object.keys(COLLABORATOR_FIELDS).every((field) => field === 'salary' || (existing[field] ?? null) === (data[field] ?? null)),
+
+    fill: (identity, id, data, correlationId, { batchId, approval, origin }) =>
+      collaborators.fillSalaryFromLoad(identity, id, data.salary, correlationId, { batchId, approval, origin }),
+
     // 1.1-A6: o salário só conta quando a linha traz salário — reenviar um arquivo sem a coluna não bloqueia a carga. Já
     // cadastrado sem salário × arquivo com salário continua "dados diferentes" (P-139).
     isSame: (existing, data) =>

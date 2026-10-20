@@ -98,17 +98,27 @@ export const MODULES = Object.freeze({
   // b8 (D55; P-107): empresas do grupo (código × raiz do CNPJ), para ligar o XML do eSocial ao cadastro.
   companies: Object.freeze({ label: 'Empresas do grupo', feature: 'F41', actions: Object.freeze(['view', 'edit']) }),
   esocial: Object.freeze({ label: 'Checagem eSocial', feature: 'F41', actions: Object.freeze(['view', 'create']) }),
-  // "Ver salário" (v2.4 35/6.7, S1 [DEF]; D54): permissão própria, dada a grupos; nenhum grupo a recebe no seed (S6: o
-  // Tadeu define os membros antes de 04/11). Hoje nenhuma tela mostra salário (o S-1200 é descartado após a leitura, P-72);
-  // passa a valer quando o salário aparecer (b8, 1.1/48). Segregação (P-87, S4): quem administra grupos não vê salário.
+  // "Ver salário" (v2.4 35/6.7, S1 [DEF]; D54): permissão própria, dada a grupos. T-16 (Tadeu, 19/10): dois alcances —
+  // "Salário" = alcance TOTAL (RH, DP, Diretoria e Administrador, Q-T4) e "Salário da minha equipe" = alcance EQUIPE (o
+  // Gestor, só os colaboradores dos centros de custo de que é gestor; não dá acesso a Cargos e salários). A segregação da
+  // P-87 saiu (Q-T4): quem administra grupos não dá estas permissões a si mesmo (selfGrantForbidden).
   salary: Object.freeze({
     label: 'Salário',
     feature: 'F35',
     sensitive: true,
     sensitiveNote:
-      'Permissão sensível: ver salário. Quem administra grupos não pode tê-la (P-87); os membros são definidos pelo Tadeu (S6).',
+      'Permissão sensível: ver salário de todos (alcance total) e Cargos e salários. Quem administra grupos não a dá a um grupo do qual faz parte (Q-T4).',
     actions: Object.freeze(['view']),
-    segregatedFrom: Object.freeze([Object.freeze({ module: 'access-profiles', action: 'edit' })]),
+    selfGrantForbidden: true,
+  }),
+  'salary-team': Object.freeze({
+    label: 'Salário da minha equipe',
+    feature: 'F35',
+    sensitive: true,
+    sensitiveNote:
+      'Permissão sensível: ver o salário só dos colaboradores dos centros de custo de que a pessoa é gestora (T-16). Não dá acesso a Cargos e salários.',
+    actions: Object.freeze(['view']),
+    selfGrantForbidden: true,
   }),
 });
 
@@ -133,6 +143,15 @@ export const PERMISSION_MATRIX = Object.freeze(
 export const SEGREGATION_RULES = Object.freeze(
   Object.entries(MODULES).flatMap(([module, entry]) =>
     (entry.segregatedFrom ?? []).flatMap((conflict) => entry.actions.map((action) => Object.freeze({ module, action, conflict }))),
+  ),
+);
+
+/** Q-T4 (substitui a P-87): permissões que quem administra grupos não dá a um grupo do qual faz parte ("módulo|ação"). */
+export const SELF_GRANT_FORBIDDEN = Object.freeze(
+  new Set(
+    Object.entries(MODULES).flatMap(([module, entry]) =>
+      entry.selfGrantForbidden ? entry.actions.map((action) => `${module}|${action}`) : [],
+    ),
   ),
 );
 

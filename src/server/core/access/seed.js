@@ -124,7 +124,10 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('GESTOR_AREA', 'job-titles', ['view'], 'S8; P-131 (assunção)'),
   // 1.1-D (01, G10 [DEF]): o organograma geral é visível a todos os grupos.
   ...['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA'].flatMap((profile) => grants(profile, 'org-chart', ['view'], 'G10')),
-  // "Salário × ver" (S1): nenhum grupo no seed — os membros iniciais são definidos pelo Tadeu antes de 04/11 (S6).
+  // "Salário × ver" (S1). Q-T4 (decisão do Tadeu, 19/10): alcance total para RH, DP, Diretoria e Administrador. T-16
+  // (Tadeu, 19/10): o Gestor vê o salário só da equipe ("Salário da minha equipe × ver").
+  ...['RH', 'DP', 'DIRETORIA', 'ADMIN'].flatMap((profile) => grants(profile, 'salary', ['view'], 'Q-T4; T-03 (Tadeu, 19/10)')),
+  ...grants('GESTOR', 'salary-team', ['view'], 'T-16 (Tadeu, 19/10)'),
 ]);
 
 /**

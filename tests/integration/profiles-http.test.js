@@ -124,15 +124,17 @@ test('F35-TC-052 MySQL produção: a fila vale em todo ambiente — a matriz vir
   await withApp('production', async ({ put }) => {
     const gestor = await profileId('GESTOR');
     const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
+    // Mantém o que o seed deu e acrescenta "auditoria × ver" (sem mexer no salário da equipe: o pedido vai ao RH).
     const response = await put(`/api/grupos/${gestor}/permissoes`, 'admin.ficticio', {
-      permissoes: [{ modulo: 'audit', acao: 'view' }],
+      permissoes: [...(await matrixOf('GESTOR')), { modulo: 'audit', acao: 'view' }],
       versao: version,
     });
     assert.equal(response.status, 202);
-    // Só o do seed (1.1-D, G10; 1.1-A1, Q-T2): nada mudou.
+    // Só o do seed (1.1-D, G10; 1.1-A1, Q-T2; 1.1-S1, T-16): nada mudou.
     assert.deepEqual(await matrixOf('GESTOR'), [
       { modulo: 'collaborators-team', acao: 'view' },
       { modulo: 'org-chart', acao: 'view' },
+      { modulo: 'salary-team', acao: 'view' },
     ]);
     const [{ n }] = await query("SELECT COUNT(*) AS n FROM `approval_requests` WHERE `status` = 'pending' AND `entity_id` = ?", gestor);
     assert.equal(Number(n), 1);
@@ -147,7 +149,12 @@ test('F35-TC-053 MySQL: "Inativação"/"Ativação" é só o nome exibido; as li
     if (pending) assert.equal((await decideAs('rh.ficticio', pending.id)).status, 200);
     const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
     await approve(await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: false, versao: version }));
-    await approve(await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: true, versao: version + 1 }));
+    // 1.1-S1 (revisão): o GESTOR tem "Salário da minha equipe × ver": reativá-lo é acesso sensível (a Diretoria aprova, não o RH).
+    const reactivated = await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: true, versao: version + 1 });
+    assert.equal(reactivated.status, 202);
+    const { aprovacao } = await reactivated.json();
+    assert.notEqual((await decideAs('rh.ficticio', aprovacao)).status, 200);
+    assert.equal((await decideAs('diretoria.ficticio', aprovacao)).status, 200);
     const rows = () =>
       query(
         "SELECT `id`, `operation`, CAST(`before` AS CHAR) AS b, CAST(`after` AS CHAR) AS a FROM `audit_entries` WHERE `entity_type` = 'profile' AND `entity_id` = ? ORDER BY `seq`",

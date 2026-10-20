@@ -41,6 +41,7 @@ test('F39-TC-050 detalhe: ADMIN, RH e DP veem (o RH edita, o DP desliga); GESTOR
       podeEditar: false, // 1.1-A1 (T-11): o DP não altera o cadastro (aprova)...
       podeDesligar: true, // ...e desliga (Q-T1)
       aprovacaoPendente: null,
+      salario: null, // 1.1-S1 (Q-T4): o DP vê salário; c2 não tem salário cadastrado
     });
     for (const [key, cpf, podeVerCpf, podeEditar] of [
       ['admin', '***.000.002-**', false, false],

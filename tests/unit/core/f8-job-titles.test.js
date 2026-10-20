@@ -13,6 +13,8 @@ import { AccessDeniedError, PendingApprovalError } from '../../../src/server/cor
 
 async function setup() {
   const env = await createApprovalWorld();
+  // 1.1-S1 (Q-T4): o seed dá "Salário × ver" ao RH; aqui um RH sem a permissão (o rh é quem não vê salário).
+  await env.world.store.removeGrant({ profileId: env.world.profileIds.get('RH'), module: 'salary', action: 'view' });
   // rh2 também num grupo com "Salário × ver" (como o grupo de teste do seed fictício, F8-g).
   const salaryGroup = 'perfil-salario-teste';
   await env.world.store.insertProfile({

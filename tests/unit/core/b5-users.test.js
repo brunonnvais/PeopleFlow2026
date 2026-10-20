@@ -23,6 +23,7 @@ import { AccessDeniedError, PendingApprovalError } from '../../../src/server/cor
 import { randomInt } from 'node:crypto';
 
 const STRONG = 'Conta-Fictícia-2026!';
+const COMMON_GROUP = 'perfil-comum';
 
 test('B5-TC-001 política (L6, P-96): 12+, maiúscula, minúscula, número, especial; sem o usuário do e-mail; todos os problemas de uma vez', () => {
   assert.deepEqual(passwordProblems('abc'), [
@@ -77,6 +78,18 @@ async function setup() {
     await env.credentials.setCredentials(env.as(key).userId, `${key}.ficticio`, await hashPassword(STRONG));
   }
 
+  // 1.1-S1 (Q-T4): o seed dá "Salário × ver" a RH, DP, DIRETORIA e ADMIN (acesso sensível, S5/P-93); um grupo comum
+  // (fictício, sem salário) para os casos em que o RH aprova (P-94).
+  await env.world.store.insertProfile({
+    id: COMMON_GROUP,
+    systemKey: null,
+    code: 'COMUM',
+    name: 'Comum (teste)',
+    active: true,
+    version: 1,
+  });
+  await env.world.store.addGrant({ profileId: COMMON_GROUP, module: 'collaborators', action: 'view' });
+
   const advance = (ms) => {
     now = new Date(now.getTime() + ms);
   };
@@ -105,9 +118,9 @@ const tokenFrom = (message) => /#token=(\S+)/.exec(message.text)[1];
 test('B5-TC-010 criar usuário (L1) vira pedido; quem criou não aprova (D51); aprovado, nasce com provisória por e-mail que NÃO fica no pedido nem na trilha', async () => {
   const env = await setup();
   await env.world.store.addGrant({ profileId: env.world.profileIds.get('ADMIN'), module: 'approvals-hr', action: 'approve' });
-  const rhGroup = env.world.profileIds.get('RH');
+  // 1.1-S1 (Q-T4): o grupo RH tem salário (acesso sensível); aqui um grupo comum, que o RH aprova.
   const id = await submit(() =>
-    env.usersService.create(env.as('admin'), { email: ' Nova.Pessoa@Empresa.Example ', profileIds: [rhGroup] }, 'c'),
+    env.usersService.create(env.as('admin'), { email: ' Nova.Pessoa@Empresa.Example ', profileIds: [COMMON_GROUP] }, 'c'),
   );
   assert.equal(await env.credentials.findByLogin('nova.pessoa@empresa.example'), null); // ainda não existe
   await assert.rejects(decide(env, 'admin', id), AccessDeniedError); // quem criou não aprova, mesmo com a permissão
@@ -162,17 +175,19 @@ test('B5-TC-011 criar: e-mail, grupos e colaborador validados juntos; grupo com 
     ),
   );
   assert.equal((await env.approvals.get(env.as('admin'), sensitive)).request.steps[0].kind, 'access');
+  // 1.1-S1 (Q-T4): o DP tem "Salário × ver" no seed → grupo com salário → acesso sensível.
+  const withSalary = await submit(() =>
+    env.usersService.create(env.as('admin'), { email: 'dp3@empresa.example', profileIds: [env.world.profileIds.get('DP')] }, 'c'),
+  );
+  assert.equal((await env.approvals.get(env.as('admin'), withSalary)).request.steps[0].kind, 'access');
   const normal = await submit(() =>
-    env.usersService.create(env.as('admin'), { email: 'dp2@empresa.example', profileIds: [env.world.profileIds.get('DP')] }, 'c'),
+    env.usersService.create(env.as('admin'), { email: 'dp2@empresa.example', profileIds: [COMMON_GROUP] }, 'c'),
   );
   assert.equal((await env.approvals.get(env.as('admin'), normal)).request.steps[0].kind, 'hr');
   // Mesmo e-mail pendente: bloqueado (P-92).
-  await assert.rejects(
-    env.usersService.create(env.as('admin'), { email: 'DP2@empresa.example', profileIds: [env.world.profileIds.get('DP')] }, 'c'),
-    {
-      code: 'pending-change-exists',
-    },
-  );
+  await assert.rejects(env.usersService.create(env.as('admin'), { email: 'DP2@empresa.example', profileIds: [COMMON_GROUP] }, 'c'), {
+    code: 'pending-change-exists',
+  });
 });
 
 test('B5-TC-012 vínculo ao colaborador (L8): escolhido na lista; o ADMIN vê o CPF mascarado; um usuário por colaborador', async () => {
@@ -191,7 +206,7 @@ test('B5-TC-012 vínculo ao colaborador (L8): escolhido na lista; o ADMIN vê o 
   const id = await submit(() =>
     env.usersService.create(
       env.as('admin'),
-      { email: 'pessoa@empresa.example', profileIds: [env.world.profileIds.get('DP')], collaboratorId: 'c1' },
+      { email: 'pessoa@empresa.example', profileIds: [COMMON_GROUP], collaboratorId: 'c1' }, // 1.1-S1: grupo sem salário, o RH aprova
       'c',
     ),
   );
@@ -219,7 +234,10 @@ test('B5-TC-013 inativar usuário vira pedido; aprovado, a versão de sessão so
   await assert.rejects(env.usersService.setActive(env.as('admin'), env.as('admin').userId, false, 'c'), { code: 'self-deactivate' });
   const id = await submit(() => env.usersService.setActive(env.as('admin'), dp, false, 'c'));
   assert.equal((await env.world.store.getUser(dp)).active, true);
-  await decide(env, 'rh', id);
+  // 1.1-S1 (Q-T4): o dp está num grupo com "Salário × ver" → acesso sensível; a DIRETORIA aprova (P-93), o RH não.
+  assert.equal((await env.approvals.get(env.as('admin'), id)).request.steps[0].kind, 'access');
+  await assert.rejects(decide(env, 'rh', id), AccessDeniedError);
+  await decide(env, 'diretoria', id);
   const after = await env.credentials.getSessionState(dp);
   assert.deepEqual([after.active, after.sessionVersion], [false, before + 1]);
 });

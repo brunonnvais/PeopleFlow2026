@@ -8,7 +8,8 @@ import { MASK } from '../audit/audit-trail.js';
 import { createEntityHistoryService, historyItemBase } from '../audit/entity-history.js';
 import { CPF_PERMISSION } from './collaborator-grid.js';
 import { formatCpf, maskCpf } from '../shared/values.js';
-import { RESTRICTED, SALARY_PERMISSION, formatMoney } from '../job-titles/job-title-definitions.js';
+import { RESTRICTED, formatMoney } from '../job-titles/job-title-definitions.js';
+import { createSalaryAccess } from './salary-access.js';
 
 export { formatDateTime, HISTORY_PAGE_SIZE } from '../audit/entity-history.js';
 
@@ -76,8 +77,15 @@ export function presentHistoryEntry(entry, who, viewer = {}, raw = null) {
  *           collaborators: { findById(id: string): Promise<object|null> }, authorizer: object,
  *           currentLoginOf: (userId: string) => Promise<string|null> }} deps
  */
-export function createCollaboratorHistoryService({ audit, collaborators, authorizer, currentLoginOf }) {
-  const canSeeSalary = (identity) => authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action);
+export function createCollaboratorHistoryService({
+  audit,
+  collaborators,
+  authorizer,
+  currentLoginOf,
+  salaryAccess = createSalaryAccess({ authorizer }),
+}) {
+  // 1.1-S1 (T-16): o salário deste colaborador — alcance total, ou de equipe se ele é da equipe de quem vê.
+  const canSeeSalary = async (identity, id) => salaryAccess.ofCollaborator(identity, await collaborators.findById(id));
   return createEntityHistoryService({
     audit,
     authorizer,
@@ -88,9 +96,9 @@ export function createCollaboratorHistoryService({ audit, collaborators, authori
     present: presentHistoryEntry,
     // 1.1-A6: o salário (campo sensível da trilha) sem máscara só para quem tem "Salário × ver".
     canSeeSensitive: canSeeSalary,
-    viewerContext: async (identity) => ({
+    viewerContext: async (identity, id) => ({
       canSeeCpf: await authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action),
-      canSeeSalary: await canSeeSalary(identity),
+      canSeeSalary: await canSeeSalary(identity, id),
     }),
   });
 }

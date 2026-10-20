@@ -81,7 +81,7 @@ const salaryCount = (rows) => rows.filter((row) => row.data && row.data.salary !
 /** Linha da prévia com os nomes do contrato (pt-BR); CPF sempre mascarado na prévia (a conferência é outra tela). */
 const toApiPreviewRow = ({ line, status, data }, showSalary = false) => ({
   linha: line,
-  situacaoNaImportacao: status === 'new' ? 'nova' : 'ja-cadastrada',
+  situacaoNaImportacao: status === 'new' ? 'nova' : status === 'fill' ? 'salario-a-preencher' : 'ja-cadastrada', // P-139
   ...toApiData(data, { showSalary }),
 });
 
@@ -101,6 +101,7 @@ const toApiReview = (view, { showCpf, showSalary = false }) => ({
   conferirTodas: view.full,
   totais: {
     novas: view.totals.toCreate,
+    ...(view.totals.toFill ? { salarioAPreencher: view.totals.toFill } : {}), // P-139
     exigidas: view.totals.required,
     conferidas: view.totals.checked,
     erradas: view.totals.wrong,
@@ -129,6 +130,8 @@ const toApiSummary = (id, result, { showSalary = false } = {}) => ({
     comErro: result.totals.invalid,
     linhasEmBranco: result.totals.blankLines,
     colunasIgnoradas: result.ignoredColumns.length,
+    // 1.1-S1 (P-139): só quando há linha que preenche o salário de quem já está cadastrado.
+    ...(result.totals.toFill ? { salarioAPreencher: result.totals.toFill } : {}),
   },
   colunasIgnoradas: result.ignoredColumns,
   // b7 (P-104): as linhas lidas foram apagadas pela retenção (fica o resumo).
@@ -140,7 +143,7 @@ const toApiSummary = (id, result, { showSalary = false } = {}) => ({
   gravacao:
     result.totals.invalid > 0
       ? { disponivel: false, motivo: COMMIT_BLOCKED_ERRORS }
-      : result.totals.toCreate === 0
+      : result.totals.toCreate === 0 && !result.totals.toFill
         ? { disponivel: false, motivo: COMMIT_BLOCKED_NOTHING_NEW }
         : { disponivel: (result.status ?? 'previewed') === 'previewed', motivo: null },
 });

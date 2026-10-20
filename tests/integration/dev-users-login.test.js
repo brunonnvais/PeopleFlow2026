@@ -85,8 +85,14 @@ for (const { login, profile, extraGroups = [] } of FICTITIOUS_USERS) {
     // P-51 (provisória): ADMIN, RH e DP veem a lista; DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) também. T-13: RH e DP exportam.
     const viewers = ['ADMIN', 'RH', 'DP', 'DIRETORIA', 'GESTOR_AREA'];
     assert.equal(body.permissions.includes('collaborators:view'), viewers.includes(profile), 'ver colaboradores');
-    // S6: nenhum grupo OFICIAL tem salário; só o grupo de TESTE do rh2 (F8-g, desenvolvimento e teste).
-    assert.equal(body.permissions.includes('salary:view'), extraGroups.includes('SALARIO_TESTE'), 'ver salário');
+    // 1.1-S1 (Q-T4): "Salário × ver" (total) para RH, DP, Diretoria e Administrador; T-16: o Gestor, só da equipe.
+    const salaryViewers = ['ADMIN', 'RH', 'DP', 'DIRETORIA'];
+    assert.equal(
+      body.permissions.includes('salary:view'),
+      salaryViewers.includes(profile) || extraGroups.includes('SALARIO_TESTE'),
+      'ver salário',
+    );
+    assert.equal(body.permissions.includes('salary-team:view'), profile === 'GESTOR', 'ver salário da equipe (T-16)');
     assert.equal(body.permissions.includes('collaborators:export'), ['DP', 'RH'].includes(profile), 'exportar colaboradores (T-13)');
 
     const logout = await fetch(`${base}/api/logout`, { method: 'POST', headers: { cookie, origin: base } });

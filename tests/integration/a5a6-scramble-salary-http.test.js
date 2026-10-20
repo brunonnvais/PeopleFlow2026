@@ -151,7 +151,8 @@ test('A6-TC-050 MySQL: carga fictícia com salário gravada pela fila; o valor s
     );
 
     const [{ id }] = await query("SELECT `id` FROM `collaborators` WHERE `registration` = 'A6-301'");
-    assert.equal('salario' in (await (await app.call('rh.ficticio', 'GET', `/api/colaboradores/${id}`)).json()), false);
+    // 1.1-S1 (Q-T4): o RH passou a ver salário; quem vê o cadastro sem salário é o Gestor de área (S7/S8).
+    assert.equal('salario' in (await (await app.call('gestor-area.ficticio', 'GET', `/api/colaboradores/${id}`)).json()), false);
     assert.equal((await (await app.call('rh2.ficticio', 'GET', `/api/colaboradores/${id}`)).json()).salario, 'R$ 4.500,00');
     const views = await query(
       "SELECT `after` FROM `audit_entries` WHERE `entity_type` = 'restricted-access' AND JSON_EXTRACT(`after`, '$.data') = 'salary'",

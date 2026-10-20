@@ -13,12 +13,16 @@ const salaryViews = async (world) =>
     .map((entry) => entry.after);
 const grantSalary = (world, profile) =>
   world.store.addGrant({ profileId: world.profileIds.get(profile), module: 'salary', action: 'view' });
+// 1.1-S1 (Q-T4): o seed dá "Salário × ver" a RH, DP, DIRETORIA e ADMIN; os testes partem de um grupo sem a permissão.
+const revokeSalary = (world, profile) =>
+  world.store.removeGrant({ profileId: world.profileIds.get(profile), module: 'salary', action: 'view' });
 
 test('A6-TC-002 detalhe: o salário só para quem tem "Salário × ver", na trilha; sem a permissão o campo nem vem', async () => {
   await withCollaboratorServer(
     async ({ get, send, store, world }) => {
       const current = await store.findById('c1');
       await store.update({ ...current, salary: 4500, version: 2 }, collaboratorKey(current), 1);
+      await revokeSalary(world, 'DP'); // aqui um DP sem a permissão
 
       const hidden = await (await get('/api/colaboradores/c1', 'dp')).json();
       assert.equal('salario' in hidden, false);
@@ -67,6 +71,7 @@ const lineOf = (n, salary) => {
 test('A6-TC-003 prévia da carga: "valor restrito" sem a permissão; com ela, o valor e a trilha com quantas linhas', async () => {
   await withCollaboratorServer(
     async ({ upload, get, world }) => {
+      await revokeSalary(world, 'RH'); // aqui um RH sem a permissão
       const body = Buffer.from([HEADER, lineOf(201, '4.500,00'), lineOf(202, '')].join('\r\n'), 'utf8');
       const restricted = await (await upload('/api/importacoes/colaboradores/previa', 'rh', body)).json();
       assert.deepEqual(
