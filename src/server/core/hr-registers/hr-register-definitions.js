@@ -170,7 +170,7 @@ export const HR_REGISTERS = Object.freeze({
     gender: 'f',
     module: 'cost-center-mapping',
     feature: '03',
-    note: 'Departamento do Alterdata (o nome, como vem na folha) → centro de custo do Vértice (ativo na cópia). Na carga dos colaboradores, o Departamento é convertido por esta lista; sem correspondência, o colaborador entra sem centro de custo e aparece em Pendências (DP-5). Acento, maiúsculas e espaços não criam outro Departamento.',
+    note: 'Departamento do Alterdata (o nome, como vem na folha) → centro de custo do Vértice (ativo na cópia). Na carga dos colaboradores, o Departamento é convertido por esta lista; sem correspondência, o colaborador entra sem centro de custo e aparece em Pendências. Acento, maiúsculas e espaços não criam outro Departamento.',
     /** refs: { costCenters: Map(código normalizado → { code, description }) } — só os ATIVOS da cópia */
     parse(input, refs) {
       const errors = [];
