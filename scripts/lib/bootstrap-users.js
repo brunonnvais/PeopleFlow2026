@@ -116,6 +116,99 @@ export async function bootstrapInitialUsers({
 }
 
 /**
+ * U-5 (Bruno, 20/10) — renova a senha provisória (24 h, arquivo novo) de UMA das pessoas criadas pelo comando inicial, só se
+ * ela ainda não fez o 1º acesso (sem e-mail do TI não há reenvio, e o comando não roda de novo). Não cria usuário nem muda
+ * grupos; quem já tem senha definitiva é recusado. Trilha sem a senha, como exceção U-1. Sessão aberta com a antiga cai.
+ * @param {{ access: object, credentials: object, audit: { record(entry: object): Promise<object>, list(filter: object): Promise<object[]> },
+ *           transaction: (work: () => Promise<void>) => Promise<void>, email: string, file: string,
+ *           writeSecret: (file: string, content: string) => void, reserveFiles?: (files: string[]) => { release(): void },
+ *           newId?: () => string, now?: () => Date, random?: (max: number) => number }} deps
+ * @returns {Promise<{ email: string, file: string, expiresAt: string }>}
+ */
+export async function renewBootstrapPassword({
+  access,
+  credentials,
+  audit,
+  transaction,
+  email,
+  file,
+  writeSecret,
+  reserveFiles = () => ({ release() {} }),
+  newId = randomUUID,
+  now = () => new Date(),
+  random = randomInt,
+}) {
+  const login = String(email ?? '')
+    .trim()
+    .toLowerCase();
+  if (!EMAIL.test(login) || !file) throw new Error('Informe --renovar <e-mail> e --arquivo <arquivo novo da senha>.');
+  const account = await credentials.findByLogin(login);
+  const userId = account?.userId ?? account?.id ?? null;
+  const user = userId ? await access.getUser(userId) : null;
+  const createdByCommand = userId
+    ? (await audit.list({ entityType: 'user', entityId: userId })).some(
+        (entry) => entry.operation === 'create' && entry.after?.bootstrap === true,
+      )
+    : false;
+  // Mesma mensagem para "não existe" e "não foi criado pelo comando": o comando só renova as pessoas iniciais.
+  if (!user || !createdByCommand) throw new Error('Este e-mail não é de uma das pessoas criadas pelo comando inicial.');
+  if (user.active !== true) throw new Error('A pessoa está inativa: nada foi renovado.');
+  if (account.mustChangePassword !== true) {
+    throw new Error('A pessoa já tem senha definitiva: ela usa "Esqueci a senha" na tela de entrada. Nada foi renovado.');
+  }
+
+  const reservation = reserveFiles([file]);
+  const temporary = generateTemporaryPassword(random);
+  const at = now();
+  const expiresAt = new Date(at.getTime() + TEMPORARY_PASSWORD_HOURS * 3_600_000).toISOString();
+  try {
+    await transaction(async () => {
+      const current = await credentials.findByLogin(login); // de novo, dentro da transação (corrida com o 1º acesso)
+      if (current?.mustChangePassword !== true) throw new Error('A pessoa acabou de definir a senha: nada foi renovado.');
+      const passwordHash = await hashPassword(temporary);
+      await credentials.setPassword(userId, {
+        passwordHash,
+        passwordHistory: [],
+        passwordChangedAt: at.toISOString(),
+        mustChangePassword: true,
+        temporaryPasswordExpiresAt: expiresAt,
+      });
+      await credentials.bumpSessionVersion(userId);
+      await audit.record({
+        actorUserId: 'sistema-inicializacao',
+        operation: 'update',
+        entityType: 'user',
+        entityId: userId,
+        before: { mustChangePassword: true, temporaryPasswordExpiresAt: current.temporaryPasswordExpiresAt ?? null },
+        after: { mustChangePassword: true, temporaryPasswordExpiresAt: expiresAt, password: 'provisória renovada pelo comando inicial' },
+        correlationId: `inicializacao-renovar-${newId()}`,
+        context: { actorLogin: 'comando de inicialização no servidor', origin: 'bootstrap-renew', exception: 'U-1' },
+      });
+    });
+  } catch (error) {
+    reservation.release();
+    throw error;
+  }
+
+  writeSecret(
+    file,
+    `Usuário: ${login}\nSenha provisória (vale ${TEMPORARY_PASSWORD_HOURS} h; troca obrigatória no 1º acesso): ${temporary}\n`,
+  );
+  return { email: login, file, expiresAt };
+}
+
+/** U-5: "--renovar <e-mail> --arquivo <arquivo>" (só esses dois, nessa ordem). Devolve null se não for a renovação. */
+export function parseRenewArgs(argv) {
+  if (argv[0] !== '--renovar') return null;
+  const [, email, flag, file, ...rest] = argv;
+  if (!email || email.startsWith('--') || flag !== '--arquivo' || !file || file.startsWith('--') || rest.length > 0) {
+    throw new Error('Uso da renovação: --renovar <e-mail> --arquivo <arquivo novo da senha>.');
+  }
+
+  return { email, file };
+}
+
+/**
  * Argumentos do comando: pares --email/--grupos/--arquivo, na ordem (uma pessoa por trio). --grupos sem valor = ADMIN
  * só na primeira pessoa (compatível com o uso de antes).
  * @param {string[]} argv

@@ -118,6 +118,11 @@ node --env-file=.env scripts/criar-primeiro-admin.js ^
   - é gerada aleatoriamente e vale 24 h;
   - **não aparece na tela**: vai só para o arquivo, criado com acesso restrito e sem sobrescrever outro;
   - o sistema **exige a troca no primeiro acesso**.
+- **Provisória vencida antes do 1º acesso (U-5, Bruno 20/10):** o mesmo comando renova a senha provisória de **uma** das duas
+  pessoas, só se ela **ainda não fez o 1º acesso**: `node --env-file=.env scripts/criar-primeiro-admin.js --renovar <e-mail> --arquivo C:\peopleflow-homolog\segredos\senha-<nome>-2.txt`.
+  Vai uma provisória nova (24 h) num **arquivo novo** (o comando não sobrescreve outro); a anterior deixa de valer e uma
+  sessão aberta com ela cai. Quem já tem senha definitiva é recusado (usa "Esqueci a senha"). Não cria usuário nem muda
+  grupos; fica na trilha, sem a senha.
 - **Recusa** se já houver administrador ativo (por isso as duas pessoas vêm na mesma execução). A partir daí, todo usuário
   é criado pela tela Usuários, com dupla checagem e e-mail, e quem entra em grupo com salário é aprovado pelo Douglas.
 - **Cada pessoa (Tadeu e Douglas)** abre o **próprio** arquivo **localmente, na máquina**, faz o primeiro acesso e troca a
@@ -178,8 +183,7 @@ sistema.
   usuário em Usuários e clica em **Reenviar e-mail de acesso** (1.1-A8): vai uma provisória nova e a anterior deixa de valer.
   Só para quem ainda não fez o primeiro acesso; fica na trilha, sem a senha. **Antes do e-mail do TI o botão não aparece.**
 - **Atenção (Tadeu e Douglas, antes do e-mail do TI):** a provisória do comando inicial (seção 4) vale 24 h e, sem o e-mail,
-  **não há reenvio** (e o comando recusa uma segunda execução, porque já existe administrador). Rodar o comando só quando os
-  dois puderem fazer o primeiro acesso no mesmo dia. Se um deles perder o prazo, avisar o Bruno antes de qualquer outra ação.
+  não há reenvio pela tela. Se um deles perder o prazo, renovar pelo comando (`--renovar`, seção 4).
 - Quem sai da lista é **inativado** no mesmo dia.
 - **Salário (1.1-S1, Q-T4 e T-16), conferir na tela Grupos antes de 04/11:** "Salário — ver" (alcance total) marcado nos
   grupos **RH, DP, Diretoria e Administrador**; "Salário da minha equipe — ver" no **Gestor**; em nenhum outro.
