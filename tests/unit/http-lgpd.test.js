@@ -24,13 +24,13 @@ async function confirmTreatment(ctx, chave, basesLegais = ['art7-II', 'art7-V'])
   assert.equal((await decide(ctx, 'diretoria', aprovacao)).status, 200, chave);
 }
 
-test('B7-TC-001 registro: encarregado Antonio Tadeu (D56), IA da carga (C9), base legal vazia, retenção provisória de 90 dias; só ADMIN e DIRETORIA veem', async () => {
+test('B7-TC-001 registro: encarregado Antonio Tadeu (D56), IA da carga (C9), base legal vazia, retenção provisória de 180 dias (1.1-A8); só ADMIN e DIRETORIA veem', async () => {
   await withCollaboratorServer(
     async ({ get }) => {
       const registry = await (await get('/api/lgpd', 'admin')).json();
       assert.equal(registry.encarregado, 'Antonio Tadeu');
       assert.deepEqual(registry.ia, { ferramenta: 'Claude (IA da Anthropic)', responsavel: 'Antonio Tadeu' });
-      assert.deepEqual([registry.retencao.dias, registry.retencao.provisoria], [90, true]);
+      assert.deepEqual([registry.retencao.dias, registry.retencao.provisoria], [180, true]);
       assert.equal(registry.basesLegais.length, 10); // incisos do art. 7º
       assert.deepEqual(
         registry.tratamentos.map((item) => [item.chave, item.basesLegais, item.confirmadoPor]),
@@ -133,7 +133,7 @@ test('B7-TC-005 retenção: cargas de colaboradores guardadas para sempre (T-10)
         origin: 'synthetic',
         fingerprint: 'f'.repeat(64),
         createdBy: 'u-dp',
-        createdAt: new Date(Date.now() - 100 * 86_400_000).toISOString(),
+        createdAt: new Date(Date.now() - 200 * 86_400_000).toISOString(), // além dos 180 dias
         status,
         rows: [{ line: 2, status: 'new', data: { name: 'Pessoa Fictícia' }, key: 'k', errors: [] }],
         totals: { lines: 1, toCreate: 1, unchanged: 0, invalid: 0, blankLines: 0 },
@@ -147,13 +147,13 @@ test('B7-TC-005 retenção: cargas de colaboradores guardadas para sempre (T-10)
         review: { sampleLines: [2], newLines: [2], checks: {}, full: false },
       });
       const result = await retentionJob.run();
-      assert.deepEqual([result.days, result.purged], [90, 1]);
+      assert.deepEqual([result.days, result.purged], [180, 1]);
       const purged = await executions.get('antiga');
       assert.deepEqual([purged.rows, typeof purged.totals.purgedAt, purged.totals.lines], [[], 'string', 1]);
       assert.equal((await executions.get('em-conferencia')).rows.length, 1);
       for (const id of ['carga-aprovada', 'carga-rejeitada']) assert.equal((await executions.get(id)).rows.length, 1, id);
       const [entry] = await world.audit.list({ entityType: 'lgpd-retention' });
-      assert.deepEqual([entry.operation, entry.after.purged, entry.after.days], ['purge', 1, 90]);
+      assert.deepEqual([entry.operation, entry.after.purged, entry.after.days], ['purge', 1, 180]);
       assert.equal((await retentionJob.run()).purged, 0); // nada novo para apagar
 
       // Nova retenção: pedido do ADMIN, confirmado pela DIRETORIA; deixa de ser provisória.

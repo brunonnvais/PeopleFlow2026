@@ -135,7 +135,7 @@ nela**, pela tela "LGPD", e registrar abaixo:
 | Etapa | Responsável | Data | Feito |
 |---|---|---|---|
 | Base legal (art. 7º) de cada tratamento preenchida na homologação | Bruno | __/__/____ | [ ] |
-| Retenção preenchida na homologação (P-104, provisória de 90 dias até a decisão) | Bruno | __/__/____ | [ ] |
+| Retenção conferida na homologação (T-10): as **cargas ficam guardadas para sempre** (sem limpeza); os **180 dias** valem só para os **relatórios da checagem do eSocial** (P-133; padrão do ambiente novo) | Bruno | __/__/____ | [ ] |
 | Base legal e retenção **confirmadas pelo Tadeu** (encarregado); a confirmação passa pela fila de aprovação e fica na trilha | Tadeu | __/__/____ | [ ] |
 | A tela "LGPD" mostra "Registro completo" | Bruno | __/__/____ | [ ] |
 | Cópia de segurança e restauração testadas (seção 7) | Bruno | __/__/____ | [ ] |
@@ -208,7 +208,7 @@ sistema.
   - Só vale como aprovado se terminar com "Restauração conferida: todas as tabelas com a mesma quantidade". Anotar a
     data na seção 5.
   - Com a chave errada ou o arquivo alterado, a cópia **não abre**: é o esperado.
-- **Retenção LGPD** (P-104): roda sozinha ao iniciar e a cada 24 h.
+- **Retenção LGPD** (T-10, P-133): roda sozinha ao iniciar e a cada 24 h e apaga **só os relatórios da checagem do eSocial** com mais de 180 dias; as cargas não são apagadas.
   - Vai para a trilha **só a execução que apaga linhas**, com a contagem e nunca os dados.
   - A execução que não encontra nada para apagar não altera dado e fica só no log técnico: "LGPD: limpeza por
     retenção.", com os dias e a quantidade apagada.

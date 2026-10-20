@@ -64,7 +64,7 @@ export const LGPD_SETTINGS_DEFAULTS = Object.freeze({
   officer: 'Antonio Tadeu', // D56: encarregado (representante legal da LGPD)
   aiTool: 'Claude (IA da Anthropic)', // 6.8 C1
   aiResponsible: 'Antonio Tadeu', // 6.8 C9: aprova o uso da IA
-  importRetentionDays: 90, // relatórios da checagem eSocial (P-133, assunção)
+  importRetentionDays: 180, // relatórios da checagem eSocial (P-133; 180 dias, decisão do Bruno de 20/10 — 1.1-A8)
 });
 
 export const RETENTION_LIMITS = Object.freeze({ min: 1, max: 3650 });
