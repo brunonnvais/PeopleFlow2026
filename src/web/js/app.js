@@ -15,7 +15,7 @@ import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
 import { approvalDetailPage, approvalsPage, pendingItemsPage } from './pages/approvals.js';
 import { costCenterManagerDetailPage, costCenterManagersPage } from './pages/cost-center-managers.js';
 import { orgChartPage } from './pages/org-chart.js';
-import { jobTitleDetailPage, jobTitleFormPage, jobTitlesPage } from './pages/job-titles.js';
+import { jobTitleDetailPage, jobTitleFormPage, jobTitleLoadPage, jobTitlesPage } from './pages/job-titles.js';
 import { changePasswordPage, forgotPasswordPage, resetPasswordPage } from './pages/account.js';
 import { userDetailPage, userNewPage, usersPage } from './pages/users.js';
 import { devToolsPage } from './pages/dev-tools.js';
@@ -67,6 +67,7 @@ const pages = {
   orgChart: (_route, context) => orgChartPage(context),
   jobTitles: (_route, context) => jobTitlesPage(context),
   jobTitleNew: (_route, context) => jobTitleFormPage(null, context),
+  jobTitleLoad: (_route, context) => jobTitleLoadPage(context), // 1.1-A13
   jobTitleEdit: (route, context) => jobTitleFormPage(route.params.id, context),
   jobTitleDetail: (route, context) => jobTitleDetailPage(route.params.id, context),
   costCenterManagerDetail: (route, context) => costCenterManagerDetailPage(route.params.key, context),

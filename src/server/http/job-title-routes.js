@@ -6,13 +6,19 @@
 // - PUT  /api/cargos/<id> { ..., versao }           alterar → 202
 // - PUT  /api/cargos/<id>/situacao { ativo, versao } inativar/reativar → 202
 // - GET  /api/cargos/<id>/historico?pagina=N        histórico do cargo (F37)
+// - POST /api/cargos/funcoes-alterdata               (bytes do CSV/Excel) prévia da tabela de funções (1.1-A13)
+// - POST /api/cargos/funcoes-alterdata/enviar { arquivo, linhas: [{ linha, codigo, funcao, cbo }], niveis: { código: nível } }
+//        envia a tabela revisada como UM pedido → 202 (a tela devolve as linhas lidas na prévia; o núcleo confere de novo)
 import express from 'express';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, ValidationError } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { JOB_LEVELS } from '../core/job-titles/job-title-definitions.js';
-import { JOB_TITLE_GRID } from '../core/job-titles/job-title-service.js';
+import { JOB_TITLE_GRID, MAX_FUNCTION_ROWS, MAX_LOAD_BODY } from '../core/job-titles/job-title-service.js';
 import { sendApprovalOutcome } from './approval-responses.js';
 import { sendCsv } from './csv-response.js';
+import { MAX_UPLOAD_BYTES } from './import-routes.js';
+import { csvTableReader, decodeCsvBytes } from '../adapters/csv/csv-table-reader.js';
+import { xlsxTableReader } from '../adapters/xlsx/xlsx-table-reader.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
@@ -21,6 +27,14 @@ const ID = /^[A-Za-z0-9-]{1,64}$/;
 const FORM_FIELDS = ['departamento', 'cargo', 'nivel', 'salario', 'mediaMercado'];
 
 class UnsupportedMediaError extends Error {}
+class TooLargeError extends Error {}
+const readRawBody = express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
+const parseLoadBody = express.json({ limit: MAX_LOAD_BODY, strict: true, type: 'application/json' });
+const UPLOAD_TYPES = ['text/csv', 'application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+/** Excel (zip "PK" ou o .xls antigo, recusado pelo leitor) ou CSV — pelos bytes, como no importador (b3). */
+const isSpreadsheet = (bytes) => bytes.length >= 4 && (bytes.readUInt32LE(0) === 0x04034b50 || bytes.readUInt32BE(0) === 0xd0cf11e0);
+const LOAD_HEADER = Object.freeze(['Código Função', 'Função', 'CBO']);
+const MAX_LOAD_ROWS = MAX_FUNCTION_ROWS;
 
 const toApiColumn = (column) => ({
   chave: column.key,
@@ -41,13 +55,15 @@ const formInput = (body) =>
   Object.fromEntries(FORM_FIELDS.filter((field) => body[field] !== undefined).map((field) => [field, body[field]]));
 
 /** @param {{ jobTitleService: object, logger?: object }} deps */
-export function createJobTitleRoutes({ jobTitleService, logger = { info() {}, error() {} } }) {
+export function createJobTitleRoutes({ jobTitleService, authorizer, logger = { info() {}, error() {} } }) {
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
     if (error instanceof ExportTooLargeError) {
       sendJson(response, 413, { error: error.message });
     } else if (error instanceof UnsupportedMediaError) {
-      sendJson(response, 415, { error: 'Envie os dados em JSON.' });
+      sendJson(response, 415, { error: error.message || 'Envie os dados em JSON.' });
+    } else if (error instanceof TooLargeError) {
+      sendJson(response, 413, { error: 'O arquivo passa de 1 MB.' });
     } else if (error instanceof ValidationError) {
       const erros = (error.details.errors ?? [{ field: error.details.field, message: error.message }]).map((item) => ({
         campo: item.field ?? null,
@@ -121,6 +137,8 @@ export function createJobTitleRoutes({ jobTitleService, logger = { info() {}, er
       ...(item.canSeeSalary ? { salario: item.salary } : {}),
       temSalario: item.hasSalary,
       mediaMercado: item.marketAverage,
+      // 1.1-A13: código, nome e CBO do Alterdata (cargo que veio da tabela de funções)
+      alterdata: item.alterdata ? { codigo: item.alterdata.code, funcao: item.alterdata.name, cbo: item.alterdata.cbo } : null,
       niveis: JOB_LEVELS,
       podeEditar: item.canEdit,
       podeVerSalario: item.canSeeSalary,
@@ -149,6 +167,78 @@ export function createJobTitleRoutes({ jobTitleService, logger = { info() {}, er
     sendJson(response, 200, await jobTitleService.history(identity, id, page, response.locals.correlationId));
   }
 
+  /** 1.1-A13: a planilha vira tabela aqui (adaptadores); conferência, nível, fila e trilha ficam no núcleo. */
+  async function loadPreview(request, response, identity) {
+    await authorizer.ensure(identity, 'job-titles', 'edit'); // 403 antes de ler o arquivo
+    const type = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (!UPLOAD_TYPES.includes(type)) throw new UnsupportedMediaError('Envie a planilha em CSV (UTF-8) ou Excel (.xlsx).');
+    try {
+      await new Promise((resolve, reject) => readRawBody(request, response, (error) => (error ? reject(error) : resolve())));
+    } catch (error) {
+      if (error?.type === 'entity.too.large') throw new TooLargeError();
+      throw new ValidationError('invalid-body', 'Não foi possível ler o arquivo enviado.', { field: 'arquivo' });
+    }
+
+    const bytes = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+    if (bytes.length === 0) throw new ValidationError('empty-file', 'O arquivo está vazio.', { field: 'arquivo' });
+    const table = isSpreadsheet(bytes) ? xlsxTableReader.read(new Uint8Array(bytes)) : csvTableReader.read(decodeCsvBytes(bytes));
+    const preview = await jobTitleService.previewLoad(identity, table);
+    logger.info('Cargos: prévia da tabela de funções.', {
+      userId: identity.userId,
+      linhas: preview.totals.linhas,
+      erros: preview.totals.erros,
+    });
+    sendJson(response, 200, {
+      linhas: preview.rows.map((row) => ({
+        linha: row.line,
+        codigo: row.code,
+        funcao: row.alterdataName,
+        cbo: row.cbo,
+        cargo: row.name,
+        nivel: row.level,
+        revisar: row.review,
+        situacao: row.status,
+        repeteLinha: row.repeatOf,
+        anterior: row.previous,
+        erro: row.error,
+      })),
+      totais: preview.totals,
+      niveis: JOB_LEVELS,
+    });
+  }
+
+  async function loadSubmit(request, response, identity) {
+    await authorizer.ensure(identity, 'job-titles', 'edit');
+    if (!request.is('application/json')) throw new UnsupportedMediaError();
+    try {
+      await new Promise((resolve, reject) => parseLoadBody(request, response, (error) => (error ? reject(error) : resolve())));
+    } catch (error) {
+      if (error?.type === 'entity.too.large') throw new TooLargeError();
+      throw new ValidationError('invalid-body', 'Requisição inválida.');
+    }
+
+    const body = request.body;
+    const lines = body?.linhas;
+    if (!Array.isArray(lines) || lines.length > MAX_LOAD_ROWS || lines.some((line) => line === null || typeof line !== 'object')) {
+      throw new ValidationError('invalid-body', 'Requisição inválida.');
+    }
+
+    const text = (value) => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+    const table = {
+      header: [...LOAD_HEADER],
+      records: lines.map((line, index) => ({
+        line: Number.isInteger(line.linha) ? line.linha : index + 2,
+        values: [text(line.codigo), text(line.funcao), text(line.cbo)],
+      })),
+    };
+    await jobTitleService.submitLoad(
+      identity,
+      table,
+      { fileName: typeof body.arquivo === 'string' ? body.arquivo : '', levels: body.niveis ?? {} },
+      response.locals.correlationId,
+    );
+  }
+
   async function notFound() {
     throw new NotFoundError();
   }
@@ -158,6 +248,8 @@ export function createJobTitleRoutes({ jobTitleService, logger = { info() {}, er
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/cargos') return read ? [list] : method === 'POST' ? [create] : null;
     if (path === '/api/cargos.csv') return read ? [exportCsv] : null;
+    if (path === '/api/cargos/funcoes-alterdata') return method === 'POST' ? [loadPreview] : null; // 1.1-A13
+    if (path === '/api/cargos/funcoes-alterdata/enviar') return method === 'POST' ? [loadSubmit] : null;
     const match = /^\/api\/cargos\/([^/]+)(?:\/(situacao|historico))?$/.exec(path);
     if (!match) return null;
     const [, id, action] = match;

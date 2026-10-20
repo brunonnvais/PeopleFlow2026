@@ -140,6 +140,19 @@ A Meire (DP) mantém a tabela que converte o **Departamento do Alterdata** no ce
 | 8d.3 | Envie a carga dos colaboradores pela planilha (sem a coluna "centro de custo") e veja a prévia | "Departamento X (Alterdata) → código" na amostra; Departamento fora da tabela dá **aviso** (não impede a carga) | ☐ Sim ☐ Não |
 | 8d.4 | Depois da carga aprovada, abra **Aprovações** › **Pendências** | Os colaboradores cujo Departamento não estava na tabela aparecem como **Sem centro de custo**; completar pelo cadastro (vai para aprovação) faz a pendência sumir | ☐ Sim ☐ Não |
 
+## 8e. Cargos da tabela de funções do Alterdata (1.1-A13)
+
+A tabela de funções da Meire (salva como .xlsx) vira a tabela de cargos. O nível vem do fim do nome (JUNIOR, PLENO,
+SENIOR…); o que não tem nível no nome fica marcado para você revisar. A carga não traz salário nem departamento.
+
+| # | O que fazer | O que deve aparecer | Deu certo? |
+|---|---|---|---|
+| 8e.1 | Em **Cargos e salários**, clique em **Carregar funções do Alterdata**, escolha a tabela e clique em **Conferir planilha** | A prévia: total de linhas, novas, repetidas (contadas uma vez) e quantas estão marcadas para revisar o nível. Nada é gravado | ☐ Sim ☐ Não |
+| 8e.2 | Marque **Mostrar só as marcadas para revisar o nível** e escolha o nível de cada uma (ou **Sem nível (confirmado)**) | Só as marcadas aparecem (ex.: MASTER, APRENDIZ, MOTORISTA A). Sem revisar todas, o envio não sai | ☐ Sim ☐ Não |
+| 8e.3 | Clique em **Enviar para aprovação** | Um único pedido. Outra pessoa do RH abre o pedido, confere cada código (cargo, nível e CBO) e aprova | ☐ Sim ☐ Não |
+| 8e.4 | Depois de aprovado, abra **Cargos e salários** | Os cargos aparecem com **Sem departamento**. Abra um, clique em **Alterar**, informe o departamento e envie | ☐ Sim ☐ Não |
+| 8e.5 | Envie a mesma tabela de novo | Tudo "Igual (nada muda)": nada é duplicado | ☐ Sim ☐ Não |
+
 ## 9. Onde anotar o que der errado
 
 Anote aqui cada passo que não deu certo, ou qualquer coisa estranha, mesmo que pareça pequena. Mande este documento

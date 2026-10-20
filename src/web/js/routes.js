@@ -114,6 +114,8 @@ export const ROUTES = Object.freeze([
   // 1.1-F8 (02): cargos e salários. "novo" vem antes do id.
   { path: '/cargos', title: 'Cargos e salários', page: 'jobTitles', permission: 'job-titles:view' },
   { path: '/cargos/novo', title: 'Novo cargo', page: 'jobTitleNew', section: '/cargos' },
+  // 1.1-A13: tabela de funções do Alterdata (antes do id)
+  { path: '/cargos/funcoes-alterdata', title: 'Carregar funções do Alterdata', page: 'jobTitleLoad', section: '/cargos' },
   { pattern: new RegExp(`^/cargos/${ID}/editar$`), title: 'Alterar cargo', page: 'jobTitleEdit', section: '/cargos' },
   { pattern: new RegExp(`^/cargos/${ID}$`), title: 'Cargo', page: 'jobTitleDetail', section: '/cargos' },
   // 1.1-D (01; G10): organograma, visível a todos os grupos (o detalhe segue a permissão, no servidor).

@@ -7,7 +7,7 @@ import { createStatusRegion } from '../components/form-status.js';
 import { createGrid, lastListKey } from '../components/grid.js';
 import { d10Notice } from '../components/d10.js';
 import { historySection } from '../components/history.js';
-import { requestJson } from '../api.js';
+import { requestJson, uploadFile } from '../api.js';
 import { APP_NAME } from '../routes.js';
 
 const BASE = '/cargos';
@@ -72,7 +72,11 @@ export function jobTitlesPage({ user, takeFlash }) {
     singular: 'cargo',
     emptyText: 'Nenhum cargo cadastrado ainda.',
     primaryAction: can(user, 'job-titles:edit')
-      ? el('a', { href: `${BASE}/novo`, 'data-link': '', class: 'pf-button pf-button--confirm' }, ['Novo cargo'])
+      ? el('span', { class: 'pf-grid-actions' }, [
+          el('a', { href: `${BASE}/novo`, 'data-link': '', class: 'pf-button pf-button--confirm' }, ['Novo cargo']),
+          // 1.1-A13 (M-02): carga da tabela de funções do Alterdata (um pedido para o lote)
+          el('a', { href: `${BASE}/funcoes-alterdata`, 'data-link': '', class: 'pf-button' }, ['Carregar funções do Alterdata']),
+        ])
       : null,
     rowAction: (item) =>
       el('a', { href: `${BASE}/${encodeURIComponent(item.id)}`, 'data-link': '', class: 'pf-button pf-button--view pf-button--small' }, [
@@ -156,10 +160,14 @@ export function jobTitleFormPage(id, { user, navigate }) {
       });
     }
 
+    // 1.1-A13 (P-136): o cargo que veio da tabela de funções entra sem departamento; o RH completa aqui.
+    const fromAlterdata = item.alterdata
+      ? `Veio da tabela de funções do Alterdata (código ${item.alterdata.codigo}, "${item.alterdata.funcao}").${item.departamento ? '' : ' Informe o departamento.'}`
+      : null;
     const form = el('form', { class: 'pf-form', novalidate: '' }, [
       notice,
       region.node,
-      field('pf-cargo-departamento', 'Departamento', controls.departamento),
+      field('pf-cargo-departamento', 'Departamento', controls.departamento, fromAlterdata),
       field('pf-cargo-nome', 'Cargo', controls.cargo),
       field(
         'pf-cargo-nivel',
@@ -277,9 +285,17 @@ export function jobTitleDetailPage(id, { navigate, takeFlash }) {
       region.node,
       el('dl', { class: 'pf-details' }, [
         ...[
-          ['Departamento', item.departamento],
+          ['Departamento', item.departamento ?? 'Sem departamento'],
           ['Cargo', item.cargo],
           ['Nível', item.nivel ?? 'Sem nível'],
+          // 1.1-A13: o código, o nome e o CBO como vieram do Alterdata
+          ...(item.alterdata
+            ? [
+                ['Código no Alterdata', item.alterdata.codigo],
+                ['Nome no Alterdata', item.alterdata.funcao ?? '—'],
+                ['CBO', item.alterdata.cbo ? `${item.alterdata.cbo.slice(0, 4)}-${item.alterdata.cbo.slice(4)}` : '—'],
+              ]
+            : []),
           ['Salário praticado', salaryText],
           ['Média de mercado', money(item.mediaMercado)],
           ['Situação', item.ativo ? 'Ativo' : 'Inativo'],
@@ -304,4 +320,233 @@ export function jobTitleDetailPage(id, { navigate, takeFlash }) {
 
   load();
   return [title, status.node, body];
+}
+
+// ---------------------------------------------------------------- 1.1-A13: tabela de funções do Alterdata
+const LOAD_STATUS = Object.freeze({
+  nova: 'Nova',
+  alterada: 'Alterada',
+  igual: 'Igual (nada muda)',
+  repetida: 'Repetida (contada uma vez)',
+  erro: 'Erro',
+});
+const MAX_BYTES = 1024 * 1024;
+const cboText = (cbo) => (cbo ? `${cbo.slice(0, 4)}-${cbo.slice(4)}` : '—');
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+/** Prévia da tabela de funções (nada gravado), revisão dos níveis marcados e envio de UM pedido (outra pessoa do RH aprova). */
+export function jobTitleLoadPage({ user, navigate }) {
+  const heading = 'Carregar funções do Alterdata';
+  setTitle(heading);
+  const title = el('h1', {}, [heading]);
+  if (!can(user, 'job-titles:edit'))
+    return [title, stateView('denied', 'Só quem mantém os cargos e salários pode carregar a tabela de funções.', [backToList()])];
+  const status = createStatusRegion();
+  const input = el('input', {
+    id: 'pf-funcoes-arquivo',
+    type: 'file',
+    accept: '.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'aria-describedby': 'pf-funcoes-arquivo-dica',
+  });
+  const check = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Conferir planilha']);
+  const result = el('div', { class: 'pf-detail' });
+  const form = el('form', { class: 'pf-form', novalidate: '' }, [
+    el('div', { class: 'pf-field' }, [
+      el('label', { for: input.id }, ['Planilha (.xlsx) ou arquivo CSV']),
+      el('p', { id: 'pf-funcoes-arquivo-dica', class: 'pf-field-hint' }, [
+        'A tabela de funções do Alterdata, com as colunas "Código Função", "Função" e "CBO" (pelo nome, em qualquer ordem). O arquivo .xls antigo precisa ser salvo como .xlsx no Excel. Até 1 MB. A carga não traz salário; os cargos entram sem departamento e o RH completa depois.',
+      ]),
+      input,
+    ]),
+    el('div', { class: 'pf-form-actions' }, [check]),
+  ]);
+
+  const failed = (code, body) => {
+    if (code === 401) {
+      window.location.reload();
+      return;
+    }
+
+    status.error(
+      code === 0 ? 'Não foi possível enviar. Verifique a conexão e tente novamente.' : (body?.error ?? 'Não foi possível ler a planilha.'),
+    );
+  };
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (check.disabled) return;
+    status.clear();
+    result.replaceChildren();
+    const file = input.files?.[0];
+    if (!file) {
+      status.error('Escolha a planilha (.xlsx) ou o arquivo CSV.');
+      input.focus();
+      return;
+    }
+
+    if (file.size > MAX_BYTES) {
+      status.error('O arquivo passa de 1 MB.');
+      return;
+    }
+
+    check.disabled = true;
+    check.textContent = 'Lendo a planilha…';
+    const { status: code, body } = await uploadFile(`${API}/funcoes-alterdata`, file);
+    check.disabled = false;
+    check.textContent = 'Conferir planilha';
+    if (code !== 200) {
+      failed(code, body);
+      return;
+    }
+
+    result.replaceChildren(previewOf(body, file.name));
+  });
+
+  function previewOf(body, fileName) {
+    const { totais } = body;
+    const changes = totais.novas + totais.alteradas;
+    const levelSelects = new Map(); // código → select (só as marcadas para revisar)
+    const summary = el('p', { class: 'pf-muted', role: 'status' }, [
+      `${plural(totais.linhas, 'linha', 'linhas')}: ${plural(totais.novas, 'nova', 'novas')}, ${plural(totais.alteradas, 'alterada', 'alteradas')}, ${plural(totais.iguais, 'igual', 'iguais')}, ${plural(totais.repetidas, 'repetida', 'repetidas')}, ${totais.erros} com erro. Revisar nível: ${totais.revisar}.`,
+    ]);
+    const levelCell = (row) => {
+      if (!row.revisar) return row.situacao === 'erro' || row.situacao === 'repetida' ? '—' : (row.nivel ?? 'Sem nível');
+      const select = el('select', { 'aria-label': `Nível de ${row.codigo} ${row.funcao}`, class: 'pf-funcoes-nivel' }, [
+        el('option', { value: '' }, ['Escolha o nível']),
+        ...body.niveis.map((level) => el('option', { value: level }, [level])),
+        el('option', { value: 'sem-nivel' }, ['Sem nível (confirmado)']),
+      ]);
+      levelSelects.set(row.codigo, select);
+      return select;
+    };
+    const columns = [
+      ['Linha', (row) => String(row.linha)],
+      ['Código', (row) => row.codigo || '—'],
+      ['Função (Alterdata)', (row) => row.funcao || '—'],
+      ['CBO', (row) => cboText(row.cbo)],
+      ['Cargo', (row) => row.cargo ?? '—'],
+      ['Nível', levelCell],
+      ['Antes', (row) => row.anterior ?? '—'],
+      ['Situação', (row) => (row.revisar ? `${LOAD_STATUS[row.situacao]} · revisar nível` : (LOAD_STATUS[row.situacao] ?? row.situacao))],
+      ['Erro ou aviso', (row) => row.erro ?? (row.repeteLinha ? `Igual à linha ${row.repeteLinha}` : '—')],
+    ];
+    const rowsOf = (onlyReview) => body.linhas.filter((row) => !onlyReview || row.revisar);
+    const tbody = el('tbody');
+    const render = (onlyReview) => {
+      levelSelects.clear();
+      tbody.replaceChildren(
+        ...rowsOf(onlyReview).map((row) =>
+          el(
+            'tr',
+            {},
+            columns.map(([label, value], index) =>
+              el('td', { 'data-label': label, class: index === 0 ? 'pf-grid-principal' : '' }, [value(row)]),
+            ),
+          ),
+        ),
+      );
+    };
+    const chosen = new Map(); // código → valor escolhido (sobrevive ao filtro)
+    tbody.addEventListener('change', (event) => {
+      const entry = [...levelSelects.entries()].find(([, select]) => select === event.target);
+      if (entry) chosen.set(entry[0], entry[1].value);
+    });
+    const table = el('table', { class: 'pf-grid-table' }, [
+      el('caption', { class: 'pf-visually-hidden' }, ['Linhas da tabela de funções do Alterdata.']),
+      el('thead', {}, [
+        el(
+          'tr',
+          {},
+          columns.map(([label]) => el('th', { scope: 'col' }, [label])),
+        ),
+      ]),
+      tbody,
+    ]);
+    const filterId = 'pf-funcoes-so-revisar';
+    const filter = el('input', { type: 'checkbox', id: filterId });
+    filter.addEventListener('change', () => {
+      render(filter.checked);
+      for (const [code, select] of levelSelects) select.value = chosen.get(code) ?? '';
+    });
+    render(false);
+    const nodes = [
+      el('h2', {}, ['Prévia (nada foi gravado)']),
+      summary,
+      ...(totais.revisar > 0
+        ? [
+            el('div', { class: 'pf-picker-option' }, [
+              filter,
+              el('label', { for: filterId }, [`Mostrar só as ${totais.revisar} marcadas para revisar o nível`]),
+            ]),
+          ]
+        : []),
+      el('section', { class: 'pf-grid' }, [el('div', { class: 'pf-grid-table-wrap' }, [table])]),
+    ];
+    if (totais.erros > 0) {
+      nodes.push(
+        el('p', { class: 'pf-field-error' }, ['A planilha tem linhas com erro: corrija e confira de novo. Com erro, nada é enviado.']),
+      );
+      return el('div', {}, nodes);
+    }
+
+    if (changes === 0) {
+      nodes.push(el('p', { class: 'pf-muted' }, ['Nada novo: todas as funções já estão nos cargos, iguais.']));
+      return el('div', {}, nodes);
+    }
+
+    const send = el('button', { type: 'button', class: 'pf-button pf-button--confirm' }, [
+      `Enviar para aprovação (${plural(changes, 'cargo', 'cargos')})`,
+    ]);
+    send.addEventListener('click', async () => {
+      if (send.disabled) return;
+      status.clear();
+      const reviewCodes = body.linhas.filter((row) => row.revisar).map((row) => row.codigo);
+      const missing = reviewCodes.filter((code) => !chosen.get(code));
+      if (missing.length > 0) {
+        status.error(
+          `Revise o nível ${missing.length === 1 ? 'da função marcada' : `das ${missing.length} funções marcadas`}: escolha o nível ou "Sem nível (confirmado)".`,
+        );
+        return;
+      }
+
+      send.disabled = true;
+      const niveis = Object.fromEntries(reviewCodes.map((code) => [code, chosen.get(code) === 'sem-nivel' ? '' : chosen.get(code)]));
+      const linhas = body.linhas.map(({ linha, codigo, funcao, cbo }) => ({ linha, codigo, funcao, cbo: cbo ?? '' }));
+      const { status: code, body: sent } = await requestJson('POST', `${API}/funcoes-alterdata/enviar`, {
+        arquivo: fileName,
+        linhas,
+        niveis,
+      });
+      if (code === 202) {
+        navigate(BASE, {
+          notice:
+            'Tabela de funções enviada para aprovação: um pedido para o lote; outra pessoa do RH aprova. A lista só muda depois de aprovada.',
+        });
+        return;
+      }
+
+      send.disabled = false;
+      if (code === 409 && sent?.codigo === 'pendente') {
+        status.error('Já existe uma carga de funções aguardando aprovação. Espere a decisão e envie de novo.');
+        return;
+      }
+
+      if (code === 400 && ['levels-not-reviewed', 'batch-has-errors'].includes(sent?.codigo)) {
+        // os cargos mudaram desde a prévia (outra carga aprovada, uma alteração pela tela): a prévia precisa ser refeita
+        status.error(`${sent.error} Os cargos mudaram desde a prévia: clique em "Conferir planilha" de novo.`);
+        return;
+      }
+
+      failed(code, sent);
+    });
+    nodes.push(
+      el('p', { class: 'pf-d10', role: 'note' }, [
+        'Um único pedido para o lote; outra pessoa do RH aprova (quem envia não aprova). Nada muda antes da aprovação.',
+      ]),
+      el('div', { class: 'pf-form-actions' }, [send]),
+    );
+    return el('div', {}, nodes);
+  }
+
+  return [title, status.node, form, result, backToList()];
 }

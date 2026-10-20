@@ -180,6 +180,23 @@ export function presentChanges(request, viewer = {}) {
   // 1.1-B: cadastros do RH (retratos já legíveis: nomes, datas, abrangência).
   if (HR_REGISTER_MODULES.includes(request.module)) return presentHrChanges(before, after);
   // 1.1-F8: o salário praticado só para quem tem "Salário × ver"; os demais leem "valor restrito".
+  // 1.1-A13: tabela de funções do Alterdata — arquivo, contagens e cada código (cargo de antes → novo: nome · nível · CBO).
+  if (request.module === JOB_TITLE_MODULE && request.operation === 'import') {
+    return [
+      { campo: 'Arquivo', antes: null, depois: text(after?.fileName) },
+      { campo: 'Cargos novos', antes: null, depois: text(after?.novas) },
+      { campo: 'Cargos alterados', antes: null, depois: text(after?.alteradas) },
+      { campo: 'Iguais (nada muda)', antes: null, depois: text(after?.iguais) },
+      { campo: 'Linhas repetidas idênticas (contadas uma vez)', antes: null, depois: text(after?.repetidas) },
+      { campo: 'Níveis revisados pelo RH', antes: null, depois: text(after?.revisados) },
+      ...(after?.items ?? []).map((item) => ({
+        campo: `Código ${item.code}${item.reviewed ? ' (nível revisado)' : ''}`,
+        antes: item.before ?? null,
+        depois: text(item.after),
+      })),
+    ];
+  }
+
   if (request.module === JOB_TITLE_MODULE) return presentJobTitleChanges(before, after, { canSeeSalary: viewer.canSeeSalary === true });
 
   if (request.module === 'parameters') {

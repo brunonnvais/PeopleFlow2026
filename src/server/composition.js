@@ -419,7 +419,7 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createOrgChartRoutes({ orgChartService, logger }),
-      createJobTitleRoutes({ jobTitleService, logger }),
+      createJobTitleRoutes({ jobTitleService, authorizer, logger }),
       createCostCenterRoutes({
         costCenterService,
         authorizer,

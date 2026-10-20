@@ -6,6 +6,9 @@
 import { randomUUID } from 'node:crypto';
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, ValidationError } from '../shared/errors.js';
+import { headerKey } from '../import/import-engine.js';
+import { safeFileName } from '../import/input-contract.js';
+import { normalizeText } from '../shared/values.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow, visibleColumns } from '../grid/grid.js';
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
@@ -15,7 +18,13 @@ import {
   JOB_TITLE_ENTITY,
   JOB_TITLE_MODULE as MODULE,
   JOB_TITLE_REGISTER as REGISTER,
+  NO_DEPARTMENT,
   NO_LEVEL,
+  alterdataCodeKey,
+  formatCbo,
+  manualJobTitleKey,
+  levelFromSuffix,
+  parseCbo,
   SALARY_PERMISSION,
   SALARY_STEP,
   jobTitleKey,
@@ -24,6 +33,30 @@ import {
   presentJobTitleChanges,
   salaryShownIn,
 } from './job-title-definitions.js';
+
+/** 1.1-A13: colunas da tabela de funções do Alterdata, lidas pelo nome (como no importador, F40). */
+const FUNCTION_COLUMNS = Object.freeze([
+  { key: 'code', header: 'Código Função', aliases: ['código da função', 'código', 'cód. função'] },
+  { key: 'name', header: 'Função', aliases: ['nome da função', 'descrição da função'] },
+  { key: 'cbo', header: 'CBO', aliases: [] },
+]);
+/** [DECISÃO TÉCNICA DE SEGURANÇA] linhas por tabela de funções (a da Meire tem 146). */
+export const MAX_FUNCTION_ROWS = 2000;
+/** A tela devolve as linhas lidas na prévia (1.1-A13): 2.000 linhas de até 200 caracteres cabem com folga. */
+export const MAX_LOAD_BODY = '2mb';
+const MAX_FUNCTION_TEXT = 200;
+const LOAD_LEVELS = new Set([...JOB_LEVELS, '']); // '' = "sem nível", confirmado pelo RH
+/** O que a carga muda num cargo do Alterdata (o "antes" conferido na aprovação). */
+const loadState = (record) =>
+  record
+    ? JSON.stringify([record.data.alterdataName ?? null, record.data.cbo ?? null, record.name, record.data.level ?? null, record.active])
+    : null;
+const loadText = ({ name, level, cbo }) => `${name} · ${level ?? NO_LEVEL} · CBO ${formatCbo(cbo)}`;
+/** Dados do Alterdata que a edição pela tela preserva (1.1-A13). */
+const alterdataOf = (record) =>
+  record?.data.alterdataCode
+    ? { alterdataCode: record.data.alterdataCode, alterdataName: record.data.alterdataName ?? null, cbo: record.data.cbo ?? null }
+    : {};
 
 const WHERE = Object.freeze({
   list: 'Cargos e salários (lista)',
@@ -85,7 +118,7 @@ export function createJobTitleService({
   async function rows() {
     return (await store.list(REGISTER)).map((record) => ({
       id: record.id,
-      department: record.data.department,
+      department: record.data.department ?? NO_DEPARTMENT, // 1.1-A13 (P-136): veio da carga, o RH completa
       name: record.name,
       levelLabel: record.data.level ?? NO_LEVEL,
       salary: record.data.salary ?? null,
@@ -100,12 +133,27 @@ export function createJobTitleService({
     return record;
   }
 
+  /**
+   * Revisão da A13: o cargo da carga é único pelo código do Alterdata, mas, com departamento, também vale a regra do F8
+   * (departamento + cargo + nível) contra os demais — os da tela e os da carga que já ganharam departamento (P-135 cobre só o
+   * mesmo nome em dois códigos SEM departamento ainda).
+   */
+  async function sameDepartmentNameLevel(candidate) {
+    if (!candidate.data.department) return null;
+    const wanted = manualJobTitleKey(candidate);
+    return (
+      (await store.list(REGISTER)).find(
+        (record) => record.id !== candidate.id && record.data.department && manualJobTitleKey(record) === wanted,
+      ) ?? null
+    );
+  }
+
   /** Registra que salários foram mostrados (nunca o valor). */
   async function recordSalaryView(identity, where, count, correlationId, { entityId = null, label = null } = {}) {
     if (count > 0) await restrictedAccess.record(identity, { data: 'salary', where, entityId, label, count, correlationId });
   }
 
-  function change(identity, operation, record, correlationId, approval, proposal, persist) {
+  function change(identity, operation, record, correlationId, approval, proposal, persist, origin = undefined) {
     return applyChange(
       { gate, audit, transaction },
       {
@@ -117,6 +165,7 @@ export function createJobTitleService({
         entityId: record.id,
         correlationId,
         approval,
+        origin, // 1.1-A13: a carga da tabela de funções aparece no histórico como "Carga inicial · arquivo X"
         sensitiveFields: ['salary'], // mascarado na leitura da trilha para quem não vê salário
         // P-131: outra pessoa do RH aprova; P-132: se o salário muda, só quem tem "Salário × ver".
         proposal: {
@@ -128,7 +177,8 @@ export function createJobTitleService({
     );
   }
 
-  const labelOf = (record) => [record.name, record.data.level].filter(Boolean).join(' ') + ` (${record.data.department})`;
+  const labelOf = (record) =>
+    [record.name, record.data.level].filter(Boolean).join(' ') + ` (${record.data.department ?? NO_DEPARTMENT.toLowerCase()})`;
 
   const historyService = createEntityHistoryService({
     audit: auditReader,
@@ -212,9 +262,12 @@ export function createJobTitleService({
         id: record.id,
         version: record.version,
         active: record.active,
-        department: record.data.department,
+        department: record.data.department ?? null,
         name: record.name,
         level: record.data.level ?? null,
+        alterdata: record.data.alterdataCode
+          ? { code: record.data.alterdataCode, name: record.data.alterdataName ?? null, cbo: record.data.cbo ?? null }
+          : null, // 1.1-A13
         salary: seesSalary ? salary : undefined, // sem a permissão, o valor não sai do servidor
         hasSalary: salary !== null,
         marketAverage: record.data.marketAverage ?? null,
@@ -246,13 +299,15 @@ export function createJobTitleService({
         id: existing?.id ?? recordId ?? newId(),
         register: REGISTER,
         name: parsed.name,
-        data: parsed.data,
+        data: { ...parsed.data, ...alterdataOf(existing) }, // 1.1-A13: código, nome e CBO do Alterdata continuam
         active: existing?.active ?? true,
         version: (existing?.version ?? 0) + 1,
       };
       const uniqueKey = jobTitleKey(candidate);
-      const clash = await store.findByKey(REGISTER, uniqueKey);
-      if (clash && clash.id !== candidate.id) {
+      const byKey = await store.findByKey(REGISTER, uniqueKey);
+      // o próprio cargo (achado pela chave do código) não impede conferir departamento + cargo + nível contra os outros
+      const clash = byKey && byKey.id !== candidate.id ? byKey : await sameDepartmentNameLevel(candidate);
+      if (clash) {
         throw new ValidationError('duplicate-job-title', 'Já existe este cargo, com o mesmo nível, neste departamento.', {
           field: 'cargo',
         });
@@ -282,6 +337,245 @@ export function createJobTitleService({
           return { before, after, result: { unchanged: false, id: candidate.id } };
         },
       );
+    },
+
+    /**
+     * 1.1-A13 (M-02) — prévia da tabela de funções do Alterdata: colunas pelo nome; linhas repetidas idênticas contam uma vez
+     * (aviso); o mesmo código com conteúdo diferente é erro nas linhas envolvidas; nível pelo sufixo; cada linha "nova",
+     * "alterada" (outro nome ou CBO no Alterdata), "igual", "repetida" ou "erro". Nada é gravado.
+     */
+    async previewLoad(identity, table) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      const positions = FUNCTION_COLUMNS.map((column) => {
+        const wanted = [column.header, ...column.aliases].map(headerKey);
+        return table.header.findIndex((name) => wanted.includes(headerKey(name)));
+      });
+      const missing = FUNCTION_COLUMNS.filter((_, index) => positions[index] < 0).map((column) => column.header);
+      if (missing.length > 0) {
+        throw new ValidationError('missing-columns', `Faltam colunas na planilha: ${missing.join(', ')}.`, {
+          field: 'arquivo',
+          columns: missing,
+        });
+      }
+
+      if (table.records.length === 0)
+        throw new ValidationError('no-data-rows', 'A planilha não tem linhas (só o cabeçalho).', { field: 'arquivo' });
+      if (table.records.length > MAX_FUNCTION_ROWS) {
+        throw new ValidationError('too-many-rows', `A planilha tem mais de ${MAX_FUNCTION_ROWS} linhas.`, { field: 'arquivo' });
+      }
+
+      const existing = new Map(
+        (await store.list(REGISTER))
+          .filter((record) => record.data.alterdataCode)
+          .map((record) => [alterdataCodeKey(record.data.alterdataCode), record]),
+      );
+      const rows = table.records.map(({ line, values }) => {
+        const code = normalizeText(String(values[positions[0]] ?? ''));
+        const original = normalizeText(String(values[positions[1]] ?? ''));
+        const { cbo, valid } = parseCbo(values[positions[2]]);
+        const errors = [];
+        if (code === '' || code.length > 30) errors.push('Informe o código da função (até 30 caracteres).');
+        if (original === '' || original.length > MAX_FUNCTION_TEXT) errors.push(`Informe a função (até ${MAX_FUNCTION_TEXT} caracteres).`);
+        if (!valid) errors.push('CBO: 6 dígitos (ex.: 4110-10) ou vazio.');
+        return { line, code, alterdataName: original, cbo, key: alterdataCodeKey(code), error: errors[0] ?? null };
+      });
+
+      // Repetidas: idênticas contam uma vez (aviso); o mesmo código com conteúdo diferente é erro em todas.
+      const groups = new Map();
+      for (const row of rows.filter((candidate) => !candidate.error)) groups.set(row.key, [...(groups.get(row.key) ?? []), row]);
+      for (const group of groups.values()) {
+        if (group.length < 2) continue;
+        const same = group.every((row) => row.alterdataName === group[0].alterdataName && row.cbo === group[0].cbo);
+        for (const [index, row] of group.entries()) {
+          if (!same)
+            row.error = `Código ${row.code} repetido com conteúdo diferente (linhas ${group.map((item) => item.line).join(', ')}).`;
+          else if (index > 0) row.repeatOf = group[0].line;
+        }
+      }
+
+      const result = rows.map((row) => {
+        if (row.error) return { ...row, status: 'erro', name: null, level: null, review: false, previous: null };
+        if (row.repeatOf) return { ...row, status: 'repetida', name: null, level: null, review: false, previous: null };
+        const derived = levelFromSuffix(row.alterdataName);
+        const current = existing.get(row.key);
+        const same = current && current.data.alterdataName === row.alterdataName && (current.data.cbo ?? null) === row.cbo;
+        const status = !current ? 'nova' : same ? 'igual' : 'alterada';
+        return {
+          ...row,
+          status,
+          name: derived.name,
+          level: derived.level,
+          review: status !== 'igual' && derived.review,
+          previous:
+            current && !same ? loadText({ name: current.name, level: current.data.level ?? null, cbo: current.data.cbo ?? null }) : null,
+        };
+      });
+      const count = (predicate) => result.filter(predicate).length;
+      return {
+        rows: result.map(({ key: _key, repeatOf, ...row }) => ({ ...row, repeatOf: repeatOf ?? null })),
+        totals: {
+          linhas: result.length,
+          novas: count((row) => row.status === 'nova'),
+          alteradas: count((row) => row.status === 'alterada'),
+          iguais: count((row) => row.status === 'igual'),
+          repetidas: count((row) => row.status === 'repetida'),
+          erros: count((row) => row.status === 'erro'),
+          revisar: count((row) => row.review),
+        },
+      };
+    },
+
+    /**
+     * 1.1-A13 — envia a tabela como UM pedido (outra pessoa do RH aprova). Tudo ou nada: com erro, sem nada novo ou com nível
+     * marcado sem revisão, nada é enviado. levels: { código: 'Júnior' | 'Pleno' | 'Sênior' | '' (sem nível) } das marcadas.
+     */
+    async submitLoad(identity, table, { fileName, levels = {} }, correlationId) {
+      const preview = await this.previewLoad(identity, table);
+      if (preview.totals.erros > 0) {
+        throw new ValidationError(
+          'batch-has-errors',
+          'A planilha tem linhas com erro: corrija e envie de novo. Com erro, nada é enviado.',
+          { field: 'arquivo' },
+        );
+      }
+
+      const changed = preview.rows.filter((row) => row.status === 'nova' || row.status === 'alterada');
+      if (changed.length === 0)
+        throw new ValidationError('nothing-to-change', 'Nada novo: todas as funções já estão nos cargos, iguais.', { field: 'arquivo' });
+      const chosen = levels && typeof levels === 'object' && !Array.isArray(levels) ? levels : {};
+      const pending = changed.filter((row) => row.review && !(Object.hasOwn(chosen, row.code) && LOAD_LEVELS.has(chosen[row.code])));
+      if (pending.length > 0) {
+        throw new ValidationError(
+          'levels-not-reviewed',
+          `Revise o nível ${pending.length === 1 ? 'da função marcada' : `das ${pending.length} funções marcadas`} (escolha o nível ou "sem nível").`,
+          { field: 'nivel', codes: pending.map((row) => row.code) },
+        );
+      }
+
+      const existing = new Map(
+        (await store.list(REGISTER))
+          .filter((record) => record.data.alterdataCode)
+          .map((record) => [alterdataCodeKey(record.data.alterdataCode), record]),
+      );
+      const items = changed.map((row) => ({
+        code: row.code,
+        alterdataName: row.alterdataName,
+        cbo: row.cbo,
+        name: row.name,
+        level: row.review ? chosen[row.code] || null : row.level,
+        reviewed: row.review,
+        before: loadState(existing.get(alterdataCodeKey(row.code))),
+      }));
+      const name = safeFileName(fileName) || 'planilha';
+      return applyChange(
+        { gate, audit, transaction },
+        {
+          actorUserId: identity.userId,
+          actorLogin: identity.login,
+          module: MODULE,
+          entityType: JOB_TITLE_ENTITY,
+          operation: 'import',
+          entityId: `${REGISTER}:carga-alterdata`,
+          correlationId,
+          proposal: {
+            label: `Cargos e salários: tabela de funções do Alterdata ${name} (${items.length} ${items.length === 1 ? 'cargo' : 'cargos'})`,
+            lockKey: `hr-record:${REGISTER}:carga-alterdata`,
+            before: null,
+            after: {
+              fileName: name,
+              novas: preview.totals.novas,
+              alteradas: preview.totals.alteradas,
+              iguais: preview.totals.iguais,
+              repetidas: preview.totals.repetidas,
+              revisados: items.filter((item) => item.reviewed).length,
+              // o que o RH confere: cada código, o cargo de antes e o novo (nome · nível · CBO); sem salário (A13-8)
+              items: items.map((item) => {
+                const current = existing.get(alterdataCodeKey(item.code));
+                return {
+                  code: item.code,
+                  before: current
+                    ? loadText({ name: current.name, level: current.data.level ?? null, cbo: current.data.cbo ?? null })
+                    : null,
+                  after: loadText(item),
+                  reviewed: item.reviewed,
+                };
+              }),
+            },
+            routing: { steps: [{ kind: 'hr' }] }, // P-131: outra pessoa do RH aprova; a carga não traz salário
+            replay: { action: 'import-alterdata', args: { items, fileName: name } },
+          },
+        },
+        async () => {
+          throw new TypeError('A fila de aprovação não aplica a carga de cargos no envio.');
+        },
+      );
+    },
+
+    /**
+     * Aplica a carga aprovada (executor da fila): cada cargo novo ou alterado, com a sua trilha. Se algum desses cargos mudou
+     * desde o envio, recusa tudo (reprovar e enviar de novo). A carga não mexe em departamento, salário nem média de mercado.
+     */
+    async applyLoad(identity, items, correlationId, { approval, fileName = null }) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      const existing = new Map(
+        (await store.list(REGISTER))
+          .filter((record) => record.data.alterdataCode)
+          .map((record) => [alterdataCodeKey(record.data.alterdataCode), record]),
+      );
+      if (items.some((item) => (item.before ?? null) !== loadState(existing.get(alterdataCodeKey(item.code))))) {
+        throw new ValidationError(
+          'job-titles-changed',
+          'Os cargos mudaram desde o envio da tabela de funções: reprove este pedido e envie a tabela de novo.',
+          {
+            field: 'arquivo',
+          },
+        );
+      }
+
+      for (const item of items) {
+        const current = existing.get(alterdataCodeKey(item.code));
+        const candidate = current
+          ? {
+              ...current,
+              name: item.name,
+              data: { ...current.data, level: item.level, alterdataName: item.alterdataName, cbo: item.cbo },
+              version: current.version + 1,
+            }
+          : {
+              id: newId(),
+              register: REGISTER,
+              name: item.name,
+              data: {
+                department: null, // P-136 (a): o RH completa pelo cadastro do cargo
+                level: item.level,
+                salary: null,
+                marketAverage: null,
+                alterdataCode: item.code,
+                alterdataName: item.alterdataName,
+                cbo: item.cbo,
+              },
+              active: true,
+              version: 1,
+            };
+        const uniqueKey = jobTitleKey(candidate);
+        const before = current ? jobTitleSnapshot(current) : null;
+        const after = jobTitleSnapshot(candidate);
+        await change(
+          identity,
+          current ? 'update' : 'create',
+          candidate,
+          correlationId,
+          approval,
+          { label: `Cargos e salários: ${labelOf(candidate)}`, lockKey: `hr-record:${candidate.id}`, before, after, replay: null },
+          async () => {
+            await store.save({ ...candidate, uniqueKey }, current?.version ?? 0);
+            return { before, after, result: { unchanged: false, id: candidate.id } };
+          },
+          { kind: 'initial-load', fileName },
+        );
+      }
+
+      return { before: null, after: { applied: items.length }, result: { applied: items.length } };
     },
 
     /** Inativa ou reativa (nada é excluído). */
@@ -321,6 +615,8 @@ export const jobTitleExecutor = (service) => (request, approval) => {
   const identity = { userId: request.requestedBy, login: request.requestedByLogin };
   const { action, args } = request.replay;
   if (action === 'save') return service.save(identity, args, request.correlationId, { approval, recordId: args.recordId });
+  if (action === 'import-alterdata')
+    return service.applyLoad(identity, args.items, request.correlationId, { approval, fileName: args.fileName ?? null }); // 1.1-A13
   if (action === 'set-active')
     return service.setActive(identity, args.id, args.active, args.expectedVersion, request.correlationId, { approval });
   throw new TypeError(`Ação desconhecida na fila: ${action}`);
