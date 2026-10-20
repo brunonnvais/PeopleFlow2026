@@ -166,6 +166,43 @@ export function userDetailPage(id, { navigate, takeFlash }) {
   const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando o usuário…')]);
   const reload = (notice) => navigate(`/usuarios/${encodeURIComponent(id)}`, { notice });
 
+  /** Botão, confirmação e envio do reenvio do e-mail de acesso (1.1-A8). A senha nunca passa pela tela. */
+  function resendAccessControls(data) {
+    const open = el('button', { type: 'button', class: 'pf-button' }, ['Reenviar e-mail de acesso']);
+    const confirm = el('button', { type: 'button', class: 'pf-button pf-button--confirm' }, ['Reenviar']);
+    const cancel = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
+    const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-usuario-reenvio-titulo' }, [
+      el('h2', { id: 'pf-usuario-reenvio-titulo' }, [`Reenviar o e-mail de acesso para ${data.email}?`]),
+      el('p', {}, [
+        'Vai uma senha provisória nova, válida por 24 horas; a anterior deixa de valer. O reenvio fica registrado na trilha (sem a senha).',
+      ]),
+      el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
+    ]);
+    open.addEventListener('click', () => {
+      dialog.showModal();
+      cancel.focus();
+    });
+    cancel.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => open.focus());
+    confirm.addEventListener('click', async () => {
+      if (confirm.disabled) return;
+      confirm.disabled = true;
+      dialog.close();
+      status.clear();
+      const { status: code, body: result } = await requestJson('POST', `/api/usuarios/${encodeURIComponent(id)}/reenviar-acesso`);
+      confirm.disabled = false;
+      if (code === 200) {
+        reload(`E-mail de acesso reenviado para ${data.email}. A senha provisória nova vale 24 horas.`);
+        return;
+      }
+
+      status.error(
+        code === 0 ? 'Não foi possível conectar ao servidor. Nada foi enviado.' : (result?.error ?? 'Não foi possível reenviar agora.'),
+      );
+    });
+    return [open, dialog];
+  }
+
   async function send(method, path, payload) {
     status.clear();
     const { status: code, body: result } = await requestJson(method, path, payload);
@@ -240,6 +277,8 @@ export function userDetailPage(id, { navigate, takeFlash }) {
         confirm.disabled = false;
       });
       actions.append(toggle, dialog);
+      // 1.1-A8 (Q-T7): reenviar o e-mail de acesso (só com o 1º acesso pendente; quem decide é o servidor).
+      if (data.podeReenviarAcesso) actions.append(...resendAccessControls(data));
       const picker = collaboratorPicker('pf-vinculo');
       const saveLink = el('button', { type: 'button', class: 'pf-button' }, ['Enviar o vínculo para aprovação']);
       saveLink.addEventListener('click', () =>

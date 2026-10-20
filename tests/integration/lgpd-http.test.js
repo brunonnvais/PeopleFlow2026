@@ -124,18 +124,18 @@ test('B7-TC-052 MySQL: retenção apaga só os relatórios antigos do eSocial (f
           totals: { lines: 1, toCreate: 1, unchanged: 0, invalid: 0, blankLines: 0 },
         },
       });
-    await insert(randomUUID(), 120, 'previewed');
+    await insert(randomUUID(), 200, 'previewed'); // além dos 180 dias (padrão desde a 1.1-A8)
     const keepLoad = randomUUID(); // T-10 (Tadeu, 19/10): carga de colaboradores, aprovada, nunca é apagada
     await insert(keepLoad, 400, 'committed', 'colaboradores-cadastro-minimo');
     const keepRejected = randomUUID();
     await insert(keepRejected, 400, 'rejected', 'colaboradores-cadastro-minimo');
     const keepReview = randomUUID();
-    await insert(keepReview, 120, 'in-review');
+    await insert(keepReview, 200, 'in-review');
     const keepRecent = randomUUID();
     await insert(keepRecent, 10, 'previewed');
 
     const result = await app.locals.retentionJob.run();
-    assert.deepEqual([result.days, result.purged], [90, 1]);
+    assert.deepEqual([result.days, result.purged], [180, 1]);
     const rows = await query(
       'SELECT `id`, JSON_LENGTH(`rows`) AS n, JSON_EXTRACT(`totals`, "$.purgedAt") AS purgedAt, JSON_EXTRACT(`totals`, "$.lines") AS totalLines FROM `import_executions`',
     );

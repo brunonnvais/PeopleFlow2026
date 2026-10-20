@@ -5,6 +5,7 @@
 // - GET  /api/usuarios/:id                                detalhe
 // - PUT  /api/usuarios/:id/situacao { ativo }             inativar/reativar (vira pedido: 202)
 // - PUT  /api/usuarios/:id/colaborador { colaborador }    vínculo ao cadastro (id da lista; null tira) — vira pedido
+// - POST /api/usuarios/:id/reenviar-acesso                 1.1-A8: reenvia o e-mail de acesso com senha provisória nova (direto, com trilha)
 // - GET  /api/dev/caixa-de-saida                          e-mails "enviados" (dev/teste; ADMIN)
 // - GET  /api/dev/relogio  |  PUT /api/dev/relogio { dias }    data simulada das regras de senha (dev/teste; ADMIN)
 import express from 'express';
@@ -120,7 +121,18 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
           }
         : null,
       podeEditar: result.canEdit,
+      podeReenviarAcesso: result.canResendAccess, // 1.1-A8
     });
+  }
+
+  async function resendAccess(_request, response, identity, id) {
+    const result = await userService.resendAccess(identity, id, response.locals.correlationId);
+    logger.info('Usuários: e-mail de acesso reenviado.', {
+      userId: identity.userId,
+      para: id,
+      correlationId: response.locals.correlationId,
+    });
+    sendJson(response, 200, { enviado: true, validade: result.expiresAt }); // nunca a senha
   }
 
   async function create(request, response, identity) {
@@ -197,6 +209,7 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
     if (parts.length === 4) return read ? [detail, parts[3], 'users', 'view'] : null;
     if (parts[4] === 'situacao' && method === 'PUT') return [setActive, parts[3], 'users', 'edit'];
     if (parts[4] === 'colaborador' && method === 'PUT') return [setCollaborator, parts[3], 'users', 'edit'];
+    if (parts[4] === 'reenviar-acesso' && method === 'POST') return [resendAccess, parts[3], 'users', 'edit']; // 1.1-A8
     return null;
   }
 

@@ -209,3 +209,52 @@ test('B5-TC-044 vínculo ao colaborador (L8): o ADMIN escolhe na lista e vê o C
     { writable: true, queue: true },
   );
 });
+
+test('A8-TC-001 reenviar o e-mail de acesso: só o ADMIN; senha provisória nova (a antiga não entra), sem fila, com trilha sem a senha; limite de 1 minuto; quem já tem senha própria e inativo recusados', async () => {
+  await withCollaboratorServer(
+    async (ctx) => {
+      const { base, get, send, world } = ctx;
+      const user = await createUser(ctx, 'reenvio.ficticio@empresa-ficticia.com.br');
+      const list = await (await get('/api/usuarios?busca=reenvio', 'admin')).json();
+      const id = list.itens[0].id;
+      const detail = await (await get(`/api/usuarios/${id}`, 'admin')).json();
+      assert.equal(detail.podeReenviarAcesso, true);
+      assert.equal((await (await get(`/api/usuarios/${id}`, 'rh')).json()).podeReenviarAcesso ?? false, false);
+      assert.equal((await send('POST', `/api/usuarios/${id}/reenviar-acesso`, 'rh')).status, 403); // só quem edita usuários
+
+      const resent = await send('POST', `/api/usuarios/${id}/reenviar-acesso`, 'admin');
+      assert.equal(resent.status, 200);
+      const body = await resent.json();
+      assert.equal(body.enviado, true);
+      assert.ok(!JSON.stringify(body).includes('Senha'));
+      const outbox = (await (await get('/api/dev/caixa-de-saida', 'admin')).json()).itens;
+      const mail = outbox.find((item) => item.para === user.email && item.tipo === 'reenvio-acesso');
+      assert.match(mail.texto, /A senha provisória anterior deixou de valer/);
+      const fresh = /Senha provisória: (\S+)/.exec(mail.texto)[1];
+      assert.notEqual(fresh, user.temporary);
+      assert.equal((await loginAs(base, user.email, user.temporary)).status, 401); // a antiga não entra
+      assert.equal((await loginAs(base, user.email, fresh)).status, 204);
+      // Sem fila: nenhum pedido novo; a trilha registra o reenvio, sem a senha.
+      const pending = (await (await get('/api/aprovacoes/decidir', 'diretoria')).json()).itens;
+      assert.equal(pending.filter((item) => JSON.stringify(item).includes('reenvio.ficticio')).length, 0);
+      const trail = (await world.audit.list({ entityType: 'user', entityId: id })).filter(
+        (entry) => entry.context.origin === 'resend-access',
+      );
+      assert.equal(trail.length, 1);
+      assert.equal(trail[0].after.password, 'provisória nova reenviada por e-mail');
+      assert.ok(!JSON.stringify(trail[0]).includes(fresh));
+
+      const tooSoon = await send('POST', `/api/usuarios/${id}/reenviar-acesso`, 'admin');
+      assert.equal(tooSoon.status, 400);
+      assert.equal((await tooSoon.json()).codigo, 'resend-too-soon');
+
+      // Quem já trocou a senha usa "Esqueci a senha".
+      const { cookie } = await loginAs(base, user.email, fresh);
+      assert.equal((await call(base, cookie, 'POST', '/api/senha', { senhaAtual: fresh, novaSenha: 'Minha-Senha-Nova-26!' })).status, 204);
+      assert.equal((await (await get(`/api/usuarios/${id}`, 'admin')).json()).podeReenviarAcesso, false);
+      const own = await send('POST', `/api/usuarios/${id}/reenviar-acesso`, 'admin');
+      assert.equal((await own.json()).codigo, 'not-first-access');
+    },
+    { writable: true, queue: true },
+  );
+});

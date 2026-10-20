@@ -21,6 +21,7 @@ import { hashPassword, verifyPassword } from '../../../src/server/core/auth/pass
 import { createMemoryResetTokenStore } from '../../../src/server/adapters/memory/memory-account-stores.js';
 import { AccessDeniedError, PendingApprovalError } from '../../../src/server/core/shared/errors.js';
 import { randomInt } from 'node:crypto';
+import { createUserAdminService } from '../../../src/server/core/users/user-admin-service.js';
 
 const STRONG = 'Conta-Fictícia-2026!';
 const COMMON_GROUP = 'perfil-comum';
@@ -293,4 +294,116 @@ test('B5-TC-021 esqueci a senha (L5): mesma mensagem exista ou não o e-mail; li
   for (let i = 0; i < 4; i += 1) env.accounts.requestReset({ email: 'dp.ficticio', clientKey: 'ip-3' });
   env.accounts.requestReset({ email: 'dp.ficticio', clientKey: 'ip-3' });
   assert.throws(() => env.accounts.requestReset({ email: 'dp.ficticio', clientKey: 'ip-3' }), TooManyAttemptsError);
+});
+
+test('A8-TC-002 reenvio do e-mail de acesso: provisória vencida é renovada (24 h a partir de agora); inativo recusado; sem envio de e-mail → pendente da D53; falha no envio não muda nada', async () => {
+  const env = await setup();
+  await env.world.store.addGrant({ profileId: env.world.profileIds.get('ADMIN'), module: 'approvals-hr', action: 'approve' });
+  const id = await submit(() =>
+    env.usersService.create(env.as('admin'), { email: 'renova@empresa.example', profileIds: [COMMON_GROUP] }, 'c'),
+  );
+  await decide(env, 'rh', id);
+  const account = await env.credentials.findByLogin('renova@empresa.example');
+  env.advance(30 * 3_600_000); // a provisória venceu (24 h)
+  await env.usersService.resendAccess(env.as('admin'), account.userId, 'c-reenvio');
+  const renewed = await env.credentials.findByLogin('renova@empresa.example');
+  assert.equal(renewed.temporaryPasswordExpiresAt, '2026-10-17T18:00:00.000Z'); // agora (15/10 12h + 30 h) + 24 h
+  const mail = (await env.outbox.list()).find((item) => item.kind === 'reenvio-acesso');
+  assert.equal(mail.to, 'renova@empresa.example');
+  const session = await env.auth.login({ login: 'renova@empresa.example', password: temporaryPasswordFrom(mail), clientKey: 'ip' });
+  assert.equal(session.userId, account.userId);
+
+  // Falha no envio: a senha e a trilha não mudam (tudo numa transação).
+  const failing = createUserAdminService({
+    accessStore: env.world.store,
+    credentials: env.credentials,
+    collaborators: env.collaboratorStore,
+    authorizer: env.world.authorizer,
+    gate: env.gate,
+    audit: env.world.audit,
+    transaction: env.world.transaction,
+    emailSender: {
+      send: async () => {
+        throw new Error('servidor de e-mail fora do ar (teste)');
+      },
+    },
+    appOrigin: 'http://peopleflow.test',
+    clock: () => new Date('2026-10-17T00:00:00.000Z'),
+  });
+  const trailBefore = (await env.world.audit.list({ entityType: 'user' })).length;
+  await assert.rejects(failing.resendAccess(env.as('admin'), account.userId, 'c'), /fora do ar/);
+  assert.equal((await env.credentials.findByLogin('renova@empresa.example')).passwordHash, renewed.passwordHash);
+  assert.equal((await env.world.audit.list({ entityType: 'user' })).length, trailBefore);
+
+  // Sem o envio de e-mail ligado: pendente da D53 (a rota responde 503).
+  const withoutEmail = createUserAdminService({
+    accessStore: env.world.store,
+    credentials: env.credentials,
+    collaborators: env.collaboratorStore,
+    authorizer: env.world.authorizer,
+    gate: env.gate,
+    audit: env.world.audit,
+    emailSender: null,
+    appOrigin: 'http://peopleflow.test',
+  });
+  await assert.rejects(withoutEmail.resendAccess(env.as('admin'), account.userId, 'c'), { code: 'email-unavailable' });
+
+  // Inativo: recusado.
+  const off = await submit(() => env.usersService.setActive(env.as('admin'), account.userId, false, 'c'));
+  await decide(env, 'rh', off);
+  await assert.rejects(env.usersService.resendAccess(env.as('admin'), account.userId, 'c'), { code: 'inactive-user' });
+  await assert.rejects(env.usersService.resendAccess(env.as('rh'), account.userId, 'c'), AccessDeniedError);
+});
+
+test('A8-TC-003 (revisão) limite de 1 minuto: dois reenvios simultâneos = um e-mail; depois de 60 s pode de novo; sem envio ligado o botão não aparece; a sessão aberta cai', async () => {
+  const env = await setup();
+  await env.world.store.addGrant({ profileId: env.world.profileIds.get('ADMIN'), module: 'approvals-hr', action: 'approve' });
+  const id = await submit(() =>
+    env.usersService.create(env.as('admin'), { email: 'limite@empresa.example', profileIds: [COMMON_GROUP] }, 'c'),
+  );
+  await decide(env, 'rh', id);
+  const account = await env.credentials.findByLogin('limite@empresa.example');
+  let clockMs = Date.parse('2026-10-15T12:00:00.000Z');
+  const service = createUserAdminService({
+    accessStore: env.world.store,
+    credentials: env.credentials,
+    collaborators: env.collaboratorStore,
+    authorizer: env.world.authorizer,
+    gate: env.gate,
+    audit: env.world.audit,
+    transaction: env.world.transaction,
+    emailSender: env.outbox,
+    appOrigin: 'http://peopleflow.test',
+    now: () => clockMs,
+  });
+  const resends = async () =>
+    (await env.outbox.list()).filter((mail) => mail.to === 'limite@empresa.example' && mail.kind === 'reenvio-acesso');
+  const sessionBefore = (await env.credentials.findAccount(account.userId)).sessionVersion ?? 0;
+  const results = await Promise.allSettled([
+    service.resendAccess(env.as('admin'), account.userId, 'c1'),
+    service.resendAccess(env.as('admin'), account.userId, 'c2'),
+  ]);
+  assert.deepEqual(results.map((result) => result.status).sort(), ['fulfilled', 'rejected']);
+  assert.equal(results.find((result) => result.status === 'rejected').reason.code, 'resend-too-soon');
+  assert.equal((await resends()).length, 1);
+  assert.ok(((await env.credentials.findAccount(account.userId)).sessionVersion ?? 0) > sessionBefore); // a sessão aberta cai
+  clockMs += 61_000;
+  await service.resendAccess(env.as('admin'), account.userId, 'c3');
+  assert.equal((await resends()).length, 2);
+
+  const withoutEmail = createUserAdminService({
+    accessStore: env.world.store,
+    credentials: env.credentials,
+    collaborators: env.collaboratorStore,
+    authorizer: env.world.authorizer,
+    gate: env.gate,
+    audit: env.world.audit,
+    emailSender: null,
+    appOrigin: 'http://peopleflow.test',
+  });
+  assert.equal((await withoutEmail.get(env.as('admin'), account.userId)).canResendAccess, false);
+  assert.equal((await service.get(env.as('admin'), account.userId)).canResendAccess, true);
+  await assert.rejects(withoutEmail.resendAccess(env.as('admin'), account.userId, 'c'), {
+    message: 'Reenviar o e-mail de acesso está indisponível neste ambiente: o envio de e-mail do TI ainda não foi ligado (D53).',
+  });
 });

@@ -135,7 +135,7 @@ nela**, pela tela "LGPD", e registrar abaixo:
 | Etapa | Responsável | Data | Feito |
 |---|---|---|---|
 | Base legal (art. 7º) de cada tratamento preenchida na homologação | Bruno | __/__/____ | [ ] |
-| Retenção conferida na homologação (T-10): as **cargas ficam guardadas para sempre** (sem limpeza); os **180 dias** valem só para os **relatórios da checagem do eSocial** (P-133; padrão do ambiente novo) | Bruno | __/__/____ | [ ] |
+| Retenção conferida na homologação (T-10): as **cargas ficam guardadas para sempre** (sem limpeza); o prazo do registro LGPD (padrão **180 dias**) vale só para os **relatórios da checagem do eSocial** (P-133) | Bruno | __/__/____ | [ ] |
 | Base legal e retenção **confirmadas pelo Tadeu** (encarregado); a confirmação passa pela fila de aprovação e fica na trilha | Tadeu | __/__/____ | [ ] |
 | A tela "LGPD" mostra "Registro completo" | Bruno | __/__/____ | [ ] |
 | Cópia de segurança e restauração testadas (seção 7) | Bruno | __/__/____ | [ ] |
@@ -174,6 +174,12 @@ sistema.
 - **Até o e-mail do TI (T7):** só as duas pessoas iniciais (seção 4) entram. Criar usuário responde 503, de propósito.
 - **Depois do e-mail:** o ADMIN cria os logins pela tela Usuários (dupla checagem). A senha provisória chega por e-mail
   e é trocada no primeiro acesso.
+- **E-mail não chegou ou a provisória venceu (24 h):** depois que o e-mail do TI estiver ligado (A7/T7), o ADMIN abre o
+  usuário em Usuários e clica em **Reenviar e-mail de acesso** (1.1-A8): vai uma provisória nova e a anterior deixa de valer.
+  Só para quem ainda não fez o primeiro acesso; fica na trilha, sem a senha. **Antes do e-mail do TI o botão não aparece.**
+- **Atenção (Tadeu e Douglas, antes do e-mail do TI):** a provisória do comando inicial (seção 4) vale 24 h e, sem o e-mail,
+  **não há reenvio** (e o comando recusa uma segunda execução, porque já existe administrador). Rodar o comando só quando os
+  dois puderem fazer o primeiro acesso no mesmo dia. Se um deles perder o prazo, avisar o Bruno antes de qualquer outra ação.
 - Quem sai da lista é **inativado** no mesmo dia.
 - **Salário (1.1-S1, Q-T4 e T-16), conferir na tela Grupos antes de 04/11:** "Salário — ver" (alcance total) marcado nos
   grupos **RH, DP, Diretoria e Administrador**; "Salário da minha equipe — ver" no **Gestor**; em nenhum outro.
@@ -208,7 +214,7 @@ sistema.
   - Só vale como aprovado se terminar com "Restauração conferida: todas as tabelas com a mesma quantidade". Anotar a
     data na seção 5.
   - Com a chave errada ou o arquivo alterado, a cópia **não abre**: é o esperado.
-- **Retenção LGPD** (T-10, P-133): roda sozinha ao iniciar e a cada 24 h e apaga **só os relatórios da checagem do eSocial** com mais de 180 dias; as cargas não são apagadas.
+- **Retenção LGPD** (T-10, P-133): roda sozinha ao iniciar e a cada 24 h e apaga **só os relatórios da checagem do eSocial** mais antigos que o prazo do registro LGPD (padrão 180 dias); as cargas não são apagadas.
   - Vai para a trilha **só a execução que apaga linhas**, com a contagem e nunca os dados.
   - A execução que não encontra nada para apagar não altera dado e fica só no log técnico: "LGPD: limpeza por
     retenção.", com os dias e a quantidade apagada.

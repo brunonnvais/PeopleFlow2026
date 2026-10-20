@@ -57,8 +57,9 @@ export const USER_GRID = defineGrid({
  * @param {{ accessStore: object, credentials: object, collaborators: { findById(id: string): Promise<object|null> },
  *           authorizer: object, gate: object, audit: object, transaction?: Function,
  *           emailSender: { send(message: object): Promise<void> }|null, appOrigin: string, clock?: () => Date,
- *           newId?: () => string, randomInt?: (max: number) => number }} deps
+ *           newId?: () => string, randomInt?: (max: number) => number, now?: () => number }} deps
  *   clock — relógio das regras de senha (validade da provisória); a trilha usa o relógio real.
+ *   now — relógio do limite de reenvio do e-mail de acesso (1.1-A8).
  */
 export function createUserAdminService({
   accessStore,
@@ -73,7 +74,31 @@ export function createUserAdminService({
   clock = () => new Date(),
   newId = randomUUID,
   randomInt = cryptoRandomInt,
+  now = () => Date.now(),
 }) {
+  /** 1.1-A8: último reenvio do e-mail de acesso por usuário (limite de 1 minuto, U-3). */
+  const lastResend = new Map();
+
+  /** E-mail de acesso (criação e reenvio): endereço, usuário e a senha provisória — só no e-mail, nunca na tela nem na trilha. */
+  const accessEmail = (login, temporary, { resend = false } = {}) => ({
+    to: login,
+    kind: resend ? 'reenvio-acesso' : 'acesso',
+    subject: 'Seu acesso ao PeopleFlow',
+    text: [
+      'Olá.',
+      '',
+      resend
+        ? 'Este é o reenvio do seu acesso ao PeopleFlow. A senha provisória anterior deixou de valer.'
+        : 'Foi criado um acesso ao PeopleFlow para este e-mail.',
+      `Endereço: ${appOrigin}/login`,
+      `Usuário: ${login}`,
+      `Senha provisória: ${temporary}`,
+      '',
+      `A senha provisória vale ${TEMPORARY_PASSWORD_HOURS} horas e precisa ser trocada no primeiro acesso.`,
+      'Se você não esperava este e-mail, avise o TI.',
+    ].join('\n'),
+  });
+
   const write = (identity, change, persist) =>
     applyChange(
       { gate, audit, transaction },
@@ -214,7 +239,98 @@ export function createUserAdminService({
             }
           : null,
         canEdit: await authorizer.can(identity, MODULE, 'edit'),
+        // 1.1-A8: reenviar o e-mail de acesso — quem edita usuários, usuário ativo com o 1º acesso pendente
+        canResendAccess:
+          emailSender !== null && // revisão: sem o envio de e-mail ligado (D53) o botão não aparece
+          user.active === true &&
+          account.mustChangePassword === true &&
+          (await authorizer.can(identity, MODULE, 'edit')),
       };
+    },
+
+    /**
+     * 1.1-A8 (T-05, Q-T7; U-1 a U-3) — reenvia o e-mail de acesso com uma senha provisória NOVA (a anterior deixa de valer).
+     * Direto, sem a fila (decisão do Bruno, 20/10: reentrega do acesso já aprovado, como o "esqueci a senha"), com a trilha
+     * (quem, quando, para quem; nunca a senha). Só usuário ativo com o 1º acesso pendente. Senha, sessão, trilha e envio numa
+     * transação: se o envio falhar, nada muda.
+     */
+    async resendAccess(identity, userId, correlationId) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      if (!emailSender) {
+        throw new PendingDecisionError(
+          'email-unavailable',
+          'Reenviar o e-mail de acesso está indisponível neste ambiente: o envio de e-mail do TI ainda não foi ligado (D53).',
+          'D53',
+        );
+      }
+
+      /** Ativo e com o 1º acesso pendente — conferido antes e de novo dentro da transação (revisão: corrida com a troca de senha). */
+      const eligible = async () => {
+        const user = await requireUser(userId);
+        const account = await credentials.findAccount(userId);
+        if (!account) throw new NotFoundError();
+        if (user.active !== true) {
+          throw new ValidationError('inactive-user', 'O usuário está inativo: reative-o antes de reenviar o acesso.');
+        }
+
+        if (account.mustChangePassword !== true) {
+          throw new ValidationError('not-first-access', 'Este usuário já tem senha própria: ele usa "Esqueci a senha" na tela de entrada.');
+        }
+
+        return account;
+      };
+      await eligible();
+
+      // Limite de 1 minuto (U-3): a vaga é reservada já (antes do hash e da transação) e devolvida se algo falhar.
+      const at = now();
+      if (lastResend.has(userId) && at - lastResend.get(userId) < RESEND_INTERVAL_MS) {
+        throw new ValidationError(
+          'resend-too-soon',
+          'O e-mail de acesso deste usuário acabou de ser reenviado. Espere 1 minuto para reenviar de novo.',
+        );
+      }
+
+      const previousResend = lastResend.get(userId);
+      lastResend.set(userId, at);
+      const temporary = generateTemporaryPassword(randomInt);
+      const expiresAt = new Date(clock().getTime() + TEMPORARY_PASSWORD_HOURS * 3_600_000).toISOString();
+      let login = null;
+      const work = async () => {
+        const account = await eligible(); // de novo, dentro da transação
+        login = account.login;
+        const hash = await hashPassword(temporary);
+        await credentials.setPassword(userId, {
+          passwordHash: hash,
+          passwordHistory: [],
+          passwordChangedAt: null,
+          mustChangePassword: true,
+          temporaryPasswordExpiresAt: expiresAt,
+        });
+        await credentials.bumpSessionVersion(userId); // sessão aberta com a provisória antiga cai
+        await audit.record({
+          actorUserId: identity.userId,
+          operation: 'update',
+          entityType: 'user',
+          entityId: userId,
+          before: { mustChangePassword: true, temporaryPasswordExpiresAt: account.temporaryPasswordExpiresAt ?? null },
+          after: { mustChangePassword: true, temporaryPasswordExpiresAt: expiresAt, password: 'provisória nova reenviada por e-mail' },
+          correlationId,
+          // U-1: exceção explícita à dupla checagem (D10), decidida pelo Bruno em 20/10 — não é "aplicada direto" pelo portão
+          context: { actorLogin: identity.login, origin: 'resend-access', exception: 'U-1' },
+        });
+        // Hoje o envio é um registro na caixa de saída (na mesma transação). A7: a entrega real sai DEPOIS do commit.
+        await emailSender.send(accessEmail(account.login, temporary, { resend: true }));
+      };
+      try {
+        if (transaction) await transaction(work);
+        else await work();
+      } catch (error) {
+        if (previousResend === undefined) lastResend.delete(userId);
+        else lastResend.set(userId, previousResend);
+        throw error;
+      }
+
+      return { id: userId, login, expiresAt };
     },
 
     /** Grupos ativos que podem ser escolhidos ao criar o usuário. */
@@ -288,22 +404,7 @@ export function createUserAdminService({
             temporaryPasswordExpiresAt: new Date(clock().getTime() + TEMPORARY_PASSWORD_HOURS * 3_600_000).toISOString(),
           });
           if (collaborator) await credentials.setCollaborator(id, collaborator.id);
-          await emailSender.send({
-            to: login,
-            kind: 'acesso',
-            subject: 'Seu acesso ao PeopleFlow',
-            text: [
-              'Olá.',
-              '',
-              'Foi criado um acesso ao PeopleFlow para este e-mail.',
-              `Endereço: ${appOrigin}/login`,
-              `Usuário: ${login}`,
-              `Senha provisória: ${temporary}`,
-              '',
-              `A senha provisória vale ${TEMPORARY_PASSWORD_HOURS} horas e precisa ser trocada no primeiro acesso.`,
-              'Se você não esperava este e-mail, avise o TI.',
-            ].join('\n'),
-          });
+          await emailSender.send(accessEmail(login, temporary));
           return { before: null, after, result: { id } };
         },
       );
@@ -381,6 +482,9 @@ export function createUserAdminService({
     },
   });
 }
+
+/** [DECISÃO TÉCNICA DE SEGURANÇA] 1.1-A8 (U-3): um reenvio do e-mail de acesso por usuário a cada 1 minuto. */
+export const RESEND_INTERVAL_MS = 60_000;
 
 /** Executor da fila (b1): reaplica a ação aprovada como quem gerou. */
 export const userAdminExecutor = (service) => (request, approval) => {
