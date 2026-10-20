@@ -357,4 +357,4 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | # | Registro | Situação |
 |---|---|---|
 | Q-1 | **P-118 / T-08 implementadas:** aba "Pendências" em Aprovações (a Central provisória, D40), calculada do cadastro e da cópia: colaborador não desligado em centro de custo INATIVO no Vértice (continua nele até a troca) e colaborador sem centro de custo (base da A10). Some sozinha quando o colaborador é corrigido | Entrega 1.1-A9 |
-| Q-2 | **Quem vê:** "Pendências × ver" e "Pendências × exportar" para o RH no seed; ver exige também "Colaboradores × ver" (a lista mostra colaboradores de toda a empresa) | [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (P-118 diz "alerta para o RH trocar"; quem troca o centro de custo é o RH, T-11) |
+| Q-2 | **Quem vê:** "Pendências × ver" e "Pendências × exportar" para o RH no seed; ver exige também "Colaboradores × ver" (a lista mostra colaboradores de toda a empresa) | **Confirmada (Bruno, 20/10)** |

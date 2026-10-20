@@ -1540,6 +1540,84 @@ body[data-layout='login'] .pf-main {
   }
 }
 
+/* QA da A9 (janela de ~1.060 px): na faixa média do computador (769–1.280 px), a lista cuja tabela não cabe na área vira cartões (classe posta pelo grid
+   quando mede que a tabela não cabe, mesmo sem as colunas secundárias) — o mesmo cartão do celular, com o "Ordenar por". */
+.pf-grid.pf-grid--cards .pf-grid-mobile-sort {
+  display: flex;
+}
+
+.pf-grid--cards .pf-grid-table-wrap {
+  border: 0;
+  overflow: visible;
+}
+
+.pf-grid--cards .pf-grid-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.pf-grid--cards .pf-grid-table,
+.pf-grid--cards .pf-grid-table tbody,
+.pf-grid--cards .pf-grid-table tr {
+  display: block;
+}
+
+.pf-grid--cards .pf-grid-table tr {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
+.pf-grid--cards .pf-grid-table td,
+.pf-grid--cards .pf-grid-table td.pf-grid-secondary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+  border-top: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.pf-grid--cards .pf-grid-table td::before {
+  content: attr(data-label);
+  color: var(--pf-text-secondary);
+  text-align: left;
+  flex-shrink: 0;
+  overflow-wrap: normal;
+}
+
+.pf-grid--cards .pf-grid-table td.pf-grid-principal {
+  min-width: 0;
+  padding-bottom: 0.5rem;
+  font-family: var(--pf-font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.pf-grid--cards .pf-grid-table td.pf-grid-principal::before,
+.pf-grid--cards .pf-grid-table td.pf-grid-row-action::before {
+  content: none;
+}
+
+.pf-grid--cards .pf-grid-table td.pf-grid-row-action {
+  display: block;
+  position: static;
+  padding-top: 0.75rem;
+  background: transparent;
+  box-shadow: none;
+}
+
+.pf-grid--cards .pf-grid-table tbody tr:hover td.pf-grid-row-action {
+  background: transparent;
+}
+
 /* b10 — Faixa da homologação: fixa no topo de TODAS as telas (inclusive o login), com a versão; não fecha. */
 .pf-env-banner {
   position: fixed;

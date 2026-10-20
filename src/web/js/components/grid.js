@@ -58,6 +58,12 @@ const hasFilters = (params) => [...params.keys()].some((key) => key === 'busca' 
 /** Chave de sessão com a última consulta da lista, para o "Voltar à lista" das telas internas manter os filtros. */
 export const lastListKey = (label) => `pf:lista:${label}`;
 
+/**
+ * Faixa média do computador (a mesma em que as colunas secundárias saem): aqui, a tabela que não cabe vira cartões. Abaixo,
+ * já é cartão (celular); acima, a tabela larga rola dentro da própria área, com a coluna Ações fixa (QA do b7).
+ */
+const MEDIUM_DESKTOP = '(min-width: 48.0625rem) and (max-width: 80rem)';
+
 export function createGrid({
   endpoint,
   exportEndpoint,
@@ -323,6 +329,19 @@ export function createGrid({
       ),
     ]);
     results.replaceChildren(el('div', { class: 'pf-grid-table-wrap' }, [table]), pager(body, summary, lastPage));
+    fitTable();
+  }
+
+  /**
+   * QA da A9 (janela de ~1.060 px): na faixa média do computador, a tabela que não cabe na área — mesmo sem as colunas secundárias — vira
+   * cartões, como no celular, em vez de esconder colunas atrás da coluna Ações fixa. Recalcula a cada lista e quando a
+   * largura da área muda (não quando a altura muda: sem laço).
+   */
+  function fitTable() {
+    root.classList.remove('pf-grid--cards');
+    const wrap = results.querySelector('.pf-grid-table-wrap');
+    if (!wrap || !window.matchMedia(MEDIUM_DESKTOP).matches) return;
+    if (wrap.scrollWidth > wrap.clientWidth + 1) root.classList.add('pf-grid--cards');
   }
 
   function headerCell(column, sort) {
@@ -456,6 +475,16 @@ export function createGrid({
     } else {
       root.querySelector('.pf-grid-table')?.focus();
     }
+  }
+
+  if (typeof ResizeObserver === 'function') {
+    let lastWidth = 0;
+    new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (width === lastWidth) return;
+      lastWidth = width;
+      fitTable();
+    }).observe(root);
   }
 
   root.append(live, notice, results);

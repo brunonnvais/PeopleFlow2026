@@ -97,3 +97,22 @@ test('3. celular 390×844: a lista de pendências vira cartões, sem rolagem hor
   await expect(page.locator('.pf-grid-table tbody tr', { hasText: REGISTRATION })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
+
+test('4. QA da A9 (layout): em ~1.060 px a lista que não cabe vira cartões (todas as colunas visíveis); em 1.440 px, tabela', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1060, height: 800 });
+  await signIn(page, 'e2e.rh');
+  await page.goto('/aprovacoes/pendencias');
+  const row = page.locator('.pf-grid-table tbody tr', { hasText: REGISTRATION });
+  await expect(row).toBeVisible();
+  await expect(page.locator('.pf-grid')).toHaveClass(/pf-grid--cards/);
+  for (const label of ['Desde', 'O que fazer']) {
+    await expect(row.locator(`td[data-label="${label}"]`)).toBeVisible();
+  }
+  await expect(page.getByLabel('Ordenar por')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(page.locator('.pf-grid')).not.toHaveClass(/pf-grid--cards/);
+  await expect(page.getByRole('columnheader', { name: /O que fazer/ })).toBeVisible();
+});

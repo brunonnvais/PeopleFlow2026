@@ -354,8 +354,8 @@ test.describe('celular 390×844', () => {
   });
 });
 
-test.describe('lista a 1140 px com texto longo (QA de 09/10/2026)', () => {
-  test('datas, cabeçalhos e botão não quebram; texto longo só entre palavras; sem rolagem na página; paginação inteira', async ({
+test.describe('lista a 1140 px com texto longo (QA de 09/10/2026; QA da A9)', () => {
+  test('em 1.140 px vira cartões (12 colunas não cabem); em 1.440 px, tabela: datas, cabeçalhos e botão não quebram; sem rolagem na página; paginação inteira', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1140, height: 900 });
@@ -363,6 +363,11 @@ test.describe('lista a 1140 px com texto longo (QA de 09/10/2026)', () => {
     await createViaApi(page, { funcao: 'Coordenadora de Logística e Planejamento Operacional Regional da Unidade', vinculo: 'Terceiro' });
     await page.goto('/colaboradores?tamanho=10');
     await expect(page.locator('.pf-grid-table')).toBeVisible();
+    // QA da A9: em 1.140 px a lista não cabe e vira cartões — nada escondido atrás da coluna Ações; sem rolagem na página.
+    await expect(page.locator('.pf-grid')).toHaveClass(/pf-grid--cards/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator('.pf-grid')).not.toHaveClass(/pf-grid--cards/);
     const report = await page.evaluate(() => {
       const lines = (node) => {
         const range = document.createRange();
