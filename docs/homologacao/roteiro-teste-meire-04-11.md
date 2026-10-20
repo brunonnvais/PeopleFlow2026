@@ -17,6 +17,7 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 | **Seu acesso** | Você recebe um e-mail do PeopleFlow com um link e uma senha provisória. Se o e-mail não chegar, veja logo abaixo |
 | **Dados do teste** | Os dados vêm da folha, mas o **CPF e o salário** de cada pessoa são trocados por valores de teste (decisão de 19/10). Os outros campos ficam como na folha. Por isso o CPF e o salário que aparecem no sistema não batem com os documentos: é esperado |
 | **Quem mais participa** | A **Ivonilda (RH)** envia a carga e cadastra; **você aprova**. O desligamento é seu, e o RH aprova. Combine com ela um horário em que as duas possam estar no sistema |
+| **Tabela de funções** | A sua **Função.xls** tem de ser salva como **.xlsx** no Excel (Arquivo › Salvar como › Pasta de Trabalho do Excel) antes de a Ivonilda carregar os cargos: o sistema não aceita o .xls antigo |
 | **Tempo previsto** | Cerca de 2 horas |
 
 ### Se o e-mail do PeopleFlow não chegar

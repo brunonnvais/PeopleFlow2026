@@ -334,3 +334,46 @@ test('A13-TC-020 (revisão) histórico do cargo mostra "Carga inicial · arquivo
   await decide(env, 'rh', off);
   await assert.rejects(decide(env, 'rh2', id), { code: 'job-titles-changed' });
 });
+
+test('A15-TC-001 (QA da A13) lista com "Código no Alterdata": busca, filtro e CSV distinguem o mesmo cargo em dois códigos (P-135)', async () => {
+  const ctx = await setup();
+  const { env, service } = ctx;
+  await loadApproved(ctx);
+  const grid = await service.grid(env.as('rh'), new URLSearchParams({ busca: 'AUX. DE SERVICOS GERAIS', tamanho: '25' }), 'c');
+  assert.deepEqual(grid.rows.map((row) => row.codigoalterdata).sort(), ['900117', '900118']);
+  const filtered = await service.grid(env.as('rh'), new URLSearchParams({ 'filtro.codigoalterdata': '900118' }), 'c');
+  assert.deepEqual([filtered.total, filtered.rows[0].cargo], [1, 'AUX. DE SERVICOS GERAIS']);
+  const csv = await service.exportCsv(env.as('rh'), new URLSearchParams({ busca: '900117' }), 'c');
+  let text = '';
+  for await (const chunk of csv.chunks()) text += chunk;
+  assert.match(text, /Código no Alterdata/);
+  assert.match(text, /900117/);
+});
+
+test('A15-TC-002 S-5 revista (Bruno, 20/10): renomeado pelo RH, a recarga mantém o nome e só atualiza o "Nome no Alterdata", com aviso; sem renomear, acompanha', async () => {
+  const ctx = await setup();
+  const { env, store, service } = ctx;
+  await loadApproved(ctx);
+  const porter = (await store.list('job-titles')).find((record) => record.data.alterdataCode === '900119');
+  const rename = await submit(() =>
+    service.save(
+      env.as('rh'),
+      { id: porter.id, input: { departamento: 'Portaria', cargo: 'Porteiro diurno', nivel: '' }, expectedVersion: porter.version },
+      'c',
+    ),
+  );
+  await decide(env, 'rh2', rename);
+  const sheet = table(HEADER, ['900119', 'PORTEIRO PLENO', '5174-10'], ['900120', 'GERENTE ADMINISTRATIVO SR', '1421-05']);
+  const preview = await service.previewLoad(env.as('rh'), sheet);
+  assert.deepEqual(
+    preview.rows.map((row) => [row.code, row.status, row.name, row.level, row.warning]),
+    [
+      ['900119', 'alterada', 'Porteiro diurno', 'Pleno', 'Nome no Alterdata mudou; o nome do cargo foi mantido.'],
+      ['900120', 'alterada', 'GERENTE ADMINISTRATIVO', 'Sênior', null], // nunca renomeado: acompanha o Alterdata
+    ],
+  );
+  const id = await submit(() => service.submitLoad(env.as('rh'), sheet, { fileName: 'f.csv' }, 'c'));
+  await decide(env, 'rh2', id);
+  const saved = await store.get(porter.id);
+  assert.deepEqual([saved.name, saved.data.alterdataName, saved.data.level], ['Porteiro diurno', 'PORTEIRO PLENO', 'Pleno']);
+});

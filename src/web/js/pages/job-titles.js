@@ -428,7 +428,7 @@ export function jobTitleLoadPage({ user, navigate }) {
       ['Nível', levelCell],
       ['Antes', (row) => row.anterior ?? '—'],
       ['Situação', (row) => (row.revisar ? `${LOAD_STATUS[row.situacao]} · revisar nível` : (LOAD_STATUS[row.situacao] ?? row.situacao))],
-      ['Erro ou aviso', (row) => row.erro ?? (row.repeteLinha ? `Igual à linha ${row.repeteLinha}` : '—')],
+      ['Erro ou aviso', (row) => row.erro ?? row.aviso ?? (row.repeteLinha ? `Igual à linha ${row.repeteLinha}` : '—')],
     ];
     const rowsOf = (onlyReview) => body.linhas.filter((row) => !onlyReview || row.revisar);
     const tbody = el('tbody');

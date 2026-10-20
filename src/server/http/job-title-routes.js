@@ -201,6 +201,7 @@ export function createJobTitleRoutes({ jobTitleService, authorizer, logger = { i
         repeteLinha: row.repeatOf,
         anterior: row.previous,
         erro: row.error,
+        aviso: row.warning, // S-5 revista: "Nome no Alterdata mudou; o nome do cargo foi mantido."
       })),
       totais: preview.totals,
       niveis: JOB_LEVELS,

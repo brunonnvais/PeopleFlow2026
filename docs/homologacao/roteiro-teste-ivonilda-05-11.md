@@ -147,6 +147,7 @@ SENIOR…); o que não tem nível no nome fica marcado para você revisar. A car
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
+| 8e.0 | Antes da carga: abra a **Função.xls** da Meire no Excel e use **Arquivo › Salvar como › Pasta de Trabalho do Excel (.xlsx)**. O sistema não aceita o .xls antigo | O arquivo .xlsx salvo, com as colunas Código Função, Função e CBO | ☐ Sim ☐ Não |
 | 8e.1 | Em **Cargos e salários**, clique em **Carregar funções do Alterdata**, escolha a tabela e clique em **Conferir planilha** | A prévia: total de linhas, novas, repetidas (contadas uma vez) e quantas estão marcadas para revisar o nível. Nada é gravado | ☐ Sim ☐ Não |
 | 8e.2 | Marque **Mostrar só as marcadas para revisar o nível** e escolha o nível de cada uma (ou **Sem nível (confirmado)**) | Só as marcadas aparecem (ex.: MASTER, APRENDIZ, MOTORISTA A). Sem revisar todas, o envio não sai | ☐ Sim ☐ Não |
 | 8e.3 | Clique em **Enviar para aprovação** | Um único pedido. Outra pessoa do RH abre o pedido, confere cada código (cargo, nível e CBO) e aprova | ☐ Sim ☐ Não |

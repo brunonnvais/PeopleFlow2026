@@ -70,6 +70,16 @@ export const JOB_TITLE_GRID = defineGrid({
   columns: [
     { key: 'departamento', label: 'Departamento', type: 'text', field: 'department', filter: true, searchable: true },
     { key: 'cargo', label: 'Cargo', type: 'text', field: 'name', filter: true, searchable: true, principal: true },
+    // QA da A13: o mesmo cargo em dois códigos do Alterdata (P-135) só se distingue pelo código
+    {
+      key: 'codigoalterdata',
+      label: 'Código no Alterdata',
+      type: 'text',
+      field: 'alterdataCode',
+      filter: true,
+      searchable: true,
+      nowrap: true,
+    },
     {
       key: 'nivel',
       label: 'Nível',
@@ -121,6 +131,7 @@ export function createJobTitleService({
       department: record.data.department ?? NO_DEPARTMENT, // 1.1-A13 (P-136): veio da carga, o RH completa
       name: record.name,
       levelLabel: record.data.level ?? NO_LEVEL,
+      alterdataCode: record.data.alterdataCode ?? null,
       salary: record.data.salary ?? null,
       marketAverage: record.data.marketAverage ?? null,
       status: record.active ? 'ativo' : 'inativo',
@@ -394,16 +405,24 @@ export function createJobTitleService({
       }
 
       const result = rows.map((row) => {
-        if (row.error) return { ...row, status: 'erro', name: null, level: null, review: false, previous: null };
-        if (row.repeatOf) return { ...row, status: 'repetida', name: null, level: null, review: false, previous: null };
+        if (row.error) return { ...row, status: 'erro', warning: null, name: null, level: null, review: false, previous: null };
+        if (row.repeatOf) return { ...row, status: 'repetida', warning: null, name: null, level: null, review: false, previous: null };
         const derived = levelFromSuffix(row.alterdataName);
         const current = existing.get(row.key);
         const same = current && current.data.alterdataName === row.alterdataName && (current.data.cbo ?? null) === row.cbo;
         const status = !current ? 'nova' : same ? 'igual' : 'alterada';
+        // S-5 revista (Bruno, 20/10): se o RH renomeou o cargo pela tela (o nome não é mais o que vem do Alterdata), a recarga
+        // mantém o nome dele e só atualiza o "Nome no Alterdata"; senão, o nome do cargo acompanha o Alterdata.
+        const renamed = Boolean(current) && current.name !== levelFromSuffix(current.data.alterdataName).name;
+        const warning =
+          status === 'alterada' && renamed && current.data.alterdataName !== row.alterdataName
+            ? 'Nome no Alterdata mudou; o nome do cargo foi mantido.'
+            : null;
         return {
           ...row,
           status,
-          name: derived.name,
+          warning,
+          name: renamed ? current.name : derived.name,
           level: derived.level,
           review: status !== 'igual' && derived.review,
           previous:
