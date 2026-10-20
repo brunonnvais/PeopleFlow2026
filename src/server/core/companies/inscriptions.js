@@ -135,9 +135,12 @@ export function matchCompany(companies, event) {
     // Estabelecimento que não está em nenhum código: só casa com um código do empregador ainda sem estabelecimento.
     const incomplete = sameEmployer.filter((company) => company.establishment === null);
     if (incomplete.length === 1) return { code: incomplete[0].code };
-    return { problem: incomplete.length > 1 ? 'ambiguous' : 'unknown-establishment', employer, establishment };
+    return incomplete.length > 1
+      ? { problem: 'ambiguous', employer, establishment, candidates: incomplete.map((company) => company.code) }
+      : { problem: 'unknown-establishment', employer, establishment };
   }
 
   if (sameEmployer.length === 1) return { code: sameEmployer[0].code };
-  return { problem: 'ambiguous', employer, establishment };
+  // candidates: os códigos do empregador (P-144: o S-2299 ainda pode casar por CPF + matrícula entre eles).
+  return { problem: 'ambiguous', employer, establishment, candidates: sameEmployer.map((company) => company.code) };
 }

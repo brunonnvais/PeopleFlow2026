@@ -184,3 +184,43 @@ test('B8-TC-050 MySQL: empresa do grupo pedida pelo DP e aprovada pelo RH fica n
     assert.equal((await unknown.json()).totais.recusados, 1); // 99999999 continua sem código
   });
 });
+
+test('B8-TC-051 MySQL (QA da A14): matriz e filial pedidas em sequência, antes de qualquer aprovação; aprovadas fora de ordem; as duas ficam', async () => {
+  await withApp('test', async ({ get, send, approve }) => {
+    const { versao } = await (await get('/api/empresas', 'dp.ficticio')).json();
+    const cnpjOf = (base) => `${base}${cnpjCheckDigits(base)}`;
+    // Raiz fictícia nova (99999997): a matriz e a filial vão para a fila uma atrás da outra.
+    const matriz = await send('PUT', '/api/empresas', 'dp.ficticio', {
+      codigo: 'FIC-09',
+      nome: 'Fictícia 09 (matriz)',
+      tipoEmpregador: 'cnpj',
+      cnpj: cnpjOf('999999970001'),
+      versao,
+    });
+    assert.equal(matriz.status, 202);
+    const filial = await send('PUT', '/api/empresas', 'dp.ficticio', {
+      codigo: 'FIC-10',
+      nome: 'Fictícia 09 (filial)',
+      tipoEmpregador: 'cnpj',
+      cnpj: cnpjOf('999999970002'),
+      versao,
+    });
+    assert.equal(filial.status, 202, 'a trava é por código: a filial não espera a matriz');
+    // O mesmo código de novo, com o primeiro pedido pendente: esse sim espera (P-92).
+    const again = await send('PUT', '/api/empresas', 'dp.ficticio', {
+      codigo: 'FIC-09',
+      nome: 'Fictícia 09 (outra)',
+      tipoEmpregador: 'cnpj',
+      cnpj: cnpjOf('999999970003'),
+      versao,
+    });
+    assert.equal(again.status, 409);
+    // Aprovadas fora de ordem (a filial antes): cada pedido aplica só o próprio código sobre a lista atual.
+    await approve(filial);
+    await approve(matriz);
+    const [stored] = await database.prisma.$queryRawUnsafe("SELECT `value` FROM `parameter_values` WHERE `key` = 'companies.registry'");
+    const byCode = Object.fromEntries(stored.value.companies.map((company) => [company.code, company]));
+    assert.deepEqual([byCode['FIC-09']?.establishment, byCode['FIC-10']?.establishment], [cnpjOf('999999970001'), cnpjOf('999999970002')]);
+    assert.equal(byCode['FIC-09'].cnpjRoot, byCode['FIC-10'].cnpjRoot);
+  });
+});

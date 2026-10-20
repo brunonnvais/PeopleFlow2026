@@ -87,7 +87,7 @@ Use os arquivos XML baixados do portal do eSocial (admissão, desligamento e rem
 | 5.1 | No menu, abra **Empresas do grupo** e confira as 6 empresas da folha (cadastradas antes do teste, pela tela) | Para cada código: o **empregador** (raiz do CNPJ; no 00006, o CPF aparece mascarado) e o **estabelecimento** (CNPJ completo da matriz ou da filial; no 00006, o CAEPF, se houver). 00001/00002 e 00004/00005 dividem a raiz e têm CNPJs completos diferentes. Uma inclusão ou correção vai para aprovação do RH | ☐ Sim ☐ Não |
 | 5.2 | No menu, abra **Checagem eSocial**, escolha os arquivos XML e clique em **Checar** | O resultado da checagem: as diferenças entre o eSocial e o cadastro (ex.: admitido sem o evento de admissão, desligado sem o evento de desligamento). O aviso "CPF embaralhado (P-112)" aparece: o CPF do XML é embaralhado do mesmo jeito que o da carga, e os dois continuam casando | ☐ Sim ☐ Não |
 | 5.3 | Confira duas ou três diferenças com o que você sabe da folha | As diferenças fazem sentido. A checagem **não altera** o cadastro | ☐ Sim ☐ Não |
-| 5.4 | Procure o aviso **"Empresa ambígua"** | Aparece no XML que não traz o estabelecimento (ex.: o desligamento, S-2299) de matriz ou filial: o sistema não sabe se é o 00001 ou o 00002 e **não compara** (pergunta P-144). Anote quantos apareceram | ☐ Sim ☐ Não |
+| 5.4 | Procure o aviso **"Empresa ambígua"** | Só aparece quando o XML não traz o estabelecimento e a raiz tem dois códigos (ex.: 00001/00002) e, no desligamento (S-2299), nem o CPF + matrícula achou uma pessoa só entre esses códigos (P-144). Nesse caso o arquivo **não é comparado**. Anote quantos apareceram | ☐ Sim ☐ Não |
 
 ## 6. No celular (opcional)
 

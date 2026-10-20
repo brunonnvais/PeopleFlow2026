@@ -12,9 +12,9 @@ const samples = Object.fromEntries(esocialSamples().map((sample) => [sample.fold
 const identity = { userId: 'u-dp', login: 'dp' };
 const filesOf = (folder) => samples[folder].files.map(({ name, bytes }) => ({ fileName: name, content: bytes.toString('utf8') }));
 
-function service(companies = FICTITIOUS_COMPANY_REGISTRY) {
+function service(companies = FICTITIOUS_COMPANY_REGISTRY, registry = []) {
   return createEsocialPreviewService({
-    collaborators: { list: async () => [] }, // ninguém no cadastro: o arquivo casado vira "não encontrado no cadastro"
+    collaborators: { list: async () => registry }, // ninguém no cadastro: o arquivo casado vira "não encontrado no cadastro"
     executions: createMemoryImportExecutionStore(),
     authorizer: { ensure: async () => {}, can: async () => true },
     eventReader: esocialXmlEventReader,
@@ -109,4 +109,46 @@ test('A14-TC-024 revisão: CAEPF mascarado (começa pela base do CPF); estabelec
   assert.ok(employer, 'a troca do CPF aparece no pedido');
   assert.match(employer.depois, /\(alterado\)$/);
   assert.ok(!JSON.stringify(changes).includes(changedCpf) && !JSON.stringify(changes).includes(FICTITIOUS_EMPLOYER_CPF));
+});
+
+// P-144 (Bruno, 20/10): S-2299 sem estabelecimento, raiz com mais de um código → CPF + matrícula entre os códigos da raiz.
+const termination = (cpf, registration) => `<?xml version="1.0" encoding="UTF-8"?>
+<eSocial xmlns="http://www.esocial.gov.br/schema/evt/evtDeslig/v_S_01_03_00">
+  <evtDeslig Id="ID-A14-P144">
+    <ideEvento><indRetif>1</indRetif><tpAmb>2</tpAmb></ideEvento>
+    <ideEmpregador><tpInsc>1</tpInsc><nrInsc>99999993</nrInsc></ideEmpregador>
+    <ideVinculo><cpfTrab>${cpf}</cpfTrab><matricula>${registration}</matricula></ideVinculo>
+    <infoDeslig><mtvDeslig>02</mtvDeslig><dtDeslig>2026-09-30</dtDeslig></infoDeslig>
+  </evtDeslig>
+</eSocial>
+`;
+const person = (companyCode, registration = 'P144-1') => ({
+  id: `c-${companyCode}-${registration}`,
+  cpf: '00000014400',
+  companyCode,
+  name: 'Pessoa Fictícia P-144',
+  registration,
+  admissionDate: '2024-01-10',
+  jobFunction: 'Conferente',
+  status: 'active',
+});
+
+async function terminationItems(registry, registration = 'P144-1') {
+  const checker = service(FICTITIOUS_COMPANY_REGISTRY, registry);
+  const result = await checker.check(identity, [{ fileName: 's2299.xml', content: termination('00000014400', registration) }]);
+  return (await checker.report(identity, result.id)).items;
+}
+
+test('A14-TC-025 P-144: S-2299 da raiz com dois códigos casa pelo CPF + matrícula (um só); nenhum ou dois → "empresa ambígua"', async () => {
+  // Um só colaborador (na filial FIC-04) com esse CPF e matrícula: casa, e a checagem compara (ativo com S-2299 → aviso P-46).
+  const one = await terminationItems([person('FIC-04')]);
+  assert.ok(!one.some((item) => /Empresa ambígua/.test(item.message)));
+  assert.ok(one.some((item) => /S-2299 para colaborador ativo/.test(item.message)));
+  // Nenhum, dois (o mesmo CPF e matrícula na matriz e na filial) ou só fora da raiz (FIC-01): continua ambígua e o
+  // arquivo não é comparado (o cadastro inteiro entra neste teste, por isso só se olha o aviso e a comparação do S-2299).
+  for (const registry of [[person('FIC-04', 'OUTRA')], [person('FIC-03'), person('FIC-04')], [person('FIC-01')]]) {
+    const items = await terminationItems(registry);
+    assert.ok(items.some((item) => item.message === AMBIGUOUS_COMPANY_WARNING));
+    assert.ok(!items.some((item) => /S-2299 para colaborador ativo/.test(item.message)), 'não comparado');
+  }
 });

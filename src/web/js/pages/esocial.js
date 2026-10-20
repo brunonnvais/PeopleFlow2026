@@ -18,7 +18,8 @@ function rulesNotice() {
     el('strong', {}, ['Só leitura: ']),
     'nada é gravado no cadastro. XML baixado do portal só com o registro LGPD completo (b7); até lá, só XML fictícios. ',
     'Eventos S-2200, S-2299 e S-1200 do portal (soltos ou no pacote do download), em UTF-8; até 50 arquivos de 100 KB por envio. ',
-    'Ligação com o cadastro por CPF + código da empresa (a empresa vem da raiz do CNPJ do XML, em "Empresas do grupo"). ',
+    // QA da A14: a regra nova da ligação com a empresa (estabelecimento → raiz → empresa ambígua; S-2299 por CPF + matrícula, P-144).
+    'Ligação com o cadastro por CPF + código da empresa ("Empresas do grupo"): o estabelecimento do XML (CNPJ completo ou CAEPF) indica o código; sem estabelecimento, vale a raiz do CNPJ (ou o CPF do empregador); se a raiz tiver mais de um código, aparece "empresa ambígua" e o arquivo não é comparado — no desligamento (S-2299), antes disso o sistema procura o colaborador por CPF + matrícula entre os códigos da raiz (P-144). ',
     'Salário não é comparado na 1.0 (depende de cargos e salários e das faixas, 1.1). A assinatura digital não é verificada (P-29).',
   ]);
 }

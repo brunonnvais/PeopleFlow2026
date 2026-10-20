@@ -10,6 +10,7 @@ import { defineGrid } from '../grid/grid.js';
 import { createReportService } from '../grid/report.js';
 import { NotFoundError, PendingDecisionError, ValidationError, requirePolicy } from '../shared/errors.js';
 import { formatCnpj, matchCompany } from '../companies/inscriptions.js';
+import { caseInsensitiveKey } from '../shared/values.js';
 import { SCRAMBLE_KEY_MISSING } from '../lgpd/scrambler.js';
 
 const MODULE = 'esocial';
@@ -43,6 +44,23 @@ function companyProblemMessage({ problem, employer, establishment }) {
   }
 
   return `Empresa do XML (${who}) sem código cadastrado em "Empresas do grupo" (P-107); o arquivo não foi comparado.`;
+}
+
+/**
+ * P-144 (Bruno, 20/10): desligamento (S-2299, sem estabelecimento) com a raiz em mais de um código — procura o colaborador
+ * por CPF + matrícula entre os códigos dessa raiz. Um só → casa com o código dele; nenhum ou mais de um → continua
+ * "empresa ambígua". Não é chute: CPF e matrícula identificam o vínculo.
+ */
+function bySameCpfAndRegistration(match, event, registry) {
+  if (match?.problem !== 'ambiguous' || match.establishment || event.type !== 'S-2299') return match;
+  const codes = new Set((match.candidates ?? []).map((code) => caseInsensitiveKey(code)));
+  const found = registry.filter(
+    (collaborator) =>
+      collaborator.cpf === event.cpf &&
+      caseInsensitiveKey(collaborator.registration ?? '') === caseInsensitiveKey(event.registration ?? '') &&
+      codes.has(caseInsensitiveKey(collaborator.companyCode ?? '')),
+  );
+  return found.length === 1 ? { code: found[0].companyCode } : match;
 }
 
 /** 1.1-A14: raiz (ou CPF) com mais de um código e o XML sem o estabelecimento — nunca se chuta a empresa. */
@@ -204,6 +222,8 @@ export function createEsocialPreviewService({
       const items = [];
       const events = [];
       const fileOfEvent = new Map();
+      // P-144 (Bruno, 20/10): o cadastro é lido antes, para o S-2299 sem estabelecimento casar por CPF + matrícula.
+      const registry = await collaborators.list(identity);
       for (const file of files) {
         const fileName = safeFileName(file?.fileName);
         if (fileName === '' || typeof file?.content !== 'string') {
@@ -211,7 +231,7 @@ export function createEsocialPreviewService({
         }
 
         const { event, error } = readFile(file.content, scrambleNow ? scrambling.scrambler : null);
-        const match = event && companies ? matchCompany(companies, event) : null;
+        const match = event && companies ? bySameCpfAndRegistration(matchCompany(companies, event), event, registry) : null;
         if (error) {
           items.push({ kind: 'error', registration: null, message: error, file: fileName });
         } else if (match?.problem === 'ambiguous') {
@@ -229,7 +249,6 @@ export function createEsocialPreviewService({
         }
       }
 
-      const registry = await collaborators.list(identity);
       const result = compareRegistryWithEsocial({ collaborators: scope(registry, events, matchKey), events, matchKey });
       const registrationOf = new Map(registry.map((collaborator) => [collaborator.id, collaborator.registration]));
       for (const divergence of result.divergences) {

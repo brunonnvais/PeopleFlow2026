@@ -192,13 +192,21 @@ export function createCompanyService({ store, authorizer, gate, audit, transacti
       };
     },
 
-    /** Inclui ou altera uma empresa (pelo código). Vira pedido; o RH aprova. */
-    async save(identity, input, expectedVersion, correlationId, { approval } = {}) {
+    /**
+     * Inclui ou altera uma empresa (pelo código). Vira pedido; o RH aprova. QA da A14: a trava de pedido pendente é POR
+     * CÓDIGO (matriz e filial podem ser pedidas uma atrás da outra); na aprovação, a mudança daquele código é aplicada sobre
+     * a lista atual, desde que aquele código não tenha mudado desde o pedido (`expectedBefore`), e a validação é refeita
+     * contra a lista atual (ex.: o mesmo estabelecimento pedido em dois códigos — o segundo é recusado).
+     */
+    async save(identity, input, expectedVersion, correlationId, { approval, expectedBefore } = {}) {
       await authorizer.ensure(identity, MODULE, 'edit');
       const before = await current();
-      if (before.version !== expectedVersion) throw new ConcurrencyError();
+      const replaying = approval && expectedBefore !== undefined;
+      if (!replaying && before.version !== expectedVersion) throw new ConcurrencyError();
       const company = validate(input, before.companies);
       const existing = before.companies.find((item) => caseInsensitiveKey(item.code) === caseInsensitiveKey(company.code)) ?? null;
+      if (replaying && (existing === null) !== (expectedBefore === null)) throw new ConcurrencyError();
+      if (replaying && existing && !sameCompany(existing, expectedBefore)) throw new ConcurrencyError();
       if (existing && sameCompany(existing, company)) return { unchanged: true };
       const companies = [...before.companies.filter((item) => item !== existing), company].sort((a, b) => a.code.localeCompare(b.code));
       return applyChange(
@@ -215,11 +223,11 @@ export function createCompanyService({ store, authorizer, gate, audit, transacti
           sensitiveFields: ['employerCpf'], // 1.1-A14: o CPF do empregador pessoa física (dado pessoal)
           proposal: {
             label: `Empresa do grupo ${company.code}`,
-            lockKey: KEY,
+            lockKey: `${KEY}:${caseInsensitiveKey(company.code)}`, // QA da A14: um pedido pendente por código, não pela lista
             before: existing,
             after: company,
             routing: { steps: [{ kind: 'hr' }] },
-            replay: { action: 'save', args: { input, expectedVersion } },
+            replay: { action: 'save', args: { input, expectedVersion, expectedBefore: existing ? normalizeCompany(existing) : null } },
           },
         },
         async () => {
@@ -235,6 +243,13 @@ export function createCompanyService({ store, authorizer, gate, audit, transacti
 export const companyExecutor = (service) => (request, approval) => {
   const identity = { userId: request.requestedBy, login: request.requestedByLogin };
   const { action, args } = request.replay;
-  if (action === 'save') return service.save(identity, args.input, args.expectedVersion, request.correlationId, { approval });
+  if (action === 'save') {
+    // Pedidos de antes da correção (sem expectedBefore) continuam conferindo a versão da lista.
+    return service.save(identity, args.input, args.expectedVersion, request.correlationId, {
+      approval,
+      expectedBefore: args.expectedBefore,
+    });
+  }
+
   throw new TypeError(`Ação desconhecida na fila: ${action}`);
 };
