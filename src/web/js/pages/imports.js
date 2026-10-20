@@ -261,7 +261,7 @@ export function importPreviewPage(id, { user, navigate }) {
     return el('section', { class: 'pf-block', 'aria-labelledby': 'pf-carga-titulo' }, [
       el('h2', { id: 'pf-carga-titulo' }, ['Carga']),
       el('p', { class: 'pf-d10', role: 'note' }, [
-        `Sem erros: ${data.totais.novas} colaboradores novos. Ao enviar, o sistema sorteia 20% das linhas novas de cada empresa para a conferência contra o relatório de origem. `,
+        `Sem erros: ${data.totais.novas} colaboradores novos${toFillText(data.totais.salarioAPreencher)}. Ao enviar, o sistema sorteia 20% das linhas novas de cada empresa para a conferência contra o relatório de origem. `,
         'Quem confere e aprova é outra pessoa com "Importador — aprovar" (o RH envia; o DP confere a amostra e aprova a carga). Só depois da aprovação a carga é gravada, inteira.',
       ]),
       status.node,
@@ -323,6 +323,9 @@ export function importPreviewPage(id, { user, navigate }) {
   load();
   return [title, body];
 }
+
+/** QA da S1: "e 1 salário a preencher em já cadastrados" (só quando houver). */
+const toFillText = (count) => (count ? ` e ${count} ${count === 1 ? 'salário' : 'salários'} a preencher em já cadastrados` : '');
 
 /** Situação da linha na importação (1.1-S1, P-139: o salário de quem já está cadastrado é preenchido). */
 const IMPORT_STATUS = Object.freeze({ nova: 'Nova', 'ja-cadastrada': 'Já cadastrada', 'salario-a-preencher': 'Salário a preencher' });

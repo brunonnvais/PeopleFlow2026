@@ -24,13 +24,13 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
 | T4 | **Regra de firewall**: entrada **só na TCP 8443**, só da rede interna (perfil de domínio/privado). Nada para 5090 nem 3311 | 27/10 | Só o proxy HTTPS fica visível na rede | Idem |
 | T5 | **Instalação**: Docker Desktop (ou MySQL 8.4 como serviço), Node.js 24 LTS, Git, Nginx para Windows e PM2 (`npm i -g pm2`); **conta de serviço** para rodar o PM2 | 27/10 | Executar o sistema | Idem |
 | T6 | **Destino da cópia de segurança** (pasta de rede ou sistema de backup da casa), com guarda de 14 dias | 27/10 | Cópia diária cifrada | **Sem dado real** enquanto não houver cópia e restauração testada |
-| T7 | **Serviço de e-mail** (D53): servidor SMTP (ou API da casa), porta, usuário técnico, remetente (ex.: `peopleflow@...`) e se exige TLS | **29/10** | Senha provisória, "esqueci a senha" e criação dos logins de quem testa | Sem e-mail, criar usuário responde 503: **só o primeiro administrador entra**. O adaptador de envio é feito quando o TI disser o tipo de serviço |
+| T7 | **Serviço de e-mail** (D53): servidor SMTP (ou API da casa), porta, usuário técnico, remetente (ex.: `peopleflow@...`) e se exige TLS | **29/10** | Senha provisória, "esqueci a senha" e criação dos logins de quem testa | Sem e-mail, criar usuário responde 503: **só as duas pessoas iniciais (Tadeu e Douglas) entram**. O adaptador de envio é feito quando o TI disser o tipo de serviço |
 | T8 | Como o código chega à máquina: **remoto Git da casa** (Azure DevOps, GitHub da empresa) **ou** cópia por arquivo (`git bundle`) | 27/10 | Atualizar a versão de forma rastreável | Cópia por arquivo |
 | T9 | **Quem administra a máquina** (console, RDP/SSH): nomes, para o registro da seção 11 | 27/10 | Saber quem pode ver o banco e o `.env` | Bruno não sobe a homologação sem essa lista |
 
 ## 1. Preparar a pasta e o código (na tag aprovada)
 1. Criar `C:\peopleflow-homolog\` com as subpastas `app`, `certificados`, `logs` e `segredos`.
-   - `segredos` guarda só a senha provisória do primeiro administrador, por pouco tempo (seção 4).
+   - `segredos` guarda só as senhas provisórias das duas pessoas iniciais, por pouco tempo (seção 4).
    - Ela recebe a mesma proteção do `.env` (seção 2.3).
 2. Trazer o código **na tag aprovada** (ex.: `checkpoint/m0-b10-homologacao-approved`). Nunca a partir de uma branch.
    - Sem remoto: na máquina do Bruno, `git bundle create peopleflow.bundle --all`; na homologação,
@@ -96,27 +96,31 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
       isso evita que alguém troque o arquivo no caminho.
    5. Ao fim da homologação, o TI remove a raiz dessas máquinas (seção 10).
 
-## 4. Primeiro administrador (comando no servidor)
-Sem e-mail e sem nenhum administrador, ninguém poderia aprovar o primeiro pedido. Por isso o primeiro administrador é
-criado **por comando, na máquina**. É a **única exceção à dupla checagem**, e fica na trilha como
-"comando de inicialização no servidor".
+## 4. Pessoas iniciais (comando no servidor)
+Sem e-mail, sem administrador e sem Diretoria, ninguém poderia criar nem aprovar o primeiro acesso (entrar em grupo com
+salário é acesso sensível e a Diretoria aprova, P-143). Por isso **duas pessoas** são criadas **por comando, na máquina, numa
+só execução**, já ativas e sem a fila. É a **única exceção à dupla checagem**, e fica na trilha como "comando de
+inicialização no servidor". Os e-mails corporativos estão na **pasta de entrada** (não nos documentos).
 
 ```
-node --env-file=.env scripts/criar-primeiro-admin.js --email <e-mail corporativo do Antonio Tadeu> --grupos ADMIN,GESTOR_AREA --arquivo C:\peopleflow-homolog\segredos\senha-provisoria.txt
+node --env-file=.env scripts/criar-primeiro-admin.js ^
+  --email <e-mail do Antonio Tadeu> --grupos ADMIN,GESTOR_AREA --arquivo C:\peopleflow-homolog\segredos\senha-tadeu.txt ^
+  --email <e-mail do Douglas Midena> --grupos DIRETORIA --arquivo C:\peopleflow-homolog\segredos\senha-douglas.txt
 ```
 
-- **Decisão do Tadeu (19/10/2026, T-02):** o administrador do sistema é o **Antonio Tadeu**, que também é o titular do Gestor
-  de área (S7). Ele e o Douglas Midena testam em 09/11; o acesso do Douglas é criado pela tela Usuários, com o e-mail.
+- **Decisões:** T-02 (Tadeu, 19/10) — o administrador do sistema é o **Antonio Tadeu**, também titular do Gestor de área
+  (S7); P-143 (Bruno, 20/10) — o **Douglas Midena** (Diretoria) é criado junto e **aprova os demais acessos**, criados pela
+  tela Usuários com o e-mail.
 - Cria os grupos oficiais, se ainda não existirem.
-- Cria o usuário no grupo ADMIN. Para dar mais grupos: `--grupos ADMIN,DP`.
+- Cada pessoa tem o **próprio arquivo** de senha provisória; uma das duas precisa estar no grupo ADMIN.
 - A senha provisória:
   - é gerada aleatoriamente e vale 24 h;
   - **não aparece na tela**: vai só para o arquivo, criado com acesso restrito e sem sobrescrever outro;
   - o sistema **exige a troca no primeiro acesso**.
-- **Recusa** se já houver administrador ativo. A partir daí, todo usuário é criado pela tela Usuários, com dupla
-  checagem e e-mail.
-- O **próprio administrador (Tadeu)** abre o arquivo **localmente, na máquina**, faz o primeiro acesso e troca a senha, e
-  o arquivo é **apagado** no mesmo dia. A senha não é entregue a ninguém, nem em mãos (T-05); quem opera a máquina não
+- **Recusa** se já houver administrador ativo (por isso as duas pessoas vêm na mesma execução). A partir daí, todo usuário
+  é criado pela tela Usuários, com dupla checagem e e-mail, e quem entra em grupo com salário é aprovado pelo Douglas.
+- **Cada pessoa (Tadeu e Douglas)** abre o **próprio** arquivo **localmente, na máquina**, faz o primeiro acesso e troca a
+  senha, e o arquivo é **apagado** no mesmo dia. A senha não é entregue a ninguém, nem em mãos (T-05); quem opera a máquina não
   abre o arquivo.
 - **Regra do Bruno (16/10/2026):** no servidor do TI, o admin da homologação recebe uma **senha provisória nova**, gerada
   por este comando no próprio servidor e trocada no primeiro acesso.
@@ -165,12 +169,13 @@ homologação com o banco limpo.
 quando, e entra na tabela abaixo antes da criação do usuário. A criação pela tela ainda passa pela dupla checagem do
 sistema.
 
-- **Até o e-mail do TI (T7):** só o primeiro administrador (seção 4) entra. Criar usuário responde 503, de propósito.
+- **Até o e-mail do TI (T7):** só as duas pessoas iniciais (seção 4) entram. Criar usuário responde 503, de propósito.
 - **Depois do e-mail:** o ADMIN cria os logins pela tela Usuários (dupla checagem). A senha provisória chega por e-mail
   e é trocada no primeiro acesso.
 - Quem sai da lista é **inativado** no mesmo dia.
 - **Salário (1.1-S1, Q-T4 e T-16), conferir na tela Grupos antes de 04/11:** "Salário — ver" (alcance total) marcado nos
-  grupos **RH, DP, Diretoria e Administrador**; "Salário da minha equipe — ver" no **Gestor**; em nenhum outro. A Meire
+  grupos **RH, DP, Diretoria e Administrador**; "Salário da minha equipe — ver" no **Gestor**; em nenhum outro.
+  **P-86 (Tadeu, 20/10):** o **Gestor de área não tem** "CPF do colaborador — ver" (vê o CPF mascarado). A Meire
   (DP) só aprova a carga com salário se o DP tiver "Salário — ver". Quem administra os grupos **não** dá essas permissões
   a um grupo do qual faz parte (nem se inclui nele): outra pessoa com acesso a Grupos faz a mudança.
 - **Atenção (P-143):** como esses grupos agora têm salário, **criar usuário ou trocar pessoas** em RH, DP, Diretoria,
@@ -181,7 +186,9 @@ sistema.
 
 | Pessoa | Papel no teste | Grupos | Pedido/aprovação | Liberado em | Inativado em |
 |---|---|---|---|---|---|
-| Bruno | Responsável | ADMIN | Seção 4 | __/__ | |
+| Antonio Tadeu | Administrador e Gestor de área | ADMIN, GESTOR_AREA | Seção 4 (comando inicial) | __/__ | |
+| Douglas Midena | Diretoria (aprova os acessos) | DIRETORIA | Seção 4 (comando inicial) | __/__ | |
+| Bruno | Responsável | | Tela Usuários; o Douglas aprova | __/__ | |
 | Meire | Piloto DP | | | | |
 | Ivonilda | Piloto RH | | | | |
 | Tadeu | Encarregado LGPD | | | | |
@@ -205,7 +212,7 @@ sistema.
     retenção.", com os dias e a quantidade apagada.
 
 **O que vai para a trilha** (F37: toda alteração de dado, com usuário, data e valores antes e depois):
-- o primeiro administrador criado por comando (seção 4);
+- as duas pessoas iniciais criadas por comando (seção 4);
 - tudo o que passa pela fila de aprovação: pedido, decisão e a alteração aplicada (usuários, grupos, colaboradores,
   carga inicial, registro LGPD, empresas, gestores);
 - a **troca de senha** pela própria pessoa e a **redefinição pelo link**: quem, quando e que a senha mudou, **nunca a

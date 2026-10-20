@@ -73,7 +73,6 @@ export const INITIAL_GRANTS = Object.freeze([
   // S7/S8 [DEF], mapeamento P-86 (assunção, b6): GESTOR DE ÁREA vê os dados do DP e, temporariamente, os do RH. Não
   // administra grupos. Salário só por inclusão explícita num grupo com "Salário × ver" (S7).
   ...grants('GESTOR_AREA', 'collaborators', ['view'], 'S7; P-86'),
-  ...grants('GESTOR_AREA', 'collaborator-cpf', ['view'], 'S7; P-86'),
   ...grants('GESTOR_AREA', 'audit', ['view'], 'S7; P-86'),
   ...grants('GESTOR_AREA', 'imports', ['view'], 'S7; P-86'),
   ...grants('GESTOR_AREA', 'esocial', ['view'], 'S7; P-86'),
@@ -138,6 +137,7 @@ export const RETIRED_INITIAL_GRANTS = Object.freeze([
   ...grants('DP', 'collaborators', ['create', 'edit'], 'T-11; Q-T1 (Tadeu/Bruno, 19/10): o cadastro é do RH'),
   ...grants('DP', 'imports', ['create'], 'Q-T1: a carga é importada pelo RH'),
   ...grants('RH', 'imports', ['approve'], 'Q-T1: o lote é aprovado pelo DP'),
+  ...grants('GESTOR_AREA', 'collaborator-cpf', ['view'], 'P-86 (Tadeu, 20/10): o Gestor de área vê só parte do CPF'),
 ]);
 
 /**

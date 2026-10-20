@@ -82,7 +82,8 @@ test('F38-TC-030 ADMIN, RH, DP, DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) veem a
   assert.deepEqual((({ total, rows }) => [total, rows])(await service.list(world.identity('gestor'), params())), [0, []]);
   // A DIRETORIA vê o CPF mascarado (sem "CPF do colaborador × ver"); o GESTOR DE ÁREA vê o CPF (S7, P-86).
   assert.equal((await service.list(world.identity('diretoria'), params())).rows[0].cpf, '***.000.001-**');
-  assert.equal((await service.list(world.identity('gestorArea'), params())).rows[0].cpf, '000.000.001-91');
+  // P-86 (Tadeu, 20/10): o Gestor de área vê só parte do CPF, como a Diretoria.
+  assert.equal((await service.list(world.identity('gestorArea'), params())).rows[0].cpf, '***.000.001-**');
 
   assert.equal((await service.list({ userId: 'u-gestor', profiles: ['DP'] }, params())).total, 0); // forjado: continua só a equipe
   await assert.rejects(service.list({ userId: 'u-inexistente', profiles: ['DP'] }, params()), AccessDeniedError); // forjado, sem usuário

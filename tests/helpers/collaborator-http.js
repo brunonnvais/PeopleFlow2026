@@ -68,7 +68,7 @@ export async function withCollaboratorServer(
   const password = `Senha-${randomBytes(9).toString('base64url')}`;
   const hash = await hashPassword(password);
   for (const [key, user] of Object.entries(USERS)) {
-    await credentials.setCredentials(user.id, `${key}.ficticio`, hash);
+    await credentials.setCredentials(user.id, `${key.toLowerCase()}.ficticio`, hash);
   }
 
   const store = customStore ?? world.track(createMemoryCollaboratorStore());
@@ -346,7 +346,7 @@ export async function withCollaboratorServer(
       const response = await fetch(`${base}/api/login`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: base },
-        body: JSON.stringify({ login: `${key}.ficticio`, password }),
+        body: JSON.stringify({ login: `${key.toLowerCase()}.ficticio`, password }),
       });
       assert.equal(response.status, 204);
       sessions.set(key, response.headers.getSetCookie()[0].split(';')[0]);

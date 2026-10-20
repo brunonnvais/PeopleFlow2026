@@ -1,0 +1,131 @@
+// b10 + 1.1-A14 (P-143, Bruno 20/10) — pessoas iniciais da homologação (ou produção), criadas por COMANDO NO SERVIDOR, já
+// ativas e sem passar pela fila: o primeiro administrador e, na mesma execução, quem aprova o acesso sensível (a Diretoria).
+// É a única exceção à dupla checagem: sem administrador e sem Diretoria, ninguém criaria nem aprovaria o primeiro acesso.
+// Só roda se ainda não houver administrador ativo; tudo numa transação; cada pessoa com a senha provisória no próprio
+// arquivo (nunca na tela) e troca obrigatória no 1º acesso. Fica na trilha como "comando de inicialização no servidor".
+import { randomInt, randomUUID } from 'node:crypto';
+import { applyInitialAccessSeed } from '../../src/server/core/access/seed.js';
+import { hashPassword } from '../../src/server/core/auth/password.js';
+import { generateTemporaryPassword, TEMPORARY_PASSWORD_HOURS } from '../../src/server/core/auth/password-policy.js';
+
+/** No máximo duas pessoas: o administrador e quem aprova o acesso sensível (P-143). */
+export const MAX_BOOTSTRAP_PEOPLE = 2;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * @param {{ access: object, credentials: object, audit: { record(entry: object): Promise<object> },
+ *           transaction: (work: () => Promise<void>) => Promise<void>,
+ *           people: Array<{ email: string, groups: string[], file: string }>,
+ *           writeSecret: (file: string, content: string) => void, newId?: () => string, now?: () => Date,
+ *           random?: (max: number) => number }} deps
+ * @returns {Promise<Array<{ email: string, groups: string[], file: string }>>}
+ */
+export async function bootstrapInitialUsers({
+  access,
+  credentials,
+  audit,
+  transaction,
+  people,
+  writeSecret,
+  newId = randomUUID,
+  now = () => new Date(),
+  random = randomInt,
+}) {
+  const wanted = (people ?? []).map((person) => ({
+    email: String(person.email ?? '')
+      .trim()
+      .toLowerCase(),
+    groups: [...new Set((person.groups ?? []).map((code) => String(code).trim().toUpperCase()).filter(Boolean))],
+    file: person.file,
+  }));
+  if (wanted.length === 0 || wanted.length > MAX_BOOTSTRAP_PEOPLE) {
+    throw new Error(`Informe de 1 a ${MAX_BOOTSTRAP_PEOPLE} pessoas (o administrador e quem aprova o acesso sensível).`);
+  }
+
+  for (const person of wanted) {
+    if (!EMAIL.test(person.email) || !person.file || person.groups.length === 0) {
+      throw new Error('Cada pessoa precisa de --email, --grupos e --arquivo.');
+    }
+  }
+
+  if (new Set(wanted.map((person) => person.email)).size !== wanted.length) throw new Error('E-mails repetidos.');
+  if (new Set(wanted.map((person) => person.file)).size !== wanted.length) throw new Error('Cada pessoa precisa do próprio arquivo.');
+  if (!wanted.some((person) => person.groups.includes('ADMIN'))) throw new Error('Uma das pessoas precisa estar no grupo ADMIN.');
+
+  if ((await access.listProfiles()).length === 0) await applyInitialAccessSeed(access, newId); // grupos oficiais
+  const byCode = new Map((await access.listProfiles()).map((profile) => [profile.code, profile]));
+  const unknown = wanted.flatMap((person) => person.groups).filter((code) => !byCode.has(code));
+  if (unknown.length > 0) throw new Error(`Grupo inexistente: ${[...new Set(unknown)].join(', ')}.`);
+  const admin = byCode.get('ADMIN');
+  if ((await access.listUsers()).some((user) => user.active && user.profileIds.includes(admin.id))) {
+    throw new Error('Já existe administrador ativo: os demais usuários são criados pela tela Usuários (dupla checagem).');
+  }
+
+  for (const person of wanted) {
+    if (await credentials.findByLogin(person.email)) throw new Error('Um dos e-mails já tem usuário.');
+  }
+
+  const created = [];
+  const at = now();
+  await transaction(async () => {
+    for (const person of wanted) {
+      const id = newId();
+      const temporary = generateTemporaryPassword(random);
+      const passwordHash = await hashPassword(temporary);
+      await access.saveUser({ id, active: true, profileIds: person.groups.map((code) => byCode.get(code).id) });
+      await credentials.setCredentials(id, person.email, passwordHash);
+      await credentials.setPassword(id, {
+        passwordHash,
+        passwordHistory: [],
+        passwordChangedAt: at.toISOString(),
+        mustChangePassword: true,
+        temporaryPasswordExpiresAt: new Date(at.getTime() + TEMPORARY_PASSWORD_HOURS * 3_600_000).toISOString(),
+      });
+      await audit.record({
+        actorUserId: 'sistema-inicializacao',
+        operation: 'create',
+        entityType: 'user',
+        entityId: id,
+        after: { login: person.email, groups: person.groups, bootstrap: true },
+        correlationId: `inicializacao-${newId()}`,
+        context: { actorLogin: 'comando de inicialização no servidor' },
+      });
+      created.push({ ...person, temporary });
+    }
+  });
+
+  // Depois de gravar: cada senha só no arquivo da pessoa (criado sem sobrescrever outro, acesso restrito).
+  for (const person of created) {
+    writeSecret(
+      person.file,
+      `Usuário: ${person.email}\nSenha provisória (vale ${TEMPORARY_PASSWORD_HOURS} h; troca obrigatória no 1º acesso): ${person.temporary}\n`,
+    );
+  }
+
+  return created.map(({ email, groups, file }) => ({ email, groups, file }));
+}
+
+/**
+ * Argumentos do comando: pares --email/--grupos/--arquivo, na ordem (uma pessoa por trio). --grupos sem valor = ADMIN
+ * só na primeira pessoa (compatível com o uso de antes).
+ * @param {string[]} argv
+ */
+export function parseBootstrapArgs(argv) {
+  const people = [];
+  let current = null;
+  for (let index = 0; index < argv.length; index += 1) {
+    const flag = argv[index];
+    const value = argv[index + 1];
+    if (flag === '--email') {
+      current = { email: value, groups: null, file: null };
+      people.push(current);
+      index += 1;
+    } else if ((flag === '--grupos' || flag === '--arquivo') && current) {
+      if (flag === '--grupos') current.groups = String(value ?? '').split(',');
+      else current.file = value;
+      index += 1;
+    }
+  }
+
+  return people.map((person, position) => ({ ...person, groups: person.groups ?? (position === 0 ? ['ADMIN'] : []) }));
+}
