@@ -5,7 +5,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
 import { parseEsocialEvent, parseXml } from '../../src/server/adapters/esocial-xml/esocial-xml-reader.js';
-import { cnpjRoot } from '../../src/server/core/companies/company-service.js';
+import {
+  caepfCheckDigits,
+  cnpjCheckDigits,
+  describeCompany,
+  eventEmployer,
+  isValidCaepf,
+  isValidCnpj,
+  matchCompany,
+} from '../../src/server/core/companies/inscriptions.js';
+import { FICTITIOUS_COMPANY_REGISTRY, FICTITIOUS_EMPLOYER_CPF } from '../../scripts/lib/fictitious-collaborators.js';
 import { withCollaboratorServer } from '../helpers/collaborator-http.js';
 import { s2200 } from '../helpers/esocial-xml.js';
 
@@ -18,48 +27,109 @@ const decide = async ({ get, send }, key, id) => {
   return send('POST', `/api/aprovacoes/${id}/decisao`, key, { decisao: 'aprovar', versao });
 };
 
-test('B8-TC-010 raiz do CNPJ: 8 dígitos da inscrição (raiz ou CNPJ completo, com ou sem pontuação); outro tamanho → nada', () => {
-  assert.equal(cnpjRoot('99999991'), '99999991');
-  assert.equal(cnpjRoot('99.999.991/0001-91'), '99999991');
-  assert.equal(cnpjRoot('12345'), null);
-  assert.equal(cnpjRoot(null), null);
+test('B8-TC-010 1.1-A14: dígitos de CNPJ, CPF e CAEPF; empregador do XML pela raiz (tpInsc 1) ou CPF (tpInsc 2)', () => {
+  const cnpj = `99999993000${'1'}`.slice(0, 12);
+  const full = `${cnpj}${cnpjCheckDigits(cnpj)}`;
+  assert.equal(isValidCnpj(full), true);
+  assert.equal(isValidCnpj(`${full.slice(0, 13)}${(Number(full[13]) + 1) % 10}`), false);
+  assert.equal(isValidCnpj('11111111111111'), false);
+  const caepfBase = '000999000001';
+  assert.equal(isValidCaepf(`${caepfBase}${caepfCheckDigits(caepfBase)}`), true);
+  assert.equal(isValidCaepf(`${caepfBase}${cnpjCheckDigits(caepfBase)}`), false); // não é o DV do CNPJ
+  assert.deepEqual(eventEmployer({ employer: '99999991' }), { type: 'cnpj', number: '99999991' });
+  assert.deepEqual(eventEmployer({ employer: full, employerType: '1' }), { type: 'cnpj', number: '99999993' });
+  assert.deepEqual(eventEmployer({ employer: FICTITIOUS_EMPLOYER_CPF, employerType: '2' }), {
+    type: 'cpf',
+    number: FICTITIOUS_EMPLOYER_CPF,
+  });
+  assert.equal(eventEmployer({ employer: '12345' }), null);
 });
 
-test('B8-TC-011 Empresas do grupo: o DP inclui (vira pedido) e o RH aprova; erros de uma vez; raiz repetida recusada; só o DP edita', async () => {
+const establishmentOf = (code) => FICTITIOUS_COMPANY_REGISTRY.find((company) => company.code === code).establishment;
+
+test('B8-TC-012 1.1-A14: casa pelo estabelecimento; sem ele, pela raiz (um código) ou "ambígua" (dois); CPF; registro antigo (só raiz) casa pela raiz', () => {
+  const registry = FICTITIOUS_COMPANY_REGISTRY;
+  assert.deepEqual(
+    matchCompany(registry, { employer: '99999993', employerType: '1', establishmentType: '1', establishment: establishmentOf('FIC-04') }),
+    { code: 'FIC-04' },
+  );
+  assert.deepEqual(
+    matchCompany(registry, { employer: '99999993', employerType: '1', establishmentType: '1', establishment: establishmentOf('FIC-03') }),
+    { code: 'FIC-03' },
+  );
+  assert.equal(matchCompany(registry, { employer: '99999993', employerType: '1' }).problem, 'ambiguous');
+  assert.deepEqual(matchCompany(registry, { employer: '99999991', employerType: '1' }), { code: 'FIC-01' });
+  assert.deepEqual(matchCompany(registry, { employer: FICTITIOUS_EMPLOYER_CPF, employerType: '2' }), { code: 'FIC-07' });
+  assert.equal(matchCompany(registry, { employer: '99999999', employerType: '1' }).problem, 'unknown-employer');
+  const otherBranch = `999999930009`;
+  assert.equal(
+    matchCompany(registry, {
+      employer: '99999993',
+      employerType: '1',
+      establishmentType: '1',
+      establishment: `${otherBranch}${cnpjCheckDigits(otherBranch)}`,
+    }).problem,
+    'unknown-establishment',
+  );
+  // Registro de antes da A14 (código + raiz): casa pela raiz, com ou sem o estabelecimento no XML.
+  const legacy = [{ code: 'OLD', cnpjRoot: '88888888', name: 'Antiga' }];
+  assert.deepEqual(matchCompany(legacy, { employer: '88888888' }), { code: 'OLD' });
+  assert.deepEqual(matchCompany(legacy, { employer: '88888888', establishmentType: '1', establishment: '88888888000100' }), {
+    code: 'OLD',
+  });
+  assert.deepEqual(describeCompany(legacy[0]).status, 'Completar o estabelecimento');
+});
+
+test('B8-TC-011 Empresas do grupo (1.1-A14): o DP inclui por CNPJ completo ou CPF (vira pedido), o RH aprova; raiz repetida aceita, estabelecimento repetido recusado; CPF mascarado', async () => {
   await withCollaboratorServer(
     async (ctx) => {
       const { get, send } = ctx;
       const list = await (await get('/api/empresas', 'dp')).json();
+      // As do servidor de teste são de antes da A14 (código + raiz): "completar o estabelecimento".
       assert.deepEqual(
-        list.itens.map((item) => [item.codigo, item.cnpjRaiz]),
+        list.itens.map((item) => [item.codigo, item.empregador, item.estabelecimento, item.situacao]),
         [
-          ['FIC-01', '99999991'],
-          ['FIC-02', '99999992'],
+          ['FIC-01', 'CNPJ 99.999.991', 'Sem estabelecimento', 'Completar o estabelecimento'],
+          ['FIC-02', 'CNPJ 99.999.992', 'Sem estabelecimento', 'Completar o estabelecimento'],
         ],
       );
-      const invalid = await send('PUT', '/api/empresas', 'dp', { codigo: '', cnpjRaiz: '123', nome: '', versao: list.versao });
+      const invalid = await send('PUT', '/api/empresas', 'dp', {
+        codigo: '',
+        nome: '',
+        tipoEmpregador: 'cnpj',
+        cnpj: '123',
+        versao: list.versao,
+      });
       assert.equal(invalid.status, 400);
       assert.deepEqual(
         (await invalid.json()).erros.map((item) => item.campo),
-        ['codigo', 'cnpjRaiz', 'nome'],
+        ['codigo', 'nome', 'cnpj'],
       );
-      const duplicate = await send('PUT', '/api/empresas', 'dp', {
-        codigo: 'FIC-03',
-        cnpjRaiz: '99999991',
-        nome: 'Outra',
-        versao: list.versao,
-      });
-      assert.equal((await duplicate.json()).campo, 'cnpjRaiz');
+      const noType = await send('PUT', '/api/empresas', 'dp', { codigo: 'X', nome: 'X', versao: list.versao });
+      assert.equal((await noType.json()).campo, 'tipoEmpregador');
       assert.equal(
-        (await send('PUT', '/api/empresas', 'rh', { codigo: 'FIC-03', cnpjRaiz: '99999993', nome: 'X', versao: 1 })).status,
+        (
+          await send('PUT', '/api/empresas', 'rh', {
+            codigo: 'FIC-03',
+            nome: 'X',
+            tipoEmpregador: 'cnpj',
+            cnpj: establishmentOf('FIC-03'),
+            versao: 1,
+          })
+        ).status,
         403,
       );
       assert.equal((await get('/api/empresas', 'gestor')).status, 403);
 
+      // A filial da FIC-01 (mesma raiz) é aceita; o CNPJ completo pode vir com pontuação.
+      const branch = '999999910002';
+      const branchCnpj = `${branch}${cnpjCheckDigits(branch)}`;
+      const formatted = `${branchCnpj.slice(0, 2)}.${branchCnpj.slice(2, 5)}.${branchCnpj.slice(5, 8)}/${branchCnpj.slice(8, 12)}-${branchCnpj.slice(12)}`;
       const sent = await send('PUT', '/api/empresas', 'dp', {
-        codigo: 'FIC-03',
-        cnpjRaiz: '99.999.993',
-        nome: 'Empresa Fictícia 03',
+        codigo: 'FIC-01F',
+        nome: 'Filial 01',
+        tipoEmpregador: 'cnpj',
+        cnpj: formatted,
         versao: list.versao,
       });
       assert.equal(sent.status, 202);
@@ -68,16 +138,54 @@ test('B8-TC-011 Empresas do grupo: o DP inclui (vira pedido) e o RH aprova; erro
       assert.equal(pending.itens.length, 2); // nada muda antes da aprovação
       const [request] = await (await get('/api/aprovacoes/decidir', 'rh')).json().then((body) => body.itens);
       assert.equal((await decide(ctx, 'rh', request.id)).status, 200);
-      const after = await (await get('/api/empresas', 'rh')).json();
-      const { codigo, cnpjRaiz, nome } = after.itens.at(-1); // lista no padrão F38 (b10)
-      assert.deepEqual({ codigo, cnpjRaiz, nome }, { codigo: 'FIC-03', cnpjRaiz: '99999993', nome: 'Empresa Fictícia 03' });
-      assert.equal((await get('/api/empresas.csv', 'rh')).status, 200);
-      assert.equal((await (await get('/api/empresas?busca=03', 'rh')).json()).total, 1);
+      let after = await (await get('/api/empresas', 'rh')).json();
+      const added = after.itens.find((item) => item.codigo === 'FIC-01F');
+      assert.deepEqual([added.empregador, added.estabelecimento, added.situacao], ['CNPJ 99.999.991', `CNPJ ${formatted}`, 'Completa']);
+
+      // O mesmo estabelecimento em outro código: recusado.
+      const duplicate = await send('PUT', '/api/empresas', 'dp', {
+        codigo: 'FIC-09',
+        nome: 'Outra',
+        tipoEmpregador: 'cnpj',
+        cnpj: branchCnpj,
+        versao: after.versao,
+      });
+      assert.deepEqual([duplicate.status, (await duplicate.json()).campo], [400, 'cnpj']);
+
+      // Empregador pessoa física: o CPF nunca volta (lista, CSV, pedido e mensagens), só mascarado.
+      const person = await send('PUT', '/api/empresas', 'dp', {
+        codigo: 'FIC-PF',
+        nome: 'Empregador PF',
+        tipoEmpregador: 'cpf',
+        cpf: FICTITIOUS_EMPLOYER_CPF,
+        caepf: '',
+        versao: after.versao,
+      });
+      assert.equal(person.status, 202);
+      const personRequest = (await person.json()).aprovacao;
+      const detail = await (await get(`/api/aprovacoes/${personRequest}`, 'rh')).json();
+      assert.ok(!JSON.stringify(detail).includes(FICTITIOUS_EMPLOYER_CPF), 'o pedido não mostra o CPF');
+      assert.equal((await decide(ctx, 'rh', personRequest)).status, 200);
+      after = await (await get('/api/empresas', 'rh')).json();
+      const pf = after.itens.find((item) => item.codigo === 'FIC-PF');
+      assert.match(pf.empregador, /^CPF \*{3}\.\d{3}\.\d{3}-\*{2}$/);
+      assert.equal(pf.estabelecimento, 'Sem estabelecimento');
+      const csv = await (await get('/api/empresas.csv', 'rh')).text();
+      assert.ok(!csv.includes(FICTITIOUS_EMPLOYER_CPF), 'o CSV não traz o CPF');
+      assert.equal((await (await get('/api/empresas?busca=PF', 'rh')).json()).total, 1);
+      const wrongCaepf = await send('PUT', '/api/empresas', 'dp', {
+        codigo: 'FIC-PF2',
+        nome: 'PF 2',
+        tipoEmpregador: 'cpf',
+        cpf: FICTITIOUS_EMPLOYER_CPF,
+        caepf: '00099900000199',
+        versao: after.versao,
+      });
+      assert.deepEqual([wrongCaepf.status, (await wrongCaepf.json()).campo], [400, 'caepf']);
     },
     { writable: true, queue: true },
   );
 });
-
 test('B9-TC-012 XML do portal é dado real: recusado até o registro LGPD completo (com o que falta); o fictício segue', async () => {
   await withCollaboratorServer(
     async ({ send }) => {

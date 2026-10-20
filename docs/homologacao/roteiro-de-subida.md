@@ -113,6 +113,7 @@ node --env-file=.env scripts/criar-primeiro-admin.js ^
   tela Usuários com o e-mail.
 - Cria os grupos oficiais, se ainda não existirem.
 - Cada pessoa tem o **próprio arquivo** de senha provisória; uma das duas precisa estar no grupo ADMIN.
+- Os arquivos são criados **antes** de gravar no banco: se um já existir ou a pasta não aceitar, nada é criado. No Windows, a proteção do arquivo é a **permissão da pasta `segredos`** (seção 2), não o modo do arquivo.
 - A senha provisória:
   - é gerada aleatoriamente e vale 24 h;
   - **não aparece na tela**: vai só para o arquivo, criado com acesso restrito e sem sobrescrever outro;
@@ -141,6 +142,7 @@ nela**, pela tela "LGPD", e registrar abaixo:
 | Tadeu autoriza o primeiro dado real | Tadeu | __/__/____ | [ ] |
 | Bruno aprova por escrito a primeira carga real | Bruno | __/__/____ | [ ] |
 | `PF_SCRAMBLE_KEY` gerada pelo TI no servidor (P-112), sem cópia | TI | __/__/____ | [ ] |
+| **Empresas do grupo (1.1-A14):** as 6 empresas da folha cadastradas **pela tela** (Meire ou RH pede, outra pessoa aprova): 00001–00005 pelo CNPJ completo (M-05) e o 00006 pelo CPF do empregador (na pasta de entrada; nunca em documento) e o CAEPF, se houver (P-142). Nenhuma vem do seed | Meire ou RH | __/__/____ | [ ] |
 | **Depois do teste:** `PF_SCRAMBLE_KEY` apagada do `.env` e o servidor reiniciado (variante A: daí em diante ninguém volta aos valores reais) | TI, com o Tadeu | __/__/____ | [ ] |
 
 Enquanto a linha "Registro completo" não estiver marcada, a importação com origem real é recusada com "Dados reais só
@@ -175,7 +177,7 @@ sistema.
 - Quem sai da lista é **inativado** no mesmo dia.
 - **Salário (1.1-S1, Q-T4 e T-16), conferir na tela Grupos antes de 04/11:** "Salário — ver" (alcance total) marcado nos
   grupos **RH, DP, Diretoria e Administrador**; "Salário da minha equipe — ver" no **Gestor**; em nenhum outro.
-  **P-86 (Tadeu, 20/10):** o **Gestor de área não tem** "CPF do colaborador — ver" (vê o CPF mascarado). A Meire
+  **P-86 (Tadeu, 20/10):** o **Gestor de área não tem** "CPF do colaborador — ver" (vê o CPF mascarado). Se o banco da homologação já tiver sido semeado antes da 1.1-A14, tirar a permissão do grupo Gestor de área pela tela Grupos (dupla checagem): o seed só vale para banco vazio. A Meire
   (DP) só aprova a carga com salário se o DP tiver "Salário — ver". Quem administra os grupos **não** dá essas permissões
   a um grupo do qual faz parte (nem se inclui nele): outra pessoa com acesso a Grupos faz a mudança.
 - **Atenção (P-143):** como esses grupos agora têm salário, **criar usuário ou trocar pessoas** em RH, DP, Diretoria,

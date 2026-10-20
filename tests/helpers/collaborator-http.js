@@ -304,7 +304,7 @@ export async function withCollaboratorServer(
               executions: world.track(createMemoryImportExecutionStore()),
               authorizer: world.authorizer,
               logger,
-              employerCodes: () => companyService.employerCodes(),
+              companyRegistry: () => companyService.registry(), // 1.1-A14
               realDataGate: () => lgpdService.readiness(),
             })
           : null,

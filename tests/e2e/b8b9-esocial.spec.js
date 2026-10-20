@@ -2,9 +2,13 @@
 // (PF_ENV=test) e banco de TESTE pf_test_e2e. Roteiro de QA: Empresas do grupo pela dupla checagem; empresa sem código;
 // mesmo CPF em outra empresa; pacote do download na versão S-1.2; versão desconhecida; não celetista; XML do portal
 // recusado sem o registro LGPD completo. XML FICTÍCIOS (npm run esocial:exemplos). Sem retry.
+import { cnpjCheckDigits, formatCnpj } from '../../src/server/core/companies/inscriptions.js';
 import { test, expect } from '@playwright/test';
 import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
 import { openSession } from './e2e-approvals.js';
+
+/** 1.1-A14: filial FICTÍCIA da FIC-01 (mesma raiz, outro estabelecimento). */
+const BRANCH_OF_FIC_01 = formatCnpj(`999999910002${cnpjCheckDigits('999999910002')}`);
 
 const samples = Object.fromEntries(esocialSamples().map((sample) => [sample.folder, sample]));
 const filesOf = (folder) => samples[folder].files.map(({ name, bytes }) => ({ name, mimeType: 'text/xml', buffer: bytes }));
@@ -50,23 +54,28 @@ test('1. Empresas do grupo: o DP vê FIC-01 e FIC-02, inclui a FIC-03 (vira pedi
   await signIn(page, 'e2e.dp');
   await page.getByRole('navigation').getByRole('link', { name: 'Empresas do grupo' }).click();
   await expect(page.locator('tbody')).toContainText('FIC-01');
-  await expect(page.locator('tbody')).toContainText('99999992');
+  await expect(page.locator('tbody')).toContainText('CNPJ 99.999.992'); // 1.1-A14: empregador (raiz) e estabelecimento
+  await expect(page.locator('tbody tr', { hasText: 'FIC-07' })).toContainText(/CPF \*{3}\.\d{3}\.\d{3}-\*{2}/); // CPF mascarado
   // Ajuste 3 (QA do b8): a lista segue o padrão — busca, CSV e ordenação.
   await expect(page.getByRole('searchbox', { name: 'Buscar empresas' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'CSV' })).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Buscar empresas' }).fill('02');
+  await page.getByRole('searchbox', { name: 'Buscar empresas' }).fill('FIC-02');
   await page.getByRole('searchbox', { name: 'Buscar empresas' }).press('Enter');
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await page.goto('/empresas');
-  await page.getByLabel('Código da empresa (o mesmo do cadastro e da carga)').fill('FIC-03');
-  await page.getByLabel('Raiz do CNPJ (8 primeiros dígitos)').fill('123');
-  await page.locator('#pf-empresa-nome').fill('Empresa Fictícia 03');
+  await page.getByLabel('Código da empresa (o mesmo do cadastro e da carga)').fill('FIC-08');
+  await page.locator('#pf-empresa-nome').fill('Empresa Fictícia 08');
+  await expect(page.getByLabel('CPF do empregador')).toBeHidden(); // pessoa jurídica: só o CNPJ completo
+  await page.getByLabel('CNPJ completo do estabelecimento (matriz ou filial)').fill('123');
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
-  await expect(page.locator('#pf-empresa-cnpj-erro')).toHaveText('Informe a raiz do CNPJ: os 8 primeiros dígitos.');
-  await page.getByLabel('Raiz do CNPJ (8 primeiros dígitos)').fill('99.999.993');
+  await expect(page.locator('#pf-empresa-cnpj-erro')).toHaveText(
+    'Informe o CNPJ completo do estabelecimento (14 dígitos, com dígitos verificadores corretos).',
+  );
+  // Filial da FIC-01 (mesma raiz): aceita.
+  await page.getByLabel('CNPJ completo do estabelecimento (matriz ou filial)').fill(BRANCH_OF_FIC_01);
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
   await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação (RH)');
-  await expect(page.locator('tbody')).not.toContainText('FIC-03');
+  await expect(page.locator('tbody')).not.toContainText('FIC-08');
 
   const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
   try {
@@ -76,8 +85,8 @@ test('1. Empresas do grupo: o DP vê FIC-01 e FIC-02, inclui a FIC-03 (vira pedi
   }
 
   await page.reload();
-  await expect(page.locator('tbody')).toContainText('FIC-03');
-  await expect(page.locator('tbody')).toContainText('99999993');
+  await expect(page.locator('tbody tr', { hasText: 'FIC-08' })).toContainText('CNPJ 99.999.991');
+  await expect(page.locator('tbody tr', { hasText: 'FIC-08' })).toContainText(BRANCH_OF_FIC_01);
 });
 
 test('2. chave CPF + empresa: CNPJ sem código recusado; mesmo CPF em outra empresa não é o colaborador; origem mostrada', async ({

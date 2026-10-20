@@ -1,6 +1,8 @@
-// b8 (D55; P-107) — API de "Empresas do grupo": código da empresa × raiz do CNPJ × nome (liga o XML do eSocial ao cadastro).
-// - GET /api/empresas                                     lista e versão
-// - PUT /api/empresas { codigo, cnpjRaiz, nome, versao }  inclui ou altera (vira pedido; o RH aprova) → 202
+// b8 (D55; P-107) — API de "Empresas do grupo": código da empresa × nome × inscrições (liga o XML do eSocial ao cadastro).
+// - GET /api/empresas                                     lista e versão (empregador e estabelecimento já como texto de tela)
+// - PUT /api/empresas { codigo, nome, tipoEmpregador: 'cnpj'|'cpf', cnpj | cpf [, caepf], versao }
+//   inclui ou altera (vira pedido; o RH aprova) → 202. 1.1-A14 (P-141): CNPJ completo do estabelecimento, ou CPF do
+//   empregador pessoa física com o CAEPF opcional.
 // Nenhuma regra aqui: permissões, validação e a fila ficam no núcleo.
 import express from 'express';
 import { AccessDeniedError, ConcurrencyError, ValidationError } from '../core/shared/errors.js';
@@ -68,8 +70,7 @@ export function createCompanyRoutes({ companyService, authorizer, logger = { inf
     const result = await companyService.grid(identity, searchParams(request));
     sendJson(response, 200, {
       colunas: result.columns.map(toApiColumn),
-      // as chaves das colunas (para a lista padrão) e cnpjRaiz (para quem lê a API pelo nome do campo)
-      itens: result.rows.map((row) => ({ ...row, cnpjRaiz: row.cnpjraiz })),
+      itens: result.rows,
       pagina: result.page,
       tamanho: result.pageSize,
       total: result.total,
@@ -92,7 +93,7 @@ export function createCompanyRoutes({ companyService, authorizer, logger = { inf
     const body = await readBody(request, response);
     const result = await companyService.save(
       identity,
-      { code: body.codigo, cnpjRoot: body.cnpjRaiz, name: body.nome },
+      { code: body.codigo, name: body.nome, employerType: body.tipoEmpregador, cnpj: body.cnpj, cpf: body.cpf, caepf: body.caepf },
       body.versao,
       response.locals.correlationId,
     );

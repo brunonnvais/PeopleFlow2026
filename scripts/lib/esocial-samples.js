@@ -3,7 +3,7 @@
 // fictício (fictitious-collaborators.js: CPFs na faixa fictícia 000.0xx), raízes de CNPJ fictícias das empresas FIC-01 e
 // FIC-02 ("Empresas do grupo" de dev/teste), valores inventados. Um cenário (pasta) por divergência, um sem divergência e
 // os de recusa. Os valores do S-1200 existem só para o XML ser completo: o sistema os descarta (P-72).
-import { fictitiousCollaborators } from './fictitious-collaborators.js';
+import { FICTITIOUS_COMPANY_REGISTRY, FICTITIOUS_EMPLOYER_CPF, fictitiousCollaborators } from './fictitious-collaborators.js';
 
 /** b8: raízes de CNPJ FICTÍCIAS das empresas do seed (cadastradas em "Empresas do grupo" em dev/teste). */
 export const FICTITIOUS_EMPLOYERS = Object.freeze({ 'FIC-01': '99999991', 'FIC-02': '99999992' });
@@ -13,7 +13,13 @@ export const UNKNOWN_EMPLOYER = '99999999';
 /** CPF fictício com dígito verificador inválido (nunca pertence a ninguém). */
 export const FICTITIOUS_CPF = '12345678900';
 const NS = 'http://www.esocial.gov.br/schema/evt';
-const employerXml = (root) => `<ideEmpregador><tpInsc>1</tpInsc><nrInsc>${root}</nrInsc></ideEmpregador>`;
+const employerXml = (root, type = 1) => `<ideEmpregador><tpInsc>${type}</tpInsc><nrInsc>${root}</nrInsc></ideEmpregador>`;
+/** 1.1-A14: CNPJ completo (estabelecimento) das empresas fictícias. */
+const ESTABLISHMENT = Object.fromEntries(
+  FICTITIOUS_COMPANY_REGISTRY.filter((company) => company.establishment).map((company) => [company.code, company.establishment]),
+);
+const workplaceXml = (cnpj) =>
+  cnpj ? `<localTrabalho><localTrabGeral><tpInsc>1</tpInsc><nrInsc>${cnpj}</nrInsc></localTrabGeral></localTrabalho>` : '';
 const SIGNATURE = '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>RklDVElDSU8=</SignatureValue></Signature>';
 const seed = Object.fromEntries(fictitiousCollaborators(30).map(({ input }) => [input.registration, input]));
 const shiftDay = (iso) => {
@@ -29,6 +35,8 @@ function s2200({
   jobTitle,
   cpf = FICTITIOUS_CPF,
   employer = FICTITIOUS_EMPLOYERS['FIC-01'],
+  employerType = 1,
+  establishment = null,
   version = 'v_S_01_03_00',
   regime,
   padding = '',
@@ -38,7 +46,7 @@ function s2200({
 <eSocial xmlns="${NS}/evtAdmissao/${version}">
   <evtAdmissao Id="${id}">
     <ideEvento><indRetif>1</indRetif><tpAmb>2</tpAmb></ideEvento>
-    ${employerXml(employer)}
+    ${employerXml(employer, employerType)}
     <trabalhador><cpfTrab>${cpf}</cpfTrab><nmTrab>Pessoa Fictícia</nmTrab></trabalhador>
     <vinculo>
       <matricula>${registration}</matricula>
@@ -48,6 +56,7 @@ function s2200({
         <nmCargo>${jobTitle}</nmCargo>
         <CBOCargo>000000</CBOCargo>
         <remuneracao><vrSalFx>1234.56</vrSalFx><undSalFixo>5</undSalFixo></remuneracao>
+        ${workplaceXml(establishment)}
       </infoContrato>
     </vinculo>${padding}
   </evtAdmissao>
@@ -70,7 +79,14 @@ function s2299({ id, registration, terminationDate = '2026-09-30', cpf = FICTITI
 `;
 }
 
-function s1200({ id, registration, period = '2026-09', cpf = FICTITIOUS_CPF, employer = FICTITIOUS_EMPLOYERS['FIC-01'] }) {
+function s1200({
+  id,
+  registration,
+  period = '2026-09',
+  cpf = FICTITIOUS_CPF,
+  employer = FICTITIOUS_EMPLOYERS['FIC-01'],
+  establishment = ESTABLISHMENT['FIC-01'], // 1.1-A14: o CNPJ completo do estabelecimento, como no XML real
+}) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <eSocial xmlns="${NS}/evtRemun/v_S_01_03_00">
   <evtRemun Id="${id}">
@@ -79,7 +95,7 @@ function s1200({ id, registration, period = '2026-09', cpf = FICTITIOUS_CPF, emp
     <ideTrabalhador><cpfTrab>${cpf}</cpfTrab></ideTrabalhador>
     <dmDev>
       <ideDmDev>D1</ideDmDev><codCateg>101</codCateg>
-      <infoPerApur><ideEstabLot><tpInsc>1</tpInsc><nrInsc>00000000000000</nrInsc><codLotacao>L1</codLotacao>
+      <infoPerApur><ideEstabLot><tpInsc>1</tpInsc><nrInsc>${establishment}</nrInsc><codLotacao>L1</codLotacao>
         <remunPerApur><matricula>${registration}</matricula>
           <itensRemun><codRubr>1000</codRubr><ideTabRubr>T1</ideTabRubr><vrRubr>2345.67</vrRubr></itensRemun>
           <itensRemun><codRubr>1100</codRubr><ideTabRubr>T1</ideTabRubr><vrRubr>321.09</vrRubr></itensRemun>
@@ -93,7 +109,11 @@ function s1200({ id, registration, period = '2026-09', cpf = FICTITIOUS_CPF, emp
 }
 
 /** CPF e empresa (raiz do CNPJ) do colaborador do seed: a chave da checagem (D55). */
-const keyOf = (registration) => ({ cpf: seed[registration].cpf, employer: FICTITIOUS_EMPLOYERS[seed[registration].companyCode] });
+const keyOf = (registration) => ({
+  cpf: seed[registration].cpf,
+  employer: FICTITIOUS_EMPLOYERS[seed[registration].companyCode],
+  establishment: ESTABLISHMENT[seed[registration].companyCode], // 1.1-A14 (o S-2200 e o S-1200 trazem o estabelecimento)
+});
 
 /** S-2200 igual ao cadastro do seed (ou com função/data trocadas). */
 const admissionOf = (registration, id, overrides = {}) =>
@@ -238,7 +258,9 @@ export function esocialSamples() {
       folder: '12-empresa-sem-codigo',
       description: 'S-2200 com a raiz de CNPJ 99999999, que não está em "Empresas do grupo".',
       expected: 'Arquivo recusado: "Empresa do XML (CNPJ raiz 99999999) sem código cadastrado em Empresas do grupo (P-107)".',
-      files: [file('s2200-empresa-sem-codigo.xml', admissionOf('F-0002', 'ID-FIC-12-A', { employer: UNKNOWN_EMPLOYER }))],
+      files: [
+        file('s2200-empresa-sem-codigo.xml', admissionOf('F-0002', 'ID-FIC-12-A', { employer: UNKNOWN_EMPLOYER, establishment: null })),
+      ],
     },
     {
       folder: '13-mesmo-cpf-outra-empresa',
@@ -249,6 +271,7 @@ export function esocialSamples() {
           's2200-F-0002-outra-empresa.xml',
           admissionOf('F-0002', 'ID-FIC-13-A', {
             employer: FICTITIOUS_EMPLOYERS[seed['F-0002'].companyCode === 'FIC-01' ? 'FIC-02' : 'FIC-01'],
+            establishment: ESTABLISHMENT[seed['F-0002'].companyCode === 'FIC-01' ? 'FIC-02' : 'FIC-01'],
           }),
         ),
       ],
@@ -264,6 +287,40 @@ export function esocialSamples() {
       description: 'S-2200 de F-0002 com uma versão de leiaute que o sistema não conhece (v_S_01_09_00).',
       expected: 'Lido, com aviso "Versão do leiaute não reconhecida" (P-29, P-108).',
       files: [file('s2200-F-0002-versao-nova.xml', admissionOf('F-0002', 'ID-FIC-15-A', { version: 'v_S_01_09_00' }))],
+    },
+    {
+      folder: '17-matriz-e-filial',
+      description:
+        'S-2200 da filial (FIC-04) e da matriz (FIC-03), mesma raiz fictícia, cada um com o CNPJ completo em localTrabGeral (1.1-A14).',
+      expected:
+        'Cada arquivo casa com o próprio código (FIC-04 e FIC-03): avisos "colaborador não encontrado no cadastro", nenhum "empresa ambígua".',
+      files: [
+        file(
+          's2200-filial-FIC-04.xml',
+          admissionOf('F-0002', 'ID-FIC-17-A', { employer: '99999993', establishment: ESTABLISHMENT['FIC-04'] }),
+        ),
+        file(
+          's2200-matriz-FIC-03.xml',
+          admissionOf('F-0002', 'ID-FIC-17-B', { employer: '99999993', establishment: ESTABLISHMENT['FIC-03'] }),
+        ),
+      ],
+    },
+    {
+      folder: '18-raiz-com-dois-codigos-sem-estabelecimento',
+      description: 'S-2200 com a raiz fictícia da FIC-03/FIC-04 e sem localTrabGeral (1.1-A14).',
+      expected: 'Aviso "Empresa ambígua…"; o arquivo não é comparado (o sistema não chuta a empresa).',
+      files: [file('s2200-sem-estabelecimento.xml', admissionOf('F-0002', 'ID-FIC-18-A', { employer: '99999993', establishment: null }))],
+    },
+    {
+      folder: '19-empregador-pessoa-fisica',
+      description: 'S-2200 de empregador pessoa física (tpInsc 2, CPF fictício da FIC-07), sem estabelecimento (1.1-A14).',
+      expected: 'Casa com a FIC-07: aviso "colaborador não encontrado no cadastro"; o CPF do empregador não aparece no relatório.',
+      files: [
+        file(
+          's2200-empregador-cpf.xml',
+          admissionOf('F-0002', 'ID-FIC-19-A', { employer: FICTITIOUS_EMPLOYER_CPF, employerType: 2, establishment: null }),
+        ),
+      ],
     },
     {
       folder: '16-nao-celetista',

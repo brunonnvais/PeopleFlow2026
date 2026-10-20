@@ -33,7 +33,7 @@ export function testScopeCitedInUpload(registry, events, matchKey) {
 
 /**
  * @param {{ collaborators: object, executions: object, authorizer: object, logger?: object, clock?: () => Date, newId?: () => string,
- *           employerCodes: () => Promise<Map<string, string>>, realDataGate?: () => Promise<object> }} deps
+ *           companyRegistry: () => Promise<object[]>, realDataGate?: () => Promise<object> }} deps
  */
 export function createEsocialCheckPreview(deps) {
   return createEsocialPreviewService({

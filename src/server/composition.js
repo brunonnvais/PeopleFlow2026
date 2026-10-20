@@ -174,7 +174,7 @@ export function composeApp({ prisma, logger, config }) {
         executions: createPrismaImportExecutionStore(context),
         authorizer,
         logger,
-        employerCodes: () => companyService.employerCodes(),
+        companyRegistry: () => companyService.registry(), // 1.1-A14: por estabelecimento
         realDataGate: () => lgpdService.readiness(),
         scrambling, // 1.1-A5 (P-112): a mesma chave da carga
       })

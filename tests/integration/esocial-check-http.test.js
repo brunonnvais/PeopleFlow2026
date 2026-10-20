@@ -1,6 +1,7 @@
 // F41 fase A sobre a composição REAL (composition.js), Prisma e MySQL 8.4 (banco descartável pf_test_*; nunca Development).
 // Checagem só na leitura: nada gravado no cadastro, nos eventos nem na auditoria; nenhum valor do S-1200 guardado (P-72);
 // fora de dev/teste responde 503. XML e usuários FICTÍCIOS; senha gerada no teste.
+import { cnpjCheckDigits } from '../../src/server/core/companies/inscriptions.js';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -155,10 +156,13 @@ test('F41-TC-061 MySQL produção: a checagem responde 503 (registro LGPD penden
 test('B8-TC-050 MySQL: empresa do grupo pedida pelo DP e aprovada pelo RH fica no banco; a checagem passa a usá-la', async () => {
   await withApp('test', async ({ get, send, approve }) => {
     const { versao } = await (await get('/api/empresas', 'dp.ficticio')).json();
+    // 1.1-A14: pelo CNPJ completo do estabelecimento (fictício, dígitos corretos).
+    const base = '999999980001';
     const sent = await send('PUT', '/api/empresas', 'dp.ficticio', {
-      codigo: 'FIC-03',
-      cnpjRaiz: '99999993',
-      nome: 'Empresa Fictícia 03',
+      codigo: 'FIC-08',
+      nome: 'Empresa Fictícia 08',
+      tipoEmpregador: 'cnpj',
+      cnpj: `${base}${cnpjCheckDigits(base)}`,
       versao,
     });
     assert.equal(sent.status, 202);
@@ -166,8 +170,16 @@ test('B8-TC-050 MySQL: empresa do grupo pedida pelo DP e aprovada pelo RH fica n
     const [stored] = await database.prisma.$queryRawUnsafe("SELECT `value` FROM `parameter_values` WHERE `key` = 'companies.registry'");
     assert.deepEqual(
       stored.value.companies.map((company) => company.code),
-      ['FIC-01', 'FIC-02', 'FIC-03'],
+      ['FIC-01', 'FIC-02', 'FIC-03', 'FIC-04', 'FIC-05', 'FIC-06', 'FIC-07', 'FIC-08'],
     );
+    const added = stored.value.companies.find((company) => company.code === 'FIC-08');
+    assert.deepEqual(
+      [added.cnpjRoot, added.establishmentType, added.establishment],
+      ['99999998', 'cnpj', `${base}${cnpjCheckDigits(base)}`],
+    );
+    // Matriz e filial com a mesma raiz e o XML sem estabelecimento: "empresa ambígua" (aviso, não comparado).
+    const ambiguous = await send('POST', '/api/esocial/checagens', 'dp.ficticio', payload('18-raiz-com-dois-codigos-sem-estabelecimento'));
+    assert.deepEqual([(await ambiguous.json()).totais.avisos], [1]);
     const unknown = await send('POST', '/api/esocial/checagens', 'dp.ficticio', payload('12-empresa-sem-codigo'));
     assert.equal((await unknown.json()).totais.recusados, 1); // 99999999 continua sem código
   });

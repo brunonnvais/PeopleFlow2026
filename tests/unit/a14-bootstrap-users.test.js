@@ -121,3 +121,27 @@ test('A14-TC-003 argumentos: um trio --email/--grupos/--arquivo por pessoa; --gr
     { email: 'a@x.test', groups: ['ADMIN'], file: 'a.txt' },
   ]);
 });
+
+test('A14-TC-004 revisão: argumento fora de ordem, desconhecido ou sem valor é recusado; arquivos reservados antes e liberados se o banco falhar', async () => {
+  assert.throws(() => parseBootstrapArgs(['--grupos', 'DIRETORIA', '--email', 'x@x.test', '--arquivo', 'f']), /depois do --email/);
+  assert.throws(() => parseBootstrapArgs(['--email', 'x@x.test', '--senha', '123']), /desconhecido/);
+  assert.throws(() => parseBootstrapArgs(['--email', 'x@x.test', '--arquivo']), /Falta o valor/);
+  const env = setup();
+  const events = [];
+  await assert.rejects(
+    bootstrapInitialUsers({
+      ...env.deps,
+      people: PEOPLE,
+      transaction: async () => {
+        throw new Error('falha do banco');
+      },
+      reserveFiles: (files) => {
+        events.push(['reservar', files]);
+        return { release: () => events.push(['liberar']) };
+      },
+    }),
+    /falha do banco/,
+  );
+  assert.deepEqual(events, [['reservar', ['senha-admin.txt', 'senha-diretoria.txt']], ['liberar']]);
+  assert.equal(env.secrets.size, 0, 'nenhuma senha escrita');
+});

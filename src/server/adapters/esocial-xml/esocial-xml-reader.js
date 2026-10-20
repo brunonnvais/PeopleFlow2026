@@ -134,6 +134,9 @@ function readAdmission(event) {
     admissionDate: requiredDate(event, 'vinculo/infoRegimeTrab/infoCeletista/dtAdm'),
     jobTitle: textAt(event, 'vinculo/infoContrato/nmCargo'), // P-109: função do cadastro × cargo do S-2200 (provisório)
     cbo: textAt(event, 'vinculo/infoContrato/CBOCargo'),
+    // 1.1-A14: o estabelecimento (matriz ou filial; CAEPF do empregador pessoa física), quando vier.
+    establishmentType: textAt(event, 'vinculo/infoContrato/localTrabalho/localTrabGeral/tpInsc'),
+    establishment: textAt(event, 'vinculo/infoContrato/localTrabalho/localTrabGeral/nrInsc'),
     fixedSalary: optionalAmount(event, 'vinculo/infoContrato/remuneracao/vrSalFx'), // descartado logo depois (P-72)
   };
 }
@@ -154,8 +157,17 @@ function readRemuneration(event) {
   }
 
   const items = [];
+  let establishmentType = null; // 1.1-A14: o primeiro estabelecimento da remuneração
+  let establishmentNumber = null;
   for (const demonstrative of childElements(event, 'dmDev')) {
     for (const establishment of childElements(childAt(demonstrative, 'infoPerApur'), 'ideEstabLot')) {
+      // Revisão da A14: dois estabelecimentos diferentes no mesmo S-1200 → nenhum (casa pelo empregador, sem chutar).
+      const [type, number] = [textAt(establishment, 'tpInsc'), textAt(establishment, 'nrInsc')];
+      if (establishmentNumber === null && establishmentType === null) {
+        [establishmentType, establishmentNumber] = [type, number];
+      } else if (establishmentNumber !== number || establishmentType !== type) {
+        [establishmentType, establishmentNumber] = ['', ''];
+      }
       for (const remuneration of childElements(establishment, 'remunPerApur')) {
         const registration = required(remuneration, 'matricula');
         for (const item of childElements(remuneration, 'itensRemun')) {
@@ -167,7 +179,13 @@ function readRemuneration(event) {
     }
   }
 
-  return { cpf: required(event, 'ideTrabalhador/cpfTrab'), period, items };
+  return {
+    cpf: required(event, 'ideTrabalhador/cpfTrab'),
+    period,
+    items,
+    establishmentType: establishmentType || null,
+    establishment: establishmentNumber || null,
+  };
 }
 
 /**
@@ -195,6 +213,7 @@ export function parseEsocialEvent(xml) {
     type,
     eventId,
     employer: textAt(event, 'ideEmpregador/nrInsc'),
+    employerType: textAt(event, 'ideEmpregador/tpInsc'), // 1.1-A14: 1 = CNPJ (raiz), 2 = CPF
     layoutVersion: version ? (KNOWN_LAYOUT_VERSIONS[version] ?? version) : null,
     hasSignature: findElement(root, (node) => node.localName === 'Signature') !== null,
     signatureVerified: false,

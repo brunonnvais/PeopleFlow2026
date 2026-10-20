@@ -8,6 +8,7 @@
 //
 // Chave CPF + código da empresa (v2.4, D55). POLÍTICA DE TESTE (P-34 continua em aberto): unidade opcional.
 import { randomUUID } from 'node:crypto';
+import { cnpjCheckDigits } from '../../src/server/core/companies/inscriptions.js';
 import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
 import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
 import { createPrismaAuditStore } from '../../src/server/adapters/prisma/prisma-audit-store.js';
@@ -156,11 +157,52 @@ export async function seedFictitiousCollaborators({ prisma, environment, rhUserI
   return created;
 }
 
-/** b8: raízes de CNPJ FICTÍCIAS das empresas do seed ("Empresas do grupo" de desenvolvimento e teste; P-107). */
-export const FICTITIOUS_COMPANY_REGISTRY = Object.freeze([
-  Object.freeze({ code: 'FIC-01', cnpjRoot: '99999991', name: 'Empresa Fictícia 01' }),
-  Object.freeze({ code: 'FIC-02', cnpjRoot: '99999992', name: 'Empresa Fictícia 02' }),
-]);
+/** CNPJ completo FICTÍCIO (raiz + ordem do estabelecimento + dígitos verificadores corretos). */
+const fictitiousCnpj = (rootDigits, order) => {
+  const base = `${rootDigits}${String(order).padStart(4, '0')}`;
+  return `${base}${cnpjCheckDigits(base)}`;
+};
+
+/** 1.1-A14: CPF FICTÍCIO do empregador pessoa física de desenvolvimento e teste (fora da faixa dos colaboradores). */
+export const FICTITIOUS_EMPLOYER_CPF = fictitiousCpf(999000);
+
+/**
+ * b8 + 1.1-A14: "Empresas do grupo" FICTÍCIA (desenvolvimento e teste; P-107), com a forma das reais (M-05): FIC-01 e FIC-02
+ * com raízes próprias (os colaboradores do seed); FIC-03/FIC-04 e FIC-05/FIC-06, matriz e filial com a mesma raiz;
+ * FIC-07, empregador pessoa física (CPF fictício), sem estabelecimento.
+ */
+export const FICTITIOUS_COMPANY_REGISTRY = Object.freeze(
+  [
+    ['FIC-01', '99999991', 1, 'Empresa Fictícia 01'],
+    ['FIC-02', '99999992', 1, 'Empresa Fictícia 02'],
+    ['FIC-03', '99999993', 1, 'Empresa Fictícia 03 (matriz)'],
+    ['FIC-04', '99999993', 2, 'Empresa Fictícia 03 (filial)'],
+    ['FIC-05', '99999995', 1, 'Empresa Fictícia 05 (matriz)'],
+    ['FIC-06', '99999995', 2, 'Empresa Fictícia 05 (filial)'],
+  ]
+    .map(([code, rootDigits, order, name]) =>
+      Object.freeze({
+        code,
+        name,
+        cnpjRoot: rootDigits,
+        employerCpf: null,
+        establishmentType: 'cnpj',
+        establishment: fictitiousCnpj(rootDigits, order),
+      }),
+    )
+    .concat(
+      Object.freeze({
+        code: 'FIC-07',
+        name: 'Empregador Fictício Pessoa Física',
+        cnpjRoot: null,
+        employerCpf: FICTITIOUS_EMPLOYER_CPF,
+        establishmentType: null,
+        establishment: null,
+      }),
+    ),
+);
+/** As empresas fictícias de antes da A14 (só código + raiz), trocadas pelas novas no banco de desenvolvimento. */
+const LEGACY_FICTITIOUS_CODES = ['FIC-01', 'FIC-02'];
 
 /**
  * SOMENTE DEVELOPMENT/TESTE: cadastra as empresas fictícias em "Empresas do grupo" se ainda não houver nenhuma (não mexe
@@ -173,6 +215,19 @@ export async function seedFictitiousCompanies({ prisma, environment }) {
   }
 
   const existing = await prisma.parameterValue.findUnique({ where: { key: 'companies.registry' } });
+  // 1.1-A14: o banco de desenvolvimento com só as fictícias antigas (código + raiz) passa para as novas; o resto não é mexido.
+  const old = existing?.value?.companies ?? [];
+  const onlyLegacy =
+    old.length === LEGACY_FICTITIOUS_CODES.length &&
+    old.every((company) => LEGACY_FICTITIOUS_CODES.includes(company.code) && company.establishment === undefined);
+  if (existing && onlyLegacy) {
+    await prisma.parameterValue.update({
+      where: { key: 'companies.registry' },
+      data: { value: { companies: FICTITIOUS_COMPANY_REGISTRY }, version: existing.version + 1 },
+    });
+    return true;
+  }
+
   if (existing) return false;
   await prisma.parameterValue.create({
     data: { key: 'companies.registry', value: { companies: FICTITIOUS_COMPANY_REGISTRY }, active: true, version: 1 },

@@ -16,7 +16,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * @param {{ access: object, credentials: object, audit: { record(entry: object): Promise<object> },
  *           transaction: (work: () => Promise<void>) => Promise<void>,
  *           people: Array<{ email: string, groups: string[], file: string }>,
- *           writeSecret: (file: string, content: string) => void, newId?: () => string, now?: () => Date,
+ *           writeSecret: (file: string, content: string) => void, reserveFiles?: (files: string[]) => { release(): void },
+ *           newId?: () => string, now?: () => Date,
  *           random?: (max: number) => number }} deps
  * @returns {Promise<Array<{ email: string, groups: string[], file: string }>>}
  */
@@ -27,6 +28,7 @@ export async function bootstrapInitialUsers({
   transaction,
   people,
   writeSecret,
+  reserveFiles = () => ({ release() {} }),
   newId = randomUUID,
   now = () => new Date(),
   random = randomInt,
@@ -65,34 +67,42 @@ export async function bootstrapInitialUsers({
     if (await credentials.findByLogin(person.email)) throw new Error('Um dos e-mails já tem usuário.');
   }
 
+  // Revisão: os arquivos são reservados ANTES de gravar (existe, caminho errado, sem permissão → nada é criado); se o banco
+  // falhar, a reserva é desfeita. Assim nunca fica administrador sem o arquivo da senha.
+  const reservation = reserveFiles(wanted.map((person) => person.file));
   const created = [];
   const at = now();
-  await transaction(async () => {
-    for (const person of wanted) {
-      const id = newId();
-      const temporary = generateTemporaryPassword(random);
-      const passwordHash = await hashPassword(temporary);
-      await access.saveUser({ id, active: true, profileIds: person.groups.map((code) => byCode.get(code).id) });
-      await credentials.setCredentials(id, person.email, passwordHash);
-      await credentials.setPassword(id, {
-        passwordHash,
-        passwordHistory: [],
-        passwordChangedAt: at.toISOString(),
-        mustChangePassword: true,
-        temporaryPasswordExpiresAt: new Date(at.getTime() + TEMPORARY_PASSWORD_HOURS * 3_600_000).toISOString(),
-      });
-      await audit.record({
-        actorUserId: 'sistema-inicializacao',
-        operation: 'create',
-        entityType: 'user',
-        entityId: id,
-        after: { login: person.email, groups: person.groups, bootstrap: true },
-        correlationId: `inicializacao-${newId()}`,
-        context: { actorLogin: 'comando de inicialização no servidor' },
-      });
-      created.push({ ...person, temporary });
-    }
-  });
+  try {
+    await transaction(async () => {
+      for (const person of wanted) {
+        const id = newId();
+        const temporary = generateTemporaryPassword(random);
+        const passwordHash = await hashPassword(temporary);
+        await access.saveUser({ id, active: true, profileIds: person.groups.map((code) => byCode.get(code).id) });
+        await credentials.setCredentials(id, person.email, passwordHash);
+        await credentials.setPassword(id, {
+          passwordHash,
+          passwordHistory: [],
+          passwordChangedAt: at.toISOString(),
+          mustChangePassword: true,
+          temporaryPasswordExpiresAt: new Date(at.getTime() + TEMPORARY_PASSWORD_HOURS * 3_600_000).toISOString(),
+        });
+        await audit.record({
+          actorUserId: 'sistema-inicializacao',
+          operation: 'create',
+          entityType: 'user',
+          entityId: id,
+          after: { login: person.email, groups: person.groups, bootstrap: true },
+          correlationId: `inicializacao-${newId()}`,
+          context: { actorLogin: 'comando de inicialização no servidor' },
+        });
+        created.push({ ...person, temporary });
+      }
+    });
+  } catch (error) {
+    reservation.release();
+    throw error;
+  }
 
   // Depois de gravar: cada senha só no arquivo da pessoa (criado sem sobrescrever outro, acesso restrito).
   for (const person of created) {
@@ -116,15 +126,21 @@ export function parseBootstrapArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
     const value = argv[index + 1];
+    // Revisão: nada fora de ordem nem desconhecido (um --grupos antes do --email daria ADMIN sem querer).
+    if (!['--email', '--grupos', '--arquivo'].includes(flag)) throw new Error(`Argumento desconhecido: ${flag}`);
+    if (value === undefined || value.startsWith('--')) throw new Error(`Falta o valor de ${flag}.`);
     if (flag === '--email') {
       current = { email: value, groups: null, file: null };
       people.push(current);
-      index += 1;
-    } else if ((flag === '--grupos' || flag === '--arquivo') && current) {
-      if (flag === '--grupos') current.groups = String(value ?? '').split(',');
-      else current.file = value;
-      index += 1;
+    } else if (!current) {
+      throw new Error(`${flag} precisa vir depois do --email da pessoa.`);
+    } else if (flag === '--grupos') {
+      current.groups = value.split(',');
+    } else {
+      current.file = value;
     }
+
+    index += 1;
   }
 
   return people.map((person, position) => ({ ...person, groups: person.groups ?? (position === 0 ? ['ADMIN'] : []) }));

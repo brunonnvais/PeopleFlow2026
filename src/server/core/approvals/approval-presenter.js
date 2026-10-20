@@ -10,6 +10,7 @@ import { HR_REGISTER_MODULES } from '../hr-registers/hr-register-definitions.js'
 import { presentHrChanges } from '../hr-registers/hr-register-history.js';
 import { JOB_TITLE_MODULE, presentJobTitleChanges } from '../job-titles/job-title-definitions.js';
 import { SCRAMBLED_NOTICE } from '../lgpd/scrambler.js';
+import { describeCompany } from '../companies/inscriptions.js';
 
 export const OPERATION_LABELS = Object.freeze({
   create: 'Cadastro',
@@ -111,15 +112,37 @@ export function presentChanges(request, viewer = {}) {
   }
 
   if (request.module === 'companies') {
-    // b8: empresa do grupo (código, raiz do CNPJ e nome).
+    // b8: empresa do grupo. 1.1-A14: empregador (raiz do CNPJ ou CPF MASCARADO) e estabelecimento, como na lista.
+    // Revisão: o que mudou é decidido pelos valores reais (dois CPFs diferentes podem ter a mesma máscara); a tela só mostra
+    // o texto mascarado, com "(alterado)" quando a máscara esconde a mudança.
+    const view = (company) => (company ? { code: company.code, name: company.name, ...describeCompany(company) } : null);
+    const raw = (company) =>
+      company
+        ? {
+            code: company.code,
+            name: company.name,
+            employer: `${company.cnpjRoot ?? ''}|${company.employerCpf ?? ''}`,
+            establishment: `${company.establishmentType ?? ''}|${company.establishment ?? ''}`,
+          }
+        : null;
+    const [was, will] = [view(before), view(after)];
+    const [rawWas, rawWill] = [raw(before), raw(after)];
     const fields = [
       ['code', 'Código da empresa'],
-      ['cnpjRoot', 'Raiz do CNPJ'],
       ['name', 'Nome'],
+      ['employer', 'Empregador'],
+      ['establishment', 'Estabelecimento'],
     ];
     return fields
-      .filter(([field]) => before === null || before?.[field] !== after?.[field])
-      .map(([field, label]) => ({ campo: label, antes: before === null ? null : text(before?.[field]), depois: text(after?.[field]) }));
+      .filter(([field]) => rawWas === null || rawWas[field] !== rawWill?.[field])
+      .map(([field, label]) => {
+        const hidden = was !== null && was[field] === will?.[field]; // mudou, mas a máscara é igual
+        return {
+          campo: label,
+          antes: was === null ? null : text(was[field]),
+          depois: hidden ? `${text(will?.[field])} (alterado)` : text(will?.[field]),
+        };
+      });
   }
 
   if (request.module === 'lgpd') {

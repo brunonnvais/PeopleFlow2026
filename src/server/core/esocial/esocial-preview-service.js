@@ -9,7 +9,7 @@ import { safeFileName } from '../import/input-contract.js';
 import { defineGrid } from '../grid/grid.js';
 import { createReportService } from '../grid/report.js';
 import { NotFoundError, PendingDecisionError, ValidationError, requirePolicy } from '../shared/errors.js';
-import { cnpjRoot } from '../companies/company-service.js';
+import { formatCnpj, matchCompany } from '../companies/inscriptions.js';
 import { SCRAMBLE_KEY_MISSING } from '../lgpd/scrambler.js';
 
 const MODULE = 'esocial';
@@ -26,11 +26,40 @@ const DIVERGENCE_MESSAGES = Object.freeze({
 });
 export const SALARY_PENDING_WARNING = 'S-1200 recebido: comparação de salário pendente (P-28); os valores não são lidos nesta fase.';
 const UNMATCHED_WARNING = 'Colaborador não encontrado no cadastro (CPF + empresa); classificação em aberto (P-46).';
-/** b8 (P-107): CNPJ do XML sem código em "Empresas do grupo" — o arquivo não é comparado. A raiz do CNPJ é da empresa (não é dado pessoal). */
-const unknownEmployer = (root) =>
-  root
-    ? `Empresa do XML (CNPJ raiz ${root}) sem código cadastrado em "Empresas do grupo" (P-107); o arquivo não foi comparado.`
-    : 'Evento sem o CNPJ do empregador (ideEmpregador/nrInsc); o arquivo não foi comparado.';
+/**
+ * b8 (P-107) + 1.1-A14: empregador ou estabelecimento do XML sem código em "Empresas do grupo" — o arquivo não é comparado.
+ * A raiz e o CNPJ são da empresa (públicos); o CPF do empregador pessoa física nunca aparece.
+ */
+function companyProblemMessage({ problem, employer, establishment }) {
+  if (!employer) return 'Evento sem a inscrição do empregador (ideEmpregador tpInsc/nrInsc); o arquivo não foi comparado.';
+  const who = employer.type === 'cpf' ? 'empregador pessoa física (CPF)' : `CNPJ raiz ${employer.number}`;
+  if (problem === 'inconsistent') {
+    return `O estabelecimento do XML está em "Empresas do grupo" com outro empregador (${who} no XML): confira o arquivo; ele não foi comparado.`;
+  }
+
+  if (problem === 'unknown-establishment') {
+    const where = establishment.type === 'cnpj' ? `CNPJ ${formatCnpj(establishment.number)}` : 'CAEPF do XML';
+    return `Estabelecimento do XML (${where}) sem código cadastrado em "Empresas do grupo" (${who}); o arquivo não foi comparado.`;
+  }
+
+  return `Empresa do XML (${who}) sem código cadastrado em "Empresas do grupo" (P-107); o arquivo não foi comparado.`;
+}
+
+/** 1.1-A14: raiz (ou CPF) com mais de um código e o XML sem o estabelecimento — nunca se chuta a empresa. */
+export const AMBIGUOUS_COMPANY_WARNING =
+  'Empresa ambígua: a raiz do CNPJ tem mais de um código em "Empresas do grupo" e o XML não traz o estabelecimento; o arquivo não foi comparado.';
+/** Revisão da A14: o aviso diz o caso (CPF; estabelecimento do XML sem código e mais de um código ainda sem estabelecimento). */
+function ambiguousMessage({ employer, establishment }) {
+  if (establishment) {
+    return 'Empresa ambígua: o estabelecimento do XML não está em "Empresas do grupo" e o empregador tem mais de um código sem estabelecimento; o arquivo não foi comparado.';
+  }
+
+  if (employer?.type === 'cpf') {
+    return 'Empresa ambígua: o empregador pessoa física tem mais de um código em "Empresas do grupo" e o XML não traz o estabelecimento (CAEPF); o arquivo não foi comparado.';
+  }
+
+  return AMBIGUOUS_COMPANY_WARNING;
+}
 const unknownVersion = (version) =>
   `Versão do leiaute ${version ? `não reconhecida (${version})` : 'não identificada'}: o arquivo foi lido; confira (P-29, P-108).`;
 /** b9: origens do envio — XML fictício de teste ou baixado do portal (dado real: exige o registro LGPD completo, b7). */
@@ -96,7 +125,7 @@ export function createEsocialPreviewService({
   clock = () => new Date(),
   newId = randomUUID,
   logger = noopLogger,
-  employerCodes = null, // b8: () => Promise<Map<raiz do CNPJ, código da empresa>> ("Empresas do grupo")
+  companyRegistry = null, // b8 + 1.1-A14: () => Promise<empresas normalizadas> ("Empresas do grupo", por estabelecimento)
   realDataGate = null, // b9: () => Promise<{ ready: boolean, missing: string[] }> — registro LGPD completo?
   // 1.1-A5 (P-112): fora de produção, o CPF do XML real é embaralhado com a mesma chave da carga (casa com o cadastro).
   scrambling = { required: false, scrambler: null },
@@ -166,7 +195,7 @@ export function createEsocialPreviewService({
 
       const scrambleNow = scrambling.required === true && Boolean(scrambling.scrambler);
 
-      const companies = employerCodes ? await employerCodes() : null;
+      const companies = companyRegistry ? await companyRegistry() : null;
       const knownVersions = eventReader.knownVersions ?? null;
       if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES_PER_CHECK) {
         throw new ValidationError('file-count', `Envie de 1 a ${MAX_FILES_PER_CHECK} arquivos XML.`, { field: 'arquivos' });
@@ -182,16 +211,18 @@ export function createEsocialPreviewService({
         }
 
         const { event, error } = readFile(file.content, scrambleNow ? scrambling.scrambler : null);
-        const root = event ? cnpjRoot(event.employer) : null;
+        const match = event && companies ? matchCompany(companies, event) : null;
         if (error) {
           items.push({ kind: 'error', registration: null, message: error, file: fileName });
-        } else if (companies && !companies.has(root)) {
-          items.push({ kind: 'error', registration: null, message: unknownEmployer(root), file: fileName });
+        } else if (match?.problem === 'ambiguous') {
+          items.push({ kind: 'warning', registration: null, message: ambiguousMessage(match), file: fileName });
+        } else if (match?.problem) {
+          items.push({ kind: 'error', registration: null, message: companyProblemMessage(match), file: fileName });
         } else if (fileOfEvent.has(event.eventId)) {
           items.push({ kind: 'warning', registration: null, message: repeatedWarning(fileOfEvent.get(event.eventId)), file: fileName });
         } else {
           fileOfEvent.set(event.eventId, fileName);
-          events.push(companies ? { ...event, companyCode: companies.get(root) } : event);
+          events.push(match ? { ...event, companyCode: match.code } : event);
           if (knownVersions && !knownVersions.includes(event.layoutVersion)) {
             items.push({ kind: 'warning', registration: null, message: unknownVersion(event.layoutVersion), file: fileName });
           }

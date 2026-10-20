@@ -6,7 +6,7 @@
 // Uso: node --env-file=.env scripts/criar-primeiro-admin.js \
 //        --email <e-mail do administrador> --grupos ADMIN,GESTOR_AREA --arquivo <arquivo 1> \
 //        [--email <e-mail de quem aprova o acesso sensível> --grupos DIRETORIA --arquivo <arquivo 2>]
-import { writeFileSync } from 'node:fs';
+import { closeSync, openSync, unlinkSync, writeFileSync } from 'node:fs';
 import { loadConfig } from '../src/server/config.js';
 import { createPrismaClient, createPrismaContext } from '../src/server/adapters/prisma/prisma-context.js';
 import { createPrismaAccessStore } from '../src/server/adapters/prisma/prisma-access-store.js';
@@ -15,7 +15,14 @@ import { createPrismaAuditStore } from '../src/server/adapters/prisma/prisma-aud
 import { createAuditTrail } from '../src/server/core/audit/audit-trail.js';
 import { bootstrapInitialUsers, parseBootstrapArgs } from './lib/bootstrap-users.js';
 
-const people = parseBootstrapArgs(process.argv.slice(2));
+let people = [];
+try {
+  people = parseBootstrapArgs(process.argv.slice(2));
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
 if (people.length === 0) {
   console.error(
     'Uso: --email <e-mail> --grupos ADMIN,... --arquivo <senha provisória> [--email <e-mail> --grupos DIRETORIA --arquivo <outro arquivo>]',
@@ -38,7 +45,23 @@ try {
     audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
     transaction: context.transaction,
     people,
-    writeSecret: (file, content) => writeFileSync(file, content, { mode: 0o600, flag: 'wx' }), // nunca sobrescreve
+    // Cada arquivo é criado vazio antes de gravar no banco (nunca sobrescreve outro) e preenchido depois; se o banco falhar,
+    // os arquivos vazios são apagados. No Windows o modo 0o600 não vale: a proteção é a permissão da pasta (roteiro, seção 2).
+    reserveFiles: (files) => {
+      const created = [];
+      try {
+        for (const file of files) {
+          closeSync(openSync(file, 'wx', 0o600));
+          created.push(file);
+        }
+      } catch (error) {
+        for (const file of created) unlinkSync(file);
+        throw new Error(`Não foi possível criar o arquivo de senha (${error.code}); nada foi gravado.`, { cause: error });
+      }
+
+      return { release: () => created.forEach((file) => unlinkSync(file)) };
+    },
+    writeSecret: (file, content) => writeFileSync(file, content, { mode: 0o600, flag: 'r+' }),
   });
   for (const person of created) {
     console.log(`Criado: ${person.email} (grupos ${person.groups.join(', ')}). Senha provisória gravada em ${person.file}.`);

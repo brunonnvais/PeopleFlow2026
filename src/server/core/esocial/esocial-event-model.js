@@ -53,6 +53,10 @@ export function normalizeEsocialEvent(input) {
     type,
     eventId: text(event.eventId, 'eventId'),
     employer: optionalText(event.employer, 'employer'),
+    // 1.1-A14 (P-141): tipo do empregador e o estabelecimento (S-2200: localTrabGeral; S-1200: ideEstabLot), quando vierem.
+    employerType: optionalText(event.employerType, 'employerType'),
+    establishmentType: optionalText(event.establishmentType, 'establishmentType'),
+    establishment: optionalText(event.establishment, 'establishment'),
     layoutVersion: optionalText(event.layoutVersion, 'layoutVersion'), // b9: versão do leiaute (P-29)
     signatureVerified: event.signatureVerified === true,
     cpf: text(event.cpf, 'cpf'),

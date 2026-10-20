@@ -160,6 +160,7 @@ test('F41-TC-001 leitor real (b9) lê S-2200, S-2299 e S-1200 de exemplo (versã
       type: 'S-2200',
       eventId: 'ID1000000000000002026010100000000000001',
       employer: '00000000',
+      employerType: '1', // 1.1-A14: tipo do empregador (1 = CNPJ)
       layoutVersion: 'S-1.3', // b9: versão do leiaute pelo namespace
       hasSignature: true,
       signatureVerified: false,
@@ -169,6 +170,8 @@ test('F41-TC-001 leitor real (b9) lê S-2200, S-2299 e S-1200 de exemplo (versã
       jobTitle: 'Operador de Empilhadeira',
       cbo: '000000',
       fixedSalary: 2500,
+      establishmentType: null, // 1.1-A14: sem localTrabGeral neste exemplo
+      establishment: null,
     },
   );
 
@@ -180,6 +183,7 @@ test('F41-TC-001 leitor real (b9) lê S-2200, S-2299 e S-1200 de exemplo (versã
   const remuneration = parseEsocialEvent(fixture('s1200-remuneracao-sintetica.xml'));
   assert.equal(remuneration.type, 'S-1200');
   assert.equal(remuneration.period, '2026-09');
+  assert.deepEqual([remuneration.establishmentType, remuneration.establishment], ['1', '00000000000000']); // 1.1-A14: ideEstabLot
   assert.deepEqual(remuneration.items, [
     { registration: 'T-0001', rubric: '1000', rubricTable: 'T1', amount: 2500 },
     { registration: 'T-0001', rubric: '1100', rubricTable: 'T1', amount: 312.4 },
