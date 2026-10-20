@@ -413,6 +413,7 @@ export function composeApp({ prisma, logger, config }) {
           authorizer,
           collaborators: () => collaboratorStore.list(),
           costCenters: () => costCenterStore.list(),
+          audit, // QA da A10: "Desde" de "Sem centro de custo"
         }),
         logger,
       }),

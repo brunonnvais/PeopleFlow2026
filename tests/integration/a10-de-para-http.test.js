@@ -159,4 +159,7 @@ test('A10-TC-051 MySQL: carga de colaboradores sem a coluna "centro de custo": c
   // A pendência "Sem centro de custo" aparece para o RH (A9, R-b).
   const pendencias = await (await call('rh.ficticio', 'GET', '/api/pendencias?tamanho=25')).json();
   assert.ok(pendencias.itens.some((item) => JSON.stringify(item).includes('FIC-DP-2') && /centro de custo/i.test(JSON.stringify(item))));
+  // QA da A10 (1º commit da A13): "Desde" = a data da gravação pela carga (fuso de Brasília), pela trilha.
+  const pending = pendencias.itens.find((item) => JSON.stringify(item).includes('FIC-DP-2'));
+  assert.equal(pending.desde, new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()));
 });

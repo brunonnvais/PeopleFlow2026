@@ -47,10 +47,29 @@ const dateOf = (iso) =>
 const codeKey = (code) => caseInsensitiveKey(normalizeText(String(code ?? '')));
 
 /**
- * @param {{ authorizer: object, collaborators: () => Promise<object[]>, costCenters: () => Promise<object[]> }} deps
- *   collaborators: o cadastro inteiro (leitura interna); costCenters: a cópia dos centros de custo (com os inativos).
+ * @param {{ authorizer: object, collaborators: () => Promise<object[]>, costCenters: () => Promise<object[]>,
+ *           audit?: { list(filter: object): Promise<object[]> } }} deps
+ *   collaborators: o cadastro inteiro (leitura interna); costCenters: a cópia dos centros de custo (com os inativos);
+ *   audit: a trilha (F37), de onde vem o "Desde" da pendência "Sem centro de custo" (QA da A10).
  */
-export function createPendingItemsService({ authorizer, collaborators, costCenters }) {
+export function createPendingItemsService({ authorizer, collaborators, costCenters, audit = null }) {
+  /**
+   * QA da A10: "Desde" de "Sem centro de custo" = quando o colaborador ficou sem centro de custo pela última vez (gravação da
+   * carga ou do cadastro), pela trilha dele: o começo da última sequência de gravações com o centro de custo vazio.
+   */
+  async function withoutCostCenterSince(collaboratorId) {
+    if (!audit) return null;
+    let since = null;
+    for (const entry of await audit.list({ entityType: 'collaborator', entityId: collaboratorId })) {
+      if (!entry.after || !('costCenter' in entry.after)) continue;
+      const empty = !normalizeText(String(entry.after.costCenter ?? ''));
+      if (!empty) since = null;
+      else if (since === null) since = entry.occurredAt;
+    }
+
+    return dateOf(since);
+  }
+
   async function items() {
     const copy = new Map((await costCenters()).map((record) => [codeKey(record.code), record]));
     const result = [];
@@ -59,7 +78,8 @@ export function createPendingItemsService({ authorizer, collaborators, costCente
       const label = `${person.registration} — ${person.name ?? 'sem nome'}`;
       const base = { collaboratorId: person.id, collaborator: label };
       if (!normalizeText(String(person.costCenter ?? ''))) {
-        result.push({ id: `no-cost-center:${person.id}`, kind: 'no-cost-center', ...base, costCenter: '—', since: null });
+        const since = await withoutCostCenterSince(person.id);
+        result.push({ id: `no-cost-center:${person.id}`, kind: 'no-cost-center', ...base, costCenter: '—', since });
         continue;
       }
 

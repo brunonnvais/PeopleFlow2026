@@ -300,7 +300,7 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | # | Pergunta | Trava | Para quem |
 |---|---|---|---|
 | P-135 | **O mesmo nome em dois códigos:** AUX. DE SERVICOS GERAIS PLENO (002648 e 002731) e AUXILIAR ADMINISTRATIVO JUNIOR (002750 e 002763), mesmo CBO. Pela M-01 a checagem do eSocial compara pelo nome: qual código vale, ou os dois estão em uso? **[ASSUNÇÃO FUNCIONAL TEMPORÁRIA]:** os dois entram como cargos separados (código guardado) e a checagem avisa "nome em mais de um cargo", sem escolher | Carga de cargos (A13); checagem do eSocial | Meire |
-| P-136 | **Departamento do cargo:** no cadastro de cargos (F8) o departamento é obrigatório; a tabela de funções não traz departamento. Na carga: (a) cargo entra sem departamento e o RH completa na revisão; (b) o RH escolhe na prévia; (c) outra fonte? | Carga de cargos (A13) | Bruno / Tadeu |
+| P-136 | **Departamento do cargo:** no cadastro de cargos (F8) o departamento é obrigatório; a tabela de funções não traz departamento. Na carga: (a) cargo entra sem departamento e o RH completa na revisão; (b) o RH escolhe na prévia; (c) outra fonte? | **Decidida (Bruno, 20/10): opção (a).** O cargo da carga entra sem departamento; a lista mostra "Sem departamento" e o RH completa pelo cadastro do cargo (fila). Na tela o departamento continua obrigatório. Implementada na 1.1-A13 | Bruno |
 | P-137 | Item 7 do pedido sem resposta: a Meire confirma o teste de **04/11 às 15h** (horário já impresso no pedido) e a devolução das anotações até 09/11? | Teste de 04/11 | Bruno (com a Meire) |
 
 ## L. QA da A1 — 19/10/2026 (Bruno)
@@ -369,3 +369,9 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | R-4 | **Planilha aprovada depois de o DE → PARA mudar** (pela tela ou outra planilha) **numa das correspondências que ela inclui ou altera**: a aprovação é recusada e o pedido fica pendente para ser reprovado; reenviar a planilha mostra o estado atual | [DECISÃO TÉCNICA] (mesmo critério da carga de colaboradores, S1) |
 | R-5 | **Coluna "centro de custo" da carga de colaboradores:** passou a opcional. A conversão só acontece quando ela está vazia ou ausente; preenchida, vale o código que veio (como antes da A10) | [DECISÃO TÉCNICA] (DP-4 com R-c; a planilha do Alterdata não tem a coluna) |
 | R-6 | **Reenvio da planilha de colaboradores sem a coluna "centro de custo":** o centro de custo que veio do DE → PARA (ou ficou vazio sem correspondência) **não entra na comparação** com o já cadastrado. Reenviar a mesma planilha depois de o RH completar a pendência, ou de a tabela mudar, continua "já cadastrado, igual" (DP-7: a correção do colaborador é pelo cadastro, pela fila). A planilha do DE → PARA também não renomeia um Departamento já cadastrado (só troca o centro de custo); renomear é pela tela | [DECISÃO TÉCNICA] (revisão independente da A10) |
+
+## S. Entrega 1.1-A13 (20/10/2026) — carga de cargos do Alterdata
+
+| # | Registro | Situação |
+|---|---|---|
+| S-1 | **QA da A10:** "Desde" da pendência "Sem centro de custo" = data em que o colaborador ficou sem centro de custo pela última vez (pela trilha) | Primeiro commit da A13 |

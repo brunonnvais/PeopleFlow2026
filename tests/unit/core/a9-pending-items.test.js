@@ -79,3 +79,27 @@ test('A9-TC-004 revisão: ver exige também "Colaboradores × ver"; o CSV exige 
   assert.equal((await service.grid(rh, params())).canExport, false);
   await assert.rejects(service.exportCsv(rh, params()), { code: 'access-denied' });
 });
+
+test('A13-TC-001 (QA da A10) "Sem centro de custo": "Desde" = quando ficou sem centro de custo pela última vez (pela trilha); sem trilha, vazio', async () => {
+  const world = await createAccessWorld();
+  const trail = {
+    // entrou pela carga sem centro de custo (15/10), recebeu um (16/10) e ficou sem de novo (17/10, 23h em Brasília = 18/10 UTC)
+    1: [
+      { occurredAt: '2026-10-15T12:00:00.000Z', after: { costCenter: null } },
+      { occurredAt: '2026-10-16T12:00:00.000Z', after: { costCenter: 'CC.ATIVO' } },
+      { occurredAt: '2026-10-18T02:00:00.000Z', after: { costCenter: '' } },
+      { occurredAt: '2026-10-19T12:00:00.000Z', after: { costCenter: null, name: 'Outra alteração' } },
+    ],
+  };
+  const service = createPendingItemsService({
+    authorizer: world.authorizer,
+    collaborators: async () => [person('1', null), person('2', null)],
+    costCenters: async () => [],
+    audit: { list: async ({ entityType, entityId }) => (entityType === 'collaborator' ? (trail[entityId] ?? []) : []) },
+  });
+  const result = await service.grid(world.identity('rh'), params());
+  assert.deepEqual(result.rows.map((row) => [row.colaboradorId, row.desde]).sort(), [
+    ['1', '2026-10-17'],
+    ['2', null],
+  ]);
+});
