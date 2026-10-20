@@ -6,7 +6,7 @@ import { createStatusRegion } from '../components/form-status.js';
 import { createGrid, lastListKey } from '../components/grid.js';
 import { d10Notice } from '../components/d10.js';
 import { historySection } from '../components/history.js';
-import { requestJson } from '../api.js';
+import { requestJson, uploadFile } from '../api.js';
 import { APP_NAME } from '../routes.js';
 
 /** QA da B: o título da aba é o nome da tela ("Nova etiqueta", "Feriado: Natal (teste)", "Feriados"). */
@@ -24,8 +24,10 @@ const PLURALS = Object.freeze({
   'tipos-feriado': 'tipos de feriado',
   feriados: 'feriados',
   'tipos-efeito': 'tipos de efeito',
+  'de-para-centros-custo': 'correspondências',
 });
 const api = (register) => `/api/cadastros-rh/${register}`;
+const MAPPING_SLUG = 'de-para-centros-custo';
 
 function listHref(register) {
   try {
@@ -100,8 +102,14 @@ export function hrRegisterListPage(register, { takeFlash }) {
         gender: genero,
         emptyText: `Nenhum${genero === 'f' ? 'a' : ''} ${singular} cadastrad${genero === 'f' ? 'a' : 'o'} ainda.`,
         primaryAction: data.podeEditar
-          ? el('a', { href: `${base(register)}/novo`, 'data-link': '', class: 'pf-button pf-button--confirm' }, [
-              `Nov${genero === 'f' ? 'a' : 'o'} ${singular}`,
+          ? el('span', { class: 'pf-grid-actions' }, [
+              el('a', { href: `${base(register)}/novo`, 'data-link': '', class: 'pf-button pf-button--confirm' }, [
+                `Nov${genero === 'f' ? 'a' : 'o'} ${singular}`,
+              ]),
+              // 1.1-A10 (DP-3): o DE → PARA também entra por planilha (um pedido para o lote)
+              ...(register === MAPPING_SLUG
+                ? [el('a', { href: `${base(register)}/planilha`, 'data-link': '', class: 'pf-button' }, ['Carregar planilha'])]
+                : []),
             ])
           : null,
         rowAction: (item) =>
@@ -145,7 +153,21 @@ const select = (id, options, value) => {
 /** Controles do formulário de cada cadastro. */
 function buildControls(register, values, options) {
   const controls = { nome: input('pf-cad-nome', { maxlength: '100', value: values.nome ?? '' }) };
-  const nodes = [field('pf-cad-nome', 'Nome', controls.nome)];
+  // 1.1-A10: no DE → PARA, o "nome" é o Departamento do Alterdata, como vem na folha.
+  const nameLabel = register === 'de-para-centros-custo' ? 'Departamento do Alterdata (como vem na folha)' : 'Nome';
+  const nodes = [field('pf-cad-nome', nameLabel, controls.nome)];
+  if (register === 'de-para-centros-custo') {
+    controls.centroCusto = select(
+      'pf-cad-centro-custo',
+      [
+        { value: '', label: 'Escolha o centro de custo' },
+        ...options.centrosCusto.map((center) => ({ value: center.codigo, label: center.rotulo })),
+      ],
+      values.centroCusto,
+    );
+    nodes.push(field('pf-cad-centro-custo', 'Centro de custo do Vértice (ativo na cópia)', controls.centroCusto));
+  }
+
   if (register === 'feriados') {
     controls.data = input('pf-cad-data', { type: 'date', value: values.data ?? '' });
     const weekday = el('p', { class: 'pf-muted', 'aria-live': 'polite' }, ['']);
@@ -373,4 +395,168 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
 
   load();
   return [title, status.node, body];
+}
+
+// ---------------------------------------------------------------- 1.1-A10 (DP-3): planilha do DE → PARA
+const MAPPING_STATUS = Object.freeze({ nova: 'Nova', alterada: 'Alterada', igual: 'Igual (nada muda)', erro: 'Erro' });
+const MAX_BYTES = 1024 * 1024;
+
+/** Prévia da planilha (nada gravado) e, sem erro, o envio de UM pedido para o lote (o RH aprova). */
+export function hrMappingSpreadsheetPage({ navigate, takeFlash }) {
+  const register = MAPPING_SLUG;
+  setTitle('Carregar planilha do DE → PARA');
+  const status = createStatusRegion({ notice: takeFlash() });
+  const input = el('input', {
+    id: 'pf-de-para-arquivo',
+    type: 'file',
+    accept: '.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'aria-describedby': 'pf-de-para-arquivo-dica',
+  });
+  const check = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Conferir planilha']);
+  const result = el('div', { class: 'pf-detail' });
+  const form = el('form', { class: 'pf-form', novalidate: '' }, [
+    el('div', { class: 'pf-field' }, [
+      el('label', { for: input.id }, ['Planilha (.xlsx) ou arquivo CSV']),
+      el('p', { id: 'pf-de-para-arquivo-dica', class: 'pf-field-hint' }, [
+        'Colunas (pelo nome, em qualquer ordem): "Departamento" (como vem na folha do Alterdata) e "Centro de custo" (código do Vértice, ativo na cópia). Acento, maiúsculas e espaços não criam outro Departamento. Até 1 MB.',
+      ]),
+      input,
+    ]),
+    el('div', { class: 'pf-form-actions' }, [check]),
+  ]);
+
+  const chosen = () => {
+    const file = input.files?.[0];
+    if (!file) {
+      status.error('Escolha a planilha (.xlsx) ou o arquivo CSV.');
+      input.focus();
+      return null;
+    }
+
+    if (file.size > MAX_BYTES) {
+      status.error('O arquivo passa de 1 MB.');
+      return null;
+    }
+
+    return file;
+  };
+
+  const failed = (code, body) => {
+    if (code === 401) {
+      window.location.reload();
+      return;
+    }
+
+    status.error(
+      code === 0 ? 'Não foi possível enviar. Verifique a conexão e tente novamente.' : (body?.error ?? 'Não foi possível ler a planilha.'),
+    );
+  };
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (check.disabled) return;
+    status.clear();
+    result.replaceChildren();
+    const file = chosen();
+    if (!file) return;
+    check.disabled = true;
+    check.textContent = 'Lendo a planilha…';
+    const { status: code, body } = await uploadFile(`${api(register)}/planilha`, file);
+    check.disabled = false;
+    check.textContent = 'Conferir planilha';
+    if (code !== 200) {
+      failed(code, body);
+      return;
+    }
+
+    result.replaceChildren(previewOf(body, file));
+  });
+
+  function previewOf(body, file) {
+    const { totais } = body;
+    const changes = totais.novas + totais.alteradas;
+    const summary = el('p', { class: 'pf-muted', role: 'status' }, [
+      `${totais.linhas} ${totais.linhas === 1 ? 'linha' : 'linhas'}: ${totais.novas} ${totais.novas === 1 ? 'nova' : 'novas'}, ${totais.alteradas} ${totais.alteradas === 1 ? 'alterada' : 'alteradas'}, ${totais.iguais} ${totais.iguais === 1 ? 'igual' : 'iguais'}, ${totais.erros} com erro.`,
+    ]);
+    const columns = [
+      ['Linha', (row) => String(row.linha)],
+      ['Departamento (Alterdata)', (row) => row.departamento || '—'],
+      ['Centro de custo (Vértice)', (row) => row.centroCusto || '—'],
+      ['Antes', (row) => row.anterior ?? '—'],
+      ['Situação', (row) => MAPPING_STATUS[row.situacao] ?? row.situacao],
+      ['Erro', (row) => row.erro ?? '—'],
+    ];
+    const table = el('table', { class: 'pf-grid-table' }, [
+      el('caption', { class: 'pf-visually-hidden' }, ['Linhas da planilha do DE → PARA.']),
+      el('thead', {}, [
+        el(
+          'tr',
+          {},
+          columns.map(([label]) => el('th', { scope: 'col' }, [label])),
+        ),
+      ]),
+      el(
+        'tbody',
+        {},
+        body.linhas.map((row) =>
+          el(
+            'tr',
+            {},
+            columns.map(([label, value], index) =>
+              el('td', { 'data-label': label, class: index === 0 ? 'pf-grid-principal' : '' }, [value(row)]),
+            ),
+          ),
+        ),
+      ),
+    ]);
+    const nodes = [
+      el('h2', {}, ['Prévia (nada foi gravado)']),
+      summary,
+      el('section', { class: 'pf-grid' }, [el('div', { class: 'pf-grid-table-wrap' }, [table])]),
+    ];
+    if (totais.erros > 0) {
+      nodes.push(
+        el('p', { class: 'pf-field-error' }, ['A planilha tem linhas com erro: corrija e confira de novo. Com erro, nada é enviado.']),
+      );
+      return el('div', {}, nodes);
+    }
+
+    if (changes === 0) {
+      nodes.push(el('p', { class: 'pf-muted' }, ['Nada novo: todas as linhas já estão no DE → PARA, iguais.']));
+      return el('div', {}, nodes);
+    }
+
+    const send = el('button', { type: 'button', class: 'pf-button pf-button--confirm' }, [
+      `Enviar para aprovação (${changes} ${changes === 1 ? 'correspondência' : 'correspondências'})`,
+    ]);
+    send.addEventListener('click', async () => {
+      if (send.disabled) return;
+      status.clear();
+      send.disabled = true;
+      const { status: code, body: sent } = await uploadFile(`${api(register)}/planilha?enviar=1`, file);
+      if (code === 202) {
+        navigate(base(register), {
+          notice: 'Planilha enviada para aprovação: um pedido para o lote; outra pessoa (RH) aprova. A lista só muda depois de aprovada.',
+        });
+        return;
+      }
+
+      send.disabled = false;
+      if (code === 409 && sent?.codigo === 'pendente') {
+        status.error('Já existe um pedido de planilha do DE → PARA aguardando aprovação. Espere a decisão e envie de novo.');
+        return;
+      }
+
+      failed(code, sent);
+    });
+    nodes.push(
+      el('p', { class: 'pf-d10', role: 'note' }, [
+        'Um único pedido para o lote; outra pessoa do RH aprova (quem envia não aprova). Nada muda antes da aprovação.',
+      ]),
+      el('div', { class: 'pf-form-actions' }, [send]),
+    );
+    return el('div', {}, nodes);
+  }
+
+  return [el('h1', {}, ['Carregar planilha do DE → PARA']), status.node, form, result, backToList(register)];
 }

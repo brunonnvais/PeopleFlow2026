@@ -169,8 +169,8 @@ export function createCollaboratorService({
   }
 
   /** Valida sem gravar (também usado pela prévia do importador, com o catálogo de regimes carregado antes). */
-  function validate(input, catalog = new Map()) {
-    const data = resolveRegime(buildCollaboratorData(input, policy), catalog);
+  function validate(input, catalog = new Map(), { costCenterOptional = false } = {}) {
+    const data = resolveRegime(buildCollaboratorData(input, { ...policy, costCenterOptional }), catalog);
     assertInitialStatus(data.status);
     return { data, key: functionalKey(data) };
   }
@@ -220,7 +220,8 @@ export function createCollaboratorService({
       }
 
       if (origin?.kind !== 'initial-load' && (input?.[SALARY_FIELD] ?? null) !== null) refuseSalary();
-      const validated = validate(input, await regimeCatalog());
+      // 1.1-A10 (R-a): na carga inicial o centro de custo pode faltar (sem correspondência no DE → PARA; vira pendência).
+      const validated = validate(input, await regimeCatalog(), { costCenterOptional: origin?.kind === 'initial-load' });
       // A carga inicial grava o código como veio (aviso na prévia, P-128); o cadastro manual escolhe da cópia.
       const data = origin?.kind === 'initial-load' ? validated.data : resolveCostCenter(validated.data, await costCenterCatalog());
       const { key } = validated;
@@ -256,7 +257,8 @@ export function createCollaboratorService({
       const before = await requireCollaborator(id);
       if (before.status === 'terminated') throw new StateConflictError('terminated-collaborator', TERMINATED_MESSAGE);
       if ((before.salary ?? null) !== null) refuseSalary();
-      const validated = validate({ ...fieldsOf(before), salary }, await regimeCatalog());
+      // 1.1-A10 (revisão): quem entrou pela carga sem centro de custo (DP-5) também recebe o salário da carga.
+      const validated = validate({ ...fieldsOf(before), salary }, await regimeCatalog(), { costCenterOptional: true });
       const after = { ...before, salary: validated.data.salary, version: before.version + 1 };
       const proposal = {
         label: labelOf(before),

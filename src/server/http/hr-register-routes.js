@@ -1,5 +1,5 @@
 // 1.1-B (36) — API dos cadastros do RH em lista. Nenhuma regra aqui: permissões, conferência, fila e trilha ficam no núcleo.
-// <c> = etiquetas-regime | tipos-feriado | feriados | tipos-efeito (endereços em português; QA da B)
+// <c> = etiquetas-regime | tipos-feriado | feriados | tipos-efeito | de-para-centros-custo (endereços em português; QA da B; 1.1-A10)
 // - GET  /api/cadastros-rh                          os cadastros que a pessoa vê (índice)
 // - GET  /api/cadastros-rh/<c>                      lista no grid padrão (F38)
 // - GET  /api/cadastros-rh/<c>.csv                  exportação (F-07)
@@ -9,6 +9,8 @@
 // - PUT  /api/cadastros-rh/<c>/<id> { campos, versao }        alterar → 202
 // - PUT  /api/cadastros-rh/<c>/<id>/situacao { ativo, versao } inativar/reativar → 202
 // - GET  /api/cadastros-rh/<c>/<id>/historico?pagina=N        histórico do item (F37)
+// - POST /api/cadastros-rh/de-para-centros-custo/planilha[?enviar=1]  (bytes do CSV/Excel; X-Nome-Arquivo)
+//        1.1-A10 (DP-3): prévia da planilha do DE → PARA; com enviar=1 e sem erro, UM pedido → 202
 import express from 'express';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, ValidationError } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
@@ -16,6 +18,9 @@ import { HR_REGISTER_GRIDS } from '../core/hr-registers/hr-register-service.js';
 import { HR_REGISTERS, registerOfSlug } from '../core/hr-registers/hr-register-definitions.js';
 import { sendApprovalOutcome } from './approval-responses.js';
 import { sendCsv } from './csv-response.js';
+import { MAX_UPLOAD_BYTES } from './import-routes.js';
+import { csvTableReader, decodeCsvBytes } from '../adapters/csv/csv-table-reader.js';
+import { xlsxTableReader } from '../adapters/xlsx/xlsx-table-reader.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
@@ -23,6 +28,11 @@ const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'applica
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 
 class UnsupportedMediaError extends Error {}
+class TooLargeError extends Error {}
+const readRawBody = express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
+const UPLOAD_TYPES = ['text/csv', 'application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+/** Excel (zip "PK" ou o .xls antigo, recusado pelo leitor) ou CSV — pelos bytes, como no importador (b3). */
+const isSpreadsheet = (bytes) => bytes.length >= 4 && (bytes.readUInt32LE(0) === 0x04034b50 || bytes.readUInt32BE(0) === 0xd0cf11e0);
 
 const toApiColumn = (column) => ({
   chave: column.key,
@@ -47,7 +57,9 @@ export function createHrRegisterRoutes({ hrRegisterService, historyServices, aut
     if (error instanceof ExportTooLargeError) {
       sendJson(response, 413, { error: error.message });
     } else if (error instanceof UnsupportedMediaError) {
-      sendJson(response, 415, { error: 'Envie os dados em JSON.' });
+      sendJson(response, 415, { error: error.message || 'Envie os dados em JSON.' });
+    } else if (error instanceof TooLargeError) {
+      sendJson(response, 413, { error: 'O arquivo passa de 1 MB.' });
     } else if (error instanceof ValidationError) {
       const erros = (error.details.errors ?? [{ field: error.details.field, message: error.message }]).map((item) => ({
         campo: item.field ?? null,
@@ -160,6 +172,55 @@ export function createHrRegisterRoutes({ hrRegisterService, historyServices, aut
     sendJson(response, 200, { semMudanca: result?.unchanged === true, id });
   }
 
+  /** 1.1-A10 (DP-3): a planilha vira tabela aqui (adaptadores); conferência, fila e trilha ficam no núcleo. */
+  async function readSpreadsheet(request, response) {
+    const type = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (!UPLOAD_TYPES.includes(type)) throw new UnsupportedMediaError('Envie a planilha em CSV (UTF-8) ou Excel (.xlsx).');
+    try {
+      await new Promise((resolve, reject) => readRawBody(request, response, (error) => (error ? reject(error) : resolve())));
+    } catch (error) {
+      if (error?.type === 'entity.too.large') throw new TooLargeError();
+      throw new ValidationError('invalid-body', 'Não foi possível ler o arquivo enviado.', { field: 'arquivo' });
+    }
+
+    const bytes = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+    if (bytes.length === 0) throw new ValidationError('empty-file', 'O arquivo está vazio.', { field: 'arquivo' });
+    return isSpreadsheet(bytes) ? xlsxTableReader.read(new Uint8Array(bytes)) : csvTableReader.read(decodeCsvBytes(bytes));
+  }
+
+  function readFileName(request) {
+    const raw = request.headers['x-nome-arquivo'];
+    if (typeof raw !== 'string') return '';
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return '';
+    }
+  }
+
+  async function mappingSpreadsheet(request, response, identity) {
+    await authorizer.ensure(identity, HR_REGISTERS['cost-center-mappings'].module, 'edit'); // 403 antes de ler o arquivo (415/413/400)
+    const table = await readSpreadsheet(request, response);
+    if (searchParams(request).get('enviar') === '1') {
+      await hrRegisterService.submitMappings(identity, table, readFileName(request), response.locals.correlationId);
+      return; // o núcleo sempre devolve o pedido (202) ou um erro
+    }
+
+    const preview = await hrRegisterService.previewMappings(identity, table);
+    logger.info('DE → PARA: prévia da planilha.', { userId: identity.userId, linhas: preview.totals.linhas, erros: preview.totals.erros });
+    sendJson(response, 200, {
+      linhas: preview.rows.map((row) => ({
+        linha: row.line,
+        departamento: row.departamento,
+        centroCusto: row.centroCusto,
+        anterior: row.anterior,
+        situacao: row.status,
+        erro: row.error,
+      })),
+      totais: preview.totals,
+    });
+  }
+
   async function history(request, response, identity, register, id) {
     const page = Number(searchParams(request).get('pagina') ?? '1');
     sendJson(response, 200, await historyServices[HR_REGISTERS[register].module].history(identity, id, page));
@@ -177,6 +238,9 @@ export function createHrRegisterRoutes({ hrRegisterService, historyServices, aut
     if (csv) return segment === undefined && read ? [exportCsv, register] : null;
     if (segment === undefined) return read ? [list, register] : method === 'POST' ? [create, register] : null;
     if (segment === 'opcoes' && action === undefined) return read ? [options, register] : null;
+    if (segment === 'planilha' && action === undefined && register === 'cost-center-mappings') {
+      return method === 'POST' ? [mappingSpreadsheet, register] : null;
+    }
     if (!ID.test(segment)) return [notFound];
     if (action === 'situacao') return method === 'PUT' ? [setActive, register, segment] : null;
     if (action === 'historico') return read ? [history, register, segment] : null;

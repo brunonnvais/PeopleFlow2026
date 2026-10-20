@@ -10,7 +10,7 @@ export const LOGIN_PATH = '/login';
 
 const ID = '([A-Za-z0-9-]{1,64})';
 /** 1.1-B: os cadastros do RH em lista (o servidor confere de novo; aqui só monta a tela). */
-const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito)'; // QA da B: endereços em português
+const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|de-para-centros-custo)'; // QA da B: endereços em português
 
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
@@ -70,12 +70,24 @@ export const ROUTES = Object.freeze([
   // b8: empresas do grupo (código × raiz do CNPJ) para a chave do eSocial.
   { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view' },
   // 1.1-B (36): cadastros do RH em lista. O servidor decide quem vê e quem pede alteração (P-125). "novo" vem antes do id.
-  { path: '/cadastros-rh', title: 'Cadastros do RH', page: 'hrRegisters', permission: 'regime-tags:view|holidays:view|effect-types:view' },
+  {
+    path: '/cadastros-rh',
+    title: 'Cadastros do RH',
+    page: 'hrRegisters',
+    permission: 'regime-tags:view|holidays:view|effect-types:view|cost-center-mapping:view',
+  },
   {
     pattern: new RegExp(`^/cadastros-rh/${REGISTER}$`),
     paramNames: ['register'],
     title: 'Cadastro do RH',
     page: 'hrRegisterList',
+    section: '/cadastros-rh',
+  },
+  // 1.1-A10 (DP-3): planilha do DE → PARA ("planilha" antes do id)
+  {
+    path: '/cadastros-rh/de-para-centros-custo/planilha',
+    title: 'Carregar planilha do DE → PARA',
+    page: 'hrMappingSpreadsheet',
     section: '/cadastros-rh',
   },
   {

@@ -166,6 +166,17 @@ export function presentChanges(request, viewer = {}) {
       }));
   }
 
+  // 1.1-A10 (DP-3): planilha do DE → PARA — o arquivo, as contagens e cada Departamento (centro de custo de antes → novo).
+  if (request.module === 'cost-center-mapping' && request.operation === 'import') {
+    return [
+      { campo: 'Arquivo', antes: null, depois: text(after?.fileName) },
+      { campo: 'Correspondências novas', antes: null, depois: text(after?.novas) },
+      { campo: 'Correspondências alteradas', antes: null, depois: text(after?.alteradas) },
+      { campo: 'Linhas iguais (nada muda)', antes: null, depois: text(after?.iguais) },
+      ...(after?.items ?? []).map((item) => ({ campo: `Departamento ${item.name}`, antes: item.before ?? null, depois: text(item.after) })),
+    ];
+  }
+
   // 1.1-B: cadastros do RH (retratos já legíveis: nomes, datas, abrangência).
   if (HR_REGISTER_MODULES.includes(request.module)) return presentHrChanges(before, after);
   // 1.1-F8: o salário praticado só para quem tem "Salário × ver"; os demais leem "valor restrito".

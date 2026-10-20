@@ -11,6 +11,9 @@ const DP_MATRIX_WITHOUT_EXPORT = [
   ['collaborators', 'view'],
   ['collaborator-termination', 'create'], // 1.1-A1 (Q-T1): o DP desliga; o cadastro é do RH (T-11)
   ['approvals-dp', 'approve'], // 1.1-A1 (T-11): o DP aprova o cadastro do RH
+  ['cost-center-mapping', 'view'], // 1.1-A10 (Q2): o DP mantém o DE → PARA
+  ['cost-center-mapping', 'edit'],
+  ['cost-center-mapping', 'export'],
   ['imports', 'view'],
   ['imports', 'approve'], // b4 (6.8 C7); 1.1-A1 (Q-T1): o DP aprova o lote, não importa
   ['companies', 'view'], // b8 (P-107)
@@ -84,7 +87,7 @@ test('F35-TC-042 novo perfil: todos os erros de uma vez; nome único sem maiúsc
     assert.equal(created.status, 201);
     const body = await created.json();
     assert.deepEqual([body.codigo, body.ativo, body.oficial, body.podeInativar], ['AUDITORIA', true, false, true]);
-    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 56); // 1.1-A9: pendências (ver, exportar); // 1.1-A1: + desligamento, minha equipe, aprovações (DP); 1.1-S1 (T-16): + salário da minha equipe
+    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 59); // 1.1-A10: DE → PARA (ver, editar, exportar); 1.1-A9: pendências (ver, exportar); // 1.1-A1: + desligamento, minha equipe, aprovações (DP); 1.1-S1 (T-16): + salário da minha equipe
     assert.ok(body.matriz.flatMap((entry) => entry.acoes).every((item) => item.concedida === false));
     const notes = Object.fromEntries(body.matriz.filter((entry) => entry.sensivel).map((entry) => [entry.modulo, entry.avisoSensivel]));
     assert.match(notes['collaborator-cpf'], /CPF completo.*\(P-83\)/);

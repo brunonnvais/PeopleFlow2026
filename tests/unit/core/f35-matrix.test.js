@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 56 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 59 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    56, // pendências × ver, exportar — 1.1-A9; salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
+    59, // DE → PARA × ver, editar, exportar — 1.1-A10; pendências × ver, exportar — 1.1-A9; salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
@@ -52,6 +52,9 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'companies:view',
     'cost-center-managers:export', // QA da C
     'cost-center-managers:view', // 1.1-C (P-127)
+    'cost-center-mapping:edit', // 1.1-A10 (Q2): o DP mantém o DE → PARA
+    'cost-center-mapping:export',
+    'cost-center-mapping:view',
     'cost-centers:export', // 1.1-A (P-124)
     'cost-centers:view',
     'effect-types:export', // 1.1-B (P-125)
@@ -96,6 +99,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'cost-center-managers', action: 'export' }, // já tinha (QA da C)
       { module: 'org-chart', action: 'view' }, // já tinha (1.1-D, G10)
       ...['view', 'export'].map((action) => ({ module: 'pending-items', action })), // já tinha (1.1-A9, P-118)
+      ...['view', 'export'].map((action) => ({ module: 'cost-center-mapping', action })), // já tinha (1.1-A10, Q2)
       ...['view', 'edit', 'export'].map((action) => ({ module: 'job-titles', action })), // já tinha (1.1-F8, P-131)
       ...['view', 'create'].map((action) => ({ module: 'imports', action })), // já tinha (b4; 1.1-A1, Q-T1: o RH importa, não aprova)
       { module: 'companies', action: 'view' }, // já tinha (b8, P-107)
@@ -277,6 +281,7 @@ test('F35-TC-038 Q-T4 (substitui a P-87): quem administra grupos não dá "Salá
     { module: 'job-titles', action: 'view' }, // 1.1-F8 (P-131)
     { module: 'job-titles', action: 'export' },
     { module: 'salary', action: 'view' }, // 1.1-S1 (Q-T4)
+    ...['view', 'edit', 'export'].map((action) => ({ module: 'cost-center-mapping', action })), // 1.1-A10 (Q2)
     { module: 'access-profiles', action: 'view' },
     { module: 'access-profiles', action: 'edit' },
   ];

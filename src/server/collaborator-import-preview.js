@@ -12,11 +12,11 @@ import { xlsxTableReader } from './adapters/xlsx/xlsx-table-reader.js';
  *           logger?: object, keyLabel?: string, clock?: () => Date, newId?: () => string }} deps
  *   collaborators — caso de uso do cadastro (F39) já montado com as políticas (só existem em development/test).
  */
-export function createCollaboratorImportPreview({ collaborators, keyLabel, keyField, ...deps }) {
+export function createCollaboratorImportPreview({ collaborators, keyLabel, keyField, departmentMappings, ...deps }) {
   const previewEngine = createImportEngine({
     ...deps,
     layout: COLLABORATOR_LAYOUT,
-    target: createCollaboratorImportTarget(collaborators, { keyLabel, keyField }),
+    target: createCollaboratorImportTarget(collaborators, { keyLabel, keyField, departmentMappings }),
     commitPolicy: 'all-or-nothing',
     tableReaders: [csvTableReader, xlsxTableReader],
   });

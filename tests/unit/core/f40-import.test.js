@@ -22,6 +22,8 @@ import { fixedClock, sequentialIds, testRegimeTags, testCostCenters } from '../.
 import { fictitiousCpf } from '../../helpers/collaborator-fixtures.js';
 import { createScrambler, SCRAMBLE_KEY_MISSING, SCRAMBLED_SALARY_RANGE } from '../../../src/server/core/lgpd/scrambler.js';
 import { presentChanges } from '../../../src/server/core/approvals/approval-presenter.js';
+import { foldedName } from '../../../src/server/core/shared/values.js';
+import { FICTITIOUS_DEPARTMENTS, deParaSamples, fictitiousMapping } from '../../../scripts/lib/de-para-samples.js';
 
 const FIXTURE = readFileSync(new URL('../../fixtures/import/colaboradores-sinteticos.csv', import.meta.url), 'utf8');
 const PAYROLL_HEADER = 'cpf;código da empresa;nome;centro de custo;departamento;turno';
@@ -80,7 +82,7 @@ async function setup(options = {}) {
   });
   const engine = createImportEngine({
     layout: COLLABORATOR_LAYOUT,
-    target: createCollaboratorImportTarget(collaborators),
+    target: createCollaboratorImportTarget(collaborators, { departmentMappings: options.departmentMappings }), // 1.1-A10
     commitPolicy,
     executions,
     tableReaders: [csvTableReader, xlsxTableReader],
@@ -295,8 +297,8 @@ test('F40-TC-004 colunas obrigatórias faltando: arquivo recusado inteiro, com a
   const { engine, rh } = await setup();
   await assert.rejects(engine.preview(rh, source('matrícula;função\nS-1;Conferente')), (error) => {
     assert.equal(error.code, 'missing-columns');
-    // 1.1-B (P-126): a coluna do regime (vínculo) é opcional.
-    assert.deepEqual(error.details.columns, ['cpf', 'empresa', 'nome', 'admissão', 'centro de custo', 'departamento', 'turno']);
+    // 1.1-B (P-126): a coluna do regime (vínculo) é opcional. 1.1-A10 (DP-4): o centro de custo também (vem do DE → PARA).
+    assert.deepEqual(error.details.columns, ['cpf', 'empresa', 'nome', 'admissão', 'departamento', 'turno']);
     return true;
   });
   await assert.rejects(engine.preview(rh, source('matrícula;matricula;admissão;função;vínculo\n')), { code: 'duplicate-column' });
@@ -960,4 +962,106 @@ test('A5-TC-010 leiaute com salário embaralhado sem a coluna de CPF guardada n�
     () => createImportEngine({ layout, target: {}, executions: {}, tableReaders: [csvTableReader], authorizer: {}, gate: {}, audit: {} }),
     /exige a coluna de CPF/,
   );
+});
+
+// 1.1-A10 (DP-4/DP-5/DP-6): Departamento do Alterdata → centro de custo do Vértice pelo DE → PARA, na carga.
+const MAPPED_HEADER = 'cpf;código da empresa;nome;departamento;turno;matrícula;admissão;função;vínculo;unidade';
+const mappedRow = (registration, department) =>
+  `${cpfFor(registration)};FIC-01;Pessoa Fictícia;${department};1º turno;${registration};10/01/2026;Conferente;CLT;U`;
+
+test('A10-TC-020 carga sem a coluna "centro de custo": convertido pelo DE → PARA (nome normalizado); sem correspondência = aviso, gravado sem centro de custo', async () => {
+  const ctx = await setup({ departmentMappings: async () => new Map([['ARMAZENAGEM', 'FIC.02.001']]) });
+  const content = [
+    MAPPED_HEADER,
+    mappedRow('M-1', 'Armazenagem'),
+    mappedRow('M-2', '  ARMAZÉNAGEM '),
+    mappedRow('M-3', 'Setor Sem Par'),
+  ].join('\n');
+  const preview = await ctx.engine.preview(ctx.rh, source(content));
+  assert.deepEqual([preview.totals.toCreate, preview.totals.invalid], [3, 0]); // só avisa, não bloqueia (Q5)
+  assert.deepEqual(
+    preview.previewRows.map((row) => [row.data.department, row.data.costCenter, row.data.costCenterOrigin ?? null]),
+    [
+      ['Armazenagem', 'FIC.02.001', 'department-mapping'],
+      ['ARMAZÉNAGEM', 'FIC.02.001', 'department-mapping'], // o Departamento fica como veio (DP-6)
+      ['Setor Sem Par', null, 'department-unmapped'], // nunca chuta
+    ],
+  );
+  assert.deepEqual(
+    preview.report.filter((item) => item.kind === 'warning').map((item) => [item.line, item.code, item.column]),
+    [[4, 'department-without-mapping', 'departamento']],
+  );
+  await commitLoad(ctx, preview.executionId);
+  const saved = (await ctx.store.list()).map((person) => [person.registration, person.costCenter, person.department]).sort();
+  assert.deepEqual(saved, [
+    ['M-1', 'FIC.02.001', 'Armazenagem'],
+    ['M-2', 'FIC.02.001', 'ARMAZÉNAGEM'],
+    ['M-3', null, 'Setor Sem Par'], // vira pendência "Sem centro de custo" (A9)
+  ]);
+  // A trilha de cada colaborador guarda o Departamento de origem (DP-6) e não guarda o marcador da conversão.
+  const trail = await ctx.world.audit.list({ entityType: 'collaborator' });
+  assert.deepEqual(trail.map((entry) => entry.after.department).sort(), ['ARMAZÉNAGEM', 'Armazenagem', 'Setor Sem Par']);
+  assert.ok(trail.every((entry) => !('costCenterOrigin' in entry.after)));
+});
+
+test('A10-TC-021 com a coluna "centro de custo" preenchida, vale o que veio (sem conversão); vazia na linha, converte; o cadastro pela tela continua exigindo centro de custo', async () => {
+  const ctx = await setup({ departmentMappings: async () => new Map([['ARMAZENAGEM', 'FIC.02.001']]) });
+  const preview = await ctx.engine.preview(
+    ctx.rh,
+    source(
+      [
+        'cpf;código da empresa;nome;centro de custo;departamento;turno;matrícula;admissão;função;vínculo;unidade',
+        `${cpfFor('N-1')};FIC-01;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;N-1;10/01/2026;Conferente;CLT;U`,
+        `${cpfFor('N-2')};FIC-01;Pessoa Fictícia;;Armazenagem;1º turno;N-2;10/01/2026;Conferente;CLT;U`,
+      ].join('\n'),
+    ),
+  );
+  assert.deepEqual(
+    preview.previewRows.map((row) => [row.data.costCenter, row.data.costCenterOrigin ?? null]),
+    [
+      ['FIC.01.001', null],
+      ['FIC.02.001', 'department-mapping'],
+    ],
+  );
+  const input = { cpf: cpfFor('N-9'), companyCode: 'FIC-01', name: 'Pessoa', registration: 'N-9', admissionDate: '2026-01-10' };
+  assert.throws(() => ctx.collaborators.validate({ ...input, jobFunction: 'Conferente', department: 'Armazenagem', shift: '1º turno' }), {
+    code: 'required',
+    message: 'Informe o centro de custo.',
+  }); // R-a: só a carga inicial grava sem centro de custo
+});
+
+test('A10-TC-022 amostra fictícia "carga-pelo-departamento.xlsx" com o DE → PARA de exemplo: 8 convertidas, 2 sem correspondência (aviso)', async () => {
+  const mappings = new Map(FICTITIOUS_DEPARTMENTS.map((department, index) => [foldedName(department), fictitiousMapping(index)]));
+  const ctx = await setup({ departmentMappings: async () => mappings });
+  const sample = deParaSamples().find((item) => item.name === 'carga-pelo-departamento.xlsx');
+  const preview = await ctx.engine.preview(ctx.rh, source(new Uint8Array(sample.bytes), { fileName: sample.name, format: 'xlsx' }));
+  assert.deepEqual([preview.totals.toCreate, preview.totals.invalid], [10, 0]);
+  assert.equal(preview.previewRows.filter((row) => row.data.costCenterOrigin === 'department-mapping').length, 8);
+  assert.equal(preview.report.filter((item) => item.code === 'department-without-mapping').length, 2);
+});
+
+test('A10-TC-023 (revisão) reenviar a planilha do Alterdata continua "já cadastrado, igual" depois de a pendência ser resolvida; salário preenchido em quem entrou sem centro de custo', async () => {
+  const ctx = await setup({ departmentMappings: async () => new Map() });
+  const content = [MAPPED_HEADER, mappedRow('P-1', 'Setor Sem Par')].join('\n');
+  await commitLoad(ctx, (await ctx.engine.preview(ctx.rh, source(content))).executionId);
+  const [person] = await ctx.store.list();
+  assert.equal(person.costCenter, null);
+  // O RH completa o centro de custo (Pendências): a mesma planilha não vira "dados diferentes" (DP-7).
+  await ctx.store.update(
+    { ...person, costCenter: 'FIC.01.001', version: person.version + 1 },
+    ctx.collaborators.keyOf(person),
+    person.version,
+  );
+  const again = await ctx.engine.preview(ctx.rh, source(content));
+  assert.deepEqual([again.totals.unchanged, again.totals.invalid], [1, 0]);
+
+  // Outro colaborador sem correspondência e sem salário: a mesma linha com salário preenche o salário (P-139) e a aprovação grava.
+  const plain = [MAPPED_HEADER, mappedRow('P-2', 'Setor Sem Par')].join('\n');
+  await commitLoad(ctx, (await ctx.engine.preview(ctx.rh, source(plain))).executionId);
+  const withPay = [`${MAPPED_HEADER};salário`, `${mappedRow('P-2', 'Setor Sem Par')};4.500,00`].join('\n');
+  const fill = await ctx.engine.preview(ctx.rh, source(withPay));
+  assert.equal(fill.totals.toFill, 1);
+  await commitLoad(ctx, fill.executionId);
+  const filled = (await ctx.store.list()).find((item) => item.registration === 'P-2');
+  assert.deepEqual([filled.costCenter, filled.salary], [null, 4500]);
 });

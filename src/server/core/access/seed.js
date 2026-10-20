@@ -127,6 +127,9 @@ export const INITIAL_GRANTS = Object.freeze([
   // (Tadeu, 19/10): o Gestor vê o salário só da equipe ("Salário da minha equipe × ver").
   ...['RH', 'DP', 'DIRETORIA', 'ADMIN'].flatMap((profile) => grants(profile, 'salary', ['view'], 'Q-T4; T-03 (Tadeu, 19/10)')),
   ...grants('GESTOR', 'salary-team', ['view'], 'T-16 (Tadeu, 19/10)'),
+  // 1.1-A10 (Q2, Bruno 19/10): o DP mantém o DE → PARA; o RH vê (e aprova pela fila, etapa RH).
+  ...grants('DP', 'cost-center-mapping', ['view', 'edit', 'export'], 'Q2 (Bruno, 19/10)'),
+  ...grants('RH', 'cost-center-mapping', ['view', 'export'], 'Q2 (Bruno, 19/10)'),
   // 1.1-A9 (P-118: "alerta para o RH trocar"; T-08): as pendências da Central — [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] o RH.
   ...grants('RH', 'pending-items', ['view', 'export'], 'P-118; T-08 (assunção: o RH troca o centro de custo, T-11)'),
 ]);

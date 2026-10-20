@@ -143,3 +143,15 @@ export function maskCpf(value) {
   const digits = cpfDigits(value);
   return digits.length === 11 ? `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**` : null;
 }
+
+/**
+ * M-01 / M-06 (Meire, 19/10): nome normalizado para comparar com o Alterdata — maiúsculas, sem acento, sem espaço duplo nem
+ * nas pontas. Chave do DE → PARA (Departamento) e da checagem do cargo no eSocial.
+ */
+export const foldedName = (text) =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim();

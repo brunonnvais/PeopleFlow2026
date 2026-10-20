@@ -953,6 +953,12 @@ body[data-layout='login'] .pf-main {
   gap: 0.35rem;
 }
 
+/* 1.1-A10: o campo de arquivo do navegador tem largura própria (~375 px) e estourava a tela de 390 px; cabe na coluna. */
+.pf-field input[type='file'] {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .pf-field label,
 .pf-field-label {
   font-weight: 700;

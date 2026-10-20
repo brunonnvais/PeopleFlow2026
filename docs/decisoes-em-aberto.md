@@ -358,3 +358,14 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 |---|---|---|
 | Q-1 | **P-118 / T-08 implementadas:** aba "Pendências" em Aprovações (a Central provisória, D40), calculada do cadastro e da cópia: colaborador não desligado em centro de custo INATIVO no Vértice (continua nele até a troca) e colaborador sem centro de custo (base da A10). Some sozinha quando o colaborador é corrigido | Entrega 1.1-A9 |
 | Q-2 | **Quem vê:** "Pendências × ver" e "Pendências × exportar" para o RH no seed; ver exige também "Colaboradores × ver" (a lista mostra colaboradores de toda a empresa) | **Confirmada (Bruno, 20/10)** |
+
+## R. Entrega 1.1-A10 (20/10/2026) — DE → PARA de centros de custo
+
+| # | Registro | Situação |
+|---|---|---|
+| R-1 | **DP-1 a DP-7 implementados** (plano `docs/planos/1.1-de-para-centros-de-custo.md`, seção 8): cadastro com fila (DP mantém, RH aprova — Q2), planilha com um pedido para o lote, conversão do Departamento na carga, linha sem correspondência gravada sem centro de custo e listada em Pendências (Q5, R-a, R-b) | Entrega 1.1-A10 |
+| R-2 | **Limites da planilha do DE → PARA:** 1 MB e 2.000 linhas (o Alterdata tem 20 Departamentos, M-06) | [DECISÃO TÉCNICA DE SEGURANÇA] |
+| R-3 | **Departamento repetido na mesma planilha** (em qualquer grafia) é **erro** nas linhas envolvidas, mesmo com o mesmo código: a planilha é a fonte da tabela, e duas linhas para o mesmo Departamento indicam montagem errada | [DECISÃO TÉCNICA] |
+| R-4 | **Planilha aprovada depois de o DE → PARA mudar** (pela tela ou outra planilha) **numa das correspondências que ela inclui ou altera**: a aprovação é recusada e o pedido fica pendente para ser reprovado; reenviar a planilha mostra o estado atual | [DECISÃO TÉCNICA] (mesmo critério da carga de colaboradores, S1) |
+| R-5 | **Coluna "centro de custo" da carga de colaboradores:** passou a opcional. A conversão só acontece quando ela está vazia ou ausente; preenchida, vale o código que veio (como antes da A10) | [DECISÃO TÉCNICA] (DP-4 com R-c; a planilha do Alterdata não tem a coluna) |
+| R-6 | **Reenvio da planilha de colaboradores sem a coluna "centro de custo":** o centro de custo que veio do DE → PARA (ou ficou vazio sem correspondência) **não entra na comparação** com o já cadastrado. Reenviar a mesma planilha depois de o RH completar a pendência, ou de a tabela mudar, continua "já cadastrado, igual" (DP-7: a correção do colaborador é pelo cadastro, pela fila). A planilha do DE → PARA também não renomeia um Departamento já cadastrado (só troca o centro de custo); renomear é pela tela | [DECISÃO TÉCNICA] (revisão independente da A10) |

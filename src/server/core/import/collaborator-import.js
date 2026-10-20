@@ -5,7 +5,11 @@
 import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS } from '../collaborators/collaborator.js';
 import { ValidationError } from '../shared/errors.js';
 import { COST_CENTER_OUTSIDE_COPY_WARNING } from './import-engine.js';
-import { caseInsensitiveKey, comparableText } from '../shared/values.js';
+import { caseInsensitiveKey, comparableText, foldedName } from '../shared/values.js';
+
+/** 1.1-A10 (DP-5): Departamento do Alterdata sem correspondência — a linha entra sem centro de custo e vira pendência. */
+export const DEPARTMENT_WITHOUT_MAPPING_WARNING =
+  'Departamento do Alterdata sem correspondência no DE → PARA: o colaborador entra sem centro de custo e aparece em Pendências para o RH completar.';
 
 // header = nome a escrever no cabeçalho; label = descrição na mensagem quando diferente; aliases = outros nomes aceitos.
 // A comparação ignora maiúsculas, acentos, "_", espaço, ponto, hífen e "de/da/do" (headerKey, import-engine.js).
@@ -34,7 +38,8 @@ export const COLLABORATOR_LAYOUT = Object.freeze({
       required: false,
       type: 'text',
     },
-    { key: 'costCenter', header: 'centro de custo', required: true, type: 'text' },
+    // 1.1-A10 (DP-4): opcional — vazio (ou sem a coluna, como no relatório do Alterdata), vem do Departamento pelo DE → PARA.
+    { key: 'costCenter', header: 'centro de custo', required: false, type: 'text' },
     { key: 'department', header: 'departamento', required: true, type: 'text' },
     { key: 'shift', header: 'turno', required: true, type: 'text' },
     // Unidade: a coluna pode faltar no relatório disponível (P-33); a obrigatoriedade do valor é a política do F39 (P-34).
@@ -49,14 +54,20 @@ const STATUS_BY_LABEL = new Map(Object.entries(COLLABORATOR_STATUS).map(([key, l
 
 /**
  * @param {ReturnType<typeof import('../collaborators/collaborator-service.js').createCollaboratorService>} collaborators
- * @param {{ keyLabel?: string, keyField?: string }} [options] pela política de TESTE chave = matrícula (P-24):
+ * @param {{ keyLabel?: string, keyField?: string, departmentMappings?: () => Promise<Map<string, string>> }} [options]
+ *   departmentMappings (1.1-A10): o DE → PARA ativo (Departamento normalizado → código do Vértice).
+ *   Pela política de TESTE chave = matrícula (P-24):
  *   keyLabel "Matrícula" (nome da chave nas mensagens; sem ele, "Chave") e keyField "registration" (coluna do leiaute que
  *   forma a chave: vai na coluna do relatório e permite dizer "com outra grafia").
  */
-export function createCollaboratorImportTarget(collaborators, { keyLabel, keyField } = {}) {
+export function createCollaboratorImportTarget(collaborators, { keyLabel, keyField, departmentMappings = async () => new Map() } = {}) {
   let regimes = new Map(); // etiquetas ativas, carregadas por prepare() antes das linhas
   let costCenters = new Map(); // QA da C: códigos ativos da cópia dos centros de custo, carregados por prepare()
+  let mappings = new Map(); // 1.1-A10: DE → PARA ativo, carregado por prepare()
   const fieldsOnly = (data) => Object.fromEntries(Object.keys(COLLABORATOR_FIELDS).map((field) => [field, data[field] ?? null]));
+  // 1.1-A10 (revisão; DP-7): o centro de custo vindo do DE → PARA não é dado do arquivo — reenviar a mesma planilha depois de
+  // a pendência ser resolvida (ou de a tabela mudar) continua "já cadastrado, igual"; o cadastro é corrigido pela fila.
+  const compared = (field, data) => field !== 'costCenter' || data.costCenterOrigin === undefined;
   return Object.freeze({
     module: 'collaborators',
     keyLabel,
@@ -73,26 +84,39 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
     async prepare() {
       regimes = await collaborators.regimeCatalog();
       costCenters = await collaborators.costCenterCatalog();
+      mappings = await departmentMappings();
     },
 
-    /** QA da C (P-128): centro de custo fora da cópia é aviso na linha, não bloqueia a carga. */
+    /**
+     * QA da C (P-128): centro de custo fora da cópia é aviso na linha, não bloqueia a carga (R-c: vale também para o código
+     * convertido pelo DE → PARA). 1.1-A10 (DP-5): sem centro de custo = Departamento sem correspondência, aviso próprio.
+     */
     warningsOf: (data) =>
-      costCenters.has(caseInsensitiveKey(data.costCenter))
-        ? []
-        : [{ code: 'cost-center-outside-copy', column: 'centro de custo', message: COST_CENTER_OUTSIDE_COPY_WARNING }],
+      data.costCenter === null
+        ? [{ code: 'department-without-mapping', column: 'departamento', message: DEPARTMENT_WITHOUT_MAPPING_WARNING }]
+        : costCenters.has(caseInsensitiveKey(data.costCenter))
+          ? []
+          : [{ code: 'cost-center-outside-copy', column: 'centro de custo', message: COST_CENTER_OUTSIDE_COPY_WARNING }],
 
     validate(input) {
       const { status, ...rest } = input;
-      if (status === undefined) {
-        return collaborators.validate(rest, regimes);
-      }
-
-      const mapped = STATUS_BY_LABEL.get(comparableText(status));
-      if (!mapped) {
+      // 1.1-A10 (DP-4/DP-5): centro de custo vazio → o do Departamento pelo DE → PARA (nome normalizado, M-01); sem
+      // correspondência, fica vazio (nunca chuta). costCenterOrigin marca a conversão para a prévia e a conferência.
+      const converted = String(rest.costCenter ?? '').trim() === '';
+      const code = converted ? (mappings.get(foldedName(rest.department)) ?? null) : undefined;
+      const prepared = converted ? { ...rest, costCenter: code } : rest;
+      const mapped = status === undefined ? undefined : STATUS_BY_LABEL.get(comparableText(status));
+      if (status !== undefined && !mapped) {
         throw new ValidationError('invalid-status', 'Situação inválida (use ativo, afastado ou desligado).', { field: 'situação' });
       }
 
-      return collaborators.validate({ ...rest, status: mapped }, regimes);
+      const result = collaborators.validate(mapped ? { ...prepared, status: mapped } : prepared, regimes, {
+        costCenterOptional: converted,
+      });
+      // 'department-mapping' = convertido; 'department-unmapped' = sem correspondência (gravado sem centro de custo).
+      return converted
+        ? { ...result, data: { ...result.data, costCenterOrigin: code ? 'department-mapping' : 'department-unmapped' } }
+        : result;
     },
 
     findExisting: (identity, key) => collaborators.findByKey(identity, key),
@@ -100,7 +124,12 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
     /** N-3: nomes dos campos que diferem (com inicial maiúscula), nunca os valores. */
     differences: (existing, data) =>
       Object.entries(COLLABORATOR_FIELDS)
-        .filter(([field]) => (field !== 'salary' || (data.salary ?? null) !== null) && (existing[field] ?? null) !== (data[field] ?? null))
+        .filter(
+          ([field]) =>
+            compared(field, data) &&
+            (field !== 'salary' || (data.salary ?? null) !== null) &&
+            (existing[field] ?? null) !== (data[field] ?? null),
+        )
         .map(([field, label]) => (field === 'cpf' ? 'CPF' : label.charAt(0).toLocaleUpperCase('pt-BR') + label.slice(1))),
 
     /** P-139: a única diferença é o salário vazio no cadastro e preenchido na carga. */
@@ -108,7 +137,9 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
       existing.status !== 'terminated' && // desligado não é alterado (L-1)
       (existing.salary ?? null) === null &&
       (data.salary ?? null) !== null &&
-      Object.keys(COLLABORATOR_FIELDS).every((field) => field === 'salary' || (existing[field] ?? null) === (data[field] ?? null)),
+      Object.keys(COLLABORATOR_FIELDS).every(
+        (field) => field === 'salary' || !compared(field, data) || (existing[field] ?? null) === (data[field] ?? null),
+      ),
 
     fill: (identity, id, data, correlationId, { batchId, approval, origin }) =>
       collaborators.fillSalaryFromLoad(identity, id, data.salary, correlationId, { batchId, approval, origin }),
@@ -117,7 +148,10 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
     // cadastrado sem salário × arquivo com salário continua "dados diferentes" (P-139).
     isSame: (existing, data) =>
       Object.keys(COLLABORATOR_FIELDS).every(
-        (field) => (field === 'salary' && (data.salary ?? null) === null) || (existing[field] ?? null) === (data[field] ?? null),
+        (field) =>
+          (field === 'salary' && (data.salary ?? null) === null) ||
+          !compared(field, data) ||
+          (existing[field] ?? null) === (data[field] ?? null),
       ),
 
     create: (identity, data, correlationId, { batchId, approval, origin }) =>

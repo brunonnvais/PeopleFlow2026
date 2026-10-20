@@ -2,7 +2,7 @@
 // dados (o RH cria). Base: 46 (etiquetas de regime), 43 e 6.2 (tipos de feriado e feriados), 44 e 6.3 (tipos de efeito, só
 // os campos [DEF]: nome, descrição e situação — os demais esperam a P-123). Quem mantém e aprova: P-125 (assunção).
 import { ValidationError } from '../shared/errors.js';
-import { caseInsensitiveKey, normalizeText } from '../shared/values.js';
+import { MAX_TEXT_LENGTH, caseInsensitiveKey, foldedName, normalizeText } from '../shared/values.js';
 
 export const HR_RECORD_ENTITY = 'hr-record';
 const MAX_NAME = 100;
@@ -18,9 +18,9 @@ const fail = (errors) => {
   throw new ValidationError('invalid-hr-record', errors[0].message, { field: errors[0].field, errors });
 };
 
-function requiredName(value, errors, label = 'o nome') {
+function requiredName(value, errors, label = 'o nome', max = MAX_NAME) {
   const name = normalizeText(String(value ?? ''));
-  if (name === '' || name.length > MAX_NAME) errors.push({ field: 'nome', message: `Informe ${label} (até ${MAX_NAME} caracteres).` });
+  if (name === '' || name.length > max) errors.push({ field: 'nome', message: `Informe ${label} (até ${max} caracteres).` });
   return name;
 }
 
@@ -159,6 +159,38 @@ export const HR_REGISTERS = Object.freeze({
       { key: 'description', label: 'Descrição' },
     ]),
     present: (record) => ({ name: record.name, description: record.data.description || '' }),
+  }),
+  // 1.1-A10 (M-06, Meire 19/10; plano 1.1-de-para-centros-de-custo.md): DE → PARA "Departamento do Alterdata (nome) →
+  // centro de custo do Vértice (código)". O DP mantém, o RH aprova pela fila (Q2). A chave é o nome normalizado (M-01).
+  'cost-center-mappings': Object.freeze({
+    label: 'DE → PARA de centros de custo',
+    slug: 'de-para-centros-custo',
+    plural: 'correspondências',
+    singular: 'correspondência',
+    gender: 'f',
+    module: 'cost-center-mapping',
+    feature: '03',
+    note: 'Departamento do Alterdata (o nome, como vem na folha) → centro de custo do Vértice (ativo na cópia). Na carga dos colaboradores, o Departamento é convertido por esta lista; sem correspondência, o colaborador entra sem centro de custo e aparece em Pendências (DP-5). Acento, maiúsculas e espaços não criam outro Departamento.',
+    /** refs: { costCenters: Map(código normalizado → { code, description }) } — só os ATIVOS da cópia */
+    parse(input, refs) {
+      const errors = [];
+      // o mesmo limite do Departamento no cadastro do colaborador (revisão da A10)
+      const name = requiredName(input.nome, errors, 'o Departamento do Alterdata', MAX_TEXT_LENGTH);
+      const wanted = caseInsensitiveKey(normalizeText(String(input.centroCusto ?? '')));
+      const center = refs.costCenters.get(wanted);
+      if (!center) errors.push({ field: 'centroCusto', message: 'Escolha um centro de custo ativo da cópia do Vértice.' });
+      if (errors.length > 0) fail(errors);
+      return { name, data: { costCenter: center.code } };
+    },
+    uniqueKey: (record) => foldedName(record.name),
+    fields: Object.freeze([
+      { key: 'name', label: 'Departamento (Alterdata)' },
+      { key: 'costCenter', label: 'Centro de custo (Vértice)' },
+    ]),
+    present: (record, refs) => ({
+      name: record.name,
+      costCenter: refs.costCenters?.get(caseInsensitiveKey(record.data.costCenter))?.label ?? record.data.costCenter,
+    }),
   }),
 });
 

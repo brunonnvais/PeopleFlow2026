@@ -100,7 +100,7 @@ test('B-TC-011 permissões (P-125): RH pede; DP e Gestor de área só veem; ADMI
   await assert.rejects(service.exportCsv(env.world.identity('gestorArea'), 'holidays', entries), AccessDeniedError);
   assert.deepEqual(
     (await service.registers(env.world.identity('rh'))).map((item) => item.register),
-    ['regime-tags', 'holiday-types', 'holidays', 'effect-types'],
+    ['regime-tags', 'holiday-types', 'holidays', 'effect-types', 'cost-center-mappings'], // 1.1-A10: o RH vê o DE → PARA
   );
   assert.deepEqual(await service.registers(env.world.identity('admin')), []);
 });

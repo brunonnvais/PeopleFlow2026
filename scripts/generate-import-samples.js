@@ -3,16 +3,24 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { importSamples, importSamplesReadme } from './lib/import-samples.js';
+import { deParaSamples } from './lib/de-para-samples.js';
 
 export const SAMPLES_DIR = resolve('exemplos-importacao');
 
 rmSync(SAMPLES_DIR, { recursive: true, force: true });
 mkdirSync(SAMPLES_DIR, { recursive: true });
 const samples = importSamples();
-for (const sample of samples) {
+const dePara = deParaSamples(); // 1.1-A10: planilha do DE → PARA e carga pelo Departamento
+for (const sample of [...samples, ...dePara]) {
   writeFileSync(join(SAMPLES_DIR, sample.name), sample.bytes);
   console.log(`${sample.name} (${sample.bytes.length.toLocaleString('pt-BR')} bytes)`);
 }
 
-writeFileSync(join(SAMPLES_DIR, 'LEIA-ME.txt'), `${importSamplesReadme(samples).join('\r\n')}\r\n`, 'utf8');
+const readme = [
+  ...importSamplesReadme(samples),
+  '',
+  'DE → PARA DE CENTROS DE CUSTO (1.1-A10)',
+  ...dePara.map((sample) => `${sample.name}: ${sample.description}`),
+];
+writeFileSync(join(SAMPLES_DIR, 'LEIA-ME.txt'), `${readme.join('\r\n')}\r\n`, 'utf8');
 console.log(`Pasta: ${SAMPLES_DIR}`);

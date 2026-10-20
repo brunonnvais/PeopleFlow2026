@@ -68,7 +68,7 @@ const MESSAGES = Object.freeze({
  * @param {Record<string, unknown>} input
  * @param {{ unitRequired: boolean }} policy unidade obrigatória ou pendente (P-33, P-34)
  */
-export function buildCollaboratorData(input, { unitRequired }) {
+export function buildCollaboratorData(input, { unitRequired, costCenterOptional = false }) {
   for (const field of Object.keys(input)) {
     if (!Object.hasOwn(COLLABORATOR_FIELDS, field)) {
       // Campo fora do cadastro (lista permitida): não é aceito nem gravado.
@@ -119,7 +119,8 @@ export function buildCollaboratorData(input, { unitRequired }) {
   const jobFunction = text('jobFunction', { required: true });
   // 1.1-B (46): vazio = CLT, o padrão. O nome é conferido contra as etiquetas ativas no serviço (regime "sem segunda fonte").
   const employmentType = text('employmentType', { required: false, max: REGIME_NAME_MAX }) ?? CLT;
-  const costCenter = text('costCenter', { required: true });
+  // 1.1-A10 (R-a, Q5): só a carga inicial grava sem centro de custo (Departamento sem correspondência no DE → PARA).
+  const costCenter = text('costCenter', { required: !costCenterOptional });
   const department = text('department', { required: true });
   const shift = text('shift', { required: true });
   const unit = text('unit', { required: unitRequired });

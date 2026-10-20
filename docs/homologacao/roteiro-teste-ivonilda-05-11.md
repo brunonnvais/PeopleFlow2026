@@ -129,6 +129,17 @@ em **Aprovações**, aprovar os desligamentos que ela pedir.
 | 8c.1 | Em **Aprovações**, abra a aba **Pendências** | O número de pendências na aba. Cada linha diz o tipo ("Centro de custo inativado" ou "Sem centro de custo"), o colaborador e o que fazer | ☐ Sim ☐ Não |
 | 8c.2 | Clique em **Abrir o colaborador** numa pendência e troque o centro de custo | Vai para aprovação; depois de aprovado, a pendência some da lista sozinha | ☐ Sim ☐ Não |
 
+## 8d. DE → PARA de centros de custo (1.1-A10)
+
+A Meire (DP) mantém a tabela que converte o **Departamento do Alterdata** no centro de custo do Vértice; **você aprova**.
+
+| # | O que fazer | O que deve aparecer | Deu certo? |
+|---|---|---|---|
+| 8d.1 | Em **Aprovações** › **Para eu decidir**, abra o pedido da planilha do DE → PARA enviado pela Meire | O nome do arquivo, quantas correspondências são novas e alteradas e, para cada Departamento, o centro de custo de antes e o novo | ☐ Sim ☐ Não |
+| 8d.2 | Aprove e abra **Cadastros do RH** › **DE → PARA de centros de custo** | A tabela com os Departamentos e os centros de custo. Você vê e exporta; quem altera é o DP | ☐ Sim ☐ Não |
+| 8d.3 | Envie a carga dos colaboradores pela planilha (sem a coluna "centro de custo") e veja a prévia | "Departamento X (Alterdata) → código" na amostra; Departamento fora da tabela dá **aviso** (não impede a carga) | ☐ Sim ☐ Não |
+| 8d.4 | Depois da carga aprovada, abra **Aprovações** › **Pendências** | Os colaboradores cujo Departamento não estava na tabela aparecem como **Sem centro de custo**; completar pelo cadastro (vai para aprovação) faz a pendência sumir | ☐ Sim ☐ Não |
+
 ## 9. Onde anotar o que der errado
 
 Anote aqui cada passo que não deu certo, ou qualquer coisa estranha, mesmo que pareça pequena. Mande este documento

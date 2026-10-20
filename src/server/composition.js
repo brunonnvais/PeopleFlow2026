@@ -158,6 +158,7 @@ export function composeApp({ prisma, logger, config }) {
         collaborators: writeService,
         keyLabel: 'Chave (CPF + empresa)', // v2.4, D55
         keyField: 'cpf',
+        departmentMappings: () => hrRegisterService.departmentMappings(), // 1.1-A10 (DP-4); chamado só depois de montado
         executions: createPrismaImportExecutionStore(context),
         authorizer,
         gate,
@@ -289,6 +290,7 @@ export function composeApp({ prisma, logger, config }) {
     gate,
     audit,
     transaction: context.transaction,
+    costCenters: () => costCenterStore.list(), // 1.1-A10: o DE → PARA aponta para um centro de custo ativo da cópia
     scopeOptions: async () => {
       const active = (await costCenterStore.list()).filter((record) => record.status === 'ATIVO');
       const distinct = (pairs) =>

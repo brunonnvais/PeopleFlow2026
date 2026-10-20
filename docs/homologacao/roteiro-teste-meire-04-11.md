@@ -53,6 +53,20 @@ A planilha é a dos colaboradores preparada a partir do relatório do Alterdata.
 | 2.5 | Abra **Colaboradores** | Os colaboradores da planilha aparecem na lista | ☐ Sim ☐ Não |
 | 2.6 | Peça à Ivonilda para enviar a mesma planilha de novo e ver a prévia | As linhas aparecem como "já cadastradas, iguais": nada é duplicado | ☐ Sim ☐ Não |
 
+## 2b. DE → PARA de centros de custo (1.1-A10)
+
+O relatório do Alterdata traz o **Departamento**, não o centro de custo do Vértice. A tabela **DE → PARA** diz, para cada
+Departamento, qual é o centro de custo. **Você (DP) mantém** a tabela; o **RH aprova**. Faça esta parte **antes** da carga
+dos colaboradores (seção 2), com a tabela que você conferiu a partir da lista do Vértice.
+
+| # | O que fazer | O que deve aparecer | Deu certo? |
+|---|---|---|---|
+| 2b.1 | No menu, abra **Cadastros do RH** › **DE → PARA de centros de custo** › **Carregar planilha**, escolha a planilha (colunas **Departamento** e **Centro de custo**) e clique em **Conferir planilha** | A prévia: cada linha como **Nova**, **Alterada**, **Igual** ou **Erro**. Nada é gravado nesta etapa | ☐ Sim ☐ Não |
+| 2b.2 | Se houver linha com **Erro** (centro de custo que não está ativo no Vértice, Departamento repetido), corrija a planilha e confira de novo | Com erro, o botão de envio não aparece | ☐ Sim ☐ Não |
+| 2b.3 | Sem erro, clique em **Enviar para aprovação** | Um único pedido para a planilha inteira. A Ivonilda (RH) aprova; depois disso a tabela aparece na lista | ☐ Sim ☐ Não |
+| 2b.4 | Na lista, use **Nova correspondência** para incluir um Departamento ou **Visualizar** › **Editar** para trocar o centro de custo de um | Cada mudança vai para aprovação do RH e fica no histórico | ☐ Sim ☐ Não |
+| 2b.5 | Na carga dos colaboradores (seção 2), peça à Ivonilda para conferir a amostra da prévia | Na coluna **Centro de custo**: "Departamento X (Alterdata) → código". Departamento que não está na tabela: **aviso** "sem correspondência no DE → PARA"; o colaborador entra sem centro de custo e aparece em **Aprovações** › **Pendências** para o RH completar | ☐ Sim ☐ Não |
+
 ## 3. Cadastro de colaboradores
 
 O **RH cadastra e altera**; **você aprova** o que não é de gestão. Cargo (função) e centro de custo vão também ao gestor

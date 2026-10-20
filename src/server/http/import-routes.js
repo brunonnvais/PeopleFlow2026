@@ -69,6 +69,8 @@ const toApiData = (data, { showCpf = false, showSalary = false } = {}) => ({
   vinculo: data.employmentType,
   centroCusto: data.costCenter ?? null,
   departamento: data.department ?? null,
+  // 1.1-A10 (DP-4): o centro de custo veio do Departamento pelo DE → PARA
+  centroCustoPeloDePara: data.costCenterOrigin === 'department-mapping',
   turno: data.shift ?? null,
   unidade: data.unit ?? null,
   situacao: COLLABORATOR_STATUS[data.status] ?? null,

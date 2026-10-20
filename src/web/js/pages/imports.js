@@ -22,6 +22,9 @@ const formatDateTime = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { d
 const STATUS_LABELS = Object.freeze({ ativo: 'Ativo', afastado: 'Afastado', desligado: 'Desligado' });
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
 const formatDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
+/** 1.1-A10 (DP-4): centro de custo convertido do Departamento pelo DE → PARA aparece como "Departamento X (Alterdata) → Y". */
+const costCenterCell = (row) =>
+  row.centroCustoPeloDePara ? `Departamento ${row.departamento} (Alterdata) → ${row.centroCusto}` : (row.centroCusto ?? '—');
 const toUpload = () => el('a', { href: '/importacoes/colaboradores', 'data-link': '', class: 'pf-back-link' }, ['‹ Enviar outro arquivo']);
 
 /** Aviso fixo: só dados fictícios e o formato aceito. */
@@ -282,7 +285,7 @@ export function importPreviewPage(id, { user, navigate }) {
       ['Admissão', (row) => formatDate(row.admissao)],
       ['Função', (row) => row.funcao],
       ['Regime', (row) => row.vinculo], // 1.1-B (46): antes "Vínculo"
-      ['Centro de custo', (row) => row.centroCusto ?? '—'],
+      ['Centro de custo', costCenterCell],
       ['Departamento', (row) => row.departamento ?? '—'],
       ['Turno', (row) => row.turno ?? '—'],
       ['Unidade', (row) => row.unidade ?? '—'],
@@ -349,7 +352,7 @@ const REVIEW_COLUMNS = [
   ['Admissão', (row) => formatDate(row.admissao)],
   ['Função', (row) => row.funcao ?? '—'],
   ['Regime', (row) => row.vinculo ?? '—'], // 1.1-B (46): antes "Vínculo"
-  ['Centro de custo', (row) => row.centroCusto ?? '—'],
+  ['Centro de custo', costCenterCell],
   ['Departamento', (row) => row.departamento ?? '—'],
   ['Turno', (row) => row.turno ?? '—'],
   ['Unidade', (row) => row.unidade ?? '—'],

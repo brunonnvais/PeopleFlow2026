@@ -4,11 +4,25 @@
 // hr-register-definitions.js; aqui ficam as regras comuns.
 import { randomUUID } from 'node:crypto';
 import { applyChange } from '../shared/apply-change.js';
-import { ConcurrencyError, NotFoundError, ValidationError } from '../shared/errors.js';
+import { ConcurrencyError, DomainError, NotFoundError, ValidationError } from '../shared/errors.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
 import { HR_RECORD_ENTITY, HR_REGISTERS, SCOPE_LEVELS, isHrRegister } from './hr-register-definitions.js';
+import { caseInsensitiveKey, foldedName, normalizeText } from '../shared/values.js';
+import { headerKey } from '../import/import-engine.js';
+import { safeFileName } from '../import/input-contract.js';
+
+/** 1.1-A10 (DP-3): colunas da planilha do DE → PARA, lidas pelo nome (como no importador, F40). */
+const MAPPING_COLUMNS = Object.freeze([
+  { key: 'nome', header: 'Departamento', aliases: ['departamento do alterdata'] },
+  { key: 'centroCusto', header: 'Centro de custo', aliases: ['centro de custo do vértice', 'código do vértice', 'código vértice'] },
+]);
+/** [DECISÃO TÉCNICA DE SEGURANÇA] linhas por planilha do DE → PARA (o Alterdata tem 20 Departamentos, M-06). */
+export const MAX_MAPPING_ROWS = 2000;
+const MAPPINGS = 'cost-center-mappings';
+/** Como a correspondência está agora ("código" ou "código (inativa)"), ou null: o "antes" da prévia e da aprovação. */
+const mappingState = (record) => (record ? `${record.data.costCenter}${record.active ? '' : ' (inativa)'}` : null);
 
 const STATUS_OPTIONS = [
   { value: 'ativo', stored: 'ativo', label: 'Ativo' },
@@ -33,6 +47,16 @@ export const HR_REGISTER_GRIDS = Object.freeze({
     ],
     defaultSort: { key: 'data' },
   }),
+  // 1.1-A10: DE → PARA (Departamento do Alterdata → centro de custo do Vértice).
+  'cost-center-mappings': defineGrid({
+    id: 'de-para-centros-de-custo',
+    columns: [
+      { key: 'nome', label: 'Departamento (Alterdata)', type: 'text', field: 'name', filter: true, searchable: true, principal: true },
+      { key: 'centrocusto', label: 'Centro de custo (Vértice)', type: 'text', field: 'costCenter', filter: true, searchable: true },
+      statusColumn,
+    ],
+    defaultSort: { key: 'nome' },
+  }),
   'effect-types': defineGrid({
     id: 'tipos-de-efeito',
     columns: [
@@ -55,7 +79,16 @@ function requireRegister(register) {
  *           newId?: () => string }} deps
  *   scopeOptions: empresas, filiais e Locais da cópia dos centros de custo (entrega A), para a abrangência do feriado.
  */
-export function createHrRegisterService({ store, authorizer, gate, audit, transaction, scopeOptions, newId = randomUUID }) {
+export function createHrRegisterService({
+  store,
+  authorizer,
+  gate,
+  audit,
+  transaction,
+  scopeOptions,
+  costCenters = async () => [], // 1.1-A10: a cópia dos centros de custo (o DE → PARA aponta para um ATIVO)
+  newId = randomUUID,
+}) {
   /** Referências para conferir e apresentar (tipos de feriado e abrangências). */
   async function references() {
     const holidayTypes = new Map(
@@ -65,7 +98,15 @@ export function createHrRegisterService({ store, authorizer, gate, audit, transa
     const scopes = Object.fromEntries(
       Object.keys(SCOPE_LEVELS).map((level) => [level, new Map((options[level] ?? []).map((option) => [option.code, option.label]))]),
     );
-    return { holidayTypes, scopes, options };
+    const centers = new Map(
+      (await costCenters())
+        .filter((record) => record.status === 'ATIVO')
+        .map((record) => [
+          caseInsensitiveKey(normalizeText(record.code)),
+          { code: record.code, label: `${record.code} — ${[record.locationName, record.activityName].filter(Boolean).join(' · ')}` },
+        ]),
+    );
+    return { holidayTypes, scopes, options, costCenters: centers };
   }
 
   /** Retrato legível (tela, pedido, trilha). */
@@ -170,6 +211,11 @@ export function createHrRegisterService({ store, authorizer, gate, audit, transa
     async formOptions(identity, register) {
       const definition = requireRegister(register);
       await authorizer.ensure(identity, definition.module, 'view');
+      if (register === 'cost-center-mappings') {
+        const { costCenters: centers } = await references();
+        return { centrosCusto: [...centers.values()].map((center) => ({ codigo: center.code, rotulo: center.label })) };
+      }
+
       if (register !== 'holidays') return {};
       const refs = await references();
       return {
@@ -254,6 +300,171 @@ export function createHrRegisterService({ store, authorizer, gate, audit, transa
       );
     },
 
+    /**
+     * 1.1-A10 (DP-3) — prévia da planilha do DE → PARA: colunas pelo nome; cada linha conferida como no formulário (Departamento
+     * e centro de custo ativo da cópia); Departamento repetido no arquivo (pelo nome normalizado) é erro nas linhas envolvidas;
+     * cada linha é "nova", "alterada" (outro centro de custo) ou "igual". Nada é gravado.
+     * @param {{ header: string[], records: { line: number, values: string[] }[] }} table (dos leitores CSV/Excel do importador)
+     */
+    async previewMappings(identity, table) {
+      const definition = requireRegister(MAPPINGS);
+      await authorizer.ensure(identity, definition.module, 'edit');
+      const positions = MAPPING_COLUMNS.map((column) => {
+        const wanted = [column.header, ...column.aliases].map(headerKey);
+        return table.header.findIndex((name) => wanted.includes(headerKey(name)));
+      });
+      const missing = MAPPING_COLUMNS.filter((_, index) => positions[index] < 0).map((column) => column.header);
+      if (missing.length > 0) {
+        throw new ValidationError('missing-columns', `Faltam colunas na planilha: ${missing.join(', ')}.`, {
+          field: 'arquivo',
+          columns: missing,
+        });
+      }
+
+      if (table.records.length === 0)
+        throw new ValidationError('no-data-rows', 'A planilha não tem linhas (só o cabeçalho).', { field: 'arquivo' });
+      if (table.records.length > MAX_MAPPING_ROWS) {
+        throw new ValidationError('too-many-rows', `A planilha tem mais de ${MAX_MAPPING_ROWS} linhas.`, { field: 'arquivo' });
+      }
+
+      const refs = await references();
+      const existing = new Map((await store.list(MAPPINGS)).map((record) => [definition.uniqueKey(record), record]));
+      const rows = table.records.map(({ line, values }) => {
+        const input = { nome: values[positions[0]] ?? '', centroCusto: values[positions[1]] ?? '' };
+        try {
+          const parsed = definition.parse(input, refs);
+          const key = foldedName(parsed.name);
+          const current = existing.get(key);
+          const status = !current ? 'nova' : current.data.costCenter === parsed.data.costCenter && current.active ? 'igual' : 'alterada';
+          const previous = mappingState(current);
+          return { line, departamento: parsed.name, centroCusto: parsed.data.costCenter, anterior: previous, status, key, error: null };
+        } catch (error) {
+          if (!(error instanceof DomainError)) throw error;
+          return {
+            line,
+            departamento: normalizeText(String(input.nome)),
+            centroCusto: normalizeText(String(input.centroCusto)),
+            anterior: null,
+            status: 'erro',
+            key: null,
+            error: error.message,
+          };
+        }
+      });
+      const byKey = new Map();
+      for (const row of rows.filter((candidate) => candidate.key)) byKey.set(row.key, [...(byKey.get(row.key) ?? []), row.line]);
+      for (const row of rows) {
+        const lines = row.key ? byKey.get(row.key) : null;
+        if (lines && lines.length > 1) {
+          row.status = 'erro';
+          row.error = `Departamento repetido na planilha (linhas ${lines.join(', ')}).`;
+        }
+      }
+
+      const count = (status) => rows.filter((row) => row.status === status).length;
+      return {
+        rows: rows.map(({ key: _key, ...row }) => row),
+        totals: { linhas: rows.length, novas: count('nova'), alteradas: count('alterada'), iguais: count('igual'), erros: count('erro') },
+      };
+    },
+
+    /**
+     * 1.1-A10 (DP-3) — envia a planilha como UM pedido (o RH aprova; quem gera não aprova). Tudo ou nada: com erro, ou sem
+     * nada novo, nada é enviado. Na aprovação, cada correspondência nova ou alterada é gravada (com a trilha de cada uma).
+     */
+    async submitMappings(identity, table, fileName, correlationId) {
+      const preview = await this.previewMappings(identity, table);
+      if (preview.totals.erros > 0) {
+        throw new ValidationError(
+          'batch-has-errors',
+          'A planilha tem linhas com erro: corrija e envie de novo. Com erro, nada é enviado.',
+          { field: 'arquivo' },
+        );
+      }
+
+      const changed = preview.rows.filter((row) => row.status === 'nova' || row.status === 'alterada');
+      if (changed.length === 0)
+        throw new ValidationError('nothing-to-change', 'Nada novo: todas as linhas já estão no DE → PARA, iguais.', { field: 'arquivo' });
+      const definition = requireRegister(MAPPINGS);
+      const name = safeFileName(fileName) || 'planilha'; // sem caminho nem caracteres de controle, como no importador
+      return applyChange(
+        { gate, audit, transaction },
+        {
+          actorUserId: identity.userId,
+          actorLogin: identity.login,
+          module: definition.module,
+          entityType: HR_RECORD_ENTITY,
+          operation: 'import',
+          entityId: `${MAPPINGS}:carga`,
+          correlationId,
+          proposal: {
+            label: `${definition.label}: planilha ${name} (${changed.length} correspondências)`,
+            lockKey: `hr-record:${MAPPINGS}:carga`,
+            before: null,
+            after: {
+              fileName: name,
+              novas: preview.totals.novas,
+              alteradas: preview.totals.alteradas,
+              iguais: preview.totals.iguais,
+              // o que o RH confere na aprovação: cada Departamento, o centro de custo de antes e o novo (nenhum dado pessoal)
+              items: changed.map((row) => ({ name: row.departamento, before: row.anterior, after: row.centroCusto })),
+            },
+            routing: { steps: [{ kind: 'hr' }] }, // Q2: o DP mantém, o RH aprova
+            replay: {
+              action: 'import-mappings',
+              args: { rows: changed.map((row) => ({ nome: row.departamento, centroCusto: row.centroCusto, before: row.anterior })) },
+            },
+          },
+        },
+        async () => {
+          throw new TypeError('A fila de aprovação não aplica a planilha no envio.');
+        },
+      );
+    },
+
+    /**
+     * Aplica a planilha aprovada (executor da fila): cada linha como inclusão ou alteração, com a validação refeita. Se o
+     * DE → PARA mudou desde o envio (o "antes" que o RH conferiu não vale mais), recusa tudo: reprovar e enviar de novo.
+     */
+    async applyMappings(identity, rows, correlationId, { approval }) {
+      const definition = requireRegister(MAPPINGS);
+      const existing = new Map((await store.list(MAPPINGS)).map((record) => [definition.uniqueKey(record), record]));
+      if (rows.some((row) => (row.before ?? null) !== mappingState(existing.get(foldedName(row.nome))))) {
+        throw new ValidationError(
+          'mappings-changed',
+          'O DE → PARA mudou desde o envio da planilha: reprove este pedido e envie a planilha de novo.',
+          { field: 'arquivo' },
+        );
+      }
+
+      let applied = 0;
+      for (const row of rows) {
+        const current = existing.get(foldedName(row.nome));
+        const result = await this.save(
+          identity,
+          MAPPINGS,
+          // a grafia já cadastrada continua (a planilha só troca o centro de custo; renomear é pela tela)
+          {
+            id: current?.id ?? null,
+            input: { nome: current?.name ?? row.nome, centroCusto: row.centroCusto },
+            expectedVersion: current?.version ?? 0,
+          },
+          correlationId,
+          { approval },
+        );
+        let changed = !result?.unchanged;
+        if (current && !current.active) {
+          const refreshed = await store.get(current.id);
+          await this.setActive(identity, MAPPINGS, current.id, true, refreshed.version, correlationId, { approval });
+          changed = true;
+        }
+
+        if (changed) applied += 1;
+      }
+
+      return { before: null, after: { applied }, result: { applied } };
+    },
+
     /** Inativa ou reativa (nada é excluído). */
     async setActive(identity, register, id, active, expectedVersion, correlationId, { approval } = {}) {
       const definition = requireRegister(register);
@@ -287,6 +498,12 @@ export function createHrRegisterService({ store, authorizer, gate, audit, transa
       );
     },
 
+    /** 1.1-A10 (DP-4): o DE → PARA ativo, Departamento normalizado → código do Vértice (leitura interna da carga). */
+    async departmentMappings() {
+      const active = (await store.list(MAPPINGS)).filter((record) => record.active);
+      return new Map(active.map((record) => [foldedName(record.name), record.data.costCenter]));
+    },
+
     /** Itens ativos de um cadastro (leitura interna; ex.: etiquetas para o regime do colaborador). */
     async activeItems(register) {
       return (await store.list(register)).filter((record) => record.active).map((record) => ({ id: record.id, name: record.name }));
@@ -315,6 +532,7 @@ function inputOf(record) {
   }
 
   if (record.register === 'effect-types') return { descricao: record.data.description ?? '' };
+  if (record.register === 'cost-center-mappings') return { centroCusto: record.data.costCenter };
   return {};
 }
 
@@ -324,6 +542,10 @@ export const hrRegisterExecutor = (service) => (request, approval) => {
   const { action, args } = request.replay;
   if (action === 'save') {
     return service.save(identity, args.register, args, request.correlationId, { approval, recordId: args.recordId });
+  }
+
+  if (action === 'import-mappings') {
+    return service.applyMappings(identity, args.rows, request.correlationId, { approval }); // 1.1-A10 (DP-3)
   }
 
   if (action === 'set-active') {

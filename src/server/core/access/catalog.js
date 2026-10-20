@@ -60,6 +60,12 @@ export const MODULES = Object.freeze({
   'approvals-dp': Object.freeze({ label: 'Aprovações (DP)', feature: 'F37', actions: Object.freeze(['approve']) }),
   'approvals-access': Object.freeze({ label: 'Aprovações de acesso sensível', feature: 'F37', actions: Object.freeze(['approve']) }),
   // 1.1-A9 (P-118, T-08): a aba "Pendências" da Central provisória (centro de custo inativado, sem centro de custo).
+  // 1.1-A10 (M-06): DE → PARA de centros de custo (Departamento do Alterdata → Vértice). O DP mantém, o RH aprova (Q2).
+  'cost-center-mapping': Object.freeze({
+    label: 'DE → PARA de centros de custo',
+    feature: 'F03',
+    actions: Object.freeze(['view', 'edit', 'export']),
+  }),
   // 1.1-A9: a Central provisória é a fila (D40). Revisão: exportar é ação própria (F-07), e ver exige também "Colaboradores × ver".
   'pending-items': Object.freeze({ label: 'Pendências', feature: 'F37', actions: Object.freeze(['view', 'export']) }),
   // 42 (1.1-C): gestor por centro de custo sobre a cópia dos centros de custo, usado para rotear a aprovação de gestão (A2).
