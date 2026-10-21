@@ -1,7 +1,9 @@
 // b1 — Listas da tela "Aprovações" no grid padrão (F38), em memória (poucas dezenas de pedidos por pessoa):
 //   - "decidir": pedidos pendentes que esta pessoa pode decidir (nunca os que ela gerou — D51);
-//   - "minhas": pedidos que esta pessoa gerou, em qualquer situação.
+//   - "minhas": pedidos que esta pessoa gerou, em qualquer situação;
+//   - "perguntas" (1.1-C4.1): pedidos pendentes com pergunta sem resposta para esta pessoa.
 // CSV (F-07) das linhas visíveis; quem vê a lista é quem pode decidir ou quem gerou, por isso sem permissão extra.
+// 1.1-C4.1 (9.1): situação com "Visto" e "Devolvida", cada uma com a sua cor (tom) e sempre o texto; coluna "Prazo".
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
@@ -23,9 +25,23 @@ export const APPROVAL_GRID = defineGrid({
       field: 'status',
       filter: true,
       options: [
-        { value: 'pendente', stored: 'pending', label: 'Pendente' },
-        { value: 'aprovada', stored: 'approved', label: 'Aprovada' },
-        { value: 'reprovada', stored: 'rejected', label: 'Reprovada' },
+        { value: 'pendente', stored: 'pending', label: 'Pendente', tone: 'pendente' },
+        { value: 'visto', stored: 'seen', label: 'Visto', tone: 'visto' },
+        { value: 'aprovada', stored: 'approved', label: 'Aprovada', tone: 'aprovada' },
+        { value: 'devolvida', stored: 'returned', label: 'Devolvida', tone: 'devolvida' },
+        { value: 'reprovada', stored: 'rejected', label: 'Reprovada', tone: 'reprovada' },
+      ],
+    },
+    {
+      key: 'prazo',
+      label: 'Prazo',
+      type: 'list',
+      field: 'deadline',
+      filter: true,
+      options: [
+        { value: 'no-prazo', stored: 'on-time', label: 'No prazo' },
+        { value: 'vencido', stored: 'overdue', label: 'Prazo vencido', tone: 'vencido' },
+        { value: 'encerrado', stored: 'closed', label: 'Encerrado' },
       ],
     },
   ],
@@ -35,14 +51,19 @@ export const APPROVAL_GRID = defineGrid({
 /** Data (AAAA-MM-DD) no fuso de São Paulo, para ordenar e filtrar por dia. */
 const saoPauloDate = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(iso));
 
-const toRow = (request) => ({
+/** Situação da lista: pendente com a etapa atual já aberta por quem decide = "Visto" (1.1-C4.1). */
+const listStatus = (request) =>
+  request.status === 'pending' && request.steps.find((step) => step.decision === null)?.seenAt ? 'seen' : request.status;
+
+const toRow = (request, deadline) => ({
   id: request.id,
   label: request.label,
   operationLabel: OPERATION_LABELS[request.operation] ?? 'Alteração',
   requester: request.requestedByLogin ?? '—',
   requestedDate: saoPauloDate(request.requestedAt),
   steps: stepsSummary(request),
-  status: request.status,
+  status: listStatus(request),
+  deadline: deadline ? (deadline.overdue ? 'overdue' : 'on-time') : request.status === 'pending' ? null : 'closed',
   requestedAt: request.requestedAt,
 });
 
@@ -52,15 +73,21 @@ export function createApprovalListService({ approvals }) {
   const fields = columns.map((column) => column.field);
 
   async function records(identity, list) {
-    if (list !== 'decidir' && list !== 'minhas') {
-      throw new ValidationError('invalid-list', 'Lista inválida (decidir ou minhas).', { field: 'lista' });
+    if (!['decidir', 'minhas', 'perguntas'].includes(list)) {
+      throw new ValidationError('invalid-list', 'Lista inválida (decidir, minhas ou perguntas).', { field: 'lista' });
     }
 
-    const requests = list === 'decidir' ? await approvals.listForDecision(identity) : await approvals.listMine(identity);
+    const requests =
+      list === 'decidir'
+        ? await approvals.listForDecision(identity)
+        : list === 'perguntas'
+          ? await approvals.listQuestionsFor(identity) // 1.1-C4.1: "Perguntas para mim"
+          : await approvals.listMine(identity);
     // Desempate estável: mais recente primeiro dentro do mesmo dia (o id ordena na ordem de chegada).
-    return requests
-      .sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : a.requestedAt > b.requestedAt ? -1 : 0))
-      .map((request, index) => ({ ...toRow(request), id: request.id, order: String(index).padStart(6, '0') }));
+    const sorted = requests.sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : a.requestedAt > b.requestedAt ? -1 : 0));
+    const days = await approvals.deadlineDays(); // o parâmetro, uma vez por lista
+    const deadlines = await Promise.all(sorted.map((request) => approvals.deadlineOf(request, days)));
+    return sorted.map((request, index) => ({ ...toRow(request, deadlines[index]), id: request.id, order: String(index).padStart(6, '0') }));
   }
 
   /** O id da linha vai para o link "Abrir"; a ordenação por data desempata pela chegada (order). */

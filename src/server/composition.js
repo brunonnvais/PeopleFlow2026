@@ -64,7 +64,8 @@ import { createJobTitleService, jobTitleExecutor } from './core/job-titles/job-t
 import { createOrgChartService } from './core/org-chart/org-chart-service.js';
 import { createFictitiousOrgChartSource } from './adapters/org-chart/fictitious-org-chart-source.js';
 import { createParameterService, parameterExecutor } from './core/parameters/parameter-service.js';
-import { ORG_CHART_CUT_LEVEL, PARAMETER_CATALOG } from './core/parameters/parameter-definitions.js';
+import { CENTRAL_DEADLINE_DAYS, ORG_CHART_CUT_LEVEL, PARAMETER_CATALOG } from './core/parameters/parameter-definitions.js';
+import { createParameterRoutes } from './http/parameter-routes.js';
 import { createPrismaHrRecordStore } from './adapters/prisma/prisma-hr-record-store.js';
 import { createHrRegisterService, hrRegisterExecutor } from './core/hr-registers/hr-register-service.js';
 import { createHrRecordHistoryService } from './core/hr-registers/hr-register-history.js';
@@ -115,6 +116,8 @@ export function composeApp({ prisma, logger, config }) {
     authorizer,
     audit,
     transaction: context.transaction,
+    // 1.1-C4.1 (X-3): prazo da etapa, do parâmetro (o serviço de parâmetros é montado abaixo; só é lido a cada pedido)
+    deadlineDays: async () => (await parameterService.effective(CENTRAL_DEADLINE_DAYS)).value,
   });
   const gate = createApprovalQueueGate({ approvals });
   // b7 (D56): registro LGPD (base legal confirmada pelo encarregado, retenção provisória P-104) e trilha de acesso a dado
@@ -449,6 +452,14 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createOrgChartRoutes({ orgChartService, logger }),
+      // 1.1-C4.1 (F36): tela de parametrização (o prazo da Central e o corte do organograma), pela fila
+      createParameterRoutes({
+        parameterService,
+        catalog: PARAMETER_CATALOG,
+        authorizer,
+        pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+        logger,
+      }),
       createJobTitleRoutes({ jobTitleService, authorizer, logger }),
       createCostCenterRoutes({
         costCenterService,

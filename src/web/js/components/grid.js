@@ -30,7 +30,11 @@ function display(column, value) {
   if (value === null || value === undefined || value === '') return '—';
   if (column.tipo === 'data') return formatDate(value);
   if (column.tipo === 'datahora') return formatDateTime(value);
-  if (column.tipo === 'lista') return column.opcoes.find((option) => option.valor === value)?.rotulo ?? value;
+  if (column.tipo === 'lista') {
+    const option = column.opcoes.find((item) => item.valor === value);
+    // 1.1-C4.1: opção com tom (ex.: situação na Central) = marcador colorido + o texto (a cor nunca sozinha)
+    return option?.tom ? el('span', { class: `pf-status pf-status--${option.tom}` }, [option.rotulo]) : (option?.rotulo ?? value);
+  }
   if (column.moeda) return Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); // 1.1-F8
   return String(value);
 }

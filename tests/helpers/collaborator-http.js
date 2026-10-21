@@ -39,6 +39,9 @@ import { createMemoryCredentialStore } from '../../src/server/adapters/memory/me
 import { createMemoryCollaboratorStore } from '../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld, USERS } from './access-world.js';
 import { createApprovalService } from '../../src/server/core/approvals/approval-service.js';
+import { createParameterService, parameterExecutor } from '../../src/server/core/parameters/parameter-service.js';
+import { CENTRAL_DEADLINE_DAYS, PARAMETER_CATALOG } from '../../src/server/core/parameters/parameter-definitions.js';
+import { createParameterRoutes } from '../../src/server/http/parameter-routes.js';
 import { createApprovalQueueGate } from '../../src/server/core/approvals/approval-queue-gate.js';
 import { createApprovalListService } from '../../src/server/core/approvals/approval-list-service.js';
 import { costCenterManagerExecutor, createCostCenterManagerService } from '../../src/server/core/approvals/cost-center-manager-service.js';
@@ -104,9 +107,20 @@ export async function withCollaboratorServer(
         authorizer: world.authorizer,
         audit: world.audit,
         transaction: world.transaction,
+        deadlineDays: async () => (await parameterService.effective(CENTRAL_DEADLINE_DAYS)).value, // 1.1-C4.1
       })
     : null;
   const gate = customGate ?? (approvals ? createApprovalQueueGate({ approvals }) : undefined);
+  // 1.1-C4.1 (F36): parametrização pela fila (o prazo da Central)
+  const parameterService = createParameterService({
+    catalog: PARAMETER_CATALOG,
+    store: world.track(createMemoryParameterStore()),
+    authorizer: world.authorizer,
+    gate: gate ?? world.gate,
+    audit: world.audit,
+    transaction: world.transaction,
+  });
+  approvals?.registerExecutor('parameters', parameterExecutor(parameterService));
   const writeService = writable
     ? createCollaboratorService({
         store,
@@ -331,6 +345,13 @@ export async function withCollaboratorServer(
               listService: createApprovalListService({ approvals }),
               managers,
               authorizer: world.authorizer,
+              logger,
+            }),
+            createParameterRoutes({
+              parameterService,
+              catalog: PARAMETER_CATALOG,
+              authorizer: world.authorizer,
+              pendingFor: (lockKey) => approvals.pendingFor(lockKey),
               logger,
             }),
           ]

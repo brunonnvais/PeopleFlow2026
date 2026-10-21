@@ -27,6 +27,8 @@ export const ROUTES = Object.freeze([
   // b1: fila de aprovação (todo usuário com sessão: cada um vê o que pode decidir e o que pediu).
   { path: '/aprovacoes', title: 'Aprovações', page: 'approvals' },
   { path: '/aprovacoes/minhas', title: 'Minhas solicitações', page: 'approvalsMine', section: '/aprovacoes' },
+  // 1.1-C4.1: pedidos com pergunta para esta pessoa responder (antes do endereço do pedido)
+  { path: '/aprovacoes/perguntas', title: 'Perguntas para mim', page: 'approvalsQuestions', section: '/aprovacoes' },
   // 1.1-A9: antes do endereço do pedido (/aprovacoes/<id>), que também casaria com "pendencias".
   { path: '/aprovacoes/pendencias', title: 'Pendências', page: 'approvalsPending', section: '/aprovacoes' },
   { pattern: new RegExp(`^/aprovacoes/${ID}$`), title: 'Pedido de aprovação', page: 'approvalDetail', section: '/aprovacoes' },
@@ -69,6 +71,8 @@ export const ROUTES = Object.freeze([
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
   // b8: empresas do grupo (código × raiz do CNPJ) para a chave do eSocial.
   { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view' },
+  // 1.1-C4.1 (F36): parametrização (o prazo da Central e o corte do organograma), pela fila.
+  { path: '/parametros', title: 'Parâmetros', page: 'parameters', permission: 'parameters:view' },
   // 1.1-B (36): cadastros do RH em lista. O servidor decide quem vê e quem pede alteração (P-125). "novo" vem antes do id.
   {
     path: '/cadastros-rh',

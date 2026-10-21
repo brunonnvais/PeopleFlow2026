@@ -21,6 +21,7 @@ import { userDetailPage, userNewPage, usersPage } from './pages/users.js';
 import { devToolsPage } from './pages/dev-tools.js';
 import { lgpdPage } from './pages/lgpd.js';
 import { companiesPage } from './pages/companies.js';
+import { parametersPage } from './pages/parameters.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import {
   hrMappingSpreadsheetPage,
@@ -61,6 +62,7 @@ const pages = {
   importReview: (route, context) => importReviewPage(route.params.id, context),
   approvals: (_route, context) => approvalsPage('decidir', context),
   approvalsMine: (_route, context) => approvalsPage('minhas', context),
+  approvalsQuestions: (_route, context) => approvalsPage('perguntas', context), // 1.1-C4.1
   approvalsPending: (_route, context) => pendingItemsPage(context), // 1.1-A9
   approvalDetail: (route, context) => approvalDetailPage(route.params.id, context),
   costCenterManagers: (_route, context) => costCenterManagersPage(context),
@@ -80,6 +82,7 @@ const pages = {
   devTools: (_route, context) => devToolsPage(context),
   lgpd: (_route, context) => lgpdPage(context),
   companies: (_route, context) => companiesPage(context),
+  parameters: (_route, context) => parametersPage(context), // 1.1-C4.1
   costCenters: (_route, context) => costCentersPage(context),
   costCenterSync: (_route, context) => costCenterSyncPage(context),
   hrRegisters: (_route, context) => hrRegistersPage(context),

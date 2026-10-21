@@ -210,19 +210,73 @@ export function presentChanges(request, viewer = {}) {
   return [];
 }
 
-/** Etapas no contrato da API: quem aprova e a decisão de cada um. */
-export const presentSteps = (request) =>
-  request.steps.map((step) => ({
-    aprovador: step.label,
-    decisao: step.decision === 'approved' ? 'Aprovada' : step.decision === 'rejected' ? 'Reprovada' : 'Pendente',
-    por: step.decidedByLogin ?? null,
-    quando: step.decidedAt ? formatDateTime(step.decidedAt) : null,
+/** 1.1-C4.1: situação de cada etapa (chave para a cor e texto da tela; a cor nunca vem sozinha). */
+const STEP_STATES = Object.freeze({
+  aprovada: 'Aprovada',
+  reprovada: 'Reprovada',
+  devolvida: 'Devolvida para revisão',
+  vista: 'Vista',
+  pendente: 'Pendente',
+  aguardando: 'Aguardando a etapa anterior',
+  'nao-decidida': 'Não decidida',
+});
+
+function stepState(request, step, position, current) {
+  if (step.decision === 'approved') return 'aprovada';
+  if (step.decision === 'rejected') return 'reprovada';
+  if (step.decision === 'returned') return 'devolvida';
+  if (request.status !== 'pending') return 'nao-decidida';
+  if (position === current) return step.seenAt ? 'vista' : 'pendente';
+  return 'aguardando';
+}
+
+/** Etapas no contrato da API: quem aprova, a situação e a decisão (1.1-C4.1: em sequência; "vista" com quem e quando). */
+export const presentSteps = (request, current = request.steps.findIndex((step) => step.decision === null)) =>
+  request.steps.map((step, position) => {
+    const state = stepState(request, step, position, current);
+    return {
+      aprovador: step.label,
+      situacao: state,
+      decisao: STEP_STATES[state],
+      por: step.decidedByLogin ?? null,
+      quando: step.decidedAt ? formatDateTime(step.decidedAt) : null,
+      vistaPor: step.decision === null ? (step.seenByLogin ?? null) : null,
+      vistaEm: step.decision === null && step.seenAt ? formatDateTime(step.seenAt) : null,
+    };
+  });
+
+/** 1.1-C4.1: perguntas e respostas do pedido (quem, para quem, quando); `answerable` = ids que esta pessoa pode responder. */
+export const presentQuestions = (request, answerable = []) =>
+  (request.questions ?? []).map((question) => ({
+    id: question.id,
+    de: question.askedByLogin ?? null,
+    para: question.toLogin ?? null,
+    pergunta: question.text,
+    quando: formatDateTime(question.askedAt),
+    resposta: question.answer,
+    respondidaEm: question.answeredAt ? formatDateTime(question.answeredAt) : null,
+    possoResponder: answerable.includes(question.id),
   }));
 
+/** 1.1-C4.1: decisões do pedido em ordem (inclui a volta de etapa, que desfaz aprovações e não fica nas etapas). */
+export const presentEvents = (request) =>
+  (request.events ?? []).map((event) => {
+    const step = (index) => request.steps[index]?.label ?? 'etapa';
+    const what = {
+      approve: `Aprovou (${step(event.step)})`,
+      reject: `Reprovou e encerrou (${step(event.step)})`,
+      return: `Devolveu para revisão (${step(event.step)})`,
+      'back-to-step': `Reprovou e voltou para: ${step(event.toStep)}`,
+    }[event.type];
+    return { oQue: what ?? event.type, por: event.byLogin ?? null, quando: formatDateTime(event.at), motivo: event.reason ?? null };
+  });
+
 /** Resumo das etapas numa linha (para a lista): "RH: pendente · Gestor do centro de custo X: aprovada". */
-export const stepsSummary = (request) =>
-  request.steps
-    .map((step) => `${step.label}: ${step.decision === 'approved' ? 'aprovada' : step.decision === 'rejected' ? 'reprovada' : 'pendente'}`)
+export const stepsSummary = (request) => {
+  const current = request.steps.findIndex((step) => step.decision === null);
+  return request.steps
+    .map((step, position) => `${step.label}: ${STEP_STATES[stepState(request, step, position, current)].toLowerCase()}`)
     .join(' · ');
+};
 
 export const statusLabel = (status) => STATUS_LABELS[status] ?? status;

@@ -164,12 +164,13 @@ test('desligamento (o DP pede) vai ao gestor do centro de custo e ao RH (A2 + Q-
     await page.locator('dialog[open]').getByRole('button', { name: 'Desligar' }).click();
     await expect(page.getByText('Desligamento enviado para aprovação. O cadastro só muda depois de aprovado.')).toBeVisible();
     const [requestId] = await gestor.pendingIds();
-    expect(await rh.pendingIds()).toEqual([requestId]); // P-134: o RH também aprova o desligamento
+    expect(await rh.pendingIds()).toEqual([]); // 1.1-C4.1: etapas em sequência — o RH (P-134) decide depois do gestor
     await gestor.page.goto(`/aprovacoes/${requestId}`);
     await expect(gestor.page.locator('.pf-approval-steps')).toContainText(`Gestor do centro de custo ${COST_CENTER}`);
     await gestor.page.getByRole('button', { name: 'Aprovar' }).click();
     await gestor.page.locator('dialog[open]').getByRole('button', { name: 'Aprovar' }).click();
-    await expect(gestor.page.locator('.pf-flash')).toHaveText('Sua aprovação foi registrada. O pedido ainda espera outra aprovação.');
+    await expect(gestor.page.locator('.pf-flash')).toHaveText('Sua aprovação foi registrada. O pedido segue para a próxima etapa.');
+    expect(await rh.pendingIds()).toEqual([requestId]);
     await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Ativo'); // falta o RH
     await rh.decide(requestId);

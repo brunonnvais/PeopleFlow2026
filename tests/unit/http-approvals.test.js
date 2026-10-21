@@ -45,7 +45,7 @@ test('B1-TC-040 RH altera → 202 e o cadastro não muda; segunda alteração �
       assert.deepEqual(dpView.mudancas, [{ campo: 'Turno', antes: '1º turno', depois: '3º turno' }]);
       assert.deepEqual(
         dpView.etapas.map((etapa) => [etapa.aprovador, etapa.decisao]),
-        [['DP', 'Pendente']],
+        [['DP', 'Vista']], // 1.1-C4.1: o DP (quem decide a etapa atual) abriu o pedido
       );
 
       const approved = await decide(send, get, 'dp', pending.aprovacao, 'aprovar');
@@ -83,7 +83,7 @@ test('B1-TC-041 reprovar exige motivo (400) e não muda nada; quem não tem rela
   );
 });
 
-test('B1-TC-042 desligamento (o DP gera) vai ao gestor do centro de custo (registro P-89) e ao RH; os dois aprovam (Q-T1)', async () => {
+test('B1-TC-042 desligamento (o DP gera) vai ao gestor do centro de custo (registro P-89) e depois ao RH; os dois aprovam (Q-T1; C4.1 em sequência)', async () => {
   await withCollaboratorServer(
     async ({ get, send }) => {
       const candidates = await (await get('/api/gestores-centro-custo/candidatos', 'admin')).json();
@@ -113,10 +113,12 @@ test('B1-TC-042 desligamento (o DP gera) vai ao gestor do centro de custo (regis
       const terminated = await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 });
       assert.equal(terminated.status, 202);
       const { aprovacao } = await terminated.json();
-      assert.equal((await (await get('/api/aprovacoes/decidir', 'rh')).json()).total, 1);
+      // 1.1-C4.1 (etapas em sequência): o RH só decide depois do gestor do centro de custo.
+      assert.equal((await (await get('/api/aprovacoes/decidir', 'rh')).json()).total, 0);
       assert.equal((await (await get('/api/aprovacoes/decidir', 'gestor')).json()).total, 1);
       const half = await decide(send, get, 'gestor', aprovacao, 'aprovar');
       assert.deepEqual([half.status, (await half.json()).situacao], [200, 'pendente']);
+      assert.equal((await (await get('/api/aprovacoes/decidir', 'rh')).json()).total, 1);
       assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).situacao, 'ativo'); // só muda na última
       assert.equal((await decide(send, get, 'rh', aprovacao, 'aprovar')).status, 200);
       assert.equal((await (await get('/api/colaboradores/c1', 'dp')).json()).situacao, 'desligado');

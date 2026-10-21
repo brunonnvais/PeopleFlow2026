@@ -1,9 +1,13 @@
 // b1 — API da fila de aprovação e do registro de gestores de centro de custo. Nenhuma regra aqui: quem pode decidir,
 // quem gerou não aprova (D51), motivo da reprovação e reaplicação ficam no núcleo (approval-service).
 // - GET  /api/aprovacoes/decidir?(grid F38)    "Para eu decidir";  /api/aprovacoes/minhas?(grid F38)  "Minhas solicitações"
+// - GET  /api/aprovacoes/perguntas?(grid F38)  1.1-C4.1: "Perguntas para mim" (pergunta sem resposta)
 // - GET  /api/aprovacoes/decidir/exportar.csv, /api/aprovacoes/minhas/exportar.csv   CSV (F-07)
 // - GET  /api/aprovacoes/:id                                     detalhe (de → para, etapas, o que esta pessoa pode fazer)
-// - POST /api/aprovacoes/:id/decisao { decisao: aprovar|reprovar, motivo?, versao }
+// - POST /api/aprovacoes/:id/decisao { decisao: aprovar|reprovar|revisar, motivo?, voltarPara?, versao }
+//   1.1-C4.1: revisar devolve ao solicitante; reprovar com voltarPara (índice de uma etapa anterior aprovada) volta a ela
+// - POST /api/aprovacoes/:id/perguntas { para, texto, versao }          1.1-C4.1: questionar (só texto, Q-C4-3)
+// - POST /api/aprovacoes/:id/perguntas/:pergunta/resposta { texto, versao }   quem foi perguntado responde
 // - GET  /api/gestores-centro-custo                              registro de gestores (P-89)
 // - GET  /api/gestores-centro-custo/candidatos                   usuários ativos que podem ser gestores
 // - PUT  /api/gestores-centro-custo { centroCusto, usuario, versao }   define/troca (vira pedido: 202)
@@ -19,7 +23,14 @@ import {
 } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { CPF_PERMISSION } from '../core/collaborators/collaborator-grid.js';
-import { presentChanges, presentSteps, statusLabel, OPERATION_LABELS } from '../core/approvals/approval-presenter.js';
+import {
+  presentChanges,
+  presentEvents,
+  presentQuestions,
+  presentSteps,
+  statusLabel,
+  OPERATION_LABELS,
+} from '../core/approvals/approval-presenter.js';
 import { formatDateTime } from '../core/audit/entity-history.js';
 import { sendCsv } from './csv-response.js';
 import { JOB_TITLE_MODULE, SALARY_PERMISSION, salaryShownIn } from '../core/job-titles/job-title-definitions.js';
@@ -31,6 +42,8 @@ const sendJson = (response, status, body) => response.status(status).type(JSON_T
 const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'application/json' });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 /** Trecho do caminho decodificado; inválido vira null (o caso de uso responde "não encontrado"). */
+/** AAAA-MM-DD → DD/MM/AAAA. */
+const formatDate = (ymd) => ymd.split('-').reverse().join('/');
 const safeDecode = (segment) => {
   try {
     return decodeURIComponent(segment);
@@ -38,7 +51,9 @@ const safeDecode = (segment) => {
     return null;
   }
 };
-const DECISIONS = Object.freeze({ aprovar: 'approve', reprovar: 'reject' });
+const DECISIONS = Object.freeze({ aprovar: 'approve', reprovar: 'reject', revisar: 'return' });
+/** Situação do pedido na API (1.1-C4.1: "devolvida", para revisão). */
+const STATUS_KEYS = Object.freeze({ pending: 'pendente', approved: 'aprovada', rejected: 'reprovada', returned: 'devolvida' });
 
 class UnsupportedMediaError extends Error {}
 
@@ -51,7 +66,15 @@ const toApiColumn = (column) => ({
   pesquisavel: column.searchable,
   principal: column.principal,
   secundaria: column.secondary === true,
-  ...(column.options ? { opcoes: column.options.map((option) => ({ valor: option.value, rotulo: option.label })) } : {}),
+  ...(column.options
+    ? {
+        opcoes: column.options.map((option) => ({
+          valor: option.value,
+          rotulo: option.label,
+          ...(option.tone ? { tom: option.tone } : {}),
+        })),
+      }
+    : {}),
 });
 
 /**
@@ -154,8 +177,18 @@ export function createApprovalRoutes({
     return true;
   }
 
-  async function detailBody(identity, id) {
-    const { request, canDecide, isRequester, waiting = [] } = await approvals.get(identity, id);
+  async function detailBody(identity, id, getOptions = {}) {
+    const {
+      request,
+      canDecide,
+      isRequester,
+      waiting = [],
+      currentStep = -1,
+      deadline = null,
+      canAsk = false,
+      canAnswer = [],
+      backOptions = [],
+    } = await approvals.get(identity, id, getOptions);
     const viewer = {
       canSeeCpf: await authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action),
       // 1.1-F8: cargos, só o alcance total; 1.1-S1 (T-16): pedido de colaborador, total ou da equipe (centro de custo dele).
@@ -168,14 +201,24 @@ export function createApprovalRoutes({
       id: request.id,
       oQue: request.label,
       operacao: OPERATION_LABELS[request.operation] ?? 'Alteração',
-      situacao: request.status === 'pending' ? 'pendente' : request.status === 'approved' ? 'aprovada' : 'reprovada',
+      situacao: STATUS_KEYS[request.status] ?? 'pendente',
       situacaoRotulo: statusLabel(request.status),
       pedidoPor: request.requestedByLogin ?? null,
       pedidoEm: formatDateTime(request.requestedAt),
       decididoEm: request.decidedAt ? formatDateTime(request.decidedAt) : null,
       motivo: request.reason ?? null,
       mudancas: presentChanges(request, viewer),
-      etapas: presentSteps(request),
+      etapas: presentSteps(request, currentStep),
+      // 1.1-C4.1: etapa atual, prazo, perguntas e o que esta pessoa pode fazer
+      etapaAtual: currentStep >= 0 ? currentStep : null,
+      prazo: deadline ? { dias: deadline.days, ate: formatDate(deadline.due), vencido: deadline.overdue } : null,
+      perguntas: presentQuestions(request, canAnswer),
+      eventos: presentEvents(request),
+      podePerguntar: canAsk,
+      voltarParaOpcoes: backOptions.map((index) => ({ indice: index, aprovador: request.steps[index].label })),
+      paraQuemPerguntar: canAsk
+        ? (await approvals.askCandidates(identity, id)).map(({ userId, login }) => ({ usuario: userId, login }))
+        : [],
       versao: request.version,
       podeDecidir: canDecide,
       souSolicitante: isRequester,
@@ -186,8 +229,9 @@ export function createApprovalRoutes({
     };
   }
 
-  async function detail(_request, response, identity, id) {
-    const body = await detailBody(identity, id);
+  async function detail(request, response, identity, id) {
+    // 1.1-C4.1: abrir o pedido (GET) marca o "visto"; HEAD não
+    const body = await detailBody(identity, id, { markSeen: request.method === 'GET', correlationId: response.locals.correlationId });
     // b7: pedido com o CPF sem máscara (cadastro de colaborador, para quem pode vê-lo) — trilha de acesso (P-105).
     const cpfShown = body.mudancas.some(
       (change) => change.campo === 'CPF' && /^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(String(change.depois ?? change.antes ?? '')),
@@ -221,13 +265,17 @@ export function createApprovalRoutes({
 
   async function decide(request, response, identity, id) {
     const body = await readBody(request, response);
-    onlyFields(body, ['decisao', 'motivo', 'versao']);
+    onlyFields(body, ['decisao', 'motivo', 'versao', 'voltarPara']);
     const decision = DECISIONS[body.decisao];
-    if (!decision) throw new ValidationError('invalid-decision', 'Decisão inválida (aprovar ou reprovar).', { field: 'decisao' });
+    if (!decision) throw new ValidationError('invalid-decision', 'Decisão inválida (aprovar, reprovar ou revisar).', { field: 'decisao' });
+    if (body.voltarPara !== undefined && body.voltarPara !== null && decision !== 'reject') {
+      throw new ValidationError('invalid-step', 'Voltar para uma etapa só ao reprovar.', { field: 'voltarPara' });
+    }
+
     await approvals.decide(
       identity,
       id,
-      { decision, reason: body.motivo, expectedVersion: readVersion(body) },
+      { decision, reason: body.motivo, expectedVersion: readVersion(body), backToStep: body.voltarPara ?? null },
       response.locals.correlationId,
     );
     logger.info('Pedido de aprovação decidido.', {
@@ -252,6 +300,33 @@ export function createApprovalRoutes({
         ? await accessEmailStatus(decided.after.login).catch(() => 'fila')
         : null;
     sendJson(response, 200, { ...detail, ...(email ? { emailAcesso: email } : {}) });
+  }
+
+  /** 1.1-C4.1: questionar (pergunta em texto a um usuário ativo). */
+  async function ask(request, response, identity, id) {
+    const body = await readBody(request, response);
+    onlyFields(body, ['para', 'texto', 'versao']);
+    await approvals.ask(
+      identity,
+      id,
+      { toUserId: body.para, text: body.texto, expectedVersion: readVersion(body) },
+      response.locals.correlationId,
+    );
+    sendJson(response, 200, await detailBody(identity, id));
+  }
+
+  /** 1.1-C4.1: resposta de quem foi perguntado. */
+  async function answer(request, response, identity, [id, questionId]) {
+    const body = await readBody(request, response);
+    onlyFields(body, ['texto', 'versao']);
+    await approvals.answer(
+      identity,
+      id,
+      questionId,
+      { text: body.texto, expectedVersion: readVersion(body) },
+      response.locals.correlationId,
+    );
+    sendJson(response, 200, await detailBody(identity, id));
   }
 
   async function managerList(request, response, identity) {
@@ -319,7 +394,7 @@ export function createApprovalRoutes({
   /** [handler, id, permissão a conferir antes de ler o corpo] pelo caminho normalizado e método. */
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
-    for (const which of ['decidir', 'minhas']) {
+    for (const which of ['decidir', 'minhas', 'perguntas']) {
       if (path === `/api/aprovacoes/${which}`) return read ? [list, which] : null;
       if (path === `/api/aprovacoes/${which}/exportar.csv`) return read ? [exportCsv, which] : null;
     }
@@ -331,10 +406,14 @@ export function createApprovalRoutes({
     // O código vem codificado: registro antigo fora da cópia (texto livre do b1) pode ter espaço.
     const manager = /^\/api\/gestores-centro-custo\/([^/]{1,600})(\/historico)?$/.exec(path);
     if (manager) return read ? [manager[2] ? managerHistory : managerDetail, safeDecode(manager[1])] : null;
-    const parts = path.split('/'); // ['', 'api', 'aprovacoes', id, 'decisao'?]
-    if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'aprovacoes' || !ID_PATTERN.test(parts[3])) return null;
+    const parts = path.split('/'); // ['', 'api', 'aprovacoes', id, 'decisao'|'perguntas'?, pergunta?, 'resposta'?]
+    if (parts.length < 4 || parts.length > 7 || parts[1] !== 'api' || parts[2] !== 'aprovacoes' || !ID_PATTERN.test(parts[3])) return null;
     if (parts.length === 4) return read ? [detail, parts[3]] : null;
-    return parts[4] === 'decisao' && method === 'POST' ? [decide, parts[3]] : null;
+    if (method !== 'POST') return null;
+    if (parts.length === 5) return parts[4] === 'decisao' ? [decide, parts[3]] : parts[4] === 'perguntas' ? [ask, parts[3]] : null;
+    return parts.length === 7 && parts[4] === 'perguntas' && ID_PATTERN.test(parts[5]) && parts[6] === 'resposta'
+      ? [answer, [parts[3], parts[5]]]
+      : null;
   }
 
   return async function approvalRoutes(request, response, next) {

@@ -1,5 +1,6 @@
 // b1 — "Aprovações" (D10, D51; v2.4 6.9): "Para eu decidir" e "Minhas solicitações" no grid padrão, e o detalhe do pedido
-// com Aprovar/Reprovar. Sem regra de negócio: quem pode decidir, quem gerou não aprova e o motivo obrigatório são do
+// com Aprovar/Reprovar. 1.1-C4.1 (9.1; D40: esta fila é a Central provisória): etapas em sequência, Revisar, Reprovar
+// voltando a uma etapa, Perguntar/Responder, "visto" e prazo. Sem regra de negócio: quem pode decidir, quem gerou não aprova e o motivo obrigatório são do
 // servidor (a tela só não mostra o que ele diz que a pessoa não pode fazer). Desenhada para virar a Central (32) na 1.1.
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
@@ -11,6 +12,8 @@ import { approvalAccessSuffix } from '../access-email-notice.js';
 const LISTS = Object.freeze({
   decidir: { path: '/aprovacoes', label: 'Para eu decidir', empty: 'Nenhum pedido esperando a sua decisão.' },
   minhas: { path: '/aprovacoes/minhas', label: 'Minhas solicitações', empty: 'Você ainda não enviou nenhuma alteração para aprovação.' },
+  // 1.1-C4.1: pedidos com pergunta para esta pessoa responder
+  perguntas: { path: '/aprovacoes/perguntas', label: 'Perguntas para mim', empty: 'Nenhuma pergunta esperando a sua resposta.' },
 });
 /** 1.1-A9 (P-118, T-08): a aba "Pendências" da Central provisória, só para quem tem "Pendências × ver". */
 const PENDING_TAB = Object.freeze({ path: '/aprovacoes/pendencias', label: 'Pendências' });
@@ -44,7 +47,7 @@ export function approvalsPage(list, { user } = {}) {
     createGrid({
       endpoint: `/api/aprovacoes/${list}`,
       exportEndpoint: `/api/aprovacoes/${list}/exportar.csv`,
-      label: list === 'decidir' ? 'pedidos para decidir' : 'minhas solicitações',
+      label: { decidir: 'pedidos para decidir', minhas: 'minhas solicitações', perguntas: 'perguntas para mim' }[list],
       singular: 'pedido',
       emptyText: config.empty,
       rowAction: (item) =>
@@ -115,6 +118,61 @@ function changesList(changes) {
   return el('div', {}, [...(isCreation ? [el('p', { class: 'pf-history-note' }, ['Valores iniciais:'])] : []), list]);
 }
 
+/** 1.1-C4.1: situação com marcador colorido e o texto (a cor nunca sozinha). */
+const statusBadge = (tone, text) => el('span', { class: `pf-status pf-status--${tone}` }, [text]);
+
+/**
+ * Diálogo com um texto obrigatório (motivo, pergunta ou resposta; o servidor confere). Esc cancela e o foco volta ao botão.
+ * @returns {{ dialog: HTMLDialogElement, open: () => void }}
+ */
+function textDialog({ id, title, text, label, maxlength, confirm, confirmClass, extra = [], opener, onConfirm }) {
+  const input = el('textarea', { id, rows: '3', maxlength: String(maxlength), 'aria-describedby': `${id}-erro` });
+  const error = el('p', { id: `${id}-erro`, class: 'pf-field-error', hidden: '' });
+  const yes = el('button', { type: 'button', class: `pf-button ${confirmClass}` }, [confirm]);
+  const no = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
+  const message = el('div', { class: 'pf-dialog-message' });
+  const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': `${id}-titulo` }, [
+    el('h2', { id: `${id}-titulo` }, [title]),
+    el('p', {}, [text]),
+    ...extra,
+    el('div', { class: 'pf-field' }, [el('label', { for: id }, [label]), input, error]),
+    message,
+    el('div', { class: 'pf-dialog-actions' }, [no, yes]),
+  ]);
+  const clearError = () => {
+    error.hidden = true;
+    input.removeAttribute('aria-invalid');
+  };
+  no.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => opener.focus());
+  input.addEventListener('input', clearError);
+  yes.addEventListener('click', async () => {
+    message.replaceChildren();
+    yes.disabled = true;
+    const outcome = await onConfirm(input.value);
+    yes.disabled = false;
+    if (outcome.ok) return;
+    if (outcome.code === 400 && (!outcome.field || outcome.field === 'motivo' || outcome.field === 'texto')) {
+      error.textContent = outcome.error;
+      error.hidden = false;
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+    } else {
+      message.replaceChildren(stateView('error', outcome.error));
+    }
+  });
+  return {
+    dialog,
+    open() {
+      message.replaceChildren();
+      clearError();
+      dialog.showModal();
+      // o primeiro campo: a escolha (para quem / o que fazer), se houver; senão o texto
+      (dialog.querySelector('select, input:checked') ?? input).focus();
+    },
+  };
+}
+
 /** @param {string} id @param {{ navigate: Function, takeFlash: () => string|null }} context */
 export function approvalDetailPage(id, { navigate, takeFlash }) {
   const title = el('h1', {}, ['Pedido de aprovação']);
@@ -136,27 +194,43 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
 
     title.textContent = data.oQue;
     const summary = el('dl', { class: 'pf-details' });
+    // 1.1-C4.1: o motivo é da reprovação ou da devolução para revisão (o da volta de etapa fica em "Decisões")
+    const reasonLabel = data.situacao === 'devolvida' ? 'Motivo da devolução' : 'Motivo da reprovação';
     for (const [label, value] of [
       ['Operação', data.operacao],
-      ['Situação', data.situacaoRotulo],
+      ['Situação', statusBadge(data.situacao, data.situacaoRotulo)],
       ['Pedido por', data.pedidoPor ?? '—'],
       ['Pedido em', data.pedidoEm],
+      ...(data.prazo
+        ? [
+            [
+              'Prazo da etapa atual',
+              el('span', {}, [
+                `até ${data.prazo.ate} (${data.prazo.dias} ${data.prazo.dias === 1 ? 'dia útil' : 'dias úteis'})`,
+                ...(data.prazo.vencido ? [' ', statusBadge('vencido', 'Prazo vencido')] : []),
+              ]),
+            ],
+          ]
+        : []),
       ...(data.decididoEm ? [['Decidido em', data.decididoEm]] : []),
-      ...(data.motivo ? [['Motivo da reprovação', data.motivo]] : []),
+      ...(data.motivo ? [[reasonLabel, data.motivo]] : []),
     ]) {
       summary.append(el('dt', {}, [label]), el('dd', {}, [value]));
     }
 
+    // 1.1-C4.1: etapas em sequência, com a situação (cor + texto) e o "visto" de quem decide a etapa atual
     const steps = el(
-      'ul',
+      'ol',
       { class: 'pf-approval-steps' },
       data.etapas.map((step) =>
         el('li', {}, [
           el('strong', {}, [step.aprovador]),
           ': ',
-          step.decisao,
+          statusBadge(step.situacao, step.decisao),
           ...(step.por ? [` por ${step.por}`] : []),
           ...(step.quando ? [` em ${step.quando}`] : []),
+          ...(step.vistaPor ? [` por ${step.vistaPor}`] : []),
+          ...(step.vistaEm ? [` em ${step.vistaEm}`] : []),
         ]),
       ),
     );
@@ -169,6 +243,25 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
       el('h2', {}, ['Quem aprova']),
       steps,
     ];
+    if (data.eventos.length > 0) {
+      children.push(
+        el('h2', {}, ['Decisões']),
+        el(
+          'ul',
+          { class: 'pf-approval-events' },
+          data.eventos.map((event) =>
+            el('li', {}, [
+              event.oQue,
+              ...(event.por ? [` — ${event.por}`] : []),
+              ` em ${event.quando}`,
+              ...(event.motivo ? [`. Motivo: ${event.motivo}`] : []),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    if (data.perguntas.length > 0 || data.podePerguntar) children.push(questions(data));
     // P-132: a etapa pede uma permissão que esta pessoa não tem (ex.: mudança de salário).
     if (data.aguarda) children.push(el('p', { class: 'pf-d10', role: 'note' }, [data.aguarda]));
     if (data.souSolicitante && data.situacao === 'pendente') {
@@ -202,34 +295,120 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
     body.replaceChildren(...children);
   }
 
-  /** Aprovar (confirmação) e Reprovar (motivo obrigatório). Esc cancela e o foco volta ao botão. */
+  /** POST no pedido; 200 recarrega com o aviso, senão devolve o erro para o diálogo. */
+  async function post(path, payload, notice) {
+    status.clear();
+    const { status: code, body: result } = await requestJson('POST', `/api/aprovacoes/${encodeURIComponent(id)}${path}`, payload);
+    if (code === 200) {
+      reload(notice(result));
+      return { ok: true };
+    }
+
+    return { ok: false, code, field: result?.campo ?? null, error: result?.error ?? 'Não foi possível registrar agora. Tente novamente.' };
+  }
+
+  /** 1.1-C4.1 (9.1 "questionar"; Q-C4-3: só texto): perguntas e respostas; perguntar sem tirar o pedido da fila. */
+  function questions(data) {
+    const section = el('section', { class: 'pf-block', 'aria-labelledby': 'pf-perguntas-titulo' }, [
+      el('h2', { id: 'pf-perguntas-titulo' }, ['Perguntas']),
+    ]);
+    if (data.perguntas.length === 0) section.append(el('p', { class: 'pf-muted' }, ['Nenhuma pergunta feita neste pedido.']));
+    const list = el('ul', { class: 'pf-approval-questions' });
+    for (const question of data.perguntas) {
+      const item = el('li', {}, [
+        el('p', {}, [el('strong', {}, [`${question.de ?? '—'} perguntou a ${question.para ?? '—'}`]), ` em ${question.quando}:`]),
+        el('p', { class: 'pf-approval-text' }, [question.pergunta]),
+        question.resposta === null
+          ? el('p', { class: 'pf-muted' }, ['Sem resposta ainda.'])
+          : el('p', { class: 'pf-approval-text' }, [el('strong', {}, [`Resposta em ${question.respondidaEm}: `]), question.resposta]),
+      ]);
+      if (question.possoResponder) {
+        const button = el('button', { type: 'button', class: 'pf-button pf-button--confirm' }, ['Responder']);
+        const answer = textDialog({
+          id: `pf-resposta-${question.id}`,
+          title: 'Responder a pergunta',
+          text: question.pergunta,
+          label: 'Sua resposta',
+          maxlength: 1000,
+          confirm: 'Enviar a resposta',
+          confirmClass: 'pf-button--confirm',
+          opener: button,
+          onConfirm: (texto) =>
+            post(`/perguntas/${encodeURIComponent(question.id)}/resposta`, { texto, versao: data.versao }, () => 'Resposta enviada.'),
+        });
+        button.addEventListener('click', answer.open);
+        item.append(el('div', { class: 'pf-detail-actions' }, [button, answer.dialog]));
+      }
+
+      list.append(item);
+    }
+
+    if (data.perguntas.length > 0) section.append(list);
+    if (data.podePerguntar) {
+      const button = el('button', { type: 'button', class: 'pf-button' }, ['Perguntar']);
+      const selectId = 'pf-pergunta-para';
+      const select = el('select', { id: selectId, 'aria-describedby': `${selectId}-erro` }, [
+        el('option', { value: '' }, ['Escolha a pessoa']),
+        ...data.paraQuemPerguntar.map((user) => el('option', { value: user.usuario }, [user.login])),
+      ]);
+      const selectError = el('p', { id: `${selectId}-erro`, class: 'pf-field-error', hidden: '' });
+      select.addEventListener('change', () => {
+        selectError.hidden = true;
+        select.removeAttribute('aria-invalid');
+      });
+      const ask = textDialog({
+        id: 'pf-pergunta-texto',
+        title: 'Perguntar sobre este pedido',
+        text: 'O pedido continua na fila. A pessoa escolhida passa a ver o pedido e responde aqui.',
+        label: 'Pergunta',
+        maxlength: 1000,
+        confirm: 'Enviar a pergunta',
+        confirmClass: 'pf-button--confirm',
+        extra: [el('div', { class: 'pf-field' }, [el('label', { for: selectId }, ['Para quem']), select, selectError])],
+        opener: button,
+        onConfirm: async (texto) => {
+          const outcome = await post('/perguntas', { para: select.value, texto, versao: data.versao }, () => 'Pergunta enviada.');
+          if (!outcome.ok && outcome.field === 'para') {
+            selectError.textContent = outcome.error;
+            selectError.hidden = false;
+            select.setAttribute('aria-invalid', 'true');
+            select.focus();
+            return { ok: true }; // erro já mostrado no campo
+          }
+
+          return outcome;
+        },
+      });
+      button.addEventListener('click', ask.open);
+      section.append(el('div', { class: 'pf-detail-actions' }, [button, ask.dialog]));
+    }
+
+    return section;
+  }
+
+  /**
+   * Aprovar (confirmação), Reprovar (motivo; encerra ou volta a uma etapa anterior já aprovada) e Revisar (devolve ao
+   * solicitante, com motivo). Esc cancela e o foco volta ao botão. As regras são do servidor.
+   */
   function decisionActions(data) {
     const approve = el('button', { type: 'button', class: 'pf-button pf-button--confirm' }, ['Aprovar']);
     const reject = el('button', { type: 'button', class: 'pf-button pf-button--danger' }, ['Reprovar']);
-
-    async function send(decisao, motivo, button) {
-      status.clear();
-      button.disabled = true;
-      const { status: code, body: result } = await requestJson('POST', `/api/aprovacoes/${encodeURIComponent(id)}/decisao`, {
-        decisao,
-        ...(motivo === undefined ? {} : { motivo }),
-        versao: data.versao,
-      });
-      button.disabled = false;
-      if (code === 200) {
-        const notice =
-          result.situacao === 'aprovada'
-            ? 'Pedido aprovado. A alteração foi aplicada e registrada na auditoria.'
-            : result.situacao === 'reprovada'
-              ? 'Pedido reprovado. Nada foi alterado.'
-              : 'Sua aprovação foi registrada. O pedido ainda espera outra aprovação.';
-        // QA da A7: aprovada a criação de um usuário, diz se o e-mail de acesso já saiu (só "enviado" com a entrega confirmada)
-        reload(`${notice}${approvalAccessSuffix(result.emailAcesso)}`);
-        return { ok: true };
-      }
-
-      return { ok: false, code, error: result?.error ?? 'Não foi possível registrar a decisão. Tente novamente.' };
-    }
+    const giveBack = el('button', { type: 'button', class: 'pf-button' }, ['Revisar']);
+    const decided = (result) => {
+      const notice =
+        result.situacao === 'aprovada'
+          ? 'Pedido aprovado. A alteração foi aplicada e registrada na auditoria.'
+          : result.situacao === 'reprovada'
+            ? 'Pedido reprovado. Nada foi alterado.'
+            : result.situacao === 'devolvida'
+              ? 'Pedido devolvido para revisão. Nada foi alterado; quem gerou pode corrigir e enviar de novo.'
+              : result.etapaAtual !== null && result.etapaAtual < data.etapaAtual
+                ? `Pedido reprovado e devolvido para a etapa: ${result.etapas[result.etapaAtual].aprovador}.`
+                : 'Sua aprovação foi registrada. O pedido segue para a próxima etapa.';
+      // QA da A7: aprovada a criação de um usuário, diz se o e-mail de acesso já saiu (só "enviado" com a entrega confirmada)
+      return `${notice}${approvalAccessSuffix(result.emailAcesso)}`;
+    };
+    const send = (payload) => post('/decisao', { ...payload, versao: data.versao }, decided);
 
     // Aprovar: diálogo de confirmação.
     const confirmMessage = el('div', { class: 'pf-dialog-message' });
@@ -249,52 +428,70 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
     confirmNo.addEventListener('click', () => confirmDialog.close());
     confirmDialog.addEventListener('close', () => approve.focus());
     confirmYes.addEventListener('click', async () => {
-      const outcome = await send('aprovar', undefined, confirmYes);
+      confirmYes.disabled = true;
+      const outcome = await send({ decisao: 'aprovar' });
+      confirmYes.disabled = false;
       if (!outcome.ok) confirmMessage.replaceChildren(stateView('error', outcome.error));
     });
 
-    // Reprovar: motivo obrigatório (o servidor confere).
-    const reasonId = 'pf-reprovar-motivo';
-    const reason = el('textarea', { id: reasonId, name: 'motivo', rows: '3', maxlength: '500', 'aria-describedby': `${reasonId}-erro` });
-    const reasonError = el('p', { id: `${reasonId}-erro`, class: 'pf-field-error', hidden: '' });
-    const rejectYes = el('button', { type: 'button', class: 'pf-button pf-button--danger' }, ['Reprovar']);
-    const rejectNo = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
-    const rejectMessage = el('div', { class: 'pf-dialog-message' });
-    const rejectDialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-reprovar-titulo' }, [
-      el('h2', { id: 'pf-reprovar-titulo' }, ['Reprovar este pedido?']),
-      el('p', {}, ['Nada será alterado. Quem gerou o pedido vê o motivo.']),
-      el('div', { class: 'pf-field' }, [el('label', { for: reasonId }, ['Motivo da reprovação']), reason, reasonError]),
-      rejectMessage,
-      el('div', { class: 'pf-dialog-actions' }, [rejectNo, rejectYes]),
-    ]);
-    reject.addEventListener('click', () => {
-      rejectMessage.replaceChildren();
-      reasonError.hidden = true;
-      reason.removeAttribute('aria-invalid');
-      rejectDialog.showModal();
-      reason.focus();
+    // Reprovar: encerrar ou voltar para uma etapa anterior já aprovada (as aprovações dali em diante são desfeitas).
+    const backName = 'pf-reprovar-destino';
+    const earlier = data.voltarParaOpcoes; // o servidor diz para quais etapas dá para voltar
+    const radio = (value, label, checked) => {
+      const input = el('input', { type: 'radio', name: backName, id: `${backName}-${value}`, value, ...(checked ? { checked: '' } : {}) });
+      return el('div', { class: 'pf-picker-option' }, [input, el('label', { for: input.id }, [label])]);
+    };
+    const destination =
+      earlier.length > 0
+        ? [
+            el('fieldset', { class: 'pf-picker-results' }, [
+              el('legend', {}, ['O que fazer com o pedido']),
+              radio('encerrar', 'Encerrar (nada é alterado)', true),
+              ...earlier.map(({ indice, aprovador }) =>
+                radio(String(indice), `Voltar para: ${aprovador} (as aprovações dali em diante são desfeitas)`),
+              ),
+            ]),
+          ]
+        : [];
+    const rejection = textDialog({
+      id: 'pf-reprovar-motivo',
+      title: 'Reprovar este pedido?',
+      text: 'Quem gerou o pedido (e quem decide a etapa, se voltar) vê o motivo.',
+      label: 'Motivo da reprovação',
+      maxlength: 500,
+      confirm: 'Reprovar',
+      confirmClass: 'pf-button--danger',
+      extra: destination,
+      opener: reject,
+      onConfirm: (motivo) => {
+        const chosen = destination[0]?.querySelector(`input[name="${backName}"]:checked`)?.value ?? 'encerrar';
+        return send({ decisao: 'reprovar', motivo, ...(chosen === 'encerrar' ? {} : { voltarPara: Number(chosen) }) });
+      },
     });
-    rejectNo.addEventListener('click', () => rejectDialog.close());
-    rejectDialog.addEventListener('close', () => reject.focus());
-    reason.addEventListener('input', () => {
-      reasonError.hidden = true;
-      reason.removeAttribute('aria-invalid');
-    });
-    rejectYes.addEventListener('click', async () => {
-      rejectMessage.replaceChildren();
-      const outcome = await send('reprovar', reason.value, rejectYes);
-      if (outcome.ok) return;
-      if (outcome.code === 400) {
-        reasonError.textContent = outcome.error;
-        reasonError.hidden = false;
-        reason.setAttribute('aria-invalid', 'true');
-        reason.focus();
-      } else {
-        rejectMessage.replaceChildren(stateView('error', outcome.error));
-      }
-    });
+    reject.addEventListener('click', rejection.open);
 
-    return el('div', { class: 'pf-detail-actions pf-approval-actions' }, [approve, reject, confirmDialog, rejectDialog]);
+    // Revisar: devolve ao solicitante (encerra; o registro fica livre para corrigir e enviar de novo).
+    const review = textDialog({
+      id: 'pf-revisar-motivo',
+      title: 'Devolver para revisão?',
+      text: 'O pedido volta para quem gerou, com o motivo. Nada é alterado; a pessoa corrige e envia de novo (um pedido novo).',
+      label: 'O que precisa ser revisto',
+      maxlength: 500,
+      confirm: 'Devolver para revisão',
+      confirmClass: 'pf-button--confirm',
+      opener: giveBack,
+      onConfirm: (motivo) => send({ decisao: 'revisar', motivo }),
+    });
+    giveBack.addEventListener('click', review.open);
+
+    return el('div', { class: 'pf-detail-actions pf-approval-actions' }, [
+      approve,
+      reject,
+      giveBack,
+      confirmDialog,
+      rejection.dialog,
+      review.dialog,
+    ]);
   }
 
   load();

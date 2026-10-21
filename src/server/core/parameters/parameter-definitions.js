@@ -13,6 +13,12 @@ const KEY = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9-]*)+$/;
  * 1.1.1.1 coordenador), [PROPOSTA].
  */
 export const ORG_CHART_CUT_LEVEL = 'organograma.nivel-corte';
+/**
+ * 1.1-C4.1 (9.1 "prazo por etapa"; X-3): os valores dos prazos não estão na v2.4. [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] do Bruno
+ * (21/10), para o Tadeu confirmar em 09/11: 2 dias úteis por etapa, configurável. Passado o prazo, "Prazo vencido"; o
+ * escalonamento ao nível acima entra na parte 4 da C4.
+ */
+export const CENTRAL_DEADLINE_DAYS = 'central.prazo-dias-uteis';
 export const PARAMETER_CATALOG = Object.freeze([
   Object.freeze({
     key: ORG_CHART_CUT_LEVEL,
@@ -22,6 +28,15 @@ export const PARAMETER_CATALOG = Object.freeze([
     initialValue: 4,
     min: 1,
     max: 10,
+  }),
+  Object.freeze({
+    key: CENTRAL_DEADLINE_DAYS,
+    label: 'Central — prazo de decisão por etapa (dias úteis)',
+    type: 'integer',
+    origin: '9.1 (prazo por etapa); valor 2 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] do Bruno, 21/10, a confirmar com o Tadeu (X-3)',
+    initialValue: 2,
+    min: 1,
+    max: 30,
   }),
 ]);
 

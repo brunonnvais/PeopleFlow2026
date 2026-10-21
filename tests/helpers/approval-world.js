@@ -18,9 +18,14 @@ import { createUserAdminService, userAdminExecutor } from '../../src/server/core
 const loginOfKey = Object.fromEntries(Object.entries(USERS).map(([key, user]) => [user.id, `${key}.ficticio`]));
 
 /**
- * @param {{ now?: () => Date }} [options] now: relógio das regras de senha (b5), para testar validade e expiração.
+ * @param {{ now?: () => Date, approvalClock?: () => Date, deadlineDays?: () => Promise<number|null> }} [options] now: relógio das
+ *   regras de senha (b5), para testar validade e expiração. approvalClock e deadlineDays: relógio e prazo da fila (1.1-C4.1).
  */
-export async function createApprovalWorld({ now = () => new Date('2026-10-15T12:00:00.000Z') } = {}) {
+export async function createApprovalWorld({
+  now = () => new Date('2026-10-15T12:00:00.000Z'),
+  approvalClock = undefined,
+  deadlineDays = undefined,
+} = {}) {
   const world = await createAccessWorld();
   const approvalStore = world.track(createMemoryApprovalStore());
   const managerStore = world.track(createMemoryCostCenterManagerStore());
@@ -38,6 +43,8 @@ export async function createApprovalWorld({ now = () => new Date('2026-10-15T12:
     audit: world.audit,
     transaction: world.transaction,
     newId: sequentialIds('pedido'),
+    ...(approvalClock ? { clock: approvalClock } : {}),
+    ...(deadlineDays ? { deadlineDays } : {}),
   });
   const gate = createApprovalQueueGate({ approvals });
   const deps = { authorizer: world.authorizer, gate, audit: world.audit, transaction: world.transaction };

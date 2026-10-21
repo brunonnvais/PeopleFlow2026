@@ -1261,6 +1261,7 @@ body[data-layout='login'] .pf-main {
 }
 
 .pf-approval-steps,
+.pf-approval-events,
 .pf-members {
   display: grid;
   gap: 0.5rem;
@@ -1890,4 +1891,58 @@ button.pf-org-box[data-nivel]:hover {
 
 .pf-org-page > .pf-block {
   margin-top: 2rem;
+}
+
+/* 1.1-C4.1 (9.1): situação na Central — marcador colorido + o texto (a cor nunca vem sozinha; o texto segue branco). */
+.pf-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  white-space: nowrap;
+}
+.pf-status::before {
+  content: '';
+  flex: none;
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 50%;
+  background: var(--pf-status-tone, var(--pf-cancel-border));
+}
+.pf-status--pendente {
+  --pf-status-tone: var(--pf-primary);
+}
+.pf-status--visto,
+.pf-status--vista {
+  --pf-status-tone: var(--pf-accent-text);
+}
+.pf-status--aprovada {
+  --pf-status-tone: var(--pf-positive);
+}
+.pf-status--devolvida {
+  --pf-status-tone: var(--pf-warning);
+}
+.pf-status--reprovada,
+.pf-status--vencido {
+  --pf-status-tone: var(--pf-danger-text);
+}
+.pf-status--aguardando,
+.pf-status--nao-decidida {
+  --pf-status-tone: var(--pf-cancel-border);
+}
+
+/* 1.1-C4.1: perguntas e respostas do pedido (texto livre: mantém as quebras de linha e quebra palavras longas). */
+.pf-approval-questions {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: grid;
+  gap: 1rem;
+}
+.pf-approval-questions > li {
+  border-left: 3px solid var(--pf-shell-border);
+  padding-left: 0.75rem;
+}
+.pf-approval-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
