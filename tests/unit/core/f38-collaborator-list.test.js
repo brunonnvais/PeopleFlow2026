@@ -63,6 +63,7 @@ const COLUMN_KEYS = [
   'cpf',
   'admissao',
   'funcao',
+  'nivel', // W-6
   'centrocusto',
   'departamento',
   'turno',
@@ -70,7 +71,7 @@ const COLUMN_KEYS = [
   'unidade',
   'situacao',
 ];
-const CSV_HEADER = 'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Regime;Unidade;Situação';
+const CSV_HEADER = 'Nome;Matrícula;Empresa;CPF;Admissão;Função;Nível;Centro de custo;Departamento;Turno;Regime;Unidade;Situação'; // W-6
 
 test('F38-TC-030 ADMIN, RH, DP, DIRETORIA (P-85) e GESTOR DE ÁREA (P-86) veem a lista; GESTOR só a da equipe (1.1-A1, Q-T2)', async () => {
   const { world, service } = await setup();
@@ -112,6 +113,7 @@ test('F38-TC-031 resposta: colunas do catálogo, linhas só com colunas visívei
     cpf: '000.000.002-72', // RH vê o CPF (P-83)
     admissao: '2024-03-01',
     funcao: '=HIPERLINK("x")',
+    nivel: 'Sem nível', // W-6
     centrocusto: 'FIC.01.001',
     departamento: 'Armazenagem',
     turno: '1º turno',
@@ -179,7 +181,7 @@ test('F38-TC-032 exportação: RH e DP (T-13, Tadeu 19/10); CSV com as colunas v
   const exported = await service.exportCsv(world.identity('dp'), params('direcao=desc'), { now: new Date('2026-10-08T12:00:00Z') });
   assert.equal(exported.fileName, 'peopleflow-colaboradores-2026-10-08.csv');
   assert.equal(exported.total, 3);
-  const rest = 'FIC.01.001;Armazenagem;1º turno;CLT';
+  const rest = 'Sem nível;FIC.01.001;Armazenagem;1º turno;CLT'; // W-6: o nível vem depois da função
   assert.equal(
     await collect(exported.chunks),
     [
@@ -261,4 +263,18 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
   await world.store.saveUser({ id: 'u-dp', active: false, profileIds: [world.profileIds.get('DP')] });
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('dp')), []);
   assert.deepEqual(await world.authorizer.permissionsOf({ userId: 'nao-existe' }), []);
+});
+
+test('W-6-TC-001 (Bruno, 21/10) coluna "Nível": busca e filtro pelo texto da tela ("Sem nível" quando vazio) e no CSV', async () => {
+  const { world, service, store } = await setup();
+  const rh = world.identity('rh');
+  const person = (await store.list()).find((item) => item.registration === 'T-00001');
+  await store.update({ ...person, level: 'Pleno', version: person.version + 1 }, 'k1', person.version);
+  const searched = await service.list(rh, new URLSearchParams({ busca: 'pleno' }));
+  assert.deepEqual(
+    searched.rows.map((row) => [row.matricula, row.nivel]),
+    [['T-00001', 'Pleno']],
+  );
+  const filtered = await service.list(rh, new URLSearchParams({ 'filtro.nivel': 'sem nível' }));
+  assert.equal(filtered.total, 2);
 });

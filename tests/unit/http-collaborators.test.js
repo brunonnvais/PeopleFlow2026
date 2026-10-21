@@ -52,6 +52,7 @@ test('F38-TC-042 ADMIN, RH e DP → 200 no contrato pt-BR; podeExportar só para
         cpf: key === 'admin' ? '***.000.003-**' : '000.000.003-53',
         admissao: '2024-03-01',
         funcao: 'Função',
+        nivel: 'Sem nível', // W-6
         centrocusto: '01.002.002.004',
         departamento: 'Armazenagem',
         turno: '1º turno',
@@ -70,7 +71,8 @@ test('F38-TC-042 ADMIN, RH e DP → 200 no contrato pt-BR; podeExportar só para
       });
       const cpf = body.colunas.find((column) => column.chave === 'cpf');
       assert.deepEqual([cpf.classificavel, cpf.filtro, cpf.pesquisavel], [key !== 'admin', key !== 'admin', false], key);
-      assert.deepEqual(body.colunas[11].opcoes, [
+      assert.deepEqual(body.colunas[12].opcoes, [
+        // W-6: a coluna Nível entrou antes
         { valor: 'ativo', rotulo: 'Ativo' },
         { valor: 'afastado', rotulo: 'Afastado' },
         { valor: 'desligado', rotulo: 'Desligado' },
@@ -119,9 +121,9 @@ test('F38-TC-044 CSV: RH e DP (T-13); anexo UTF-8 com BOM, sem cache; log sem os
     assert.equal(
       await full.text(),
       [
-        'Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Regime;Unidade;Situação',
-        'Pessoa Fictícia 001;T-001;FIC-01;000.000.001-91;01/03/2024;Função;01.002.002.004;Armazenagem;1º turno;CLT;Unidade A;Ativo',
-        'Pessoa Fictícia 003;T-003;FIC-01;000.000.003-53;01/03/2024;Função;01.002.002.004;Armazenagem;1º turno;CLT;Unidade A;Ativo',
+        'Nome;Matrícula;Empresa;CPF;Admissão;Função;Nível;Centro de custo;Departamento;Turno;Regime;Unidade;Situação', // W-6
+        'Pessoa Fictícia 001;T-001;FIC-01;000.000.001-91;01/03/2024;Função;Sem nível;01.002.002.004;Armazenagem;1º turno;CLT;Unidade A;Ativo',
+        'Pessoa Fictícia 003;T-003;FIC-01;000.000.003-53;01/03/2024;Função;Sem nível;01.002.002.004;Armazenagem;1º turno;CLT;Unidade A;Ativo',
         '',
       ].join('\r\n'),
     );

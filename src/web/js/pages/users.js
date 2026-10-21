@@ -6,6 +6,7 @@ import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { createGrid } from '../components/grid.js';
 import { requestJson } from '../api.js';
+import { resendNotice } from '../access-email-notice.js';
 
 const SENT = 'Enviado para aprovação. O usuário só muda depois de aprovado (acompanhe em "Aprovações").';
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
@@ -249,12 +250,7 @@ export function userDetailPage(id, { navigate, takeFlash }) {
       confirm.disabled = false;
       if (code === 200) {
         // QA da A7: "enviado" só com a entrega confirmada pelo servidor
-        const notice =
-          {
-            enviado: `E-mail de acesso enviado para ${data.email}. A senha provisória nova vale 24 horas.`,
-            'caixa-de-saida': `E-mail de acesso gravado na caixa de saída de teste (Ferramentas de teste). A senha provisória nova vale 24 horas.`,
-          }[result?.email] ?? 'E-mail de acesso na fila de envio. Acompanhe em Usuários › E-mails de acesso.';
-        reload(notice);
+        reload(resendNotice(result?.email, data.email));
         return;
       }
 

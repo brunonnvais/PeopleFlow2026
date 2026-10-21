@@ -152,7 +152,7 @@ test.describe('lista de colaboradores (DP)', () => {
     expect(download.suggestedFilename()).toMatch(/^peopleflow-colaboradores-\d{4}-\d{2}-\d{2}\.csv$/);
     const text = await readFile(await download.path(), 'utf8');
     expect(text.split('\r\n')).toEqual([
-      '﻿Nome;Matrícula;Empresa;CPF;Admissão;Função;Centro de custo;Departamento;Turno;Regime;Unidade;Situação',
+      '﻿Nome;Matrícula;Empresa;CPF;Admissão;Função;Nível;Centro de custo;Departamento;Turno;Regime;Unidade;Situação', // W-6
       expect.stringMatching(/^Pessoa Fictícia 009;F-0009;FIC-02;000\.000\.009-/), // o DP vê o CPF (P-83)
       expect.stringMatching(/^Pessoa Fictícia 018;F-0018;FIC-02;/),
       expect.stringMatching(/^Pessoa Fictícia 027;F-0027;FIC-02;/),
@@ -235,7 +235,7 @@ test.describe('painel de filtros em telas largas', () => {
       const heights = await page.$$eval('.pf-grid-filters input:not([type="checkbox"])', (inputs) =>
         inputs.map((input) => Math.round(input.getBoundingClientRect().height)),
       );
-      expect(heights.length).toBe(11); // 9 campos de texto (com o CPF, que o DP vê; o regime virou lista) + admissão de/até
+      expect(heights.length).toBe(12); // 10 campos de texto (com o CPF, que o DP vê, e o Nível, W-6; o regime virou lista) + admissão de/até
       expect(new Set(heights)).toEqual(new Set([44]));
     });
   }

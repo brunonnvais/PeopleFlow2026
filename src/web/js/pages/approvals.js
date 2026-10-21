@@ -6,6 +6,7 @@ import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { createGrid } from '../components/grid.js';
 import { requestJson } from '../api.js';
+import { approvalAccessSuffix } from '../access-email-notice.js';
 
 const LISTS = Object.freeze({
   decidir: { path: '/aprovacoes', label: 'Para eu decidir', empty: 'Nenhum pedido esperando a sua decisão.' },
@@ -223,12 +224,7 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
               ? 'Pedido reprovado. Nada foi alterado.'
               : 'Sua aprovação foi registrada. O pedido ainda espera outra aprovação.';
         // QA da A7: aprovada a criação de um usuário, diz se o e-mail de acesso já saiu (só "enviado" com a entrega confirmada)
-        const access = {
-          enviado: ' E-mail de acesso enviado.',
-          fila: ' E-mail de acesso na fila de envio. Acompanhe em Usuários › E-mails de acesso.',
-          'caixa-de-saida': ' E-mail de acesso gravado na caixa de saída de teste (Ferramentas de teste).',
-        }[result.emailAcesso];
-        reload(access ? `${notice}${access}` : notice);
+        reload(`${notice}${approvalAccessSuffix(result.emailAcesso)}`);
         return { ok: true };
       }
 

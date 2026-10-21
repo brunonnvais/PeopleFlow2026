@@ -233,3 +233,27 @@ test('A7-TC-054 MySQL (revisão): o reenvio substitui o e-mail de acesso antigo 
   assert.equal(received.length, 1);
   assert.match(bodyOf(received[0].data), /A senha provisória anterior deixou de valer/);
 });
+
+test('V-8-TC-050 MySQL (item 8 do QA da C1 + C2): SMTP fictício fora do ar — aprovar a criação e reenviar o acesso respondem "fila" (a tela diz "na fila de envio"), nunca "enviado"', async () => {
+  const email = 'smtp.fila@empresa-ficticia.com.br';
+  const offline = await offlineServer();
+  try {
+    const decided = await createApproved(email, offline.base);
+    assert.equal(decided.emailAcesso, 'fila');
+    const [{ id }] = (await (await callAt(offline.base, 'admin.ficticio', 'GET', '/api/usuarios?busca=smtp.fila')).json()).itens;
+    const resent = await callAt(offline.base, 'admin.ficticio', 'POST', `/api/usuarios/${id}/reenviar-acesso`);
+    assert.equal(resent.status, 200);
+    assert.equal((await resent.json()).email, 'fila');
+  } finally {
+    await offline.close();
+  }
+
+  const rows = await query('SELECT `kind`, `status` FROM `email_outbox` WHERE `to_address` = ? ORDER BY `seq`', email);
+  assert.deepEqual(
+    rows.map((row) => [row.kind, row.status]),
+    [
+      ['acesso', 'superseded'],
+      ['reenvio-acesso', 'pending'],
+    ],
+  );
+});

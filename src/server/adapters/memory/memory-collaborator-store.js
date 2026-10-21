@@ -6,6 +6,9 @@ import { countMatching, pageOf } from '../../core/grid/in-memory.js';
 import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
 import { caseInsensitiveKey } from '../../core/shared/values.js';
 
+/** W-6: como a visão collaborators_list — o nível com o texto da tela ("Sem nível" quando vazio). */
+const listed = (record) => ({ ...record, levelLabel: record.level ?? 'Sem nível' });
+
 export function createMemoryCollaboratorStore() {
   const byId = new Map();
   const idByKey = new Map();
@@ -29,14 +32,14 @@ export function createMemoryCollaboratorStore() {
 
     /** F38: página da listagem (só o id e os campos pedidos) e total, com busca, filtros e ordem do grid. */
     async queryPage(query) {
-      const records = [...byId.values()].map((entry) => entry.record);
+      const records = [...byId.values()].map((entry) => listed(entry.record));
       return { total: countMatching(records, query), rows: pageOf(records, query).map(copy) };
     },
 
     /** F38: total que atende à busca e aos filtros (a exportação confere o limite antes de gerar). */
     async countMatching(query) {
       return countMatching(
-        [...byId.values()].map((entry) => entry.record),
+        [...byId.values()].map((entry) => listed(entry.record)),
         query,
       );
     },

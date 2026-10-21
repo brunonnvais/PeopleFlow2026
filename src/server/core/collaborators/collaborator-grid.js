@@ -19,6 +19,8 @@ export const COLLABORATOR_GRID = defineGrid({
     { key: 'cpf', label: 'CPF', type: 'text', field: 'cpf', filter: true, digitsOnly: true, nowrap: true },
     { key: 'admissao', label: 'Admissão', type: 'date', field: 'admissionDate', filter: true },
     { key: 'funcao', label: 'Função', type: 'text', field: 'jobFunction', filter: true, searchable: true },
+    // W-6 (Bruno, 21/10): nível do colaborador (1.1-C2) — texto da tela, "Sem nível" quando vazio (busca, filtro e CSV)
+    { key: 'nivel', label: 'Nível', type: 'text', field: 'levelLabel', filter: true, searchable: true, nowrap: true },
     { key: 'centrocusto', label: 'Centro de custo', type: 'text', field: 'costCenter', filter: true, searchable: true },
     { key: 'departamento', label: 'Departamento', type: 'text', field: 'department', filter: true, searchable: true },
     { key: 'turno', label: 'Turno', type: 'text', field: 'shift', filter: true, searchable: true },

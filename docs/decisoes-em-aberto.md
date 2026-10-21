@@ -427,4 +427,13 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | W-3 | **Filtro do organograma abre em "Posição ocupada"** | [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] |
 | W-4 | **Horas da C2 revistas** de 1,5 – 2,9 h para **2,9 – 5,9 h**: o campo Nível do colaborador não existia (Q-T5) | Registro |
 | W-5 | **Colaboradores gravados antes da C2 ficam sem nível** até alguém editar (o reenvio da planilha não preenche, para não virar "dados diferentes"). Só afeta o banco de desenvolvimento: a homologação nasce vazia e a carga já entra com o nível | [DECISÃO TÉCNICA] (revisão da C1 + C2) |
-| W-6 | **Sem coluna Nível na lista de colaboradores e no CSV** nesta entrega (fora da T-14, que é do organograma) | Pergunta para o Bruno (sem trava) |
+| W-6 | **Sem coluna Nível na lista de colaboradores e no CSV** nesta entrega (fora da T-14, que é do organograma) | **Decidida (Bruno, 21/10): sim** — coluna Nível na lista de colaboradores, com busca, filtro e CSV. Primeiro commit da C4 |
+
+## X. Entrega 1.1-C4 (21/10/2026) — Central, matriz, emenda e procuração
+
+| # | Registro | Situação |
+|---|---|---|
+| X-1 | **Levantamento** do que D40, D49, D50 (e P-78, D29, P-79) travam: plano `docs/planos/1.1-c4-central-emenda-procuracao.md`, seção 1 | Registro (21/10) |
+| Q-C4-1 | Na emenda, quem é o **"diretor"** da cadeia gestor → RH → diretor? | **[EM ABERTO]** — Bruno / Tadeu |
+| Q-C4-2 | P-123 × v2.4 (campos do tipo de efeito [PROPOSTA] na v2.4; decididos depois): registrar como divergência resolvida? | **[DIVERGÊNCIA DOCUMENTAL]** a confirmar — Bruno |
+| Q-C4-3 | "Questionar" na Central com **anexo** já na 1.1, ou só texto? | **[EM ABERTO]** — Bruno |

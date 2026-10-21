@@ -14,6 +14,7 @@ const gridSql = createGridSql({
     registration: 'registration',
     admissionDate: 'admission_date',
     jobFunction: 'job_function',
+    levelLabel: 'level_label', // W-6: visão collaborators_list ("Sem nível" quando vazio)
     employmentType: 'regime_name',
     costCenter: 'cost_center',
     department: 'department',
