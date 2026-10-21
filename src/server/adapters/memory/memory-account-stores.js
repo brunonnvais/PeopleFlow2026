@@ -83,6 +83,9 @@ export function createMemoryOutbox({ clock = () => new Date(), newId = randomUUI
 
       return count;
     },
+    async latestStatus(to) {
+      return [...messages.values()].reverse().find((message) => message.to === to)?.status ?? null;
+    },
     async supersede(to, kinds) {
       for (const message of messages.values()) {
         if (message.to === to && kinds.includes(message.kind))

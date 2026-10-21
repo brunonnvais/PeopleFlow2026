@@ -225,7 +225,7 @@ test('A8-TC-001 reenviar o e-mail de acesso: só o ADMIN; senha provisória nova
       const resent = await send('POST', `/api/usuarios/${id}/reenviar-acesso`, 'admin');
       assert.equal(resent.status, 200);
       const body = await resent.json();
-      assert.equal(body.enviado, true);
+      assert.equal(body.email, 'caixa-de-saida'); // QA da A7: sem SMTP, o e-mail fica na caixa de saída de teste
       assert.ok(!JSON.stringify(body).includes('Senha'));
       const outbox = (await (await get('/api/dev/caixa-de-saida', 'admin')).json()).itens;
       const mail = outbox.find((item) => item.para === user.email && item.tipo === 'reenvio-acesso');

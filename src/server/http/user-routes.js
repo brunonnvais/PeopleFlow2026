@@ -37,7 +37,7 @@ const toApiColumn = (column) => ({
  *           devTools?: { outbox: { list(): Promise<object[]> }, getOffsetDays(): number, setOffsetDays(days: number): void }|null }} deps
  *   devTools: só em desenvolvimento/teste; nos demais ambientes as rotas /api/dev/* não existem (404).
  */
-export function createUserRoutes({ userService, authorizer, logger, devTools = null, emailStatus = null }) {
+export function createUserRoutes({ userService, authorizer, logger, devTools = null, emailStatus = null, accessEmailStatus = null }) {
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
     if (error instanceof UnsupportedMediaError) {
@@ -133,7 +133,9 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
       para: id,
       correlationId: response.locals.correlationId,
     });
-    sendJson(response, 200, { enviado: true, validade: result.expiresAt }); // nunca a senha
+    // QA da A7: 'enviado' só com a entrega confirmada; 'fila' = ainda não saiu; 'caixa-de-saida' = dev/teste sem SMTP
+    const email = accessEmailStatus ? await accessEmailStatus(result.login) : 'caixa-de-saida';
+    sendJson(response, 200, { email, validade: result.expiresAt }); // nunca a senha
   }
 
   async function create(request, response, identity) {

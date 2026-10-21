@@ -222,7 +222,13 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
             : result.situacao === 'reprovada'
               ? 'Pedido reprovado. Nada foi alterado.'
               : 'Sua aprovação foi registrada. O pedido ainda espera outra aprovação.';
-        reload(notice);
+        // QA da A7: aprovada a criação de um usuário, diz se o e-mail de acesso já saiu (só "enviado" com a entrega confirmada)
+        const access = {
+          enviado: ' E-mail de acesso enviado.',
+          fila: ' E-mail de acesso na fila de envio. Acompanhe em Usuários › E-mails de acesso.',
+          'caixa-de-saida': ' E-mail de acesso gravado na caixa de saída de teste (Ferramentas de teste).',
+        }[result.emailAcesso];
+        reload(access ? `${notice}${access}` : notice);
         return { ok: true };
       }
 

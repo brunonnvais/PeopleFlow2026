@@ -416,3 +416,13 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | V-5 | **Texto do e-mail no banco enquanto pendente:** a senha provisória e o link ficam na caixa de saída só até a entrega (segundos, ou até 15 min com as tentativas) e aparecem em cópias de segurança e logs binários desse intervalo; entregue, esgotado ou substituído, o texto é apagado | [DECISÃO TÉCNICA DE SEGURANÇA] — risco aceito, registrado na revisão |
 | V-6 | **Certificado do SMTP do TI emitido pela autoridade interna da empresa:** confiar com `NODE_EXTRA_CA_CERTS=<arquivo da raiz interna>` no ambiente do PM2; **nunca** desligar a conferência do certificado | [DECISÃO TÉCNICA DE SEGURANÇA] |
 | V-7 | **E se o TI só tiver um relay SMTP sem cifra (porta 25, rede interna)?** Hoje a homologação recusa `PF_SMTP_SECURITY=none` | **[EM ABERTO] — perguntar ao TI junto com a T7** (se for o caso, decidir com o Bruno; não é só configuração) |
+| V-8 | **QA da A7 (Bruno, 21/10):** a tela só diz "enviado" com a entrega do e-mail de acesso confirmada; se ainda não saiu, "E-mail de acesso na fila de envio. Acompanhe em Usuários › E-mails de acesso." (aprovação da criação e reenvio; tentativa imediata de até 5 s) | Primeiro commit da C1 + C2 |
+
+## W. Entrega 1.1-C1 + C2 (21/10/2026) — organograma: quadro e Função – Nível
+
+| # | Registro | Situação |
+|---|---|---|
+| W-1 | **C2-a:** alterar o Nível do colaborador segue o fluxo da Função (gestor do centro de custo e DP aprovam, A2) | **Decisão do Bruno (21/10)** |
+| W-2 | **C2-b:** na carga, o Nível vem do sufixo da função (regra da M-02); uma coluna "nível", se existir, vale no lugar; a função fica como veio | **Decisão do Bruno (21/10)** |
+| W-3 | **Filtro do organograma abre em "Posição ocupada"** | [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] |
+| W-4 | **Horas da C2 revistas** de 1,5 – 2,9 h para **2,9 – 5,9 h**: o campo Nível do colaborador não existia (Q-T5) | Registro |

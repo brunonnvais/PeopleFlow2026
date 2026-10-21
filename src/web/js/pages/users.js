@@ -248,7 +248,13 @@ export function userDetailPage(id, { navigate, takeFlash }) {
       const { status: code, body: result } = await requestJson('POST', `/api/usuarios/${encodeURIComponent(id)}/reenviar-acesso`);
       confirm.disabled = false;
       if (code === 200) {
-        reload(`E-mail de acesso reenviado para ${data.email}. A senha provisória nova vale 24 horas.`);
+        // QA da A7: "enviado" só com a entrega confirmada pelo servidor
+        const notice =
+          {
+            enviado: `E-mail de acesso enviado para ${data.email}. A senha provisória nova vale 24 horas.`,
+            'caixa-de-saida': `E-mail de acesso gravado na caixa de saída de teste (Ferramentas de teste). A senha provisória nova vale 24 horas.`,
+          }[result?.email] ?? 'E-mail de acesso na fila de envio. Acompanhe em Usuários › E-mails de acesso.';
+        reload(notice);
         return;
       }
 

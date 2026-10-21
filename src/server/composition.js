@@ -226,6 +226,18 @@ export function composeApp({ prisma, logger, config }) {
   const emailDelivery = smtp
     ? createEmailDelivery({ outbox: outboxStore, transport: createSmtpTransport(smtp), from: smtp.from, logger })
     : null;
+  /**
+   * QA da A7: depois de criar (aprovação) ou reenviar o acesso, a tela diz "enviado" só com a entrega confirmada. Com SMTP,
+   * tenta entregar já (até 5 s) e lê a situação do último e-mail da pessoa: 'enviado' | 'fila'. Sem SMTP (desenvolvimento e
+   * teste), o e-mail fica na caixa de saída de teste: 'caixa-de-saida'.
+   */
+  const accessEmailStatus = outboxStore
+    ? async (to) => {
+        if (!emailDelivery) return 'caixa-de-saida';
+        await Promise.race([emailDelivery.deliverDue().catch(() => null), new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
+        return (await outboxStore.latestStatus(to)) === 'sent' ? 'enviado' : 'fila';
+      }
+    : null;
   const outbox = outboxStore
     ? {
         async send(message) {
@@ -447,6 +459,7 @@ export function composeApp({ prisma, logger, config }) {
       createEsocialRoutes({ checkService: esocialCheck, authorizer, logger }),
       createApprovalRoutes({
         approvals,
+        accessEmailStatus, // QA da A7: aprovar a criação de usuário diz se o e-mail já saiu
         restrictedAccess,
         salaryAccess,
         listService: createApprovalListService({ approvals }),
@@ -459,6 +472,7 @@ export function composeApp({ prisma, logger, config }) {
         authorizer,
         logger,
         emailStatus: emailDelivery ? () => outboxStore.recent(50) : null, // 1.1-A7 (A7-6): sem o texto
+        accessEmailStatus, // QA da A7: aviso "enviado" × "na fila de envio"
         devTools: devMode
           ? {
               outbox,

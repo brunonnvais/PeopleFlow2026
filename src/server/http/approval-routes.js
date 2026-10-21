@@ -68,6 +68,7 @@ export function createApprovalRoutes({
   logger,
   restrictedAccess = NO_ACCESS_LOG,
   salaryAccess = createSalaryAccess({ authorizer }),
+  accessEmailStatus = null,
 }) {
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
@@ -235,7 +236,18 @@ export function createApprovalRoutes({
       requestId: id,
       correlationId: response.locals.correlationId,
     });
-    sendJson(response, 200, await detailBody(identity, id));
+    const detail = await detailBody(identity, id);
+    // QA da A7: aprovada a criação de um usuário, a tela diz se o e-mail de acesso já saiu ou está na fila de envio.
+    const { request: decided } = await approvals.get(identity, id);
+    const email =
+      accessEmailStatus &&
+      decided.module === 'users' &&
+      decided.operation === 'create' &&
+      decided.status === 'approved' &&
+      decided.after?.login
+        ? await accessEmailStatus(decided.after.login)
+        : null;
+    sendJson(response, 200, { ...detail, ...(email ? { emailAcesso: email } : {}) });
   }
 
   async function managerList(request, response, identity) {

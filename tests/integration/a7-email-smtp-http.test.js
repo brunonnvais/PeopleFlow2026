@@ -22,6 +22,7 @@ let base;
 let app;
 let sink;
 const password = `Senha-${randomBytes(12).toString('base64url')}`;
+const jwtSecret = randomBytes(32).toString('hex');
 const cookies = new Map();
 
 before(async () => {
@@ -60,16 +61,13 @@ const cookieOf = async (login) => {
 
   return cookies.get(login);
 };
-const call = async (login, method, path, body) =>
-  fetch(`${base}${path}`, {
+const callAt = async (at, login, method, path, body) =>
+  fetch(`${at}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', origin: base, cookie: await cookieOf(login) },
+    headers: { 'content-type': 'application/json', origin: at, cookie: await cookieOf(login) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-const decide = async (login, id) => {
-  const { versao } = await (await call(login, 'GET', `/api/aprovacoes/${id}`)).json();
-  return call(login, 'POST', `/api/aprovacoes/${id}/decisao`, { decisao: 'aprovar', versao });
-};
+const call = (login, method, path, body) => callAt(base, login, method, path, body);
 
 /** Composição com o SMTP apontando para a porta dada (o servidor fictício, ou uma porta fechada = SMTP fora do ar). */
 function composeAt(port) {
@@ -79,7 +77,7 @@ function composeAt(port) {
     config: {
       environment: 'test',
       trustProxy: 'loopback',
-      auth: { jwtSecret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10, publicOrigin: null },
+      auth: { jwtSecret, sessionMinutes: 30, maxSessionHours: 10, publicOrigin: null },
       smtp: {
         host: '127.0.0.1',
         port,
@@ -92,6 +90,18 @@ function composeAt(port) {
   });
 }
 
+/** Servidor HTTP da composição com o SMTP fora do ar (mesmo banco, mesmo segredo de sessão). */
+async function offlineServer() {
+  const offlineApp = composeAt(await freePortClosed());
+  const httpServer = createServer(offlineApp);
+  await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+  return {
+    app: offlineApp,
+    base: `http://127.0.0.1:${httpServer.address().port}`,
+    close: () => new Promise((resolve) => httpServer.close(resolve)),
+  };
+}
+
 async function freePortClosed() {
   const probe = createTcpServer();
   await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
@@ -100,11 +110,19 @@ async function freePortClosed() {
   return port;
 }
 
-async function createApproved(email) {
+/** Cria pelo servidor principal e aprova no servidor indicado; devolve o corpo da aprovação (com emailAcesso). */
+async function createApproved(email, approveAt = base) {
   const groups = (await (await call('admin.ficticio', 'GET', '/api/usuarios/grupos')).json()).itens;
   const sent = await call('admin.ficticio', 'POST', '/api/usuarios', { email, grupos: [groups.find((group) => group.codigo === 'DP').id] });
   assert.equal(sent.status, 202);
-  assert.equal((await decide('diretoria.ficticio', (await sent.json()).aprovacao)).status, 200);
+  const { aprovacao } = await sent.json();
+  const { versao } = await (await callAt(approveAt, 'diretoria.ficticio', 'GET', `/api/aprovacoes/${aprovacao}`)).json();
+  const decided = await callAt(approveAt, 'diretoria.ficticio', 'POST', `/api/aprovacoes/${aprovacao}/decisao`, {
+    decisao: 'aprovar',
+    versao,
+  });
+  assert.equal(decided.status, 200);
+  return decided.json();
 }
 
 const rowOf = async (email) =>
@@ -112,9 +130,8 @@ const rowOf = async (email) =>
 
 test('A7-TC-050 MySQL + SMTP fictício: usuário aprovado → e-mail entregue pelo SMTP com a senha provisória; o texto sai do banco; quadro do ADMIN sem o texto', async () => {
   const email = 'smtp.entregue@empresa-ficticia.com.br';
-  await createApproved(email);
-  assert.equal((await rowOf(email)).status, 'pending'); // gravado na transação da aprovação
-  await app.locals.emailDelivery.deliverDue();
+  const decided = await createApproved(email);
+  assert.equal(decided.emailAcesso, 'enviado'); // QA da A7: a aprovação tenta entregar já e só diz "enviado" com a entrega confirmada
   const delivered = sink.messages.find((message) => message.to.some((to) => to.includes(email)));
   assert.ok(delivered, 'o servidor SMTP recebeu o e-mail');
   assert.match(delivered.from, /peopleflow@empresa-ficticia\.com\.br/);
@@ -136,9 +153,10 @@ test('A7-TC-050 MySQL + SMTP fictício: usuário aprovado → e-mail entregue pe
 
 test('A7-TC-051 MySQL: SMTP fora do ar → o usuário fica criado e o e-mail espera a nova tentativa; com o SMTP de volta, sai', async () => {
   const email = 'smtp.fora@empresa-ficticia.com.br';
-  const offline = composeAt(await freePortClosed());
-  await createApproved(email);
-  await offline.locals.emailDelivery.deliverDue();
+  const offline = await offlineServer();
+  const decided = await createApproved(email, offline.base);
+  await offline.close();
+  assert.equal(decided.emailAcesso, 'fila'); // não saiu: a tela diz "na fila de envio"
   const waiting = await rowOf(email);
   assert.deepEqual([waiting.status, waiting.attempts, waiting.lastError], ['pending', 1, 'ESOCKET']);
   assert.ok(waiting.body.includes('Senha provisória')); // ainda não entregue: o texto continua para a próxima tentativa
@@ -196,18 +214,21 @@ test('A7-TC-053 MySQL (revisão, U-4): "logo depois" dentro de uma transação a
 
 test('A7-TC-054 MySQL (revisão): o reenvio substitui o e-mail de acesso antigo ainda não entregue (texto apagado; não sai mais)', async () => {
   const email = 'smtp.substituido@empresa-ficticia.com.br';
-  await createApproved(email); // fica pendente (ninguém rodou a entrega)
+  const offline = await offlineServer();
+  await createApproved(email, offline.base); // a tentativa imediata falha: fica pendente
+  await offline.close();
   const [{ id }] = (await (await call('admin.ficticio', 'GET', '/api/usuarios?busca=smtp.substituido')).json()).itens;
-  assert.equal((await call('admin.ficticio', 'POST', `/api/usuarios/${id}/reenviar-acesso`)).status, 200);
+  const resent = await call('admin.ficticio', 'POST', `/api/usuarios/${id}/reenviar-acesso`);
+  assert.equal(resent.status, 200);
+  assert.equal((await resent.json()).email, 'enviado'); // o reenvio saiu (SMTP no ar)
   const rows = await query('SELECT `kind`, `status`, `body` FROM `email_outbox` WHERE `to_address` = ? ORDER BY `seq`', email);
   assert.deepEqual(
     rows.map((row) => [row.kind, row.status, row.body === '']),
     [
       ['acesso', 'superseded', true],
-      ['reenvio-acesso', 'pending', false],
+      ['reenvio-acesso', 'sent', true],
     ],
   );
-  await app.locals.emailDelivery.deliverDue();
   const received = sink.messages.filter((message) => message.to.some((to) => to.includes(email)));
   assert.equal(received.length, 1);
   assert.match(bodyOf(received[0].data), /A senha provisória anterior deixou de valer/);
