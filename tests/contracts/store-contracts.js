@@ -126,6 +126,7 @@ export function defineStoreContracts(label, createStores) {
       registration: 'T-0001',
       admissionDate: '2026-01-10',
       jobFunction: 'Líder de Turno "B"',
+      level: 'Pleno', // 1.1-C2: o nível vai e volta igual nos dois repositórios
       costCenter: 'FIC.01.001',
       department: 'Armazenagem',
       shift: '1º turno',

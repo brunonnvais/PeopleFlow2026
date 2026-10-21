@@ -111,8 +111,12 @@ export function createPrismaOutbox({ db }, { clock = () => new Date(), newId = r
       });
     },
     /** QA da A7: situação do e-mail mais recente para o endereço (para o aviso da tela: entregue ou na fila). */
-    async latestStatus(to) {
-      const row = await worker().emailOutbox.findFirst({ where: { toAddress: to }, orderBy: { seq: 'desc' }, select: { status: true } });
+    async latestStatus(to, kinds = null) {
+      const row = await worker().emailOutbox.findFirst({
+        where: { toAddress: to, ...(kinds ? { kind: { in: kinds } } : {}) },
+        orderBy: { seq: 'desc' },
+        select: { status: true },
+      });
       return row?.status ?? null;
     },
     /** 1.1-A7 (A7-6): últimos envios para o Administrador — SEM o texto. */

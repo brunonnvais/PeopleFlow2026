@@ -426,3 +426,5 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | W-2 | **C2-b:** na carga, o Nível vem do sufixo da função (regra da M-02); uma coluna "nível", se existir, vale no lugar; a função fica como veio | **Decisão do Bruno (21/10)** |
 | W-3 | **Filtro do organograma abre em "Posição ocupada"** | [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] |
 | W-4 | **Horas da C2 revistas** de 1,5 – 2,9 h para **2,9 – 5,9 h**: o campo Nível do colaborador não existia (Q-T5) | Registro |
+| W-5 | **Colaboradores gravados antes da C2 ficam sem nível** até alguém editar (o reenvio da planilha não preenche, para não virar "dados diferentes"). Só afeta o banco de desenvolvimento: a homologação nasce vazia e a carga já entra com o nível | [DECISÃO TÉCNICA] (revisão da C1 + C2) |
+| W-6 | **Sem coluna Nível na lista de colaboradores e no CSV** nesta entrega (fora da T-14, que é do organograma) | Pergunta para o Bruno (sem trava) |

@@ -1,5 +1,5 @@
 // 1.1-D (01) — API do organograma:
-// - GET /api/organograma                               árvore, corte em vigor e o que a identidade pode fazer
+// - GET /api/organograma?quadro=ocupadas|aprovado       árvore, corte em vigor e o que a identidade pode fazer (1.1-C1: filtro)
 // - PUT /api/organograma/nivel-corte { valor, versao } o RH pede outro nível de corte (vira pedido; outro RH aprova) → 202
 // Nenhuma regra aqui: permissões, montagem da árvore e a fila ficam no núcleo.
 import express from 'express';
@@ -44,11 +44,14 @@ export function createOrgChartRoutes({ orgChartService, logger = { info() {}, er
     return body;
   }
 
-  async function tree(_request, response, identity) {
-    const result = await orgChartService.tree(identity);
+  async function tree(request, response, identity) {
+    const view = new URL(request.originalUrl, 'http://localhost').searchParams.get('quadro') ?? undefined;
+    const result = await orgChartService.tree(identity, { view });
     sendJson(response, 200, {
       configurado: result.configured,
       fonte: result.source,
+      quadro: result.view, // 1.1-C1
+      quadroFicticio: result.fictitiousQuadro, // Q-T6
       nivelCorte: result.cut,
       versaoCorte: result.cutVersion,
       podeAlterarCorte: result.canChangeCut,

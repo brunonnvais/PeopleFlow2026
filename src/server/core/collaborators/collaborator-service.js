@@ -34,7 +34,7 @@ const fieldsOf = (record) => Object.fromEntries(Object.keys(COLLABORATOR_FIELDS)
  * (02). Desligar também é de gestão. 1.1-A1 (T-11, Q-T1): o cadastro (incluir e alterar) é gerado pelo RH e o resto é
  * aprovado pelo DP; o desligamento é gerado pelo DP e aprovado pelo gestor e pelo RH (P-134).
  */
-export const MANAGEMENT_FIELDS = Object.freeze(['jobFunction', 'costCenter']);
+export const MANAGEMENT_FIELDS = Object.freeze(['jobFunction', 'level', 'costCenter']); // 1.1-C2 (C2-a): o nível segue o fluxo da função
 
 /** Etapas da aprovação de uma alteração (P-91: cadastro novo e alteração mista → gestor do centro de custo de destino e RH). */
 export function collaboratorRouting(operation, before, after) {

@@ -13,7 +13,7 @@ const levelOf = (node) => String(Math.min(node.nivel, 5)); // cor por nível (G7
 /** Lista das pessoas de uma caixa com quantidade (G5): cada nome abre o cadastro. */
 function peopleDialog(node) {
   const close = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Fechar']);
-  const title = `${node.funcao} × ${node.quantidade}`;
+  const title = `${node.funcao} × ${node.quantidade}${node.vagas ? ` (${node.vagas} ${node.vagas === 1 ? 'vaga' : 'vagas'})` : ''}`;
   const dialog = el('dialog', { class: 'pf-dialog', 'aria-label': title }, [
     el('h2', {}, [title]),
     el(
@@ -44,8 +44,14 @@ function boxContent(node) {
     ];
   }
 
-  if (node.tipo === 'grupo') {
-    return [el('span', { class: 'pf-org-role pf-org-role--group' }, [`${node.funcao} × ${node.quantidade}`]), ...tag];
+  if (node.tipo === 'grupo' || node.tipo === 'vaga-grupo') {
+    // 1.1-C1: no quadro aprovado, a quantidade inclui as vagas da mesma função
+    const vacancies = node.vagas ? ` (${node.vagas} ${node.vagas === 1 ? 'vaga' : 'vagas'})` : '';
+    return [
+      ...(node.tipo === 'vaga-grupo' ? [el('strong', { class: 'pf-org-vacant' }, ['Vaga'])] : []),
+      el('span', { class: 'pf-org-role pf-org-role--group' }, [`${node.funcao} × ${node.quantidade}${vacancies}`]),
+      ...tag,
+    ];
   }
 
   return [
@@ -58,12 +64,16 @@ function boxContent(node) {
 
 /** A caixa é atalho (G5): cadastro (com nome ou quantidade 1) ou a lista das pessoas; sem permissão, só leitura. */
 function box(node, extra) {
-  const attributes = { class: `pf-org-box${node.tipo === 'vaga' ? ' pf-org-box--vacant' : ''}`, 'data-nivel': levelOf(node) };
+  const attributes = {
+    class: `pf-org-box${node.tipo === 'vaga' || node.tipo === 'vaga-grupo' ? ' pf-org-box--vacant' : ''}`,
+    'data-nivel': levelOf(node),
+  };
   if (node.colaborador) {
     return [el('a', { ...attributes, href: `/colaboradores/${encodeURIComponent(node.colaborador)}`, 'data-link': '' }, boxContent(node))];
   }
 
-  if (node.tipo === 'grupo' && Array.isArray(node.pessoas) && node.pessoas.length > 1) {
+  // revisão: com vagas (quadro aprovado), mesmo uma pessoa abre a lista (a quantidade conta as vagas)
+  if (node.tipo === 'grupo' && Array.isArray(node.pessoas) && (node.pessoas.length > 1 || (node.pessoas.length === 1 && node.vagas > 0))) {
     const dialog = peopleDialog(node);
     const button = el('button', { ...attributes, type: 'button', 'aria-haspopup': 'dialog' }, boxContent(node));
     button.addEventListener('click', () => dialog.showModal());
@@ -156,16 +166,42 @@ export function orgChartPage({ navigate, takeFlash }) {
         versao: data.versaoCorte,
       });
       send.disabled = false;
-      if (code === 202) return navigate('/organograma', { notice: SENT });
-      if (code === 200) return navigate('/organograma', { notice: 'Nenhuma alteração para enviar.' });
+      const here = `/organograma${window.location.search}`; // revisão: mantém o filtro
+      if (code === 202) return navigate(here, { notice: SENT });
+      if (code === 200) return navigate(here, { notice: 'Nenhuma alteração para enviar.' });
       region.error(code === 0 ? 'Não foi possível conectar ao servidor. Nada foi enviado.' : (result?.error ?? 'Não foi possível enviar.'));
       return undefined;
     });
     return form;
   }
 
+  /** 1.1-C1 (T-14): "Posição ocupada" (padrão) ou "Quadro aprovado" (ocupadas + vagas). */
+  function viewFilter(current) {
+    const name = 'pf-org-quadro';
+    const option = (value, label) => {
+      const id = `${name}-${value}`;
+      const radio = el('input', { type: 'radio', name, id, value });
+      radio.checked = current === value;
+      // revisão (acessibilidade): troca no lugar, sem recarregar a tela; o endereço guarda o filtro e o foco fica no rádio
+      radio.addEventListener('change', async () => {
+        if (!radio.checked) return;
+        window.history.replaceState(window.history.state, '', value === 'aprovado' ? '/organograma?quadro=aprovado' : '/organograma');
+        await load();
+        document.getElementById(id)?.focus();
+      });
+      return el('div', { class: 'pf-picker-option' }, [radio, el('label', { for: id }, [label])]);
+    };
+    return el('fieldset', { class: 'pf-picker-results pf-org-view' }, [
+      el('legend', {}, ['Mostrar']),
+      option('ocupadas', 'Posição ocupada'),
+      option('aprovado', 'Quadro aprovado'),
+    ]);
+  }
+
   async function load() {
-    const { status: code, body: data } = await requestJson('GET', '/api/organograma');
+    // 1.1-C1: o filtro fica no endereço (recarregar volta igual)
+    const wanted = new URLSearchParams(window.location.search).get('quadro') === 'aprovado' ? 'aprovado' : 'ocupadas';
+    const { status: code, body: data } = await requestJson('GET', `/api/organograma?quadro=${wanted}`);
     if (code !== 200) {
       body.replaceChildren(
         code === 403
@@ -205,6 +241,15 @@ export function orgChartPage({ navigate, takeFlash }) {
         `Até o nível ${cut}, a caixa mostra o nome. Abaixo, a função e a quantidade. `,
         data.podeAbrir ? 'Clique numa caixa para abrir o cadastro ou a lista das pessoas.' : '',
       ]),
+      viewFilter(data.quadro),
+      ...(data.quadroFicticio
+        ? [
+            el('p', { class: 'pf-note', role: 'note' }, [
+              el('strong', {}, ['Quadro aprovado fictício: ']),
+              'as vagas vêm da fonte de teste até existirem vagas de verdade (entrega 2.1).',
+            ]),
+          ]
+        : []),
       el('div', { class: 'pf-org-toolbar' }, [expandAll, collapseAll]),
       el(
         'ul',

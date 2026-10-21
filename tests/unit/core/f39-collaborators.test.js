@@ -77,6 +77,7 @@ test('F39-TC-002 RH cadastra (1.1-A1, T-11): identidade técnica própria, campo
       registration: 'T-0001',
       admissionDate: '2026-01-10',
       jobFunction: 'Operador de Empilhadeira',
+      level: null, // 1.1-C2
       employmentType: 'CLT (teste)',
       costCenter: '01.002.002.004',
       department: 'Armazenagem',
@@ -306,4 +307,17 @@ test('F39-TC-020 salvar sem mudança (inclusive só espaços extras): não grava
   const changed = await service.update(rh, created.id, { jobFunction: 'Outra função' }, 1, 'c4');
   assert.equal(changed.version, 2);
   assert.equal((await world.audit.list()).length, auditCount + 1);
+});
+
+test('C2-TC-002 (Q-T5; C2-a) nível do colaborador: Júnior, Pleno, Sênior ou vazio; alterar o nível segue o fluxo da função (gestor do centro de custo)', async () => {
+  const { collaboratorRouting } = await import('../../../src/server/core/collaborators/collaborator-service.js');
+  const before = { costCenter: 'FIC.01.001', jobFunction: 'Conferente', level: null, shift: '1º turno' };
+  assert.deepEqual(collaboratorRouting('update', before, { ...before, level: 'Pleno' }).steps, [
+    { kind: 'manager', costCenter: 'FIC.01.001', fallback: 'dp' },
+  ]);
+  assert.deepEqual(collaboratorRouting('update', before, { ...before, shift: '2º turno' }).steps, [{ kind: 'dp' }]);
+  const { service, rh } = await setup();
+  const created = await service.register(rh, { ...SYNTHETIC, level: 'sênior' }, 'c-nivel');
+  assert.equal(created.level, 'Sênior');
+  await assert.rejects(service.register(rh, { ...SYNTHETIC, level: 'Master' }, 'c'), { code: 'invalid-level' });
 });

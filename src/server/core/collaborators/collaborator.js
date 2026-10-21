@@ -4,8 +4,8 @@
 // departamento e turno; chave de ligação CPF + código da empresa. Campos novos obrigatórios: P-84 ([ASSUNÇÃO FUNCIONAL
 // TEMPORÁRIA]). Texto gravado como está, normalizado só nos espaços (D24). O CPF é guardado só com os 11 dígitos.
 import { PendingDecisionError, ValidationError } from '../shared/errors.js';
-import { cpfDigits, isValidCpf, normalizeText, parseDate, MAX_TEXT_LENGTH } from '../shared/values.js';
-import { parseMoney } from '../job-titles/job-title-definitions.js';
+import { caseInsensitiveKey, cpfDigits, isValidCpf, normalizeText, parseDate, MAX_TEXT_LENGTH } from '../shared/values.js';
+import { JOB_LEVELS, parseMoney } from '../job-titles/job-title-definitions.js';
 
 /** 1.1-B (46): CLT é o padrão e não tem etiqueta; o nome da etiqueta tem até 100 caracteres (cadastro do RH). */
 export const CLT = 'CLT';
@@ -31,6 +31,7 @@ export const COLLABORATOR_FIELDS = Object.freeze({
   registration: 'matrícula',
   admissionDate: 'admissão',
   jobFunction: 'função',
+  level: 'nível', // 1.1-C2 (Q-T5): Júnior, Pleno, Sênior ou vazio (separado da função, P-115)
   employmentType: 'regime', // 1.1-B (46): regime de contratação — CLT ou uma etiqueta do RH (antes "vínculo", texto livre)
   costCenter: 'centro de custo',
   department: 'departamento',
@@ -56,6 +57,7 @@ const MESSAGES = Object.freeze({
   registration: { required: 'Informe a matrícula.', tooLong: 'A matrícula pode ter no máximo 200 caracteres.' },
   admissionDate: { required: 'Informe a data de admissão.', invalid: 'A data de admissão não é válida (use dd/mm/aaaa).' },
   jobFunction: { required: 'Informe a função.', tooLong: 'A função pode ter no máximo 200 caracteres.' },
+  level: { invalid: 'Nível: escolha Júnior, Pleno, Sênior ou deixe em branco.' },
   employmentType: { required: 'Informe o regime de contratação.', tooLong: 'O regime pode ter no máximo 100 caracteres.' },
   unit: { required: 'Informe a unidade.', tooLong: 'A unidade pode ter no máximo 200 caracteres.' },
   status: { invalid: 'Situação inválida (use ativo, afastado ou desligado).' },
@@ -117,6 +119,11 @@ export function buildCollaboratorData(input, { unitRequired, costCenterOptional 
   }
 
   const jobFunction = text('jobFunction', { required: true });
+  // 1.1-C2 (Q-T5): nível opcional, um dos níveis do cargo (P-115); vazio = sem nível.
+  const levelText = normalizeText(String(input.level ?? ''));
+  const level =
+    levelText === '' ? null : (JOB_LEVELS.find((option) => caseInsensitiveKey(option) === caseInsensitiveKey(levelText)) ?? undefined);
+  if (level === undefined) fail('level', 'invalid-level', MESSAGES.level.invalid);
   // 1.1-B (46): vazio = CLT, o padrão. O nome é conferido contra as etiquetas ativas no serviço (regime "sem segunda fonte").
   const employmentType = text('employmentType', { required: false, max: REGIME_NAME_MAX }) ?? CLT;
   // 1.1-A10 (R-a, Q5): só a carga inicial grava sem centro de custo (Departamento sem correspondência no DE → PARA).
@@ -145,6 +152,7 @@ export function buildCollaboratorData(input, { unitRequired, costCenterOptional 
     registration,
     admissionDate,
     jobFunction,
+    level: level ?? null,
     employmentType,
     costCenter,
     department,

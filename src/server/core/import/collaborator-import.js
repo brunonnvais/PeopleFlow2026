@@ -6,6 +6,7 @@ import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS } from '../collaborators/colla
 import { ValidationError } from '../shared/errors.js';
 import { COST_CENTER_OUTSIDE_COPY_WARNING } from './import-engine.js';
 import { caseInsensitiveKey, comparableText, foldedName } from '../shared/values.js';
+import { levelFromSuffix } from '../job-titles/job-title-definitions.js';
 
 /** 1.1-A10 (DP-5): Departamento do Alterdata sem correspondência — a linha entra sem centro de custo e vira pendência. */
 export const DEPARTMENT_WITHOUT_MAPPING_WARNING =
@@ -29,6 +30,8 @@ export const COLLABORATOR_LAYOUT = Object.freeze({
     { key: 'name', header: 'nome', required: true, type: 'text' },
     { key: 'admissionDate', header: 'admissão', aliases: ['data de admissão'], required: true, type: 'date' },
     { key: 'jobFunction', header: 'função', required: true, type: 'text' },
+    // 1.1-C2 (C2-b): opcional; sem ela (ou vazia), o nível vem do sufixo da função (M-02)
+    { key: 'level', header: 'nível', required: false, type: 'text' },
     // 1.1-B (46; P-126 assunção): regime = CLT (vazio ou "CLT") ou o nome de uma etiqueta ativa do RH; C2 não lista a coluna.
     {
       key: 'employmentType',
@@ -67,7 +70,8 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
   const fieldsOnly = (data) => Object.fromEntries(Object.keys(COLLABORATOR_FIELDS).map((field) => [field, data[field] ?? null]));
   // 1.1-A10 (revisão; DP-7): o centro de custo vindo do DE → PARA não é dado do arquivo — reenviar a mesma planilha depois de
   // a pendência ser resolvida (ou de a tabela mudar) continua "já cadastrado, igual"; o cadastro é corrigido pela fila.
-  const compared = (field, data) => field !== 'costCenter' || data.costCenterOrigin === undefined;
+  const compared = (field, data) =>
+    (field !== 'costCenter' || data.costCenterOrigin === undefined) && (field !== 'level' || data.levelOrigin === undefined);
   return Object.freeze({
     module: 'collaborators',
     keyLabel,
@@ -110,13 +114,21 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
         throw new ValidationError('invalid-status', 'Situação inválida (use ativo, afastado ou desligado).', { field: 'situação' });
       }
 
-      const result = collaborators.validate(mapped ? { ...prepared, status: mapped } : prepared, regimes, {
+      // 1.1-C2 (C2-b): sem a coluna "nível" (ou vazia), o nível vem do sufixo da função (M-02); não entra na comparação do
+      // reenvio (quem foi gravado antes do campo continua "já cadastrado, igual").
+      const derivedLevel = String(prepared.level ?? '').trim() === '';
+      // revisão: a coluna aceita a grafia da folha (JUNIOR, JR, SENIOR, SR…) pela mesma regra do sufixo (M-02)
+      const columnLevel = derivedLevel ? null : (levelFromSuffix(`X ${prepared.level}`).level ?? prepared.level);
+      const withLevel = { ...prepared, level: derivedLevel ? levelFromSuffix(prepared.jobFunction).level : columnLevel };
+      const result = collaborators.validate(mapped ? { ...withLevel, status: mapped } : withLevel, regimes, {
         costCenterOptional: converted,
       });
-      // 'department-mapping' = convertido; 'department-unmapped' = sem correspondência (gravado sem centro de custo).
-      return converted
-        ? { ...result, data: { ...result.data, costCenterOrigin: code ? 'department-mapping' : 'department-unmapped' } }
-        : result;
+      const marks = {
+        // 'department-mapping' = convertido; 'department-unmapped' = sem correspondência (gravado sem centro de custo).
+        ...(converted ? { costCenterOrigin: code ? 'department-mapping' : 'department-unmapped' } : {}),
+        ...(derivedLevel ? { levelOrigin: 'function-suffix' } : {}),
+      };
+      return Object.keys(marks).length > 0 ? { ...result, data: { ...result.data, ...marks } } : result;
     },
 
     findExisting: (identity, key) => collaborators.findByKey(identity, key),

@@ -134,7 +134,8 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
       correlationId: response.locals.correlationId,
     });
     // QA da A7: 'enviado' só com a entrega confirmada; 'fila' = ainda não saiu; 'caixa-de-saida' = dev/teste sem SMTP
-    const email = accessEmailStatus ? await accessEmailStatus(result.login) : 'caixa-de-saida';
+    // revisão: o reenvio já foi feito; uma falha ao ler a situação não pode virar erro (e um segundo reenvio)
+    const email = accessEmailStatus ? await accessEmailStatus(result.login).catch(() => 'fila') : 'caixa-de-saida';
     sendJson(response, 200, { email, validade: result.expiresAt }); // nunca a senha
   }
 

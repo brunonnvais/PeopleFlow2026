@@ -99,3 +99,28 @@ test('D-TC-050 MySQL: árvore sobre o cadastro (nomes até o corte 4, grupos aba
   const [row] = await database.prisma.$queryRawUnsafe("SELECT `value` FROM `parameter_values` WHERE `key` = 'organograma.nivel-corte'");
   assert.ok(row, 'valor gravado na parametrização');
 });
+
+test('C1C2-TC-050 MySQL: "Posição ocupada" sem as vagas; "Quadro aprovado" com elas (fictício); nível gravado no cadastro vira "função – nível" no grupo', async () => {
+  const { createPrismaContext } = await import('../../src/server/adapters/prisma/prisma-context.js');
+  const { createPrismaCollaboratorStore } = await import('../../src/server/adapters/prisma/prisma-collaborator-store.js');
+  const store = createPrismaCollaboratorStore(createPrismaContext(database.prisma));
+  // O nível sai do cadastro (gravado pelo repositório real) para a árvore.
+  for (const registration of ['F-0012', 'F-0022']) {
+    const person = (await store.list()).find((item) => item.registration === registration);
+    await store.update({ ...person, level: 'Pleno', version: person.version + 1 }, `${person.cpf}|${person.companyCode}`, person.version);
+    assert.equal((await store.list()).find((item) => item.registration === registration).level, 'Pleno');
+  }
+
+  const rh = await login('rh.ficticio');
+  const vacancies = (nodes) =>
+    nodes.flatMap((node) => [...(node.tipo === 'vaga' || node.tipo === 'vaga-grupo' ? [node] : []), ...vacancies(node.filhos)]);
+  const groups = (nodes) => nodes.flatMap((node) => [...(node.tipo === 'grupo' ? [node] : []), ...groups(node.filhos)]);
+  const occupied = await (await call(rh, 'GET', '/api/organograma')).json();
+  assert.deepEqual([occupied.quadro, occupied.quadroFicticio], ['ocupadas', false]);
+  const approved = await (await call(rh, 'GET', '/api/organograma?quadro=aprovado')).json();
+  assert.deepEqual([approved.quadro, approved.quadroFicticio], ['aprovado', true]);
+  assert.ok(vacancies(approved.raizes).length > vacancies(occupied.raizes).length);
+  const pleno = groups(occupied.raizes).find((group) => group.funcao.endsWith(' – Pleno'));
+  assert.ok(pleno, 'grupo "função – nível"');
+  assert.equal(pleno.quantidade, 2);
+});

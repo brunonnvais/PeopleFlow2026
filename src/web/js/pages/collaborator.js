@@ -18,6 +18,8 @@ const FIELDS = Object.freeze([
   { key: 'matricula', label: 'Matrícula', type: 'text', required: true },
   { key: 'admissao', label: 'Admissão', type: 'date', required: true },
   { key: 'funcao', label: 'Função', type: 'text', required: true },
+  // 1.1-C2 (Q-T5): nível separado da função (P-115); alterar vai ao gestor do centro de custo, como a função (C2-a).
+  { key: 'nivel', label: 'Nível', type: 'level', required: false, hint: 'Júnior, Pleno ou Sênior. Em branco = sem nível.' },
   // 1.1-B (46): escolhido da lista (CLT e as etiquetas ativas do RH) — sem segunda fonte.
   {
     key: 'vinculo',
@@ -96,7 +98,12 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
     title.textContent = `Colaborador ${data.nome ?? data.matricula}`;
     const list = el('dl', { class: 'pf-details' });
     for (const field of FIELDS) {
-      const value = field.type === 'date' ? formatDate(data[field.key]) : (data[field.key] ?? '—');
+      const value =
+        field.type === 'date'
+          ? formatDate(data[field.key])
+          : field.type === 'level'
+            ? (data[field.key] ?? 'Sem nível')
+            : (data[field.key] ?? '—');
       list.append(el('dt', {}, [field.label]), el('dd', {}, [value === '' ? '—' : value]));
     }
 
@@ -266,6 +273,25 @@ export function collaboratorFormPage(id, { user, navigate }) {
         form.append(
           el('div', { class: 'pf-field' }, [
             el('label', { for: inputId }, [field.label]),
+            el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint]),
+            select,
+            el('p', { id: errorId, class: 'pf-field-error', hidden: '' }),
+          ]),
+        );
+        continue;
+      }
+
+      if (field.type === 'level') {
+        const select = el(
+          'select',
+          { id: inputId, name: field.key, 'aria-describedby': [hintId, errorId].join(' ') },
+          [['', 'Sem nível'], ['Júnior'], ['Pleno'], ['Sênior']].map(([value, label]) => el('option', { value }, [label ?? value])),
+        );
+        select.value = values[field.key] ?? '';
+        inputs[field.key] = select;
+        form.append(
+          el('div', { class: 'pf-field' }, [
+            el('label', { for: inputId }, [field.label, ' (opcional)']),
             el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint]),
             select,
             el('p', { id: errorId, class: 'pf-field-error', hidden: '' }),

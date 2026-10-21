@@ -37,6 +37,7 @@ const toRecord = (row, names) => ({
   registration: row.registration,
   admissionDate: row.admissionDate.toISOString().slice(0, 10),
   jobFunction: row.jobFunction,
+  level: row.level ?? null, // 1.1-C2
   employmentType: regimeNameOf(row, names),
   regimeTagId: row.regimeTagId ?? null,
   costCenter: row.costCenter,
@@ -56,6 +57,7 @@ const toData = (record, key) => ({
   registration: record.registration,
   admissionDate: new Date(`${record.admissionDate}T00:00:00.000Z`),
   jobFunction: record.jobFunction,
+  level: record.level ?? null,
   regimeTagId: record.regimeTagId ?? null,
   costCenter: record.costCenter ?? null,
   department: record.department ?? null,

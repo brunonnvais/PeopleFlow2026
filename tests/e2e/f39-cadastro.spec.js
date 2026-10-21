@@ -176,6 +176,21 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await expect(page.locator('.pf-details')).toContainText('Operador');
   });
 
+  test('1.1-C2 (Q-T5): o Nível no cadastro — escolhido no formulário, vai para aprovação como a função e aparece no detalhe', async ({
+    page,
+  }) => {
+    const created = await createViaApi(page);
+    await page.goto(`/colaboradores/${created.id}`);
+    await expect(page.locator('.pf-details')).toContainText('Sem nível');
+    await page.getByRole('link', { name: 'Editar' }).click();
+    await page.getByLabel('Nível (opcional)').selectOption('Pleno');
+    await page.getByRole('button', { name: 'Salvar alterações' }).click();
+    await expect(page.locator('.pf-flash')).toHaveText(SENT);
+    await dp.approveAll();
+    await page.reload();
+    await expect(page.locator('.pf-details')).toContainText('Pleno');
+  });
+
   test('desligar (o DP pede, o RH aprova — Q-T1): confirmação (Esc cancela e devolve o foco); depois sem "Desligar"', async ({
     page,
     browser,

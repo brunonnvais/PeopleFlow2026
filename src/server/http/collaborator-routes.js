@@ -40,6 +40,7 @@ const API_FIELDS = Object.freeze({
   matricula: 'registration',
   admissao: 'admissionDate',
   funcao: 'jobFunction',
+  nivel: 'level', // 1.1-C2
   vinculo: 'employmentType',
   centroCusto: 'costCenter',
   departamento: 'department',
@@ -58,6 +59,7 @@ const FIELD_BY_LABEL = Object.freeze({
   matrícula: 'matricula',
   admissão: 'admissao',
   função: 'funcao',
+  nível: 'nivel',
   vínculo: 'vinculo',
   regime: 'vinculo', // 1.1-B (46): o campo do contrato continua "vinculo"; o rótulo do núcleo agora é "regime"
   unidade: 'unidade',
@@ -90,6 +92,7 @@ const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false, canSeeSal
   matricula: record.registration,
   admissao: record.admissionDate,
   funcao: record.jobFunction,
+  nivel: record.level ?? null, // 1.1-C2
   vinculo: record.employmentType,
   centroCusto: record.costCenter ?? null,
   departamento: record.department ?? null,

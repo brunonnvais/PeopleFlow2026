@@ -78,7 +78,8 @@ test('1. o ADMIN reenvia o e-mail de acesso pela tela: senha provisória nova na
 
   await page.getByRole('button', { name: 'Reenviar e-mail de acesso' }).click();
   await page.locator('dialog[open]').getByRole('button', { name: 'Reenviar' }).click();
-  await expect(page.locator('.pf-flash')).toContainText(`E-mail de acesso reenviado para ${email}`);
+  // QA da A7: sem SMTP (servidor do E2E), o e-mail fica na caixa de saída de teste — a tela não diz "enviado"
+  await expect(page.locator('.pf-flash')).toContainText('E-mail de acesso gravado na caixa de saída de teste');
   const fresh = provisionalOf(await mails(), 'reenvio-acesso');
   expect(fresh).not.toBe(first);
 

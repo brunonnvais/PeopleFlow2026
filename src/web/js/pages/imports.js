@@ -284,6 +284,7 @@ export function importPreviewPage(id, { user, navigate }) {
       ['Matrícula', (row) => row.matricula],
       ['Admissão', (row) => formatDate(row.admissao)],
       ['Função', (row) => row.funcao],
+      ['Nível', (row) => row.nivel ?? '—'], // 1.1-C2
       ['Regime', (row) => row.vinculo], // 1.1-B (46): antes "Vínculo"
       ['Centro de custo', costCenterCell],
       ['Departamento', (row) => row.departamento ?? '—'],
@@ -351,6 +352,7 @@ const REVIEW_COLUMNS = [
   ['Matrícula', (row) => row.matricula ?? '—'],
   ['Admissão', (row) => formatDate(row.admissao)],
   ['Função', (row) => row.funcao ?? '—'],
+  ['Nível', (row) => row.nivel ?? '—'], // 1.1-C2
   ['Regime', (row) => row.vinculo ?? '—'], // 1.1-B (46): antes "Vínculo"
   ['Centro de custo', costCenterCell],
   ['Departamento', (row) => row.departamento ?? '—'],

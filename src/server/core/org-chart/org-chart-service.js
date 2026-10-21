@@ -9,6 +9,20 @@
 // - G7: o regime diferente de CLT vai como etiqueta (46). D-e (P-129): desligado sai da caixa; a posição fica vaga.
 import { CLT } from '../collaborators/collaborator.js';
 import { ORG_CHART_CUT_LEVEL } from '../parameters/parameter-definitions.js';
+import { levelFromSuffix } from '../job-titles/job-title-definitions.js';
+
+/** 1.1-C1 (T-14, Q-T6): "Posição ocupada" (padrão, W-3) ou "Quadro aprovado" (ocupadas + vagas; fictício até a 2.1). */
+export const ORG_CHART_VIEWS = Object.freeze({ occupied: 'ocupadas', approved: 'aprovado' });
+
+/**
+ * 1.1-C2 (T-14, Q-T5): abaixo do corte, "função – nível". Com nível, a função perde o sufixo de nível que vem da folha
+ * ("AUXILIAR ADMINISTRATIVO JUNIOR" + Júnior → "AUXILIAR ADMINISTRATIVO – Júnior"); sem nível, só a função.
+ */
+export function roleWithLevel(jobFunction, level) {
+  if (!level) return jobFunction;
+  const parsed = levelFromSuffix(jobFunction);
+  return `${parsed.level ? parsed.name : jobFunction} – ${level}`;
+}
 
 const MODULE = 'org-chart';
 export const CUT_LOCK_KEY = `parameter:${ORG_CHART_CUT_LEVEL}`;
@@ -29,8 +43,9 @@ const legendOf = (depth) => [
  *           pendingFor?: (lockKey: string) => Promise<object|null> }} deps
  */
 export function createOrgChartService({ source, collaborators, authorizer, cutLevel, pendingFor = async () => null }) {
-  /** Monta a árvore para esta identidade. */
-  function build(positions, people, cut, canOpen) {
+  /** Monta a árvore para esta identidade e o filtro (C1). */
+  function build(positions, people, cut, canOpen, view = ORG_CHART_VIEWS.occupied) {
+    const showVacant = view === ORG_CHART_VIEWS.approved;
     const byRegistration = new Map(people.filter((person) => person.registration).map((person) => [person.registration, person]));
     const children = new Map();
     for (const position of positions) {
@@ -53,8 +68,17 @@ export function createOrgChartService({ source, collaborators, authorizer, cutLe
         person,
         vacant: person === null,
         role: person ? person.jobFunction : (position.vacantRole ?? former?.jobFunction ?? 'Posição vaga'),
+        // 1.1-C2: abaixo do corte, "função – nível"
+        roleBelow: person ? roleWithLevel(person.jobFunction, person.level ?? null) : vacantRoleBelow(position, former),
         regime: person && person.employmentType && person.employmentType !== CLT ? person.employmentType : null,
       };
+    }
+
+    /** Revisão: a vaga também vira "função – nível" (sufixo da função da vaga, ou o nível de quem a ocupava), para somar no grupo certo. */
+    function vacantRoleBelow(position, former) {
+      const text = position.vacantRole ?? former?.jobFunction ?? null;
+      if (!text) return 'Posição vaga';
+      return roleWithLevel(text, (position.vacantRole ? null : (former?.level ?? null)) ?? levelFromSuffix(text).level);
     }
 
     /** Caixa até o corte (com nome e numeração). */
@@ -72,8 +96,21 @@ export function createOrgChartService({ source, collaborators, authorizer, cutLe
       };
     }
 
+    /**
+     * C1: na "Posição ocupada", a vaga só aparece se houver alguém ocupado abaixo dela (o ramo inteiro, não só o filho direto;
+     * revisão) — para a árvore não se partir. No "Quadro aprovado", tudo.
+     */
+    const visibleMemo = new Map();
+    function hasVisible(position) {
+      if (showVacant || occupantOf(position) !== null) return true;
+      if (!visibleMemo.has(position.key)) visibleMemo.set(position.key, kidsOf(position).some(hasVisible));
+      return visibleMemo.get(position.key);
+    }
+
+    const visibleKids = (position) => kidsOf(position).filter(hasVisible);
+
     function childrenOf(position, number, level) {
-      const kids = kidsOf(position);
+      const kids = visibleKids(position);
       const childLevel = level + 1;
       if (childLevel <= cut) return kids.map((kid, index) => leader(kid, `${number}.${index + 1}`, childLevel));
 
@@ -81,8 +118,8 @@ export function createOrgChartService({ source, collaborators, authorizer, cutLe
       const result = [];
       const groups = new Map();
       for (const kid of kids) {
-        const { person, vacant, role, regime } = facts(kid);
-        if (kidsOf(kid).length > 0) {
+        const { person, vacant, roleBelow: role, regime } = facts(kid);
+        if (visibleKids(kid).length > 0) {
           result.push({
             tipo: vacant ? 'vaga' : 'posicao',
             nivel: childLevel,
@@ -94,33 +131,41 @@ export function createOrgChartService({ source, collaborators, authorizer, cutLe
           continue;
         }
 
-        if (vacant) {
-          result.push({ tipo: 'vaga', nivel: childLevel, funcao: role, regime: null, colaborador: null, filhos: [] });
-          continue;
-        }
-
-        const groupKey = `${role}\u0001${regime ?? ''}`;
+        const groupKey = `${role}\u0001${vacant ? '' : (regime ?? '')}`;
         let group = groups.get(groupKey);
         if (!group) {
-          group = { tipo: 'grupo', nivel: childLevel, funcao: role, regime, quantidade: 0, pessoas: [], filhos: [] };
+          group = {
+            tipo: 'grupo',
+            nivel: childLevel,
+            funcao: role,
+            regime: vacant ? null : regime,
+            quantidade: 0,
+            vagas: 0,
+            pessoas: [],
+            filhos: [],
+          };
           groups.set(groupKey, group);
           result.push(group);
         }
 
+        // C1 (quadro aprovado): a vaga soma na quantidade do grupo da mesma função, com a contagem de vagas.
         group.quantidade += 1;
-        group.pessoas.push({ id: person.id, nome: person.name, funcao: person.jobFunction });
+        if (vacant) group.vagas += 1;
+        else group.pessoas.push({ id: person.id, nome: person.name, funcao: person.jobFunction });
       }
 
       // Quem não pode abrir o cadastro não recebe a lista de pessoas (só a quantidade).
       for (const group of groups.values()) {
+        const onlyPerson = group.quantidade === 1 && group.vagas === 0 ? group.pessoas[0].id : null;
+        if (group.vagas === group.quantidade) group.tipo = 'vaga-grupo'; // só vagas (quadro aprovado)
         if (!canOpen) group.pessoas = null;
-        group.colaborador = canOpen && group.quantidade === 1 ? group.pessoas[0].id : null;
+        group.colaborador = canOpen ? onlyPerson : null;
       }
 
       return result;
     }
 
-    const roots = children.get(null) ?? [];
+    const roots = (children.get(null) ?? []).filter(hasVisible);
     return roots.map((root, index) => leader(root, String(index + 1), 1));
   }
 
@@ -128,17 +173,20 @@ export function createOrgChartService({ source, collaborators, authorizer, cutLe
 
   return Object.freeze({
     /** A árvore, o corte em vigor e o que esta identidade pode fazer. */
-    async tree(identity) {
+    async tree(identity, { view = ORG_CHART_VIEWS.occupied } = {}) {
       await authorizer.ensure(identity, MODULE, 'view');
+      const filter = Object.values(ORG_CHART_VIEWS).includes(view) ? view : ORG_CHART_VIEWS.occupied;
       const canOpen = await authorizer.can(identity, 'collaborators', 'view');
       const canChangeCut = await authorizer.can(identity, 'parameters', 'edit');
       const cut = await cutLevel.read();
-      const roots = source ? build(await source.positions(), await collaborators.list(), cut.value, canOpen) : [];
+      const roots = source ? build(await source.positions(), await collaborators.list(), cut.value, canOpen, filter) : [];
       const pending = canChangeCut ? await pendingFor(CUT_LOCK_KEY) : null;
       const depth = depthOf(roots);
       return {
         configured: source !== null,
         source: source?.kind ?? null,
+        view: filter, // C1
+        fictitiousQuadro: filter === ORG_CHART_VIEWS.approved && source?.kind === 'ficticia', // Q-T6
         cut: cut.value,
         cutVersion: cut.version,
         canChangeCut,

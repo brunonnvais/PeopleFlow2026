@@ -154,6 +154,15 @@ SENIOR…); o que não tem nível no nome fica marcado para você revisar. A car
 | 8e.4 | Depois de aprovado, abra **Cargos e salários** | Os cargos aparecem com **Sem departamento**. Abra um, clique em **Alterar**, informe o departamento e envie | ☐ Sim ☐ Não |
 | 8e.5 | Envie a mesma tabela de novo | Tudo "Igual (nada muda)": nada é duplicado | ☐ Sim ☐ Não |
 
+## 8f. Organograma e nível do colaborador (1.1-C1 + C2)
+
+| # | O que fazer | O que deve aparecer | Deu certo? |
+|---|---|---|---|
+| 8f.1 | Abra **Organograma** | Abre em **Posição ocupada**: só quem ocupa; vagas sem subordinados não aparecem | ☐ Sim ☐ Não |
+| 8f.2 | Marque **Quadro aprovado** | Aparecem as vagas e o aviso **"Quadro aprovado fictício"**; abaixo da coordenação, a quantidade soma as vagas da mesma função (ex.: "× 2 (1 vaga)") | ☐ Sim ☐ Não |
+| 8f.3 | Abra um colaborador › **Editar** › escolha o **Nível** (Júnior, Pleno ou Sênior) e salve | Vai para aprovação, como a troca de função (gestor do centro de custo; sem gestor, o DP). Aprovado, o detalhe mostra o nível | ☐ Sim ☐ Não |
+| 8f.4 | Volte ao **Organograma** e abra a coordenação desse colaborador | A caixa mostra **"Função – Nível"** com a quantidade | ☐ Sim ☐ Não |
+
 ## 9. Onde anotar o que der errado
 
 Anote aqui cada passo que não deu certo, ou qualquer coisa estranha, mesmo que pareça pequena. Mande este documento

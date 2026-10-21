@@ -112,6 +112,8 @@ model Collaborator {
   registration  String   @db.VarChar(200)
   admissionDate DateTime @map("admission_date") @db.Date
   jobFunction   String   @map("job_function") @db.VarChar(200)
+  /// 1.1-C2 (Q-T5): Júnior, Pleno, Sênior ou vazio
+  level         String?  @db.VarChar(16)
   // 1.1-B (46): o regime vem só das etiquetas do RH ("sem segunda fonte"); NULL = CLT, o padrão, sem etiqueta.
   // A lista lê o nome pela visão collaborators_list (migração 20261018100000).
   regimeTagId   String?  @map("regime_tag_id") @db.VarChar(36)

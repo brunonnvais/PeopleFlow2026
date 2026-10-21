@@ -66,6 +66,7 @@ const toApiData = (data, { showCpf = false, showSalary = false } = {}) => ({
   matricula: data.registration,
   admissao: data.admissionDate,
   funcao: data.jobFunction,
+  nivel: data.level ?? null, // 1.1-C2
   vinculo: data.employmentType,
   centroCusto: data.costCenter ?? null,
   departamento: data.department ?? null,

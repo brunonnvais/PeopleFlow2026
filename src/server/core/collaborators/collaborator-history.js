@@ -21,6 +21,7 @@ const FIELDS = Object.freeze([
   { field: 'registration', label: 'Matrícula', type: 'text' },
   { field: 'admissionDate', label: 'Admissão', type: 'date' },
   { field: 'jobFunction', label: 'Função', type: 'text' },
+  { field: 'level', label: 'Nível', type: 'text' }, // 1.1-C2
   { field: 'employmentType', label: 'Regime de contratação', type: 'text' }, // 1.1-B (46): antes "Vínculo"
   { field: 'costCenter', label: 'Centro de custo', type: 'text' },
   { field: 'department', label: 'Departamento', type: 'text' },

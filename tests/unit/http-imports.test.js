@@ -93,6 +93,7 @@ test('F40-TC-042 prévia do RH (1.1-A1, Q-T1): totais, prévia, aviso de já cad
         matricula: 'FIC-1',
         admissao: '2026-01-10',
         funcao: 'Conferente',
+        nivel: null, // 1.1-C2: sem sufixo de nível na função
         vinculo: 'CLT',
         centroCusto: '01.002.002.004',
         departamento: 'Armazenagem',

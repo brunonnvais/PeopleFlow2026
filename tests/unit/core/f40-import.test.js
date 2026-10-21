@@ -276,6 +276,8 @@ test('F40-TC-003 arquivo válido: prévia normalizada, colunas ignoradas listada
       registration: 'S-0004',
       admissionDate: '2023-03-03',
       jobFunction: 'Líder de Turno "B"',
+      level: null, // 1.1-C2: sem sufixo de nível na função
+      levelOrigin: 'function-suffix',
       employmentType: 'CLT (teste)',
       costCenter: 'FIC.01.002',
       department: 'Armazenagem',
@@ -1064,4 +1066,51 @@ test('A10-TC-023 (revisão) reenviar a planilha do Alterdata continua "já cadas
   await commitLoad(ctx, fill.executionId);
   const filled = (await ctx.store.list()).find((item) => item.registration === 'P-2');
   assert.deepEqual([filled.costCenter, filled.salary], [null, 4500]);
+});
+
+test('C2-TC-010 (C2-b) carga: nível pelo sufixo da função (M-02); a coluna "nível" vale no lugar; reenviar continua "já cadastrado, igual"', async () => {
+  const ctx = await setup();
+  const header = 'cpf;código da empresa;nome;centro de custo;departamento;turno;matrícula;admissão;função;vínculo;unidade;nível';
+  const line = (registration, jobFunction, level) =>
+    `${cpfFor(registration)};FIC-01;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;${registration};10/01/2026;${jobFunction};CLT;U;${level}`;
+  const content = [
+    header,
+    line('L-1', 'AUXILIAR ADMINISTRATIVO JUNIOR', ''),
+    line('L-2', 'CONFERENTE', ''),
+    line('L-3', 'ANALISTA SR', 'Pleno'),
+  ].join('\n');
+  const preview = await ctx.engine.preview(ctx.rh, source(content));
+  assert.deepEqual(
+    preview.previewRows.map((row) => [row.data.registration, row.data.level, row.data.levelOrigin ?? null]),
+    [
+      ['L-1', 'Júnior', 'function-suffix'],
+      ['L-2', null, 'function-suffix'],
+      ['L-3', 'Pleno', null], // a coluna vale no lugar do sufixo
+    ],
+  );
+  await commitLoad(ctx, preview.executionId);
+  const saved = Object.fromEntries((await ctx.store.list()).map((person) => [person.registration, person.level]));
+  assert.deepEqual(saved, { 'L-1': 'Júnior', 'L-2': null, 'L-3': 'Pleno' });
+  // Quem foi gravado sem nível (antes do campo) e volta na mesma planilha: igual (o nível do sufixo não entra na comparação).
+  const before = (await ctx.store.list()).find((person) => person.registration === 'L-1');
+  await ctx.store.update({ ...before, level: null, version: before.version + 1 }, ctx.collaborators.keyOf(before), before.version);
+  const again = await ctx.engine.preview(ctx.rh, source([header, line('L-1', 'AUXILIAR ADMINISTRATIVO JUNIOR', '')].join('\n')));
+  assert.deepEqual([again.totals.unchanged, again.totals.invalid], [1, 0]);
+  const invalid = await ctx.engine.preview(ctx.rh, source([header, line('L-9', 'CONFERENTE', 'Master')].join('\n')));
+  assert.equal(invalid.errors[0].code, 'invalid-level');
+});
+
+test('C2-TC-011 (revisão) coluna "nível" com a grafia da folha: JUNIOR, JR, SENIOR, SR viram Júnior e Sênior', async () => {
+  const ctx = await setup();
+  const header = 'cpf;código da empresa;nome;centro de custo;departamento;turno;matrícula;admissão;função;vínculo;unidade;nível';
+  const line = (registration, level) =>
+    `${cpfFor(registration)};FIC-01;Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;${registration};10/01/2026;CONFERENTE;CLT;U;${level}`;
+  const preview = await ctx.engine.preview(
+    ctx.rh,
+    source([header, line('G-1', 'JUNIOR'), line('G-2', 'Jr'), line('G-3', 'SR'), line('G-4', 'Sênior')].join('\n')),
+  );
+  assert.deepEqual(
+    preview.previewRows.map((row) => row.data.level),
+    ['Júnior', 'Júnior', 'Sênior', 'Sênior'],
+  );
 });

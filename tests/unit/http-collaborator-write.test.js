@@ -31,6 +31,7 @@ test('F39-TC-050 detalhe: ADMIN, RH e DP veem (o RH edita, o DP desliga); GESTOR
       matricula: 'T-002',
       admissao: '2024-03-01',
       funcao: 'Função',
+      nivel: null, // 1.1-C2
       vinculo: 'CLT',
       centroCusto: '01.002.002.004',
       departamento: 'Armazenagem',
@@ -74,7 +75,7 @@ test('F39-TC-051 RH cadastra (1.1-A1, T-11): 201 com o detalhe; passa pelo port�
       const body = await response.json();
       assert.deepEqual(
         { ...body, id: undefined },
-        { ...NEW, id: undefined, podeVerCpf: true, versao: 1, podeEditar: true, podeDesligar: false },
+        { ...NEW, id: undefined, nivel: null, podeVerCpf: true, versao: 1, podeEditar: true, podeDesligar: false }, // 1.1-C2
       );
       assert.equal(world.gateRequests.at(-1).operation, 'create');
       const list = await (await get('/api/colaboradores?busca=N-0100', 'rh')).json();

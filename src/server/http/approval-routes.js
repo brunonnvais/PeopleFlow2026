@@ -238,14 +238,18 @@ export function createApprovalRoutes({
     });
     const detail = await detailBody(identity, id);
     // QA da A7: aprovada a criação de um usuário, a tela diz se o e-mail de acesso já saiu ou está na fila de envio.
-    const { request: decided } = await approvals.get(identity, id);
+    // revisão: a decisão já foi aplicada; uma falha ao ler a situação do e-mail não pode virar erro (fica "na fila")
+    const decided = await approvals
+      .get(identity, id)
+      .then((view) => view.request)
+      .catch(() => ({}));
     const email =
       accessEmailStatus &&
       decided.module === 'users' &&
       decided.operation === 'create' &&
       decided.status === 'approved' &&
       decided.after?.login
-        ? await accessEmailStatus(decided.after.login)
+        ? await accessEmailStatus(decided.after.login).catch(() => 'fila')
         : null;
     sendJson(response, 200, { ...detail, ...(email ? { emailAcesso: email } : {}) });
   }

@@ -49,8 +49,16 @@ test('1. aberta até o corte (até coordenador): nome e numeração; legenda por
   await expect(boxNamed(page, 'Pessoa Fictícia 008')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Expandir Pessoa Fictícia 008' })).toHaveAttribute('aria-expanded', 'false');
   await expect(tree(page).locator('.pf-org-box', { hasText: '× 2' }).first()).toBeHidden(); // abaixo do corte: fechado
+  // 1.1-C1: abre em "Posição ocupada" (sem vagas); "Quadro aprovado" mostra as vagas, com o aviso de fictício (Q-T6).
   const vacant = tree(page).locator('.pf-org-box--vacant', { hasText: 'Gerente (fictício)' });
+  await expect(page.getByLabel('Posição ocupada')).toBeChecked();
+  await expect(vacant).toHaveCount(0);
+  await page.getByLabel('Quadro aprovado').check();
+  await expect(page).toHaveURL(/quadro=aprovado/);
+  await expect(page.getByText('Quadro aprovado fictício:')).toBeVisible();
   await expect(vacant).toContainText('Vaga');
+  await page.reload();
+  await expect(page.getByLabel('Quadro aprovado')).toBeChecked(); // o filtro fica no endereço
 });
 
 test('2. expandir a coordenação: função × 2 (com a etiqueta PJ) abre a lista; um nome abre o cadastro', async ({ page }) => {

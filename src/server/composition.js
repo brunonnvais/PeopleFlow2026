@@ -235,7 +235,8 @@ export function composeApp({ prisma, logger, config }) {
     ? async (to) => {
         if (!emailDelivery) return 'caixa-de-saida';
         await Promise.race([emailDelivery.deliverDue().catch(() => null), new Promise((resolve) => setTimeout(resolve, 5000).unref())]);
-        return (await outboxStore.latestStatus(to)) === 'sent' ? 'enviado' : 'fila';
+        // revisão: só os e-mails de acesso (um "esqueci a senha" da mesma pessoa não conta)
+        return (await outboxStore.latestStatus(to, ['acesso', 'reenvio-acesso'])) === 'sent' ? 'enviado' : 'fila';
       }
     : null;
   const outbox = outboxStore

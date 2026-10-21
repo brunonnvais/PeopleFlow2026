@@ -146,3 +146,12 @@ test('A7-TC-013 configuração do SMTP: sem PF_SMTP_HOST, sem envio; completa; i
   };
   assert.throws(() => loadConfig({ ...homolog, ...smtp, PF_SMTP_SECURITY: 'none', PF_SMTP_PORT: '25' }), /não é permitido na homologação/);
 });
+
+test('C1C2-TC-020 (revisão) situação do e-mail de acesso: só os tipos pedidos (um "esqueci a senha" depois não conta)', async () => {
+  const { outbox, delivery } = setup();
+  await outbox.send({ to: 'p@empresa.example', kind: 'acesso', subject: 'S', text: 'T' });
+  await delivery.deliverDue();
+  await outbox.send({ to: 'p@empresa.example', kind: 'redefinir-senha', subject: 'S', text: 'T' });
+  assert.equal(await outbox.latestStatus('p@empresa.example'), 'pending');
+  assert.equal(await outbox.latestStatus('p@empresa.example', ['acesso', 'reenvio-acesso']), 'sent');
+});
