@@ -12,7 +12,7 @@ Fonte: Especificação **v2.4** (Seção 10; vigente desde 14/10/2026, com as re
 | D7 | Background check | Cargos, pesquisa, fornecedor, SLA | F13 (2.1) |
 | D9 | Elegibilidade de benefícios | Após política de benefícios | F08 (2.3) |
 | D24 | De-para da folha | Adiado; carga traz o dado como está | F40 |
-| D26 | API de centros de custo | Contrato, frequência, prazo | F03 (M1) |
+| D26 | API de centros de custo | **Respondida (Alessandra, 22/10/2026; registrada pelo Bruno):** API do Vértice em homologação `https://corp-hmg-api.serbom.com.br/api/cost-centers/leitura`, token Bearer (POST /api/generate-token, usuário de leitura; o token não expira), `?alteradoDesde=` (horário local, sem fuso), lista completa com inativos, sem paginação, envelope {code, message, data}. Plano e horas da B2 entregues em 22/10; o plano entra no primeiro commit da branch da B2 | F03 (M1) |
 | D27 | API do P2P | Contrato | F06/F07 (M3) |
 | D28 | Sistema de ponto | ControlID em implantação; layout não avaliado | F05 (M2) |
 | D29 | Matriz de aprovadores | Validar Seção 9.1 | F32 (M1) |
@@ -461,3 +461,5 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | P3-Q3 | **Procuração:** quem aprova o pedido de dar (ou encerrar) a procuração (D10)? | **Decidida (Bruno, 22/10):** o RH; se o RH pediu, outra pessoa do RH (D51) |
 | X-13 | **A11 muda (Bruno, 22/10):** o TI recebe um pacote Docker pronto e o guia, e instala sozinho (sem perguntas). Plano em `docs/planos/1.1-a11-pacote-ti.md`; A11 antes da parte 3 | Registro (22/10) |
 | A11-Q1 | **Pacote do TI no Windows (Docker Desktop):** todo acesso chega ao sistema como o mesmo endereço (172.17.0.1, medido em 22/10). O limite de login por origem (30 tentativas em 15 min, contando as certas) vale então para todos juntos: muitos testadores entrando ao mesmo tempo podem ficar bloqueados 15 min. No Linux com Docker Engine não acontece (o guia recomenda Linux). Mexer na regra (ex.: por origem, contar só as tentativas erradas)? | Pergunta — Bruno |
+| B2-Q1 | **Para a Alessandra:** o token do Vértice não expira. Se vazar, há como revogar e gerar outro? | Pergunta — Alessandra (via Bruno) |
+| B2-Q2 | **Para a Alessandra / TI:** o certificado HTTPS de `corp-hmg-api.serbom.com.br` é de autoridade pública ou interna da Serbom? Se for interna, o servidor da homologação precisa do certificado da autoridade (arquivo) para confiar nele | Pergunta — Alessandra / TI (via Bruno) |

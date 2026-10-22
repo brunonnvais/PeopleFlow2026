@@ -53,6 +53,10 @@ services:
       PF_SMTP_USER: ${PF_SMTP_USER:-}
       PF_SMTP_PASSWORD: ${PF_SMTP_PASSWORD:-}
       PF_SMTP_FROM: ${PF_SMTP_FROM:-}
+      # B2 (D26): Vértice — usados quando a integração entrar; o token gerado nunca vai para o log
+      PF_VERTICE_URL: ${PF_VERTICE_URL:-}
+      PF_VERTICE_USUARIO: ${PF_VERTICE_USUARIO:-}
+      PF_VERTICE_SENHA: ${PF_VERTICE_SENHA:-}
     volumes:
       - segredos:/segredos:ro
     depends_on:
