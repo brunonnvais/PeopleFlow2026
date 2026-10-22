@@ -4,9 +4,11 @@ Itens novos pedidos durante a 1.1 que ficam para depois do teste dos gestores e 
 
 | # | Item | Origem | Estimativa | Depende de |
 |---|---|---|---|---|
-| BP-1 | **Importar feriados nacionais do ano** (Cadastros do RH › Feriados) | Ideia do Bruno, 22/10/2026 | **2,9 – 5,9 h** | TI (acesso de saída) ou a alternativa sem API; perguntas abaixo |
+| BP-1 | **Importar feriados nacionais do ano** (Cadastros do RH › Feriados) | Ideia do Bruno, 22/10/2026 | **2,9 – 5,9 h** | Decidido sem API externa (Bruno, 22/10); a abrangência "todo o Grupo" (proposta abaixo) |
 
 ## BP-1 — Importar feriados nacionais do ano
+
+**Decisão do Bruno (22/10):** **calcular no nosso servidor, sem API externa.** Entram por padrão os fixos — 01/01, 21/04, 01/05, 07/09, 12/10, 02/11, 15/11, 20/11 e 25/12 — e a **Sexta-feira Santa** (Páscoa − 2). **Carnaval e Corpus Christi** são ponto facultativo: não entram por padrão (o RH pode incluir na prévia). Continua para depois de 09/11. A conferência da BrasilAPI abaixo fica como registro.
 
 **Pedido (Bruno, 22/10):** botão "Importar feriados nacionais do ano" em Cadastros do RH › Feriados, lendo uma API pública
 (ex.: BrasilAPI). Prévia do ano; cria só os que ainda não existem; vai para aprovação como qualquer cadastro (D10). Feriados
@@ -24,7 +26,7 @@ importador ou digitação", [PROPOSTA]).
 - Cuidados nos dados: a lista de 2026 traz **Páscoa** (domingo) e **Carnaval** (segunda e terça), que **não são feriados
   nacionais por lei** (Carnaval é ponto facultativo). A prévia deve deixar o RH desmarcar o que não quiser.
 
-**Alternativa sem API (para decidir):** calcular os nacionais no próprio servidor (as datas fixas da lei e as móveis pela
+**Alternativa sem API (a escolhida em 22/10):** calcular os nacionais no próprio servidor (as datas fixas da lei e as móveis pela
 Páscoa), como a BrasilAPI faz. Sem acesso de saída, sem dependência de terceiro e com a mesma prévia e aprovação. Mesma faixa
 de horas.
 
@@ -32,8 +34,8 @@ de horas.
 os novos (como a planilha do DE → PARA, A10); outra pessoa do RH aprova (P-125); trilha (37). Tipo de feriado escolhido na prévia
 (ex.: "Nacional", do cadastro).
 
+**Proposta para a abrangência:** uma abrangência nova **"todo o Grupo"** no cadastro de feriados (43), ao lado de empresa, filial e Local, sem código; vale para todos os colaboradores. Os nacionais importados entram com ela. A emenda, a contagem do prazo (X-7) e os módulos da 1.2 passam a considerar "todo o Grupo" além das demais.
+
 **Perguntas antes de codar:**
-- **TI:** o servidor pode acessar `brasilapi.com.br` (saída HTTPS, proxy)? Ou preferimos a alternativa sem API?
-- **Abrangência:** o feriado hoje tem abrangência de **uma** empresa, filial ou Local. Um nacional vale para todos: cria um por
-  empresa ou entra uma abrangência "todo o Grupo"? (mexe no cadastro de feriados, 43)
-- Carnaval e outros pontos facultativos: entram desmarcados na prévia?
+- **Abrangência "todo o Grupo"** (proposta acima): confirmar.
+- Feriado nacional criado por lei nova (ex.: 20/11, desde 2024): a lista de fixos é mantida no código (muda com uma entrega) — confirmar.
