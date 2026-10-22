@@ -143,3 +143,18 @@ test('AUTH-TC-008 memória limitada: login longo não vira chave; acima do teto,
 
   assert.ok(accountLimiter.size <= 50);
 });
+
+test('AUTH-TC-009 A11-Q1 (Bruno, 22/10): por origem contam só as tentativas que falharam — muitas pessoas atrás do mesmo endereço (Docker Desktop) entrando certo não bloqueiam ninguém', async () => {
+  const { service, password } = await setup();
+  const shared = '172.17.0.1'; // todo acesso chega com o endereço do Docker Desktop
+  for (let n = 0; n < 60; n += 1) {
+    await service.login({ login: 'dp.ficticio', password, clientKey: shared }); // 60 logins certos: não consomem o limite
+  }
+
+  for (let n = 0; n < 30; n += 1) {
+    await assert.rejects(service.login({ login: `outro${n}.ficticio`, password: 'errada', clientKey: shared }), AuthenticationError);
+  }
+
+  // 30 falhas no endereço: aí sim o endereço espera (o limite por conta, 5 falhas, continua à parte — AUTH-TC-004)
+  await assert.rejects(service.login({ login: 'dp.ficticio', password, clientKey: shared }), TooManyAttemptsError);
+});
