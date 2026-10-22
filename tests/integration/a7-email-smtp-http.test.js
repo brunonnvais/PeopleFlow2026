@@ -163,7 +163,14 @@ test('A7-TC-051 MySQL: SMTP fora do ar → o usuário fica criado e o e-mail esp
   assert.equal(Number((await query('SELECT COUNT(*) AS n FROM `users` WHERE `login` = ?', email))[0].n), 1);
   await query('UPDATE `email_outbox` SET `next_attempt_at` = NOW(3) WHERE `to_address` = ?', email); // chegou a hora
   await app.locals.emailDelivery.deliverDue();
-  assert.equal((await rowOf(email)).status, 'sent');
+  // CI da A11 (22/10): a entrega em segundo plano do próprio app pode pegar o e-mail antes ("sending") — espera terminar
+  let status = (await rowOf(email)).status;
+  for (let tries = 0; status === 'sending' && tries < 50; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    status = (await rowOf(email)).status;
+  }
+
+  assert.equal(status, 'sent');
   assert.ok(sink.messages.some((message) => message.to.some((to) => to.includes(email))));
 });
 
