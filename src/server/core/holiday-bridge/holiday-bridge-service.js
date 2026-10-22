@@ -32,6 +32,17 @@ const validYmd = (value) => {
     ? text
     : null;
 };
+/** Escopo (com os nomes) a partir dos códigos do pedido, pela cópia dos centros de custo. */
+const scopeOfCodes = (input, centers) => {
+  const location = input.locationCode ? centers.map(locationOf).find((item) => item.code === input.locationCode) : null;
+  const activity = input.activityCode ? centers.map(activityOf).find((item) => item.code === input.activityCode) : null;
+  return {
+    locationCode: input.locationCode || null,
+    locationName: location?.name ?? null,
+    activityCode: input.activityCode || null,
+    activityName: activity?.name ?? null,
+  };
+};
 const percent = (part, total) => (total === 0 ? 0 : Math.round((part / total) * 1000) / 10);
 
 /** Totais do formulário (passo 4). A verificação (total − trabalharão − emendarão) é do servidor e não aparece. */
@@ -66,6 +77,7 @@ export function createHolidayBridgeService({
   users,
   collaboratorOfUser,
   pendingFor,
+  pendingCampaigns = async () => [], // E-Q5: campanhas ainda em aprovação (pedidos pendentes do módulo)
   authorizer,
   gate,
   audit,
@@ -101,7 +113,12 @@ export function createHolidayBridgeService({
   }
 
   /** Confere a entrada da campanha (passo 1). Devolve a campanha pronta (com as cópias do feriado e do tipo, T4). */
-  async function validateCampaign(input, { approving = false } = {}) {
+  /** E-Q5 (Bruno, 22/10): escopos se sobrepõem quando cada parte (Local, Atividade) é igual ou "todos" em um dos dois. */
+  const overlaps = (a, b) =>
+    (!a.locationCode || !b.locationCode || a.locationCode === b.locationCode) &&
+    (!a.activityCode || !b.activityCode || a.activityCode === b.activityCode);
+
+  async function validateCampaign(input, { approving = false, id = null } = {}) {
     const errors = [];
     const holiday = (await hrRecords.list('holidays')).find((item) => item.id === input.holidayId && item.active);
     if (!holiday) errors.push({ field: 'feriado', message: 'Escolha um feriado ativo do calendário.' });
@@ -136,10 +153,14 @@ export function createHolidayBridgeService({
       activityName: activity?.name ?? null,
     };
     if (errors.length === 0) {
-      const repeated = (await store.listCampaigns()).some(
-        (campaign) => campaign.holidayId === holiday.id && scopeKeyOf(campaign.scope) === scopeKeyOf(scope),
+      // E-Q5: as campanhas abertas e as que ainda estão em aprovação (menos o próprio pedido, na aprovação)
+      const pending = (await pendingCampaigns())
+        .filter((request) => request.replay?.args?.id !== id)
+        .map((request) => ({ holidayId: request.replay.args.input.holidayId, scope: scopeOfCodes(request.replay.args.input, centers) }));
+      const clash = [...(await store.listCampaigns()), ...pending].find(
+        (campaign) => campaign.holidayId === holiday.id && overlaps(campaign.scope, scope),
       );
-      if (repeated) errors.push({ field: 'feriado', message: 'Já existe campanha para este feriado e este escopo.' });
+      if (clash) errors.push({ field: 'feriado', message: `Já existe uma campanha deste feriado para ${scopeLabel(clash.scope)}.` });
     }
 
     if (errors.length > 0) throw new ValidationError('invalid-campaign', errors[0].message, { field: errors[0].field, errors });
@@ -177,6 +198,8 @@ export function createHolidayBridgeService({
         collaboratorId: person.id,
         name: person.name ?? person.registration,
         jobFunction: person.jobFunction,
+        // E-Q7 (Bruno, 22/10): o afastado entra na lista com a marca "Afastado" (pode voltar antes da data)
+        onLeave: person.status === 'on-leave',
         costCenter: person.costCenter ?? null,
         locationName: center ? (locationOf(center).name ?? locationOf(center).code) : null,
         activityName: center ? (activityOf(center).name ?? activityOf(center).code) : null,
@@ -299,7 +322,7 @@ export function createHolidayBridgeService({
     /** Abre a campanha (passo 1): vira pedido; outra pessoa do RH aprova (E-Q1, P-94) e o disparo acontece na aprovação. */
     async open(identity, input, correlationId, { approval, id = null } = {}) {
       await authorizer.ensure(identity, CAMPAIGN_MODULE, 'create');
-      const campaign = await validateCampaign(input, { approving: Boolean(approval) });
+      const campaign = await validateCampaign(input, { approving: Boolean(approval), id });
       const campaignId = id ?? newId();
       const label = `Emenda: ${campaign.holiday.name} (${formatIsoDate(campaign.holiday.date)}) — ${scopeLabel(campaign.scope)}`;
       return applyChange(
@@ -461,7 +484,12 @@ export function createHolidayBridgeService({
               bridgeDate: `${formatIsoDate(campaign.bridgeDate)} (${weekdayOf(campaign.bridgeDate)})`,
               effectType: campaign.effectType.name,
               totals: { total: totals.total, working: totals.working, bridging: totals.bridging },
-              rows: form.rows.map((row) => ({ name: row.name, jobFunction: row.jobFunction, bridge: clean[row.collaboratorId] })),
+              rows: form.rows.map((row) => ({
+                name: row.name,
+                jobFunction: row.jobFunction,
+                onLeave: row.onLeave === true,
+                bridge: clean[row.collaboratorId],
+              })),
               answers: clean,
             },
             routing: FORM_ROUTING,

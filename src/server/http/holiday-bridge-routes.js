@@ -242,6 +242,7 @@ export function createHolidayBridgeRoutes({ holidayBridgeService, logger = { inf
         colaborador: row.collaboratorId,
         nome: row.name,
         funcao: row.jobFunction || '—',
+        afastado: row.onLeave === true, // E-Q7
         local: row.locationName,
         atividade: row.activityName,
         emendar: row.bridge ?? previous?.[row.collaboratorId] ?? null,

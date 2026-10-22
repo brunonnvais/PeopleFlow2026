@@ -369,7 +369,12 @@ export function holidayBridgeFormPage(id, { navigate }) {
         };
         return el('li', {}, [
           el('fieldset', { class: 'pf-bridge-row' }, [
-            el('legend', {}, [el('strong', {}, [row.nome]), ` — ${row.funcao}`]),
+            el('legend', {}, [
+              el('strong', {}, [row.nome]),
+              // E-Q7: o afastado aparece com a marca ao lado do nome (texto, nunca só a cor)
+              ...(row.afastado ? [' ', el('span', { class: 'pf-status pf-status--devolvida' }, ['Afastado'])] : []),
+              ` — ${row.funcao}`,
+            ]),
             el('p', { class: 'pf-muted' }, [`${row.local ?? '—'} · ${row.atividade ?? '—'}`]),
             el('div', { class: 'pf-bridge-options', role: 'presentation' }, [
               el('span', { class: 'pf-bridge-question' }, ['Emendar:']),

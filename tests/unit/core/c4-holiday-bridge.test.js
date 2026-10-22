@@ -66,6 +66,7 @@ async function setup() {
     users: env.users,
     collaboratorOfUser: async (userId) => (userId === 'u-gestor' ? 'cg' : null),
     pendingFor: (lockKey) => env.approvals.pendingFor(lockKey),
+    pendingCampaigns: () => env.approvals.pendingOfModule('holiday-bridge'),
     authorizer: env.world.authorizer,
     gate: env.gate,
     audit: env.world.audit,
@@ -344,4 +345,55 @@ test('C4.2-TC-008 (revisão) CSV do resumo: nome de Local/Atividade vindo do ERP
   assert.equal(csvText('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`);
   assert.equal(csvText('+1'), "'+1");
   assert.equal(csvText('Local Fictício'), 'Local Fictício');
+});
+
+test('C4.2-TC-009 E-Q5 (Bruno, 22/10): campanha do mesmo feriado com escopo que se sobrepõe é recusada ao enviar e ao aprovar', async () => {
+  const { env, service, store } = await setup();
+  await openApproved(env, service); // Sede (L1), todas as Atividades
+  const refused = (input) =>
+    assert.rejects(
+      service.open(env.as('rh'), { ...CAMPAIGN, ...input }, 'c'),
+      (error) => error.details.field === 'feriado' && error.message.startsWith('Já existe uma campanha deste feriado para '),
+    );
+  await assert.rejects(service.open(env.as('rh'), { ...CAMPAIGN, locationCode: null }, 'c'), {
+    message: 'Já existe uma campanha deste feriado para Sede (fictícia) · todas as Atividades.',
+  });
+  await refused({ activityCode: 'A2' }); // Sede · Transporte está dentro de Sede · todas
+  // Filial (L2) · Transporte não se sobrepõe: vai para aprovação
+  const pending = await submitted(() => service.open(env.as('rh'), { ...CAMPAIGN, locationCode: 'L2', activityCode: 'A2' }, 'c'));
+  // a que ainda está em aprovação também conta
+  await assert.rejects(service.open(env.as('rh'), { ...CAMPAIGN, locationCode: 'L2' }, 'c'), {
+    message: 'Já existe uma campanha deste feriado para Filial (fictícia) · Transporte (fictício).',
+  });
+  // na aprovação: se outra campanha que se sobrepõe entrou nesse meio-tempo, a aprovação é recusada (nada é gravado)
+  await store.insertCampaign({
+    id: 'outra',
+    holidayId: 'h-1',
+    scope: { locationCode: 'L2', locationName: 'Filial (fictícia)', activityCode: null, activityName: null },
+    openedAt: '2026-10-22T13:00:00.000Z',
+    version: 1,
+  });
+  await assert.rejects(decide(env, 'rh2', pending), {
+    message: 'Já existe uma campanha deste feriado para Filial (fictícia) · todas as Atividades.',
+  });
+  assert.equal((await env.approvalStore.get(pending)).status, 'pending');
+});
+
+test('C4.2-TC-010 E-Q6 (Bruno, 22/10): cada etapa de um pedido exige uma pessoa diferente — quem aprovou o RH não decide a Diretoria; o afastado vem marcado', async () => {
+  const { env, service } = await setup();
+  // o RH com a permissão da Diretoria também (as duas etapas ao alcance da mesma pessoa)
+  await env.world.store.addGrant({ profileId: env.world.profileIds.get('RH'), module: 'approvals-board', action: 'approve' });
+  await openApproved(env, service);
+  const [mine] = await service.myForms(env.as('gestor'));
+  assert.equal(mine.form.rows.find((row) => row.collaboratorId === 'c2').onLeave, true); // E-Q7: afastado marcado
+  const requestId = await submitted(() =>
+    service.submit(env.as('gestor'), mine.form.id, { answers: { c1: true, c2: false, cg: false }, expectedVersion: 1 }, 'c'),
+  );
+  await decide(env, 'rh', requestId);
+  const message = 'Você já decidiu outra etapa deste pedido.';
+  await assert.rejects(decide(env, 'rh', requestId), { message });
+  assert.deepEqual((await env.approvals.get(env.as('rh'), requestId)).waiting, [message]);
+  assert.equal((await env.approvals.listForDecision(env.as('rh'))).length, 0);
+  await decide(env, 'diretoria', requestId); // outra pessoa decide
+  assert.equal((await service.getForm(env.as('gestor'), mine.form.id)).state, 'aprovado');
 });

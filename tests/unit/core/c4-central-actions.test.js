@@ -372,3 +372,17 @@ test('C4.1-TC-009 (QA da C4.1, ajuste 3) etapa que ainda não chegou: decidir ou
   // quem não tem relação com nenhuma etapa continua com a mensagem genérica
   await assert.rejects(decide(env, 'diretoria', id, 'approve'), { message: 'Você não tem permissão para esta ação.' });
 });
+
+test('C4.1-TC-010 E-Q6 (Bruno, 22/10) em toda a Central: o gestor que também aprova pelo RH decide só a etapa dele no desligamento', async () => {
+  const { env } = await setup();
+  await env.world.store.addGrant({ profileId: env.world.profileIds.get('GESTOR'), module: 'approvals-hr', action: 'approve' });
+  const id = await terminate(env);
+  await decide(env, 'gestor', id, 'approve');
+  await assert.rejects(decide(env, 'gestor', id, 'approve'), { message: 'Você já decidiu outra etapa deste pedido.' });
+  await assert.rejects(
+    env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-diretoria', text: 'Oi', expectedVersion: await version(env, id) }, 'c'),
+    { message: 'Você já decidiu outra etapa deste pedido.' },
+  );
+  await decide(env, 'rh', id, 'approve'); // outra pessoa do RH
+  assert.equal((await env.collaboratorStore.findById('c1')).status, 'terminated');
+});

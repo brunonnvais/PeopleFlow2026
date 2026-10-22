@@ -370,6 +370,7 @@ export function composeApp({ prisma, logger, config }) {
     users,
     collaboratorOfUser: async (userId) => (await accessStore.getUser(userId))?.collaboratorId ?? null,
     pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+    pendingCampaigns: () => approvals.pendingOfModule('holiday-bridge'), // E-Q5
     authorizer,
     gate,
     audit,

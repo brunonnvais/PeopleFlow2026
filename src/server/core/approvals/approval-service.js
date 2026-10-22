@@ -165,6 +165,21 @@ export function createApprovalService({
 
   /** Avisos das etapas pendentes que a identidade veria decidir, mas não pode por falta da permissão a mais. */
   /** QA da C4.1: quem decide uma etapa seguinte (ainda não chegou) — "Esta etapa ainda não chegou: aguarda <etapa atual>." */
+  /** E-Q6 (Bruno, 22/10): cada etapa de um mesmo pedido exige uma pessoa diferente (toda a Central). */
+  const decidedAnotherStep = (identity, request) =>
+    request.steps.some((step) => step.decision !== null && step.decidedBy === identity.userId);
+
+  /** Por que esta identidade não decide agora: já decidiu outra etapa (E-Q6) ou a etapa dela ainda não chegou. */
+  async function denialMessage(identity, request) {
+    if (decidedAnotherStep(identity, request)) {
+      for (const step of request.steps) {
+        if (step.decision === null && (await canDecideStep(identity, step))) return 'Você já decidiu outra etapa deste pedido.';
+      }
+    }
+
+    return notYetMessage(identity, request);
+  }
+
   async function notYetMessage(identity, request) {
     const index = currentStepIndex(request);
     if (index < 0 || (await canDecideStep(identity, request.steps[index]))) return null;
@@ -179,7 +194,7 @@ export function createApprovalService({
 
   async function waitingNotes(identity, request) {
     if (request.status !== 'pending' || request.requestedBy === identity.userId) return [];
-    const notYet = await notYetMessage(identity, request);
+    const notYet = await denialMessage(identity, request);
     if (notYet) return [notYet];
     const step = request.steps[currentStepIndex(request)];
     if (step && step.requires && (await isEligible(identity, step)) && !(await canDecideStep(identity, step)))
@@ -190,6 +205,7 @@ export function createApprovalService({
   /** Etapas pendentes que a identidade pode decidir (nenhuma se foi ela quem gerou — D51). */
   async function decidableSteps(identity, request) {
     if (!identity?.userId || request.status !== 'pending' || request.requestedBy === identity.userId) return [];
+    if (decidedAnotherStep(identity, request)) return []; // E-Q6: quem decidiu uma etapa não decide outra do mesmo pedido
     // 1.1-C4.1 ("avanço de etapa", 9.1): só a etapa atual; as seguintes esperam a anterior.
     const step = request.steps[currentStepIndex(request)];
     return step && (await canDecideStep(identity, step)) ? [step] : [];
@@ -469,7 +485,7 @@ export function createApprovalService({
       if (request.requestedBy === identity.userId)
         throw new AccessDeniedError('Quem gerou o pedido não pergunta nele: outra pessoa decide (D51).');
       if ((await decidableSteps(identity, request)).length === 0) {
-        throw new AccessDeniedError((await notYetMessage(identity, request)) ?? undefined);
+        throw new AccessDeniedError((await denialMessage(identity, request)) ?? undefined);
       }
 
       if (request.questions.length >= MAX_QUESTIONS) {
@@ -528,6 +544,11 @@ export function createApprovalService({
     },
 
     /** Pendência de um registro (para avisar na tela do registro). */
+    /** Pedidos pendentes de um módulo (1.1-C4.2, E-Q5: as campanhas da emenda ainda em aprovação). */
+    async pendingOfModule(module) {
+      return (await store.list({ status: 'pending' })).map(fromStored).filter((request) => request.module === module);
+    },
+
     async pendingFor(lockKey) {
       const stored = await store.findPendingByLock(caseInsensitiveKey(lockKey));
       return stored ? fromStored(stored) : null;
@@ -550,7 +571,7 @@ export function createApprovalService({
       // D51: quem gerou não aprova nem reprova o próprio pedido — 403, mesmo pela API, com o motivo (QA do F8b).
       if (request.requestedBy === identity.userId) throw new AccessDeniedError('Quem gerou o pedido não pode aprová-lo (D51).');
       const mine = await decidableSteps(identity, request);
-      if (mine.length === 0) throw new AccessDeniedError((await notYetMessage(identity, request)) ?? undefined);
+      if (mine.length === 0) throw new AccessDeniedError((await denialMessage(identity, request)) ?? undefined);
       if (!['approve', 'reject', 'return'].includes(decision)) {
         throw new ValidationError('invalid-decision', 'Decisão inválida (aprovar, reprovar ou revisar).', { field: 'decisao' });
       }
