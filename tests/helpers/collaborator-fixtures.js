@@ -9,7 +9,7 @@ export const payrollFields = (n = 1, overrides = {}) => ({
   cpf: fictitiousCpf(n),
   companyCode: 'FIC-01',
   name: `Pessoa Fictícia ${String(n).padStart(3, '0')}`,
-  costCenter: '01.002.002.004', // QA da C: padrão dos testes — nenhum teste o altera no simulador (o "Inativar um" pega o primeiro ativo)
+  costCenter: '01.02.02.04', // QA da C: padrão dos testes — nenhum teste o altera no simulador (o "Inativar um" pega o primeiro ativo)
   department: 'Armazenagem',
   shift: '1º turno',
   ...overrides,
@@ -20,7 +20,7 @@ export const payrollApiFields = (n = 1, overrides = {}) => ({
   cpf: fictitiousCpf(n),
   empresa: 'FIC-01',
   nome: `Pessoa Fictícia ${String(n).padStart(3, '0')}`,
-  centroCusto: '01.002.002.004',
+  centroCusto: '01.02.02.04',
   departamento: 'Armazenagem',
   turno: '1º turno',
   ...overrides,
@@ -34,4 +34,4 @@ export const IMPORT_PAYROLL_HEADER = 'cpf;código da empresa;nome;centro de cust
 
 /** Valores das colunas da folha para a linha do colaborador fictício "n" (mesma ordem de IMPORT_PAYROLL_HEADER). */
 export const importPayroll = (n = 1, { companyCode = 'FIC-01', cpf = fictitiousCpf(n) } = {}) =>
-  [cpf, companyCode, `Pessoa Fictícia ${String(n).padStart(3, '0')}`, '01.002.002.004', 'Armazenagem', '1º turno'].join(';');
+  [cpf, companyCode, `Pessoa Fictícia ${String(n).padStart(3, '0')}`, '01.02.02.04', 'Armazenagem', '1º turno'].join(';');

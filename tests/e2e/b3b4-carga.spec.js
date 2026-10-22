@@ -222,7 +222,7 @@ test('4. RH gera, DP confere (Q-T1); uma linha errada obriga a conferir todas e 
       dateCell(45383),
       'Conferente',
       'CLT',
-      '01.002.002.004',
+      '01.02.02.04',
       'Armazenagem',
       '1º turno',
     ];

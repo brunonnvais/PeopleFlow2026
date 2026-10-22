@@ -54,7 +54,8 @@ export function loadConfig(env = process.env) {
   const trustProxy = env.PF_TRUST_PROXY || 'loopback';
 
   const auth = Object.freeze({ jwtSecret, sessionMinutes: 30, maxSessionHours: 10, publicOrigin });
-  const costCenterSource = parseCostCenterSource(environment, env.PF_CC_SOURCE);
+  const costCenterSource = parseCostCenterSource(environment, env.PF_CC_SOURCE, env);
+  const vertice = costCenterSource === 'vertice' ? parseVertice(environment, env) : null;
   const orgChartSource = parseOrgChartSource(environment, env.PF_ORG_SOURCE);
   const scrambleKey = parseScrambleKey(environment, env.PF_SCRAMBLE_KEY);
   const smtp = parseSmtp(environment, env);
@@ -67,6 +68,7 @@ export function loadConfig(env = process.env) {
     trustProxy,
     version,
     costCenterSource,
+    vertice,
     orgChartSource,
     scrambleKey,
     smtp,
@@ -120,17 +122,48 @@ function parseScrambleKey(environment, value) {
  * teste; na homologação só se configurado; em produção é recusado. Sem origem (vazio ou 'nenhuma'), a sincronização fica
  * desligada. O Vértice real entra com o endpoint e a credencial (CC4). [DECISÃO TÉCNICA DE SEGURANÇA]
  */
-function parseCostCenterSource(environment, value) {
-  const source = value === undefined ? (environment === 'development' || environment === 'test' ? 'simulador' : null) : value;
+function parseCostCenterSource(environment, value, env = {}) {
+  // 1.1-B2: com o endereço do Vértice preenchido (o pacote do TI leva as linhas PF_VERTICE_*), a origem é o Vértice
+  const implicit = (env.PF_VERTICE_URL ?? '').trim() !== '' ? 'vertice' : null;
+  // vazia explícita = sem origem (como antes), salvo com o Vértice preenchido; ausente = padrão do ambiente
+  const devDefault = environment === 'development' || environment === 'test' ? 'simulador' : null;
+  const source = value === undefined ? (implicit ?? devDefault) : value === '' ? implicit : value;
   if (source === null || source === '' || source === 'nenhuma') return null;
   if (source === 'simulador') {
     if (environment === 'production') throw new Error('PF_CC_SOURCE=simulador não é permitido em produção (dados fictícios).');
     return 'simulador';
   }
 
-  if (source === 'vertice')
-    throw new Error('PF_CC_SOURCE=vertice ainda não está disponível: depende do endpoint e da credencial do Vértice (D26).');
-  throw new Error('PF_CC_SOURCE inválida: use simulador, nenhuma ou deixe vazia.');
+  if (source === 'vertice') return 'vertice'; // 1.1-B2 (D26 respondida, 22/10)
+  throw new Error('PF_CC_SOURCE inválida: use vertice, simulador, nenhuma ou deixe vazia.');
+}
+
+/**
+ * 1.1-B2 (D26): acesso à API do Vértice. Endereço do servidor (com ou sem "/api/cost-centers/leitura"), usuário e senha de leitura
+ * (a senha nunca aparece em mensagem nem log) e, se a autoridade do certificado for interna (B2-Q2), o arquivo dela.
+ * [DECISÃO TÉCNICA DE SEGURANÇA] fora de desenvolvimento e teste, só https.
+ */
+function parseVertice(environment, env) {
+  const raw = (env.PF_VERTICE_URL ?? '').trim();
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('PF_VERTICE_URL ausente ou inválida (ex.: https://corp-hmg-api.serbom.com.br).');
+  }
+
+  const local = environment === 'development' || environment === 'test';
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('PF_VERTICE_URL precisa ser https://.');
+  const user = (env.PF_VERTICE_USUARIO ?? '').trim();
+  const password = env.PF_VERTICE_SENHA ?? '';
+  if (user === '' || password === '') throw new Error('PF_VERTICE_USUARIO e PF_VERTICE_SENHA são obrigatórios com o Vértice.');
+  const path = url.pathname.replace(/\/api\/cost-centers\/leitura\/?$/, '').replace(/\/$/, '');
+  return Object.freeze({
+    baseUrl: `${url.origin}${path}`,
+    user,
+    password,
+    caFile: (env.PF_VERTICE_CA ?? '').trim() || null,
+  });
 }
 
 /**

@@ -55,6 +55,7 @@ import { createSmtpTransport } from './adapters/email/smtp-transport.js';
 import { createUserRoutes } from './http/user-routes.js';
 import { createPrismaCostCenterStore } from './adapters/prisma/prisma-cost-center-store.js';
 import { createSimulatedCostCenterSource } from './adapters/cost-centers/simulated-cost-center-source.js';
+import { createVerticeCostCenterSource } from './adapters/cost-centers/vertice-cost-center-source.js';
 import { createCostCenterSync } from './core/cost-centers/cost-center-sync.js';
 import { createCostCenterService } from './core/cost-centers/cost-center-service.js';
 import { createCostCenterRoutes } from './http/cost-center-routes.js';
@@ -307,7 +308,13 @@ export function composeApp({ prisma, logger, config }) {
   // 1.1-A (03; 7.1): cópia somente leitura dos centros de custo. Origem pela configuração (PF_CC_SOURCE): simulador
   // (fictício; dev/teste por padrão, homologação só se configurado, nunca produção) ou nenhuma (sincronização desligada).
   // Quem agenda é o index.js (de hora em hora; completa uma vez por dia); os testes rodam à mão.
-  const costCenterSource = config.costCenterSource === 'simulador' ? createSimulatedCostCenterSource() : null;
+  // 1.1-B2 (D26 respondida, 22/10): a API do Vértice quando configurada (PF_VERTICE_*).
+  const costCenterSource =
+    config.costCenterSource === 'simulador'
+      ? createSimulatedCostCenterSource()
+      : config.costCenterSource === 'vertice'
+        ? createVerticeCostCenterSource(config.vertice)
+        : null;
   const costCenterSync = createCostCenterSync({
     source: costCenterSource,
     store: costCenterStore,

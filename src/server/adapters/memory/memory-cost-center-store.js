@@ -14,7 +14,9 @@ export function createMemoryCostCenterStore() {
     },
     async latestSourceUpdate() {
       let latest = null;
-      for (const record of centers.values()) if (latest === null || record.sourceUpdatedAt > latest) latest = record.sourceUpdatedAt;
+      for (const record of centers.values()) {
+        if (record.sourceUpdatedAt && (latest === null || record.sourceUpdatedAt > latest)) latest = record.sourceUpdatedAt;
+      }
       return latest;
     },
     async upsert(record) {

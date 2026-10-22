@@ -6,7 +6,7 @@ import { withCollaboratorServer } from '../helpers/collaborator-http.js';
 import { USERS } from '../helpers/access-world.js';
 import { collaboratorKey } from '../../src/server/core/collaborators/collaborator.js';
 
-const TEAM = '01.002.002.004'; // centro de custo dos colaboradores fictícios do servidor de teste
+const TEAM = '01.02.02.04'; // centro de custo dos colaboradores fictícios do servidor de teste
 
 test('S1-TC-020 T-16: o Gestor vê o salário de quem é da equipe (na trilha); sem "Salário da minha equipe × ver", o campo nem vem; Cargos e salários fechado', async () => {
   await withCollaboratorServer(
@@ -22,7 +22,7 @@ test('S1-TC-020 T-16: o Gestor vê o salário de quem é da equipe (na trilha); 
 
       // Fora da equipe o Gestor nem acha o colaborador (A1): nada de salário.
       const other = await store.findById('c2');
-      await store.update({ ...other, costCenter: '01.002.002.009', salary: 7000, version: 2 }, collaboratorKey(other), 1);
+      await store.update({ ...other, costCenter: '01.02.02.09', salary: 7000, version: 2 }, collaboratorKey(other), 1);
       const outside = await get('/api/colaboradores/c2', 'gestor');
       assert.equal(outside.status, 404);
       assert.ok(!JSON.stringify(await outside.json()).includes('7.000'));

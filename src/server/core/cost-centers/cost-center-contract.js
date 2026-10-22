@@ -62,9 +62,10 @@ export function parseCostCenter(item) {
   const firstError = [company, branch, location, activity].find((value) => value.error);
   if (firstError) return fail(firstError.error);
 
+  // 1.1-B2 (D26): formato real do Vértice, ex.: 01.02.03.04 — quatro partes só com dígitos (1 ou mais em cada)
   const pieces = rawCode.split('.');
-  if (pieces.length !== 4 || pieces.some((piece) => piece === '')) {
-    return fail('Código fora do formato Empresa.Filial.Local.Atividade.');
+  if (pieces.length !== 4 || pieces.some((piece) => !/^\d+$/.test(piece))) {
+    return fail('Código fora do formato Empresa.Filial.Local.Atividade (só dígitos, ex.: 01.02.03.04).');
   }
 
   if (pieces.join('|') !== [company.code, branch.code, location.code, activity.code].join('|')) {
@@ -72,9 +73,12 @@ export function parseCostCenter(item) {
   }
 
   const status = text(item.situacao);
-  if (!STATUSES.has(status)) return fail('Situação diferente de ATIVO ou INATIVO.');
+  if (!STATUSES.has(status)) return fail('Situação diferente de ativo ou inativo.');
+  // 1.1-B2 (D26): o centro sem data de alteração vem só na lista completa — aceito, sem data (fica fora do checkpoint)
   const updated = typeof item.alteradoEm === 'string' ? new Date(item.alteradoEm) : null;
-  if (!updated || Number.isNaN(updated.getTime())) return fail('Data da última alteração ausente ou inválida.');
+  if (item.alteradoEm !== null && item.alteradoEm !== undefined && (!updated || Number.isNaN(updated.getTime()))) {
+    return fail('Data da última alteração inválida.');
+  }
 
   return {
     ok: true,
@@ -90,7 +94,7 @@ export function parseCostCenter(item) {
       activityCode: activity.code,
       activityName: activity.name,
       status,
-      sourceUpdatedAt: updated.toISOString(),
+      sourceUpdatedAt: updated ? updated.toISOString() : null,
     }),
   };
 }

@@ -79,7 +79,7 @@ test('C-TC-050 MySQL: lista da cópia; RH define e troca o gestor, outro RH apro
   });
   assert.equal(refused.status, 400);
   const sent = await call(rh, 'PUT', '/api/gestores-centro-custo', {
-    centroCusto: '01.001.001.001',
+    centroCusto: '01.01.01.01',
     usuario: idOf('gestor.ficticio'),
     versao: 0,
   });
@@ -89,7 +89,7 @@ test('C-TC-050 MySQL: lista da cópia; RH define e troca o gestor, outro RH apro
   assert.equal((await approve(rh, aprovacao)).status, 403); // quem pediu não aprova
   assert.equal((await approve(rh2, aprovacao)).status, 200);
   const swap = await call(await login('admin.ficticio'), 'PUT', '/api/gestores-centro-custo', {
-    centroCusto: '01.001.001.001',
+    centroCusto: '01.01.01.01',
     usuario: idOf('gestor-area.ficticio'),
     versao: 1,
   });
@@ -99,16 +99,16 @@ test('C-TC-050 MySQL: lista da cópia; RH define e troca o gestor, outro RH apro
   const rows = await query('SELECT `cost_center_key` AS k, `cost_center` AS c, `version` AS v FROM `cost_center_managers`');
   assert.deepEqual(
     rows.map((row) => [row.k, row.c, Number(row.v)]),
-    [['01.001.001.001', '01.001.001.001', 2]],
+    [['01.01.01.01', '01.01.01.01', 2]],
   );
   const trail = await query(
-    "SELECT `operation` FROM `audit_entries` WHERE `entity_type` = 'cost-center-manager' AND `entity_id` = '01.001.001.001' ORDER BY `occurred_at`",
+    "SELECT `operation` FROM `audit_entries` WHERE `entity_type` = 'cost-center-manager' AND `entity_id` = '01.01.01.01' ORDER BY `occurred_at`",
   );
   assert.deepEqual(
     trail.map((row) => row.operation),
     ['create', 'update'],
   );
-  const history = await (await call(rh, 'GET', '/api/gestores-centro-custo/01.001.001.001/historico')).json();
+  const history = await (await call(rh, 'GET', '/api/gestores-centro-custo/01.01.01.01/historico')).json();
   assert.deepEqual(
     history.itens.map((item) => [item.operacao, item.aprovadoPor, item.mudancas[0].antes]),
     [

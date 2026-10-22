@@ -35,7 +35,7 @@ test('health, cabeçalhos de segurança e página por URL', async () => {
     }
 
     // 1.1-C: o código do centro de custo tem pontos e não é arquivo.
-    for (const path of ['/', '/sobre', '/sobre/', '/gestores-centro-custo/01.002.001.001']) {
+    for (const path of ['/', '/sobre', '/sobre/', '/gestores-centro-custo/01.02.01.01']) {
       const page = await fetch(`${base}${path}`);
       assert.equal(page.status, 200, path);
       assert.match(await page.text(), /<html lang="pt-BR">/);

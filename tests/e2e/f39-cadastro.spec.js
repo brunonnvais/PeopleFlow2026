@@ -61,7 +61,7 @@ async function createViaApi(page, overrides = {}) {
     cpf: newCpf(),
     empresa: 'FIC-01',
     nome: `Pessoa ${registration}`,
-    centroCusto: '01.002.002.004',
+    centroCusto: '01.02.02.04',
     departamento: 'Armazenagem',
     turno: '1º turno',
     matricula: registration,
@@ -135,7 +135,7 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await page.getByLabel('Admissão').fill('2025-03-10');
     await page.getByLabel('Função').fill('Conferente');
     await page.getByLabel('Regime de contratação').selectOption('PJ');
-    await page.getByLabel('Centro de custo').fill('02.001.002.004'); // QA da C: código da cópia (a lista sugere enquanto digita);
+    await page.getByLabel('Centro de custo').fill('02.01.02.04'); // QA da C: código da cópia (a lista sugere enquanto digita);
     await page.getByLabel('Departamento').fill('Expedição');
     await page.getByLabel('Turno').fill('2º turno');
     await page.getByRole('button', { name: 'Cadastrar' }).click();

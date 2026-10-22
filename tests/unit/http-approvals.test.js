@@ -71,7 +71,7 @@ test('B1-TC-041 reprovar exige motivo (400) e não muda nada; quem não tem rela
       assert.equal((await get(`/api/aprovacoes/${aprovacao}`, 'diretoria')).status, 404);
       // Sem gestor no centro de custo, a função (gestão) do pedido do RH vai para o DP (1.1-A1, P-134).
       const view = await (await get(`/api/aprovacoes/${aprovacao}`, 'dp')).json();
-      assert.equal(view.etapas[0].aprovador, 'DP (centro de custo sem gestor: 01.002.002.004)');
+      assert.equal(view.etapas[0].aprovador, 'DP (centro de custo sem gestor: 01.02.02.04)');
       const noReason = await decide(send, get, 'dp', aprovacao, 'reprovar');
       assert.equal(noReason.status, 400);
       assert.equal((await noReason.json()).campo, 'motivo');
@@ -89,15 +89,15 @@ test('B1-TC-042 desligamento (o DP gera) vai ao gestor do centro de custo (regis
       const candidates = await (await get('/api/gestores-centro-custo/candidatos', 'admin')).json();
       const gestor = candidates.itens.find((item) => item.login === 'gestor.ficticio').usuario;
       assert.equal(
-        (await send('PUT', '/api/gestores-centro-custo', 'dp', { centroCusto: '01.002.002.004', usuario: gestor, versao: 0 })).status,
+        (await send('PUT', '/api/gestores-centro-custo', 'dp', { centroCusto: '01.02.02.04', usuario: gestor, versao: 0 })).status,
         403,
       );
-      const set = await send('PUT', '/api/gestores-centro-custo', 'admin', { centroCusto: '01.002.002.004', usuario: gestor, versao: 0 });
+      const set = await send('PUT', '/api/gestores-centro-custo', 'admin', { centroCusto: '01.02.02.04', usuario: gestor, versao: 0 });
       assert.equal(set.status, 202);
-      const pending = await (await get('/api/gestores-centro-custo?filtro.centrocusto=01.002.002.004', 'admin')).json();
+      const pending = await (await get('/api/gestores-centro-custo?filtro.centrocusto=01.02.02.04', 'admin')).json();
       assert.deepEqual(
         pending.itens.map((item) => [item.centrocusto, item.gestor]),
-        [['01.002.002.004', 'sem gestor']],
+        [['01.02.02.04', 'sem gestor']],
       ); // só muda depois de aprovar
       assert.equal((await get('/api/gestores-centro-custo', 'dp')).status, 200); // 1.1-C (P-127): o DP vê, não muda
       await decide(send, get, 'rh', (await set.json()).aprovacao, 'aprovar');
@@ -106,7 +106,7 @@ test('B1-TC-042 desligamento (o DP gera) vai ao gestor do centro de custo (regis
           item.centrocusto,
           item.gestor,
         ]),
-        [['01.002.002.004', 'gestor.ficticio']],
+        [['01.02.02.04', 'gestor.ficticio']],
       );
 
       // 1.1-A1 (Q-T1): o DP gera o desligamento; o gestor do centro de custo E o RH aprovam.

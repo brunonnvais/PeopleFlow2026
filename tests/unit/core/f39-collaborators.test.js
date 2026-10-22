@@ -79,7 +79,7 @@ test('F39-TC-002 RH cadastra (1.1-A1, T-11): identidade técnica própria, campo
       jobFunction: 'Operador de Empilhadeira',
       level: null, // 1.1-C2
       employmentType: 'CLT (teste)',
-      costCenter: '01.002.002.004',
+      costCenter: '01.02.02.04',
       department: 'Armazenagem',
       shift: '1º turno',
       unit: 'Unidade Sintética A',

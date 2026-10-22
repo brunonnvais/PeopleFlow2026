@@ -55,7 +55,7 @@ test('1. ADMIN: registro das sincronizações a partir da lista; conciliação c
   );
   await page.getByRole('link', { name: 'Voltar aos centros de custo' }).click();
   await expect(page.locator('section.pf-grid tbody tr')).toHaveCount(10); // 12 no simulador, 2 inativos (R-05)
-  await expect(page.locator('tbody')).not.toContainText('02.001.002.005'); // inativo desde o início
+  await expect(page.locator('tbody')).not.toContainText('02.01.02.05'); // inativo desde o início
 });
 
 test('2. RH: vê e exporta, sem o registro das sincronizações; busca pela atividade', async ({ page }) => {
@@ -68,7 +68,7 @@ test('2. RH: vê e exporta, sem o registro das sincronizações; busca pela ativ
   await page.getByRole('searchbox', { name: 'Buscar centros de custo' }).fill('Tecnologia');
   await page.getByRole('searchbox', { name: 'Buscar centros de custo' }).press('Enter');
   await expect(page.locator('section.pf-grid tbody tr')).toHaveCount(1);
-  await expect(page.locator('tbody')).toContainText('01.001.001.005');
+  await expect(page.locator('tbody')).toContainText('01.01.01.05');
 });
 
 test('3. simulador inativa um centro de custo → a próxima sincronização (alterados) o tira da lista; nada é excluído', async ({ page }) => {

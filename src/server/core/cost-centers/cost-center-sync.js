@@ -25,6 +25,9 @@ export class SyncRunningError extends DomainError {
   }
 }
 
+/** 1.1-B2 (D26): centro sem data de alteração (só na lista completa) conta como o mais antigo nas comparações. */
+const stamp = (record) => record.sourceUpdatedAt ?? '';
+
 const emptyCounts = () => ({ received: 0, inserted: 0, updated: 0, unchanged: 0, inactivated: 0, invalid: 0, absent: 0 });
 
 /**
@@ -70,7 +73,7 @@ export function createCostCenterSync({
         }
 
         const seen = latest.get(parsed.record.code);
-        if (!seen || seen.sourceUpdatedAt <= parsed.record.sourceUpdatedAt) latest.set(parsed.record.code, parsed.record);
+        if (!seen || stamp(seen) <= stamp(parsed.record)) latest.set(parsed.record.code, parsed.record);
       }
 
       if (list.length === 0 || page * pageSize >= Number(total ?? 0)) break;
@@ -104,7 +107,7 @@ export function createCostCenterSync({
         }
 
         // Versão mais antiga que a guardada (chegou fora de ordem): não volta atrás.
-        if (record.sourceUpdatedAt < before.sourceUpdatedAt) {
+        if (stamp(record) < stamp(before)) {
           counts.unchanged++;
           if (before.absentFromSource) await store.upsert({ ...before, syncedAt, absentFromSource: false });
           continue;

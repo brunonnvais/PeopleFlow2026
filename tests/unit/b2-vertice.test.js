@@ -1,0 +1,199 @@
+// 1.1-B2 (D26 respondida, 22/10) — Adaptador da API do Vértice contra um Vértice FICTÍCIO (servidor HTTP local), conversão do
+// formato real (fuso de São Paulo, data vazia, situação), configuração. Credenciais geradas no teste (nada no Git).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { createVerticeCostCenterSource } from '../../src/server/adapters/cost-centers/vertice-cost-center-source.js';
+import { instantToLocal, localToInstant, toContractItem } from '../../src/server/adapters/cost-centers/vertice-format.js';
+import { parseCostCenter, SourceUnavailableError } from '../../src/server/core/cost-centers/cost-center-contract.js';
+import { createSimulatedCostCenterSource } from '../../src/server/adapters/cost-centers/simulated-cost-center-source.js';
+import { loadConfig } from '../../src/server/config.js';
+
+const USER = 'leitura.ficticia';
+const SECRET = `Senha-${randomBytes(9).toString('base64url')}`;
+
+const realItem = (overrides = {}) => ({
+  codigo: '01.02.03.04',
+  empresaCodigo: '01',
+  empresaNome: 'Empresa Fictícia',
+  filialCodigo: '02',
+  filialNome: 'Filial Fictícia',
+  filialCnpj: '00000001000100',
+  localCodigo: '03',
+  localNome: 'Local Fictício',
+  atividadeCodigo: '04',
+  atividadeNome: 'Atividade Fictícia',
+  situacao: 'ativo',
+  ultimaAlteracao: '2026-10-22T09:30:00',
+  ...overrides,
+});
+
+/** Vértice fictício: guarda as chamadas; o comportamento de cada rodada é configurável. */
+async function fakeVertice(behavior = {}) {
+  const calls = [];
+  let tokens = 0;
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    calls.push({ method: request.method, url: request.url, auth: request.headers.authorization ?? null, body });
+    const reply = (status, json) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(json));
+    if (request.url === '/api/generate-token' && request.method === 'POST') {
+      const credentials = JSON.parse(body || '{}');
+      if (credentials.name !== USER || credentials.password !== SECRET) return reply(401, { message: 'credencial inválida' });
+      tokens += 1;
+      return reply(200, { token: `token-ficticio-${tokens}` });
+    }
+
+    if (request.url.startsWith('/api/cost-centers/leitura') && request.method === 'GET') {
+      const custom = behavior.read?.(request, calls);
+      if (custom) return reply(custom.status, custom.json);
+      if (request.headers.authorization !== `Bearer token-ficticio-${tokens}`) return reply(401, { message: 'token inválido' });
+      return reply(200, { code: 200, message: 'ok', data: behavior.data ?? [realItem()] });
+    }
+
+    return reply(404, {});
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  return { baseUrl, calls, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+test('B2-TC-001 horário de São Paulo: local → instante (−3 h) e volta; data inexistente ou formato errado → null', () => {
+  assert.equal(localToInstant('2026-10-22T09:30:00').toISOString(), '2026-10-22T12:30:00.000Z');
+  assert.equal(localToInstant('2026-10-22T09:30:00.5').toISOString(), '2026-10-22T12:30:00.500Z');
+  assert.equal(instantToLocal('2026-10-22T12:30:00.999Z'), '2026-10-22T09:30:00');
+  assert.equal(instantToLocal('2026-01-01T02:00:00.000Z'), '2025-12-31T23:00:00'); // virada do dia
+  for (const bad of ['2026-02-31T10:00:00', '22/10/2026 09:30', '2026-10-22 09:30:00', '', null]) assert.equal(localToInstant(bad), null);
+});
+
+test('B2-TC-002 item real → contrato: campos, situação em minúsculas, data local; sem data aceita (só na completa); código só com dígitos', () => {
+  const parsed = parseCostCenter(toContractItem(realItem()));
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(
+    [parsed.record.code, parsed.record.branchCode, parsed.record.locationName, parsed.record.status, parsed.record.sourceUpdatedAt],
+    ['01.02.03.04', '02', 'Local Fictício', 'ATIVO', '2026-10-22T12:30:00.000Z'],
+  );
+  assert.equal(parseCostCenter(toContractItem(realItem({ situacao: 'inativo' }))).record.status, 'INATIVO');
+  assert.equal(parseCostCenter(toContractItem(realItem({ ultimaAlteracao: null }))).record.sourceUpdatedAt, null);
+  assert.equal(
+    parseCostCenter(
+      toContractItem(realItem({ codigo: '1.2.3.4', empresaCodigo: '1', filialCodigo: '2', localCodigo: '3', atividadeCodigo: '4' })),
+    ).ok,
+    true,
+  );
+  assert.match(parseCostCenter(toContractItem(realItem({ situacao: 'suspenso' }))).reason, /ativo ou inativo/);
+  assert.match(parseCostCenter(toContractItem(realItem({ ultimaAlteracao: '22/10/2026' }))).reason, /Data/);
+  assert.match(parseCostCenter(toContractItem(realItem({ codigo: '01.02.03.0A' }))).reason, /só dígitos/);
+  assert.match(parseCostCenter(toContractItem(realItem({ codigo: '01.02.03.05' }))).reason, /não bate/);
+});
+
+test('B2-TC-003 leitura: token pedido uma vez e reaproveitado; "alteradoDesde" no horário local; lista completa sem o parâmetro', async () => {
+  const vertice = await fakeVertice();
+  try {
+    const source = createVerticeCostCenterSource({ baseUrl: vertice.baseUrl, user: USER, password: SECRET });
+    const full = await source.list({ since: null, page: 1 });
+    assert.equal(full.total, 1);
+    assert.equal(full.items[0].alteradoEm, '2026-10-22T12:30:00.000Z');
+    assert.deepEqual(await source.list({ since: null, page: 2 }), { items: [], total: 0 }); // sem paginação
+    await source.list({ since: '2026-10-22T12:30:00.000Z', page: 1 });
+    const reads = vertice.calls.filter((call) => call.method === 'GET');
+    assert.deepEqual(
+      reads.map((call) => call.url),
+      ['/api/cost-centers/leitura', '/api/cost-centers/leitura?alteradoDesde=2026-10-22T09%3A30%3A00'],
+    );
+    assert.equal(vertice.calls.filter((call) => call.url === '/api/generate-token').length, 1);
+  } finally {
+    await vertice.close();
+  }
+});
+
+test('B2-TC-004 token recusado (401) → um novo login e nova leitura; credencial errada → origem indisponível, sem a senha nem o token na mensagem', async () => {
+  let refusals = 1;
+  const vertice = await fakeVertice({ read: () => (refusals-- > 0 ? { status: 401, json: { message: 'expirado' } } : null) });
+  try {
+    const source = createVerticeCostCenterSource({ baseUrl: vertice.baseUrl, user: USER, password: SECRET });
+    assert.equal((await source.list({ since: null, page: 1 })).total, 1);
+    assert.equal(vertice.calls.filter((call) => call.url === '/api/generate-token').length, 2);
+
+    const wrong = createVerticeCostCenterSource({ baseUrl: vertice.baseUrl, user: USER, password: `${SECRET}x` });
+    await assert.rejects(wrong.list({ since: null, page: 1 }), (error) => {
+      assert.ok(error instanceof SourceUnavailableError);
+      assert.match(error.message, /acesso foi recusado/);
+      assert.ok(!error.message.includes(SECRET) && !error.message.includes('token-ficticio'));
+      return true;
+    });
+  } finally {
+    await vertice.close();
+  }
+});
+
+test('B2-TC-005 envelope: code ≠ 200, sem "data", HTTP 500 ou fora do ar → origem indisponível (a sincronização registra e tenta depois)', async () => {
+  for (const [read, pattern] of [
+    [() => ({ status: 200, json: { code: 500, message: 'erro interno do Vértice', data: null } }), /code 500/],
+    [() => ({ status: 200, json: { code: 200, message: 'ok' } }), /"data"/],
+    [() => ({ status: 500, json: {} }), /HTTP 500/],
+  ]) {
+    const vertice = await fakeVertice({ read });
+    try {
+      const source = createVerticeCostCenterSource({ baseUrl: vertice.baseUrl, user: USER, password: SECRET });
+      await assert.rejects(
+        source.list({ since: null, page: 1 }),
+        (error) => error instanceof SourceUnavailableError && pattern.test(error.message),
+      );
+    } finally {
+      await vertice.close();
+    }
+  }
+
+  const offline = createVerticeCostCenterSource({ baseUrl: 'http://127.0.0.1:9', user: USER, password: SECRET, timeoutMs: 2000 });
+  await assert.rejects(offline.list({ since: null, page: 1 }), SourceUnavailableError);
+});
+
+test('B2-TC-006 o simulador gera o formato real (código 01.02.03.04, situação e data local) e passa pela mesma conversão', async () => {
+  const simulator = createSimulatedCostCenterSource({ clock: () => new Date('2026-10-22T15:00:00.000Z') });
+  const { items, total } = await simulator.list({ since: null, page: 1 });
+  assert.equal(total, 12);
+  assert.ok(items.every((value) => /^\d{2}\.\d{2}\.\d{2}\.\d{2}$/.test(value.codigo)));
+  assert.ok(items.every((value) => parseCostCenter(value).ok));
+  assert.equal(items.filter((value) => value.situacao === 'INATIVO').length, 2);
+  const code = simulator.simulate('incluir');
+  assert.equal(code, '01.01.01.06');
+  const changed = await simulator.list({ since: '2026-10-22T15:00:00.000Z', page: 1 });
+  assert.deepEqual(
+    changed.items.map((value) => value.codigo),
+    [code],
+  );
+});
+
+test('B2-TC-007 configuração: PF_VERTICE_URL preenchido liga o Vértice; usuário e senha obrigatórios; https fora de dev/teste; endereço com ou sem o caminho da leitura', () => {
+  const homolog = (extra) => ({
+    PF_ENV: 'homologacao',
+    PF_DB_NAME: 'pf_homolog',
+    PF_PUBLIC_ORIGIN: 'https://homolog.exemplo:8443',
+    ...extra,
+  });
+  const full = {
+    PF_VERTICE_URL: 'https://corp-hmg-api.serbom.com.br/api/cost-centers/leitura',
+    PF_VERTICE_USUARIO: USER,
+    PF_VERTICE_SENHA: SECRET,
+  };
+  const config = loadConfig(homolog(full));
+  assert.equal(config.costCenterSource, 'vertice');
+  assert.equal(config.vertice.baseUrl, 'https://corp-hmg-api.serbom.com.br');
+  assert.equal(
+    loadConfig(homolog({ ...full, PF_VERTICE_URL: 'https://corp-hmg-api.serbom.com.br/' })).vertice.baseUrl,
+    'https://corp-hmg-api.serbom.com.br',
+  );
+  assert.equal(loadConfig(homolog({})).costCenterSource, null); // sem o Vértice: sincronização desligada
+  for (const [extra, pattern] of [
+    [{ PF_VERTICE_SENHA: '' }, /PF_VERTICE_USUARIO e PF_VERTICE_SENHA/],
+    [{ PF_VERTICE_URL: 'http://corp-hmg-api.serbom.com.br' }, /https/],
+    [{ PF_VERTICE_URL: 'não é endereço' }, /PF_VERTICE_URL/],
+  ]) {
+    assert.throws(
+      () => loadConfig(homolog({ ...full, ...extra })),
+      (error) => pattern.test(error.message) && !error.message.includes(SECRET),
+    );
+  }
+});

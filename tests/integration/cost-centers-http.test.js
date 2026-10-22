@@ -95,7 +95,7 @@ test('A-TC-050 MySQL: sincronização do simulador, só ativos na lista, registr
     const admin = await login('admin.ficticio');
     assert.equal((await call(admin, 'GET', '/api/centros-de-custo.csv')).status, 403); // ADMIN vê, não exporta (P-124)
     const inactivated = await (await call(admin, 'POST', '/api/dev/simulador-centros-de-custo', { acao: 'inativar' })).json();
-    assert.match(inactivated.codigo, /^\d{2}\.\d{3}\.\d{3}\.\d{3}$/);
+    assert.match(inactivated.codigo, /^\d{2}\.\d{2}\.\d{2}\.\d{2}$/); // 1.1-B2: formato real do Vértice
     const manual = await call(admin, 'POST', '/api/centros-de-custo/sincronizacoes', { tipo: 'alterados' });
     assert.equal(manual.status, 200);
     const run = await manual.json();

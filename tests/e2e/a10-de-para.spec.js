@@ -11,7 +11,7 @@ const errors = new WeakMap();
 const run = Date.now().toString(36);
 const DEPARTMENT = `Armazenagem e2e ${run}`;
 const ORPHAN = `Setor sem par e2e ${run}`;
-const CODE = '01.002.002.004';
+const CODE = '01.02.02.04';
 const csvFile = (name, lines) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(lines.join('\n'), 'utf8') });
 
 test.describe.configure({ mode: 'serial' });

@@ -1,11 +1,11 @@
 // 1.1-C (42) — Gestor por centro de custo no navegador real (Edge), servidor real (PF_ENV=test) e banco de TESTE pf_test_e2e.
 // Roteiro de QA: a lista mostra os centros de custo ativos da cópia (simulador FICTÍCIO da entrega A) com "sem gestor"; o RH
-// define, troca e retira o gestor do 01.002.001.001 e OUTRO RH aprova (P-127, P-94); histórico; retirar pede confirmação; o
+// define, troca e retira o gestor do 01.02.01.01 e OUTRO RH aprova (P-127, P-94); histórico; retirar pede confirmação; o
 // DP só vê; o gestor não vê; celular. A aprovação de gestão chegando ao gestor está no b1 (sobre a cópia). Sem retry.
 import { test, expect } from '@playwright/test';
 import { openSession } from './e2e-approvals.js';
 
-const COST_CENTER = '01.002.001.001'; // ativo no simulador; nenhum outro teste mexe nele
+const COST_CENTER = '01.02.01.01'; // ativo no simulador; nenhum outro teste mexe nele
 const errors = new WeakMap();
 const expected = new WeakMap();
 

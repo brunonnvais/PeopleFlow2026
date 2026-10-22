@@ -153,7 +153,7 @@ test('B-TC-051 MySQL: regime do colaborador pela etiqueta — gravado como refer
   const [pj] = await query("SELECT `id` FROM `hr_records` WHERE `register` = 'regime-tags' AND `name` = 'PJ'");
   const create = async (n, regime) => {
     const body = {
-      ...payrollFields(n, { costCenter: '01.001.001.001' }),
+      ...payrollFields(n, { costCenter: '01.01.01.01' }),
       matricula: `RG-${n}`,
       admissao: '2025-02-03',
       funcao: 'Conferente',

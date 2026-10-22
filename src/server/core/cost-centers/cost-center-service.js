@@ -67,7 +67,7 @@ function toCopyRow(record) {
     cnpj: formatCnpj(record.branchCnpj),
     location: labelled(record.locationCode, record.locationName),
     activity: labelled(record.activityCode, record.activityName),
-    updatedOn: record.sourceUpdatedAt.slice(0, 10),
+    updatedOn: record.sourceUpdatedAt?.slice(0, 10) ?? null, // 1.1-B2: o Vértice pode não ter a data
   };
 }
 

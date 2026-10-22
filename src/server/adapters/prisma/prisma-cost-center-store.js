@@ -55,7 +55,7 @@ export function createPrismaCostCenterStore({ db }) {
         activityCode: record.activityCode,
         activityName: record.activityName,
         status: record.status,
-        sourceUpdatedAt: new Date(record.sourceUpdatedAt),
+        sourceUpdatedAt: record.sourceUpdatedAt ? new Date(record.sourceUpdatedAt) : null, // 1.1-B2: pode não ter
         syncedAt: new Date(record.syncedAt),
         absentFromSource: record.absentFromSource === true,
       };

@@ -1,5 +1,5 @@
 // 1.1-A1 (Q-T2; T-11) — O Gestor consulta só os colaboradores dos centros de custo de que é gestor, no navegador real (Edge),
-// servidor real (PF_ENV=test) e banco de TESTE pf_test_e2e. O e2e.gestor vira gestor do 02.001.002.004 (o RH pede, o rh2
+// servidor real (PF_ENV=test) e banco de TESTE pf_test_e2e. O e2e.gestor vira gestor do 02.01.02.04 (o RH pede, o rh2
 // aprova); o RH cadastra um colaborador lá (o gestor e o DP aprovam) e outro num centro de custo sem gestor (o DP aprova).
 // Dados FICTÍCIOS (matrícula E2E-A1-…, apagados no fim). Sem retry.
 import { test, expect } from '@playwright/test';
@@ -7,8 +7,8 @@ import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 
-const TEAM_COST_CENTER = '02.001.002.004'; // ativo no simulador; nenhum outro teste o usa como centro de custo com gestor
-const OTHER_COST_CENTER = '01.002.002.004'; // sem gestor
+const TEAM_COST_CENTER = '02.01.02.04'; // ativo no simulador; nenhum outro teste o usa como centro de custo com gestor
+const OTHER_COST_CENTER = '01.02.02.04'; // sem gestor
 const run = Date.now().toString(36);
 const errors = new WeakMap();
 const expected = new WeakMap();

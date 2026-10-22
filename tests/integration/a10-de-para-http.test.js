@@ -84,7 +84,7 @@ const decide = async (login, id) => {
 const SHEET = '/api/cadastros-rh/de-para-centros-custo/planilha';
 
 test('A10-TC-050 MySQL: planilha do DP → prévia → UM pedido; o RH aprova; gravado com a chave normalizada e a trilha; reenviar não duplica', async () => {
-  const csv = 'Departamento;Centro de custo\nArmazenagem;01.002.002.004\nExpedição;01.001.001.002\n';
+  const csv = 'Departamento;Centro de custo\nArmazenagem;01.02.02.04\nExpedição;01.01.01.02\n';
   assert.equal((await upload('rh.ficticio', SHEET, csv)).status, 403); // o RH não mantém (Q2)
   // Sem permissão: 403 antes de ler o arquivo (lixo, tipo errado ou grande demais não chegam ao leitor).
   assert.equal((await upload('gestor.ficticio', SHEET, 'PKlixo', 'x.xlsx', 'application/octet-stream')).status, 403);
@@ -133,7 +133,7 @@ test('A10-TC-051 MySQL: carga de colaboradores sem a coluna "centro de custo": c
   assert.deepEqual(
     preview.previa.map((line) => [line.centroCusto, line.centroCustoPeloDePara]),
     [
-      ['01.002.002.004', true],
+      ['01.02.02.04', true],
       [null, false],
     ],
   );
@@ -152,7 +152,7 @@ test('A10-TC-051 MySQL: carga de colaboradores sem a coluna "centro de custo": c
   assert.deepEqual(
     saved.map((person) => [person.registration, person.cc, person.department]),
     [
-      ['FIC-DP-1', '01.002.002.004', 'ARMAZÉNAGEM'],
+      ['FIC-DP-1', '01.02.02.04', 'ARMAZÉNAGEM'],
       ['FIC-DP-2', null, 'Setor Sem Par'],
     ],
   );

@@ -11,7 +11,7 @@ const run = Date.now().toString(36);
 const errors = new WeakMap();
 const HEADER = 'cpf;código da empresa;nome;centro de custo;departamento;turno;matrícula;admissão;função;vínculo;unidade;salário';
 const lineOf = (n, registration, salary) => {
-  const fields = payrollFields(n, { name: `Pessoa ${registration}`, costCenter: '01.002.002.004' });
+  const fields = payrollFields(n, { name: `Pessoa ${registration}`, costCenter: '01.02.02.04' });
   return [
     fields.cpf,
     'FIC-01',

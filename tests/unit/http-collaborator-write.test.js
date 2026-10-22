@@ -33,7 +33,7 @@ test('F39-TC-050 detalhe: ADMIN, RH e DP veem (o RH edita, o DP desliga); GESTOR
       funcao: 'Função',
       nivel: null, // 1.1-C2
       vinculo: 'CLT',
-      centroCusto: '01.002.002.004',
+      centroCusto: '01.02.02.04',
       departamento: 'Armazenagem',
       turno: '1º turno',
       unidade: 'Unidade A',

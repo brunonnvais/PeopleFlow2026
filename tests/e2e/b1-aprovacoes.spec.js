@@ -1,13 +1,13 @@
 // b1 — Fila de aprovação no navegador real (Edge), servidor real (PF_ENV=test) e banco de TESTE pf_test_e2e. Segue o
 // roteiro de QA: pendente sem mudar o cadastro; quem gerou não aprova (nem pela API); gestão → gestor do centro de custo;
 // RH aprova o resto; reprovar exige motivo; pessoas do Gestor de área → acesso sensível (DIRETORIA). Dados FICTÍCIOS:
-// colaboradores E2E-B1-…, apagados no fim, no centro de custo 02.001.001.003 da cópia (simulador fictício, 1.1-C). Sem retry.
+// colaboradores E2E-B1-…, apagados no fim, no centro de custo 02.01.01.03 da cópia (simulador fictício, 1.1-C). Sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 
-const COST_CENTER = '02.001.001.003'; // 1.1-C: o gestor só vale para centro de custo ativo da cópia
+const COST_CENTER = '02.01.01.03'; // 1.1-C: o gestor só vale para centro de custo ativo da cópia
 const errors = new WeakMap();
 const expected = new WeakMap();
 let sequence = 0;

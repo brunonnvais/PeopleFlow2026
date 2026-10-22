@@ -229,7 +229,7 @@ test('B1-TC-007 duas alterações no mesmo registro: a segunda é bloqueada até
   // 1.1-A1 (P-134): cadastro sem gestor no centro de custo → as duas etapas do DP viram uma só.
   assert.deepEqual(
     (await env.approvals.get(env.as('rh'), created)).request.steps.map((step) => [step.kind, step.label]),
-    [['dp', 'DP (centro de custo sem gestor: 01.002.002.004)']],
+    [['dp', 'DP (centro de custo sem gestor: 01.02.02.04)']],
   );
   // Mesma chave CPF + empresa (empresa só com outra grafia): bloqueado.
   await assert.rejects(

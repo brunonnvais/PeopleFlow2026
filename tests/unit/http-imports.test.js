@@ -95,7 +95,7 @@ test('F40-TC-042 prévia do RH (1.1-A1, Q-T1): totais, prévia, aviso de já cad
         funcao: 'Conferente',
         nivel: null, // 1.1-C2: sem sufixo de nível na função
         vinculo: 'CLT',
-        centroCusto: '01.002.002.004',
+        centroCusto: '01.02.02.04',
         departamento: 'Armazenagem',
         centroCustoPeloDePara: false, // 1.1-A10: veio da coluna, não do DE → PARA
         turno: '1º turno',

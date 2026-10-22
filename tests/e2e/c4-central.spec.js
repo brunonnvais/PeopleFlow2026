@@ -7,7 +7,7 @@ import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 
-const COST_CENTER = '02.001.001.003'; // o mesmo centro de custo ativo da cópia do b1 (simulador fictício)
+const COST_CENTER = '02.01.01.03'; // o mesmo centro de custo ativo da cópia do b1 (simulador fictício)
 const errors = new WeakMap();
 
 test.afterAll(async () => {

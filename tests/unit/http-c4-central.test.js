@@ -11,7 +11,7 @@ const versionOf = async (get, key, id) => (await (await get(`/api/aprovacoes/${i
 async function terminationWithManager({ get, send }) {
   const candidates = await (await get('/api/gestores-centro-custo/candidatos', 'admin')).json();
   const gestor = candidates.itens.find((item) => item.login === 'gestor.ficticio').usuario;
-  const set = await send('PUT', '/api/gestores-centro-custo', 'admin', { centroCusto: '01.002.002.004', usuario: gestor, versao: 0 });
+  const set = await send('PUT', '/api/gestores-centro-custo', 'admin', { centroCusto: '01.02.02.04', usuario: gestor, versao: 0 });
   const setId = (await set.json()).aprovacao;
   await send('POST', `/api/aprovacoes/${setId}/decisao`, 'rh', { decisao: 'aprovar', versao: await versionOf(get, 'rh', setId) });
   const terminated = await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 });

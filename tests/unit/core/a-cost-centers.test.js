@@ -80,30 +80,30 @@ async function setup({ items = [], pageSize = 500, clockAt = '2026-10-17T12:00:0
 }
 
 test('A-TC-001 contrato: item válido normalizado; cada campo fora do contrato é recusado com o motivo (sem dado pessoal)', () => {
-  const ok = parseCostCenter(item('01.001.002.003'));
+  const ok = parseCostCenter(item('01.01.02.03'));
   assert.equal(ok.ok, true);
   assert.deepEqual(
     [ok.record.code, ok.record.companyCode, ok.record.branchCnpj, ok.record.locationCode, ok.record.status, ok.record.sourceUpdatedAt],
-    ['01.001.002.003', '01', '00000001000100', '002', 'ATIVO', '2026-10-01T12:00:00.000Z'],
+    ['01.01.02.03', '01', '00000001000100', '02', 'ATIVO', '2026-10-01T12:00:00.000Z'],
   );
   const reasons = (mutate) => {
-    const value = item('01.001.002.003');
+    const value = item('01.01.02.03');
     mutate(value);
     return parseCostCenter(value);
   };
   assert.match(reasons((v) => delete v.empresa).reason, /Empresa ausente/);
   assert.match(reasons((v) => (v.filial.cnpj = '00.000.001/0001-00')).reason, /CNPJ/);
   assert.match(reasons((v) => (v.codigo = '01.001.002')).reason, /Empresa\.Filial\.Local\.Atividade/);
-  assert.match(reasons((v) => (v.codigo = '01.001.002.009')).reason, /não bate/);
-  assert.match(reasons((v) => (v.situacao = 'ativo')).reason, /ATIVO ou INATIVO/);
+  assert.match(reasons((v) => (v.codigo = '01.01.02.09')).reason, /não bate/);
+  assert.match(reasons((v) => (v.situacao = 'ativo')).reason, /ativo ou inativo/);
   assert.match(reasons((v) => (v.alteradoEm = 'ontem')).reason, /Data/);
   assert.match(reasons((v) => (v.local.nome = '  ')).reason, /Local: nome/);
   assert.deepEqual(parseCostCenter(null), { ok: false, code: null, reason: 'Item que não é um objeto.' });
-  assert.equal(reasons((v) => delete v.atividade).code, '01.001.002.003'); // o código vai para o registro de falhas
+  assert.equal(reasons((v) => delete v.atividade).code, '01.01.02.03'); // o código vai para o registro de falhas
 });
 
 test('A-TC-002 primeira sincronização (completa): grava tudo, uma entrada de trilha por centro de custo, registro "Concluída"', async () => {
-  const { sync, store, trail } = await setup({ items: [item('01.001.001.001'), item('01.001.001.002', { status: 'INATIVO' })] });
+  const { sync, store, trail } = await setup({ items: [item('01.01.01.01'), item('01.01.01.02', { status: 'INATIVO' })] });
   const run = await sync.runManual({ mode: 'full', actorUserId: 'u-admin', actorLogin: 'admin@ficticio' });
   assert.deepEqual([run.status, run.counts.received, run.counts.inserted, run.counts.updated, run.counts.invalid], ['ok', 2, 2, 0, 0]);
   assert.equal((await store.list()).length, 2);
@@ -111,8 +111,8 @@ test('A-TC-002 primeira sincronização (completa): grava tudo, uma entrada de t
   assert.deepEqual(
     entries.map((entry) => [entry.operation, entry.entityId, entry.actorUserId]),
     [
-      ['create', '01.001.001.001', 'sistema-centros-de-custo'],
-      ['create', '01.001.001.002', 'sistema-centros-de-custo'],
+      ['create', '01.01.01.01', 'sistema-centros-de-custo'],
+      ['create', '01.01.01.02', 'sistema-centros-de-custo'],
     ],
   );
   assert.equal(entries[0].correlationId, `sincronizacao-${run.id}`);
@@ -122,10 +122,7 @@ test('A-TC-002 primeira sincronização (completa): grava tudo, uma entrada de t
 
 test('A-TC-003 alterados: pede só desde a maior "última alteração"; reaplicar é inócuo (nada muda, nada na trilha)', async () => {
   const { sync, source, trail } = await setup({
-    items: [
-      item('01.001.001.001', { updatedAt: '2026-10-01T12:00:00.000Z' }),
-      item('01.001.001.002', { updatedAt: '2026-10-02T12:00:00.000Z' }),
-    ],
+    items: [item('01.01.01.01', { updatedAt: '2026-10-01T12:00:00.000Z' }), item('01.01.01.02', { updatedAt: '2026-10-02T12:00:00.000Z' })],
   });
   await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
   const again = await sync.runManual({ mode: 'incremental', actorUserId: 'u-admin' });
@@ -135,72 +132,72 @@ test('A-TC-003 alterados: pede só desde a maior "última alteração"; reaplica
 });
 
 test('A-TC-004 inativado no ERP: guardado como INATIVO (nunca excluído), conta "inativados", trilha com antes e depois; some da lista', async () => {
-  const { sync, source, store, service, world, trail } = await setup({ items: [item('01.001.001.001'), item('01.001.001.002')] });
+  const { sync, source, store, service, world, trail } = await setup({ items: [item('01.01.01.01'), item('01.01.01.02')] });
   await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
-  source.set([item('01.001.001.001'), item('01.001.001.002', { status: 'INATIVO', updatedAt: '2026-10-05T09:00:00.000Z' })]);
+  source.set([item('01.01.01.01'), item('01.01.01.02', { status: 'INATIVO', updatedAt: '2026-10-05T09:00:00.000Z' })]);
   const run = await sync.runManual({ mode: 'incremental', actorUserId: 'u-admin' });
   assert.deepEqual([run.counts.updated, run.counts.inactivated], [1, 1]);
-  assert.equal((await store.list()).find((record) => record.code === '01.001.001.002').status, 'INATIVO');
+  assert.equal((await store.list()).find((record) => record.code === '01.01.01.02').status, 'INATIVO');
   const update = (await trail()).find((entry) => entry.operation === 'update');
-  assert.deepEqual([update.before.status, update.after.status, update.entityId], ['ATIVO', 'INATIVO', '01.001.001.002']);
+  assert.deepEqual([update.before.status, update.after.status, update.entityId], ['ATIVO', 'INATIVO', '01.01.01.02']);
   const grid = await service.grid(world.identity('rh'), new URLSearchParams());
   assert.deepEqual(
     grid.rows.map((row) => row.codigo),
-    ['01.001.001.001'],
+    ['01.01.01.01'],
   ); // R-05: só os ativos
 });
 
 test('A-TC-005 conciliação completa: quem não veio fica "ausente na origem" (contado e marcado), nunca excluído; volta e desmarca', async () => {
-  const { sync, source, store } = await setup({ items: [item('01.001.001.001'), item('01.001.001.002')] });
+  const { sync, source, store } = await setup({ items: [item('01.01.01.01'), item('01.01.01.02')] });
   await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
-  source.set([item('01.001.001.001')]);
+  source.set([item('01.01.01.01')]);
   const run = await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
   assert.equal(run.counts.absent, 1);
   assert.match(run.message, /ausente/);
   assert.deepEqual(
     (await store.list()).map((record) => [record.code, record.absentFromSource]),
     [
-      ['01.001.001.001', false],
-      ['01.001.001.002', true],
+      ['01.01.01.01', false],
+      ['01.01.01.02', true],
     ],
   );
-  source.set([item('01.001.001.001'), item('01.001.001.002')]);
+  source.set([item('01.01.01.01'), item('01.01.01.02')]);
   await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
-  assert.equal((await store.list()).find((record) => record.code === '01.001.001.002').absentFromSource, false);
+  assert.equal((await store.list()).find((record) => record.code === '01.01.01.02').absentFromSource, false);
 });
 
 test('A-TC-006 item fora do contrato: não entra; registro "Concluída com falhas" com o código e o motivo', async () => {
-  const bad = item('01.001.001.003');
+  const bad = item('01.01.01.03');
   delete bad.filial;
-  const { sync, store } = await setup({ items: [item('01.001.001.001'), bad] });
+  const { sync, store } = await setup({ items: [item('01.01.01.01'), bad] });
   const run = await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
   assert.deepEqual([run.status, run.counts.invalid, run.counts.inserted], ['partial', 1, 1]);
-  assert.deepEqual(run.errors, [{ code: '01.001.001.003', reason: 'Filial ausente.' }]);
+  assert.deepEqual(run.errors, [{ code: '01.01.01.03', reason: 'Filial ausente.' }]);
   assert.deepEqual(
     (await store.list()).map((record) => record.code),
-    ['01.001.001.001'],
+    ['01.01.01.01'],
   );
 });
 
 test('A-TC-007 repetido e fora de ordem na mesma leitura, e versão mais antiga que a guardada: vale sempre a mais recente', async () => {
   const { sync, source, store } = await setup({
     items: [
-      item('01.001.001.001', { updatedAt: '2026-10-03T00:00:00.000Z', locationName: 'Nome novo' }),
-      item('01.001.001.001', { updatedAt: '2026-10-01T00:00:00.000Z', locationName: 'Nome antigo' }),
+      item('01.01.01.01', { updatedAt: '2026-10-03T00:00:00.000Z', locationName: 'Nome novo' }),
+      item('01.01.01.01', { updatedAt: '2026-10-01T00:00:00.000Z', locationName: 'Nome antigo' }),
     ],
   });
   await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
   assert.equal((await store.list())[0].locationName, 'Nome novo');
-  source.set([item('01.001.001.001', { updatedAt: '2026-10-02T00:00:00.000Z', locationName: 'Mais antigo que o guardado' })]);
+  source.set([item('01.01.01.01', { updatedAt: '2026-10-02T00:00:00.000Z', locationName: 'Mais antigo que o guardado' })]);
   const run = await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
   assert.deepEqual([run.counts.unchanged, run.counts.updated], [1, 0]);
   assert.equal((await store.list())[0].locationName, 'Nome novo');
 });
 
 test('A-TC-008 origem fora do ar: registro "Falhou", nada muda; a próxima tenta de novo a partir da mesma data', async () => {
-  const { sync, source, store } = await setup({ items: [item('01.001.001.001', { updatedAt: '2026-10-01T00:00:00.000Z' })] });
+  const { sync, source, store } = await setup({ items: [item('01.01.01.01', { updatedAt: '2026-10-01T00:00:00.000Z' })] });
   await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
-  source.set([item('01.001.001.001', { updatedAt: '2026-10-04T00:00:00.000Z', status: 'INATIVO' })]);
+  source.set([item('01.01.01.01', { updatedAt: '2026-10-04T00:00:00.000Z', status: 'INATIVO' })]);
   source.down();
   const failed = await sync.runManual({ mode: 'incremental', actorUserId: 'u-admin' });
   assert.deepEqual([failed.status, failed.message], ['failed', 'Origem fora do ar (teste).']);
@@ -212,7 +209,7 @@ test('A-TC-008 origem fora do ar: registro "Falhou", nada muda; a próxima tenta
 });
 
 test('A-TC-009 falha ao gravar a trilha desfaz a cópia inteira (mesma transação); registro "Falhou" com texto genérico', async () => {
-  const { sync, store, world } = await setup({ items: [item('01.001.001.001'), item('01.001.001.002')] });
+  const { sync, store, world } = await setup({ items: [item('01.01.01.01'), item('01.01.01.02')] });
   const original = world.audit.record;
   let calls = 0;
   world.audit.record = async (entry) => {
@@ -226,7 +223,7 @@ test('A-TC-009 falha ao gravar a trilha desfaz a cópia inteira (mesma transaç�
 });
 
 test('A-TC-010 uma sincronização por vez: a segunda recebe "em andamento"', async () => {
-  const { sync, source } = await setup({ items: [item('01.001.001.001')] });
+  const { sync, source } = await setup({ items: [item('01.01.01.01')] });
   let release;
   const held = new Promise((resolve) => {
     release = resolve;
@@ -246,7 +243,7 @@ test('A-TC-010 uma sincronização por vez: a segunda recebe "em andamento"', as
 });
 
 test('A-TC-011 agenda: completa na primeira vez e a cada 24 h; no intervalo, só os alterados', async () => {
-  const { sync, advance } = await setup({ items: [item('01.001.001.001')] });
+  const { sync, advance } = await setup({ items: [item('01.01.01.01')] });
   assert.equal((await sync.runScheduled()).mode, 'full');
   advance(60 * 60 * 1000);
   const hourly = await sync.runScheduled();
@@ -268,7 +265,7 @@ test('A-TC-012 páginas: lê todas as páginas da origem (contrato: ordem estáv
 });
 
 test('A-TC-013 permissões (P-124): ver a cópia (ADMIN, RH, DP, DIRETORIA, Gestor de área); exportar (RH, DP); registro e "Sincronizar agora" só o ADMIN', async () => {
-  const { sync, service, world } = await setup({ items: [item('01.001.001.001')] });
+  const { sync, service, world } = await setup({ items: [item('01.01.01.01')] });
   await sync.runManual({ mode: 'full', actorUserId: 'u-admin' });
   const entries = new URLSearchParams();
   for (const who of ['admin', 'rh', 'dp', 'diretoria', 'gestorArea']) {
@@ -321,7 +318,7 @@ test('A-TC-015 simulador: todo item segue o contrato v1; incluir, renomear e ina
   assert.throws(() => simulator.simulate('apagar'), /desconhecida/);
 });
 
-test('A-TC-016 configuração PF_CC_SOURCE: simulador por padrão só em dev/teste; produção recusa o simulador; vértice ainda não existe', () => {
+test('A-TC-016 configuração PF_CC_SOURCE: simulador por padrão só em dev/teste; produção recusa o simulador; vértice exige endereço, usuário e senha (B2)', () => {
   const env = (environment, extra = {}) => ({
     PF_ENV: environment,
     PF_DB_NAME: { development: 'peopleflow_dev', test: 'pf_test_x', production: 'peopleflow' }[environment],
@@ -332,7 +329,7 @@ test('A-TC-016 configuração PF_CC_SOURCE: simulador por padrão só em dev/tes
   assert.equal(loadConfig(env('test', { PF_CC_SOURCE: 'nenhuma' })).costCenterSource, null);
   assert.equal(loadConfig(env('production')).costCenterSource, null);
   assert.throws(() => loadConfig(env('production', { PF_CC_SOURCE: 'simulador' })), /não é permitido em produção/);
-  assert.throws(() => loadConfig(env('development', { PF_CC_SOURCE: 'vertice' })), /D26/);
+  assert.throws(() => loadConfig(env('development', { PF_CC_SOURCE: 'vertice' })), /PF_VERTICE_URL/);
   assert.throws(() => loadConfig(env('development', { PF_CC_SOURCE: 'planilha' })), /inválida/);
 });
 
@@ -367,7 +364,7 @@ test('A-TC-017 registro: duas execuções no mesmo segundo — a mais recente pr
 });
 
 test('B-TC-001 (QA da A, ajuste 3) a subida do servidor registra "Na inicialização"; de hora em hora, "Agendada"; manual, "Manual — login"', async () => {
-  const { sync, service, world, advance } = await setup({ items: [item('01.001.001.001')] });
+  const { sync, service, world, advance } = await setup({ items: [item('01.01.01.01')] });
   const startup = await sync.runScheduled({ startup: true });
   assert.deepEqual([startup.trigger, startup.mode], ['startup', 'full']);
   advance(60 * 60 * 1000);
@@ -384,7 +381,7 @@ test('B-TC-001 (QA da A, ajuste 3) a subida do servidor registra "Na inicializa�
 });
 
 test('B-TC-002 (QA da A, ajuste 1) "Dados atualizados em" = última sincronização concluída; a falha da última tentativa vem à parte', async () => {
-  const { sync, source, service, world, advance } = await setup({ items: [item('01.001.001.001')] });
+  const { sync, source, service, world, advance } = await setup({ items: [item('01.01.01.01')] });
   const entries = new URLSearchParams();
   const empty = await service.grid(world.identity('rh'), entries);
   assert.deepEqual([empty.lastCompleted, empty.lastAttemptFailed], [null, false]);
@@ -416,7 +413,7 @@ test('B-TC-003 (QA da A, ajuste 2) coluna de data e hora: o CSV e a tela mostram
 });
 
 test('A15-TC-020 (revisão) cópia dos centros de custo: CNPJ da filial alfanumérico aceito (maiúsculas, sem pontuação) e mostrado com a máscara', () => {
-  const value = item('01.001.002.003');
+  const value = item('01.01.02.03');
   value.filial.cnpj = '12ABC34501DE35'; // exemplo público da Receita Federal
   const parsed = parseCostCenter(value);
   assert.equal(parsed.ok, true);

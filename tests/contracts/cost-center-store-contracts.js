@@ -41,18 +41,18 @@ export function defineCostCenterStoreContracts(label, createStore) {
     const { store } = await createStore();
     assert.deepEqual(await store.list(), []);
     assert.equal(await store.latestSourceUpdate(), null);
-    await store.upsert(fictitiousCenter('02.001.001.001'));
-    await store.upsert(fictitiousCenter('01.001.001.001', { sourceUpdatedAt: '2026-10-02T08:30:00.250Z' }));
-    await store.upsert(fictitiousCenter('02.001.001.001', { status: 'INATIVO', absentFromSource: true }));
+    await store.upsert(fictitiousCenter('02.01.01.01'));
+    await store.upsert(fictitiousCenter('01.01.01.01', { sourceUpdatedAt: '2026-10-02T08:30:00.250Z' }));
+    await store.upsert(fictitiousCenter('02.01.01.01', { status: 'INATIVO', absentFromSource: true }));
     const list = await store.list();
     assert.deepEqual(
       list.map((record) => [record.code, record.status, record.absentFromSource]),
       [
-        ['01.001.001.001', 'ATIVO', false],
-        ['02.001.001.001', 'INATIVO', true],
+        ['01.01.01.01', 'ATIVO', false],
+        ['02.01.01.01', 'INATIVO', true],
       ],
     );
-    assert.deepEqual(list[0], fictitiousCenter('01.001.001.001', { sourceUpdatedAt: '2026-10-02T08:30:00.250Z' }));
+    assert.deepEqual(list[0], fictitiousCenter('01.01.01.01', { sourceUpdatedAt: '2026-10-02T08:30:00.250Z' }));
     assert.equal(await store.latestSourceUpdate(), '2026-10-02T08:30:00.250Z');
   });
 

@@ -40,7 +40,7 @@ export function resolvePublicPath(root, urlPath) {
 
 /**
  * Página (sem extensão) → index.html (404 se a rota não existe); arquivo com extensão → o próprio arquivo, se existir.
- * 1.1-C: o código do centro de custo tem pontos (/gestores-centro-custo/01.002.001.001): o que não é extensão de arquivo
+ * 1.1-C: o código do centro de custo tem pontos (/gestores-centro-custo/01.02.01.01): o que não é extensão de arquivo
  * estático e é rota de página conhecida também recebe o index.html.
  */
 export async function serveStatic(root, urlPath) {

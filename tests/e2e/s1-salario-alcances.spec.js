@@ -7,7 +7,7 @@ import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
 import { payrollFields } from '../helpers/collaborator-fixtures.js';
 
-const TEAM_COST_CENTER = '02.001.002.004'; // o mesmo da A1: ativo no simulador, gestor = e2e.gestor
+const TEAM_COST_CENTER = '02.01.02.04'; // o mesmo da A1: ativo no simulador, gestor = e2e.gestor
 const run = Date.now().toString(36);
 const registration = `E2E-S1-${run}-1`;
 const errors = new WeakMap();
