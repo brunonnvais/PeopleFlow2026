@@ -56,6 +56,10 @@ import { createUserRoutes } from './http/user-routes.js';
 import { createPrismaCostCenterStore } from './adapters/prisma/prisma-cost-center-store.js';
 import { createSimulatedCostCenterSource } from './adapters/cost-centers/simulated-cost-center-source.js';
 import { createVerticeCostCenterSource } from './adapters/cost-centers/vertice-cost-center-source.js';
+import { existsSync } from 'node:fs';
+
+/** 1.1-B2 (B2-Q2): certificado da autoridade do Vértice, se for interna (pasta "certificado" do pacote do TI). */
+const VERTICE_CA_FILE = '/certificado/vertice-ca.pem';
 import { createCostCenterSync } from './core/cost-centers/cost-center-sync.js';
 import { createCostCenterService } from './core/cost-centers/cost-center-service.js';
 import { createCostCenterRoutes } from './http/cost-center-routes.js';
@@ -313,7 +317,11 @@ export function composeApp({ prisma, logger, config }) {
     config.costCenterSource === 'simulador'
       ? createSimulatedCostCenterSource()
       : config.costCenterSource === 'vertice'
-        ? createVerticeCostCenterSource(config.vertice)
+        ? createVerticeCostCenterSource({
+            ...config.vertice,
+            // B2-Q2: autoridade interna — o pacote do TI lê o arquivo certificado/vertice-ca.pem, se existir
+            caFile: config.vertice.caFile ?? (existsSync(VERTICE_CA_FILE) ? VERTICE_CA_FILE : null),
+          })
         : null;
   const costCenterSync = createCostCenterSync({
     source: costCenterSource,

@@ -9,6 +9,7 @@ import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../
 import { countMatching, pageOf } from '../grid/in-memory.js';
 import { COST_CENTER_STATUS } from './cost-center-contract.js';
 import { SYNC_MODES, SYNC_STATUS, SYNC_TRIGGERS } from './cost-center-sync.js';
+import { localDate } from '../approvals/business-days.js';
 
 export const COST_CENTER_MODULE = 'cost-centers';
 export const COST_CENTER_SYNC_MODULE = 'cost-center-sync';
@@ -67,7 +68,8 @@ function toCopyRow(record) {
     cnpj: formatCnpj(record.branchCnpj),
     location: labelled(record.locationCode, record.locationName),
     activity: labelled(record.activityCode, record.activityName),
-    updatedOn: record.sourceUpdatedAt?.slice(0, 10) ?? null, // 1.1-B2: o Vértice pode não ter a data
+    // 1.1-B2: o Vértice pode não ter a data; o dia é o de São Paulo (21h–23h59 não vira o dia seguinte)
+    updatedOn: record.sourceUpdatedAt ? localDate(record.sourceUpdatedAt) : null,
   };
 }
 

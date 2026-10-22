@@ -107,7 +107,8 @@ export function createCostCenterSync({
         }
 
         // Versão mais antiga que a guardada (chegou fora de ordem): não volta atrás.
-        if (stamp(record) < stamp(before)) {
+        // revisão: item SEM data (lista completa) não é "mais antigo" — compara o conteúdo (uma inativação não pode sumir)
+        if (record.sourceUpdatedAt && stamp(record) < stamp(before)) {
           counts.unchanged++;
           if (before.absentFromSource) await store.upsert({ ...before, syncedAt, absentFromSource: false });
           continue;

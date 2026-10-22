@@ -59,6 +59,7 @@ services:
       PF_VERTICE_SENHA: ${PF_VERTICE_SENHA:-}
     volumes:
       - segredos:/segredos:ro
+      - ./certificado:/certificado:ro # B2-Q2: vertice-ca.pem, se a autoridade do certificado do Vértice for interna
     depends_on:
       mysql:
         condition: service_healthy

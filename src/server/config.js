@@ -124,9 +124,11 @@ function parseScrambleKey(environment, value) {
  */
 function parseCostCenterSource(environment, value, env = {}) {
   // 1.1-B2: com o endereço do Vértice preenchido (o pacote do TI leva as linhas PF_VERTICE_*), a origem é o Vértice
-  const implicit = (env.PF_VERTICE_URL ?? '').trim() !== '' ? 'vertice' : null;
-  // vazia explícita = sem origem (como antes), salvo com o Vértice preenchido; ausente = padrão do ambiente
-  const devDefault = environment === 'development' || environment === 'test' ? 'simulador' : null;
+  // vazia explícita = sem origem (como antes), salvo com o Vértice preenchido; ausente = padrão do ambiente. Revisão: em
+  // desenvolvimento e teste o Vértice só com PF_CC_SOURCE=vertice explícito (um PF_VERTICE_URL esquecido não liga o real)
+  const local = environment === 'development' || environment === 'test';
+  const implicit = !local && (env.PF_VERTICE_URL ?? '').trim() !== '' ? 'vertice' : null;
+  const devDefault = local ? 'simulador' : null;
   const source = value === undefined ? (implicit ?? devDefault) : value === '' ? implicit : value;
   if (source === null || source === '' || source === 'nenhuma') return null;
   if (source === 'simulador') {

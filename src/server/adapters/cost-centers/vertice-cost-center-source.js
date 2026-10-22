@@ -44,6 +44,9 @@ export function createVerticeCostCenterSource({ baseUrl, user, password, caFile 
           response.on('error', reject);
         });
         call.on('timeout', () => call.destroy(new Error('tempo esgotado')));
+        // revisão: além do tempo sem dados (timeout acima), um prazo TOTAL — uma resposta que pinga devagar não prende a sincronização
+        const deadline = setTimeout(() => call.destroy(new Error('tempo total esgotado')), timeoutMs * 3);
+        call.on('close', () => clearTimeout(deadline));
         call.on('error', reject);
         if (body !== null) call.write(body);
         call.end();
@@ -81,10 +84,17 @@ export function createVerticeCostCenterSource({ baseUrl, user, password, caFile 
       throw new SourceUnavailableError(`Vértice: não respondeu ao pedir o acesso (${describe(error)}).`);
     }
 
+    // o token pode vir em JSON ({ token }, { data: { token } }, { data }, { access_token }, "texto") ou como texto puro numa linha
     const json = parse(response.text);
-    const candidate = typeof json === 'string' ? json : (json?.token ?? json?.data?.token ?? json?.data ?? json?.access_token);
-    if (response.status !== 200 || typeof candidate !== 'string' || candidate.trim() === '') {
-      throw new SourceUnavailableError(`Vértice: o acesso foi recusado (HTTP ${response.status}). Confira o usuário e a senha de leitura.`);
+    const plain = json === null && /^[A-Za-z0-9._~+/=-]{16,4096}$/.test(response.text.trim()) ? response.text.trim() : null;
+    const candidate = plain ?? (typeof json === 'string' ? json : (json?.token ?? json?.data?.token ?? json?.data ?? json?.access_token));
+    const ok = response.status >= 200 && response.status < 300;
+    if (!ok || typeof candidate !== 'string' || candidate.trim() === '') {
+      throw new SourceUnavailableError(
+        ok
+          ? 'Vértice: o pedido de acesso não devolveu o token esperado.'
+          : `Vértice: o acesso foi recusado (HTTP ${response.status}). Confira o usuário e a senha de leitura.`,
+      );
     }
 
     token = candidate.trim();

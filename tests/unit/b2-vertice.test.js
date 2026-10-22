@@ -9,6 +9,9 @@ import { instantToLocal, localToInstant, toContractItem } from '../../src/server
 import { parseCostCenter, SourceUnavailableError } from '../../src/server/core/cost-centers/cost-center-contract.js';
 import { createSimulatedCostCenterSource } from '../../src/server/adapters/cost-centers/simulated-cost-center-source.js';
 import { loadConfig } from '../../src/server/config.js';
+import { createCostCenterSync } from '../../src/server/core/cost-centers/cost-center-sync.js';
+import { createMemoryCostCenterStore } from '../../src/server/adapters/memory/memory-cost-center-store.js';
+import { createAccessWorld } from '../helpers/access-world.js';
 
 const USER = 'leitura.ficticia';
 const SECRET = `Senha-${randomBytes(9).toString('base64url')}`;
@@ -196,4 +199,57 @@ test('B2-TC-007 configuração: PF_VERTICE_URL preenchido liga o Vértice; usuá
       (error) => pattern.test(error.message) && !error.message.includes(SECRET),
     );
   }
+});
+
+test('B2-TC-008 (revisão) formatos prováveis do real: fração com 7 casas, fuso explícito, hora inválida; código numérico; CNPJ com pontuação', () => {
+  assert.equal(localToInstant('2026-10-22T09:30:00.1234567').toISOString(), '2026-10-22T12:30:00.123Z');
+  assert.equal(localToInstant('2026-10-22T12:30:00Z').toISOString(), '2026-10-22T12:30:00.000Z'); // fuso explícito: vale o que veio
+  assert.equal(localToInstant('2026-10-22T09:30:00-03:00').toISOString(), '2026-10-22T12:30:00.000Z');
+  assert.equal(localToInstant('2026-10-22T10:60:00'), null);
+  const numeric = parseCostCenter(
+    toContractItem(realItem({ codigo: '1.2.3.4', empresaCodigo: 1, filialCodigo: 2, localCodigo: 3, atividadeCodigo: 4 })),
+  );
+  assert.deepEqual([numeric.ok, numeric.record?.companyCode], [true, '1']);
+  const punctuated = parseCostCenter(toContractItem(realItem({ filialCnpj: '00.000.001/0001-00' })));
+  assert.deepEqual([punctuated.ok, punctuated.record?.branchCnpj], [true, '00000001000100']);
+});
+
+test('B2-TC-009 (revisão) login: 201 e token em texto puro aceitos; 2xx sem token = mensagem própria (não "senha errada")', async () => {
+  for (const [status, text, ok] of [
+    [201, JSON.stringify({ token: 'token-ficticio-201' }), true],
+    [200, 'eyJhbGciOiJIUzI1NiJ9.ficticio.assinatura', true],
+    [200, JSON.stringify({ outra: 'coisa' }), false],
+  ]) {
+    const transport = async (options) =>
+      options.path.endsWith('generate-token')
+        ? { status, text }
+        : { status: 200, text: JSON.stringify({ code: 200, message: 'ok', data: [realItem()] }) };
+    const source = createVerticeCostCenterSource({ baseUrl: 'https://vertice.exemplo', user: USER, password: SECRET, transport });
+    if (ok) assert.equal((await source.list({ since: null, page: 1 })).total, 1);
+    else await assert.rejects(source.list({ since: null, page: 1 }), /não devolveu o token esperado/);
+  }
+});
+
+test('B2-TC-010 (revisão) item SEM data na lista completa não é "mais antigo": uma inativação é aplicada (não some como "sem mudança")', async () => {
+  const world = await createAccessWorld();
+  const store = createMemoryCostCenterStore();
+  let data = [realItem()];
+  const source = {
+    list: async ({ page }) => (page > 1 ? { items: [], total: 0 } : { items: data.map(toContractItem), total: data.length }),
+  };
+  const sync = createCostCenterSync({ source, store, audit: world.audit, transaction: world.transaction });
+  await sync.runManual({ mode: 'full', actorUserId: null, actorLogin: 'admin.ficticio' });
+  data = [realItem({ situacao: 'inativo', ultimaAlteracao: null })];
+  const run = await sync.runManual({ mode: 'full', actorUserId: null, actorLogin: 'admin.ficticio' });
+  assert.equal(run.counts.inactivated, 1);
+  assert.equal((await store.list())[0].status, 'INATIVO');
+});
+
+test('B2-TC-011 (revisão) em desenvolvimento e teste um PF_VERTICE_URL esquecido não liga o Vértice real (só com PF_CC_SOURCE=vertice)', () => {
+  const dev = { PF_ENV: 'development', PF_DB_NAME: 'peopleflow_dev', PF_VERTICE_URL: 'https://corp-hmg-api.serbom.com.br' };
+  assert.equal(loadConfig(dev).costCenterSource, 'simulador');
+  assert.equal(
+    loadConfig({ ...dev, PF_CC_SOURCE: 'vertice', PF_VERTICE_USUARIO: USER, PF_VERTICE_SENHA: SECRET }).costCenterSource,
+    'vertice',
+  );
 });

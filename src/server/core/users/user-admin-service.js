@@ -335,10 +335,10 @@ export function createUserAdminService({
       return { id: userId, login, expiresAt };
     },
 
-    /** Grupos ativos que podem ser escolhidos ao criar o usuário. */
     /** QA da A11 (Bruno, 22/10): o formulário "Novo usuário" avisa e desabilita o envio quando o e-mail não está ligado (D53). */
     emailAvailable: () => emailSender !== null,
 
+    /** Grupos ativos que podem ser escolhidos ao criar o usuário. */
     async groupOptions(identity) {
       await authorizer.ensure(identity, MODULE, 'create');
       return (await accessStore.listProfiles()).filter((profile) => profile.active === true).sort((a, b) => a.code.localeCompare(b.code));
