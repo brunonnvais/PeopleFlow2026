@@ -1,5 +1,9 @@
 # PeopleFlow — Roteiro de subida da homologação (b10)
 
+> **1.1-A11 (22/10/2026):** para o TI, este roteiro foi substituído pelo **pacote Docker** e pelo **Guia de instalação para o TI**
+> (`docs/homologacao/Guia-de-instalacao-PeopleFlow-TI.docx`; plano em `docs/planos/1.1-a11-pacote-ti.md`). Continua valendo como
+> referência das regras (dado real, LGPD, acessos) e dos passos que são nossos.
+
 *Versão para revisão do Bruno · 16/10/2026.* **Ninguém além do Bruno acessa a homologação antes desta revisão.** O
 roteiro vale para a máquina ou o servidor que o TI entregar (Windows; se for Linux, os passos são os mesmos, com os
 comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `scripts/`.
