@@ -152,7 +152,7 @@ test('AUTH-TC-009 A11-Q1 (Bruno, 22/10): por origem contam só as tentativas que
   }
 
   for (let n = 0; n < 30; n += 1) {
-    await assert.rejects(service.login({ login: `outro${n}.ficticio`, password: 'errada', clientKey: shared }), AuthenticationError);
+    await assert.rejects(service.login({ login: `outro${n}.ficticio`, password: newPassword(), clientKey: shared }), AuthenticationError);
   }
 
   // 30 falhas no endereço: aí sim o endereço espera (o limite por conta, 5 falhas, continua à parte — AUTH-TC-004)
