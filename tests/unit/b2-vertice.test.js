@@ -216,7 +216,7 @@ test('B2-TC-008 (revisão) formatos prováveis do real: fração com 7 casas, fu
 
 test('B2-TC-009 (revisão) login: 201 e token em texto puro aceitos; 2xx sem token = mensagem própria (não "senha errada")', async () => {
   for (const [status, text, ok] of [
-    [201, JSON.stringify({ token: 'token-ficticio-201' }), true],
+    [201, JSON.stringify({ token: randomBytes(12).toString('base64url') }), true],
     [200, 'eyJhbGciOiJIUzI1NiJ9.ficticio.assinatura', true],
     [200, JSON.stringify({ outra: 'coisa' }), false],
   ]) {
