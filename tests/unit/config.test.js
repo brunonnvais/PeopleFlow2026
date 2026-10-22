@@ -69,3 +69,12 @@ test('A5-TC-001 PF_SCRAMBLE_KEY: opcional; curta demais ou em produção é recu
     (error) => /não é permitida em produção/.test(error.message) && !error.message.includes(key),
   );
 });
+
+test('A11-TC-001 PF_BIND_HOST: padrão só a própria máquina; 0.0.0.0 no pacote Docker; nome ou lixo recusados', () => {
+  const base = { PF_ENV: 'test', PF_DB_NAME: 'peopleflow_test' };
+  assert.equal(loadConfig(base).bindHost, '127.0.0.1');
+  assert.equal(loadConfig({ ...base, PF_BIND_HOST: '0.0.0.0' }).bindHost, '0.0.0.0');
+  for (const value of ['localhost', '0.0.0.0; rm', '::']) {
+    assert.throws(() => loadConfig({ ...base, PF_BIND_HOST: value }), /PF_BIND_HOST/);
+  }
+});

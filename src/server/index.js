@@ -23,7 +23,7 @@ const prisma = createPrismaClient(config);
 const app = composeApp({ prisma, logger, config });
 
 const server = createServer(app);
-server.listen(config.port, '127.0.0.1', () => {
+server.listen(config.port, config.bindHost, () => {
   logger.info('PeopleFlow iniciado.', { environment: config.environment, port: config.port });
 });
 

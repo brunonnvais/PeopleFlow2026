@@ -20,6 +20,10 @@ export function loadConfig(env = process.env) {
   }
 
   const port = parsePort(env.PF_HTTP_PORT ?? '5080', 'PF_HTTP_PORT');
+  // 1.1-A11: endereço em que o servidor escuta. Padrão: só a própria máquina. No pacote Docker do TI é 0.0.0.0 DENTRO da rede
+  // interna do Docker (a porta do app não é publicada; só o proxy HTTPS 8443 fica visível). Só IPv4 literal.
+  const bindHost = env.PF_BIND_HOST ?? '127.0.0.1';
+  if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(bindHost)) throw new Error('PF_BIND_HOST deve ser um endereço IPv4 (ex.: 127.0.0.1).');
   const database = Object.freeze({
     host: env.PF_DB_HOST ?? '127.0.0.1',
     port: parsePort(env.PF_DB_PORT ?? '3310', 'PF_DB_PORT'),
@@ -54,7 +58,19 @@ export function loadConfig(env = process.env) {
   const orgChartSource = parseOrgChartSource(environment, env.PF_ORG_SOURCE);
   const scrambleKey = parseScrambleKey(environment, env.PF_SCRAMBLE_KEY);
   const smtp = parseSmtp(environment, env);
-  return Object.freeze({ environment, port, database, auth, trustProxy, version, costCenterSource, orgChartSource, scrambleKey, smtp });
+  return Object.freeze({
+    environment,
+    port,
+    bindHost,
+    database,
+    auth,
+    trustProxy,
+    version,
+    costCenterSource,
+    orgChartSource,
+    scrambleKey,
+    smtp,
+  });
 }
 
 const SMTP_SECURITY = Object.freeze(['tls', 'starttls', 'none']);
