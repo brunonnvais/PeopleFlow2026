@@ -407,3 +407,22 @@ test('A8-TC-003 (revisão) limite de 1 minuto: dois reenvios simultâneos = um e
     message: 'Reenviar o e-mail de acesso está indisponível neste ambiente: o envio de e-mail do TI ainda não foi ligado (D53).',
   });
 });
+
+test('A11-TC-002 (QA da A11) "Novo usuário" sabe se o envio de e-mail está ligado: com ele, disponível; sem ele, indisponível (a tela avisa e desabilita)', async () => {
+  const env = await setup();
+  assert.equal(env.usersService.emailAvailable(), true);
+  const withoutEmail = createUserAdminService({
+    accessStore: env.world.store,
+    credentials: env.credentials,
+    collaborators: env.collaboratorStore,
+    authorizer: env.world.authorizer,
+    gate: env.gate,
+    audit: env.world.audit,
+    emailSender: null,
+    appOrigin: 'http://peopleflow.test',
+  });
+  assert.equal(withoutEmail.emailAvailable(), false);
+  await assert.rejects(withoutEmail.create(env.as('admin'), { email: 'sem.envio@empresa.example', profileIds: [COMMON_GROUP] }, 'c'), {
+    code: 'email-unavailable',
+  });
+});

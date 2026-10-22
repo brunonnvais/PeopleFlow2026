@@ -101,7 +101,11 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
 
   async function groups(_request, response, identity) {
     const profiles = await userService.groupOptions(identity);
-    sendJson(response, 200, { itens: profiles.map((profile) => ({ id: profile.id, codigo: profile.code, nome: profile.name })) });
+    sendJson(response, 200, {
+      itens: profiles.map((profile) => ({ id: profile.id, codigo: profile.code, nome: profile.name })),
+      // QA da A11: sem o envio de e-mail ligado (D53), criar usuário responde 503 — a tela avisa antes e desabilita o botão
+      envioDisponivel: userService.emailAvailable?.() ?? true,
+    });
   }
 
   async function detail(_request, response, identity, id) {

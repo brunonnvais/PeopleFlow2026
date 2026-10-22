@@ -176,6 +176,12 @@ export function userNewPage({ user, navigate }) {
   ]);
   requestJson('GET', '/api/usuarios/grupos').then(({ status: code, body }) => {
     if (code !== 200) return;
+    // QA da A11 (Bruno, 22/10): sem o envio de e-mail ligado, o aviso vem logo no topo e o botão fica desabilitado
+    if (body.envioDisponivel === false) {
+      form.prepend(el('p', { class: 'pf-d10', role: 'alert' }, ['Criar usuário está indisponível até o TI ligar o envio de e-mail.']));
+      save.disabled = true;
+    }
+
     for (const group of body.itens) {
       const id = `pf-grupo-${group.id}`;
       groups.append(
