@@ -1,21 +1,24 @@
 /* global process, console, URL, setTimeout -- script Node avulso (.mjs) da imagem do pacote do TI */
 // 1.1-A11 — HTTPS da homologação na porta 8443 (a única publicada). Certificado do TI em certificado/cert.pem e key.pem; sem
-// eles, gera um AUTOASSINADO para o endereço do .env (o navegador avisa até o TI instalar um certificado da empresa).
-// Encaminha ao app na rede interna do Docker, com o IP do cliente (X-Forwarded-For) e o esquema (X-Forwarded-Proto).
-import { existsSync, readFileSync } from 'node:fs';
+// eles, gera um AUTOASSINADO para o endereço do .env (o navegador avisa até o TI instalar um certificado da empresa) e o gera
+// de novo se o endereço mudar. Encaminha ao app na rede interna do Docker, com o IP do cliente (X-Forwarded-For) e o esquema.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { isIP } from 'node:net';
 import { createServer } from 'node:https';
 import { request } from 'node:http';
 
 const OWN = { cert: '/certificado/cert.pem', key: '/certificado/key.pem' };
-const GENERATED = { cert: '/certificado-gerado/cert.pem', key: '/certificado-gerado/key.pem' };
-const host = new URL(process.env.PF_PUBLIC_ORIGIN ?? 'https://localhost:8443').hostname;
+const GENERATED = { cert: '/certificado-gerado/cert.pem', key: '/certificado-gerado/key.pem', host: '/certificado-gerado/endereco.txt' };
+const host = new URL(process.env.PF_PUBLIC_ORIGIN ?? 'https://localhost:8443').hostname.replace(/^\[|\]$/g, '');
 
 let files = OWN;
 if (!existsSync(OWN.cert) || !existsSync(OWN.key)) {
   files = GENERATED;
-  if (!existsSync(GENERATED.cert)) {
-    const names = [...new Set([host, 'localhost'])].map((name) => `DNS:${name}`).join(',');
+  const previous = existsSync(GENERATED.host) ? readFileSync(GENERATED.host, 'utf8').trim() : null;
+  if (!existsSync(GENERATED.cert) || previous !== host) {
+    // endereço por nome (DNS) ou por IP; "localhost" e 127.0.0.1 também, para conferir na própria máquina
+    const names = [...new Set([host, 'localhost', '127.0.0.1'])].map((name) => (isIP(name) ? `IP:${name}` : `DNS:${name}`)).join(',');
     execFileSync(
       'openssl',
       [
@@ -29,14 +32,11 @@ if (!existsSync(OWN.cert) || !existsSync(OWN.key)) {
         '-subj',
         `/CN=${host}`,
         '-addext',
-        `subjectAltName=${names},IP:127.0.0.1`,
-        '-keyout',
-        GENERATED.key,
-        '-out',
-        GENERATED.cert,
-      ],
+        `subjectAltName=${names}`,
+      ].concat(['-keyout', GENERATED.key, '-out', GENERATED.cert]),
       { stdio: 'ignore' },
     );
+    writeFileSync(GENERATED.host, host);
     console.log(`Certificado autoassinado gerado para ${host} (sem certificado do TI na pasta "certificado").`);
   }
 }
@@ -53,6 +53,7 @@ try {
 }
 
 if (process.getuid?.() === 0) {
+  process.initgroups('node', 'node');
   process.setgid('node');
   process.setuid('node');
 }
@@ -69,14 +70,24 @@ const server = createServer(tls, (incoming, outgoing) => {
     (response) => {
       outgoing.writeHead(response.statusCode, response.headers);
       response.pipe(outgoing);
+      response.on('error', () => outgoing.destroy());
     },
   );
   upstream.on('error', () => {
+    // o app caiu no meio da resposta (ex.: reinício): fecha só esta conexão; antes de responder, avisa
+    if (outgoing.headersSent) {
+      outgoing.destroy();
+      return;
+    }
+
     outgoing.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
     outgoing.end('PeopleFlow: o sistema está subindo ou fora do ar. Tente de novo em instantes.');
   });
+  incoming.on('error', () => upstream.destroy());
+  outgoing.on('error', () => upstream.destroy());
   incoming.pipe(upstream);
 });
+server.on('clientError', (_error, socket) => socket.destroy());
 
 server.listen(8443, '0.0.0.0', () =>
   console.log(`HTTPS em https://${host}:8443 (${files === OWN ? 'certificado do TI' : 'autoassinado'})`),

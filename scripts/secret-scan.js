@@ -34,6 +34,10 @@ export function filesInScannedDirs(dirs = IGNORED_DIRS_SCANNED) {
     );
 }
 
+/** 1.1-A11: modelo do .env do pacote do TI e as únicas variáveis que podem vir preenchidas (padrões, nunca segredos). */
+const HOMOLOG_ENV_TEMPLATE = 'deploy/pacote-ti/.env.homolog.exemplo';
+const TEMPLATE_DEFAULTS = new Set(['COMPOSE_FILE', 'PF_BACKUP_HORA', 'PF_BACKUP_DIAS']);
+
 function listFiles() {
   const output = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' });
   return [...output.split('\n').filter(Boolean), ...filesInScannedDirs()];
@@ -42,6 +46,18 @@ function listFiles() {
 function main() {
   const findings = [];
   for (const file of listFiles()) {
+    // 1.1-A11: o modelo do .env do pacote do TI é versionado, mas só com valores vazios (salvo os padrões que não são segredo).
+    if (file === HOMOLOG_ENV_TEMPLATE) {
+      for (const [index, line] of readFileSync(file, 'utf8').split(/\r?\n/).entries()) {
+        const match = /^([A-Z0-9_]+)=(.*)$/.exec(line);
+        if (match && match[2].trim() !== '' && !TEMPLATE_DEFAULTS.has(match[1])) {
+          findings.push(`${file}:${index + 1}: o modelo do .env não pode trazer valor em ${match[1]}`);
+        }
+      }
+
+      continue;
+    }
+
     if (/(^|\/)\.env(\.|$)/.test(file) && file !== '.env.example') {
       findings.push(`${file}: arquivo .env não pode ser versionado`);
       continue;
