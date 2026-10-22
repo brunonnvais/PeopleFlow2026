@@ -59,6 +59,12 @@ export const MODULES = Object.freeze({
   // 1.1-A1 (T-11): o cadastro iniciado pelo RH é aprovado pelo DP ("quem aprova é a outra área", Q-T1).
   'approvals-dp': Object.freeze({ label: 'Aprovações (DP)', feature: 'F37', actions: Object.freeze(['approve']) }),
   'approvals-access': Object.freeze({ label: 'Aprovações de acesso sensível', feature: 'F37', actions: Object.freeze(['approve']) }),
+  // 1.1-C4.2 (45, passo 5; Q-C4-1): a etapa "Diretoria" da Central (na emenda: gestor → RH → Diretoria).
+  'approvals-board': Object.freeze({ label: 'Aprovações (Diretoria)', feature: 'F32', actions: Object.freeze(['approve']) }),
+  // 1.1-C4.2 (45): a campanha da emenda (o RH abre: criar; ver o andamento e o resumo; exportar o resumo) e o formulário do
+  // gestor (preencher = editar; só o formulário que é dele).
+  'holiday-bridge': Object.freeze({ label: 'Emenda de feriados', feature: 'F45', actions: Object.freeze(['view', 'create', 'export']) }),
+  'holiday-bridge-forms': Object.freeze({ label: 'Formulário da emenda (gestor)', feature: 'F45', actions: Object.freeze(['edit']) }),
   // 1.1-A9 (P-118, T-08): a aba "Pendências" da Central provisória (centro de custo inativado, sem centro de custo).
   // 1.1-A10 (M-06): DE → PARA de centros de custo (Departamento do Alterdata → Vértice). O DP mantém, o RH aprova (Q2).
   'cost-center-mapping': Object.freeze({

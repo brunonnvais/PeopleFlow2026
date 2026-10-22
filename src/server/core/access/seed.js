@@ -117,6 +117,12 @@ export const INITIAL_GRANTS = Object.freeze([
     ...grants('DP', module, ['view', 'export'], 'P-125 (assunção)'),
     ...grants('GESTOR_AREA', module, ['view'], 'S8; P-125 (assunção)'),
   ]),
+  // 1.1-C4.2 (45; 6.4 "o RH abre a campanha; o gestor preenche a sua equipe; o diretor aprova"; Q-C4-1: o grupo Diretoria).
+  ...grants('RH', 'holiday-bridge', ['view', 'create', 'export'], '45 (6.4)'),
+  ...grants('DIRETORIA', 'holiday-bridge', ['view', 'export'], '45 (6.4); Q-C4-1'),
+  ...grants('ADMIN', 'holiday-bridge', ['view'], '45 (6.4: o ADMIN parametriza)'),
+  ...grants('GESTOR', 'holiday-bridge-forms', ['edit'], '45 (6.4: o gestor preenche a sua equipe)'),
+  ...grants('DIRETORIA', 'approvals-board', ['approve'], '45 (6.4, passo 5); Q-C4-1'),
   // 1.1-F8 (02): cargos e salários — P-131 (assunção): o RH mantém, o DP vê e exporta, o Gestor de área vê (S7/S8).
   ...grants('RH', 'job-titles', ['view', 'edit', 'export'], 'P-131 (assunção)'),
   ...grants('DP', 'job-titles', ['view', 'export'], 'P-131 (assunção)'),

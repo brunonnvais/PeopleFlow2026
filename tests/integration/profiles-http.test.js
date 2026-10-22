@@ -133,6 +133,7 @@ test('F35-TC-052 MySQL produção: a fila vale em todo ambiente — a matriz vir
     // Só o do seed (1.1-D, G10; 1.1-A1, Q-T2; 1.1-S1, T-16): nada mudou.
     assert.deepEqual(await matrixOf('GESTOR'), [
       { modulo: 'collaborators-team', acao: 'view' },
+      { modulo: 'holiday-bridge-forms', acao: 'edit' }, // 1.1-C4.2 (45)
       { modulo: 'org-chart', acao: 'view' },
       { modulo: 'salary-team', acao: 'view' },
     ]);

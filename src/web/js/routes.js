@@ -31,6 +31,8 @@ export const ROUTES = Object.freeze([
   { path: '/aprovacoes/perguntas', title: 'Perguntas para mim', page: 'approvalsQuestions', section: '/aprovacoes' },
   // 1.1-A9: antes do endereço do pedido (/aprovacoes/<id>), que também casaria com "pendencias".
   { path: '/aprovacoes/pendencias', title: 'Pendências', page: 'approvalsPending', section: '/aprovacoes' },
+  // 1.1-C4.2 (45): os formulários da emenda desta pessoa, na Central (antes do endereço do pedido)
+  { path: '/aprovacoes/emenda', title: 'Formulários da emenda', page: 'approvalsBridge', section: '/aprovacoes' },
   { pattern: new RegExp(`^/aprovacoes/${ID}$`), title: 'Pedido de aprovação', page: 'approvalDetail', section: '/aprovacoes' },
   {
     path: '/gestores-centro-custo',
@@ -71,6 +73,11 @@ export const ROUTES = Object.freeze([
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
   // b8: empresas do grupo (código × raiz do CNPJ) para a chave do eSocial.
   { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view' },
+  // 1.1-C4.2 (45): emenda de feriados — campanhas (RH, Diretoria, ADMIN) e o formulário do gestor ("nova" antes do id)
+  { path: '/emenda', title: 'Emenda de feriados', page: 'holidayBridge', permission: 'holiday-bridge:view' },
+  { path: '/emenda/nova', title: 'Nova campanha da emenda', page: 'holidayBridgeNew', section: '/emenda' },
+  { pattern: new RegExp(`^/emenda/formularios/${ID}$`), title: 'Formulário da emenda', page: 'holidayBridgeForm', section: '/aprovacoes' },
+  { pattern: new RegExp(`^/emenda/${ID}$`), title: 'Campanha da emenda', page: 'holidayBridgeDetail', section: '/emenda' },
   // 1.1-C4.1 (F36): parametrização (o prazo da Central e o corte do organograma), pela fila.
   { path: '/parametros', title: 'Parâmetros', page: 'parameters', permission: 'parameters:view' },
   // 1.1-B (36): cadastros do RH em lista. O servidor decide quem vê e quem pede alteração (P-125). "novo" vem antes do id.

@@ -66,6 +66,13 @@ import { createFictitiousOrgChartSource } from './adapters/org-chart/fictitious-
 import { createParameterService, parameterExecutor } from './core/parameters/parameter-service.js';
 import { CENTRAL_DEADLINE_DAYS, ORG_CHART_CUT_LEVEL, PARAMETER_CATALOG } from './core/parameters/parameter-definitions.js';
 import { createParameterRoutes } from './http/parameter-routes.js';
+import {
+  createHolidayBridgeService,
+  holidayBridgeExecutor,
+  holidayBridgeFormExecutor,
+} from './core/holiday-bridge/holiday-bridge-service.js';
+import { createPrismaHolidayBridgeStore } from './adapters/prisma/prisma-holiday-bridge-store.js';
+import { createHolidayBridgeRoutes } from './http/holiday-bridge-routes.js';
 import { createPrismaHrRecordStore } from './adapters/prisma/prisma-hr-record-store.js';
 import { createHrRegisterService, hrRegisterExecutor } from './core/hr-registers/hr-register-service.js';
 import { createHrRecordHistoryService } from './core/hr-registers/hr-register-history.js';
@@ -352,6 +359,26 @@ export function composeApp({ prisma, logger, config }) {
     transaction: context.transaction,
   });
   approvals.registerExecutor('parameters', parameterExecutor(parameterService));
+  // 1.1-C4.2 (45): emenda de feriados — a campanha pela fila (E-Q1) e o formulário do gestor RH → Diretoria; revisar ou
+  // reprovar devolve o formulário ao gestor (E-Q3).
+  const holidayBridgeService = createHolidayBridgeService({
+    store: createPrismaHolidayBridgeStore(context),
+    hrRecords: hrRecordStore,
+    costCenters: () => costCenterStore.list(),
+    managers: costCenterManagerStore,
+    collaborators: collaboratorStore,
+    users,
+    collaboratorOfUser: async (userId) => (await accessStore.getUser(userId))?.collaboratorId ?? null,
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  approvals.registerExecutor('holiday-bridge', holidayBridgeExecutor(holidayBridgeService));
+  approvals.registerExecutor('holiday-bridge-forms', holidayBridgeFormExecutor(holidayBridgeService), {
+    onReject: (request) => holidayBridgeService.returnForm(request),
+  });
   // 1.1-F8 (02): cargos e salários, na tabela genérica dos cadastros do RH; o salário só com "Salário × ver" e cada
   // visualização na trilha de acesso a dado restrito (P-105).
   const jobTitleService = createJobTitleService({
@@ -452,6 +479,7 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createOrgChartRoutes({ orgChartService, logger }),
+      createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
       // 1.1-C4.1 (F36): tela de parametrização (o prazo da Central e o corte do organograma), pela fila
       createParameterRoutes({
         parameterService,

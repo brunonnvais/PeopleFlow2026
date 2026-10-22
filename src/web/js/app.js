@@ -12,7 +12,7 @@ import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborat
 import { profilesPage, profileDetailPage, profileFormPage } from './pages/profiles.js';
 import { importPreviewPage, importReviewPage, importUploadPage } from './pages/imports.js';
 import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
-import { approvalDetailPage, approvalsPage, pendingItemsPage } from './pages/approvals.js';
+import { approvalDetailPage, approvalsPage, bridgeFormsPage, pendingItemsPage } from './pages/approvals.js';
 import { costCenterManagerDetailPage, costCenterManagersPage } from './pages/cost-center-managers.js';
 import { orgChartPage } from './pages/org-chart.js';
 import { jobTitleDetailPage, jobTitleFormPage, jobTitleLoadPage, jobTitlesPage } from './pages/job-titles.js';
@@ -22,6 +22,7 @@ import { devToolsPage } from './pages/dev-tools.js';
 import { lgpdPage } from './pages/lgpd.js';
 import { companiesPage } from './pages/companies.js';
 import { parametersPage } from './pages/parameters.js';
+import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, holidayBridgePage } from './pages/holiday-bridge.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import {
   hrMappingSpreadsheetPage,
@@ -83,6 +84,12 @@ const pages = {
   lgpd: (_route, context) => lgpdPage(context),
   companies: (_route, context) => companiesPage(context),
   parameters: (_route, context) => parametersPage(context), // 1.1-C4.1
+  // 1.1-C4.2 (45): emenda de feriados
+  holidayBridge: (_route, context) => holidayBridgePage(context),
+  holidayBridgeNew: (_route, context) => holidayBridgeNewPage(context),
+  holidayBridgeDetail: (route) => holidayBridgeDetailPage(route.params.id),
+  holidayBridgeForm: (route, context) => holidayBridgeFormPage(route.params.id, context),
+  approvalsBridge: (_route, context) => bridgeFormsPage(context),
   costCenters: (_route, context) => costCentersPage(context),
   costCenterSync: (_route, context) => costCenterSyncPage(context),
   hrRegisters: (_route, context) => hrRegistersPage(context),

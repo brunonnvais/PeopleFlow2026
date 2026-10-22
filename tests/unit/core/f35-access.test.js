@@ -274,10 +274,10 @@ test('F35-TC-014 portão D10 recusando: perfil não é criado nem auditado', asy
   assert.equal((await world.audit.list()).length, 0);
 });
 
-test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entrega 1.0 ou da 1.1 já iniciada (F03, entrega A; F43, F44 e F46, entrega B; F42, entrega C; F01, entrega D; F02, entrega F8)', () => {
+test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entrega 1.0 ou da 1.1 já iniciada (F03, entrega A; F43, F44 e F46, entrega B; F42, entrega C; F01, entrega D; F02, entrega F8; F32 e F45, entrega C4)', () => {
   for (const module of Object.values(MODULES)) {
     assert.ok(
-      ['F35', 'F36', 'F37', 'F39', 'F40', 'F41', 'F03', 'F43', 'F44', 'F46', 'F42', 'F01', 'F02'].includes(module.feature),
+      ['F35', 'F36', 'F37', 'F39', 'F40', 'F41', 'F03', 'F43', 'F44', 'F46', 'F42', 'F01', 'F02', 'F32', 'F45'].includes(module.feature),
       module.label,
     );
   }
@@ -299,6 +299,9 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
   assert.deepEqual(await authorizer.permissionsOf(identity('diretoria')), [
     'collaborators:view',
     'approvals-access:approve',
+    'approvals-board:approve', // 1.1-C4.2 (45; Q-C4-1)
+    'holiday-bridge:view',
+    'holiday-bridge:export',
     'lgpd:view',
     'lgpd:approve',
     'org-chart:view',

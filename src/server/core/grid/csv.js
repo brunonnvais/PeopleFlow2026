@@ -14,6 +14,12 @@ function quote(text) {
   return /[;"\r\n]/.test(text) || text !== text.trim() ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/** Texto livre numa célula: neutraliza fórmula (=, +, -, @, tab, CR) e põe aspas quando precisa. 1.1-C4.2: resumo da emenda. */
+export const csvText = (value) => {
+  const text = String(value ?? '');
+  return quote(FORMULA_START.test(text) ? `'${text}` : text);
+};
+
 /** Instante ISO → "dd/mm/aaaa hh:mm:ss" no horário de Brasília (o mesmo das telas; os milissegundos só ordenam). */
 export function formatDateTime(iso) {
   return new Intl.DateTimeFormat('pt-BR', {

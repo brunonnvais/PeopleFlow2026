@@ -289,3 +289,33 @@ model HrRecord {
   @@index([register])
   @@map("hr_records")
 }
+
+/// 1.1-C4.2 (45; 6.4): campanha da emenda de feriados. holiday_id + scope_key não repetem (passo 1: "não há campanha
+/// repetida para o mesmo feriado e escopo"). data: cópias do feriado e do tipo de efeito (rastreio; T4 [PROPOSTA]), escopo,
+/// datas e quem abriu.
+model HolidayBridgeCampaign {
+  id        String   @id @db.VarChar(36)
+  holidayId String   @map("holiday_id") @db.VarChar(36)
+  scopeKey  String   @map("scope_key") @db.VarChar(100)
+  openedAt  DateTime @map("opened_at") @db.DateTime(3)
+  data      Json
+  version   Int
+
+  @@unique([holidayId, scopeKey])
+  @@map("holiday_bridge_campaigns")
+}
+
+/// 1.1-C4.2: formulário da campanha, um por gestor do escopo (owner_user_id NULL = "sem gestor", do RH; E-Q2). data: centros de
+/// custo, a lista fotografada no disparo (colaborador, função, Local, Atividade, Emendar) e o motivo da última devolução.
+model HolidayBridgeForm {
+  id          String  @id @db.VarChar(36)
+  campaignId  String  @map("campaign_id") @db.VarChar(36)
+  ownerUserId String? @map("owner_user_id") @db.VarChar(36)
+  status      String  @db.VarChar(16)
+  data        Json
+  version     Int
+
+  @@index([campaignId])
+  @@index([ownerUserId])
+  @@map("holiday_bridge_forms")
+}

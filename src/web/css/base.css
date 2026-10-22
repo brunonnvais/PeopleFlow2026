@@ -1946,3 +1946,44 @@ button.pf-org-box[data-nivel]:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* 1.1-C4.2 (45): formulário da emenda — uma pessoa por cartão, Sim/Não com alvo de toque de 44 px (P2). */
+.pf-bridge-rows,
+.pf-bridge-forms {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.pf-bridge-row {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+  min-width: 0;
+}
+.pf-bridge-row legend {
+  padding: 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+.pf-bridge-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+.pf-bridge-options .pf-picker-option {
+  min-height: var(--pf-touch);
+  display: flex;
+  align-items: center;
+}
+.pf-approval-totals {
+  font-weight: 700;
+  position: sticky;
+  top: calc(var(--pf-header-height) + var(--pf-env-banner));
+  z-index: 1;
+  padding: 0.5rem 0;
+  background: var(--pf-bg-page);
+}

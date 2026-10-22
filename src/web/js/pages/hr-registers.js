@@ -233,6 +233,34 @@ function buildControls(register, values, options) {
       [values.descricao ?? ''],
     );
     nodes.push(field('pf-cad-descricao', 'Descrição (opcional)', controls.descricao));
+    // 1.1-C4.2 (P-123): os campos do efeito. Os dias só aparecem com o Sim.
+    const yesNoControl = (key, label) => {
+      controls[key] = select(
+        `pf-cad-${key}`,
+        [
+          { value: 'nao', label: 'Não' },
+          { value: 'sim', label: 'Sim' },
+        ],
+        values[key] ?? 'nao',
+      );
+      nodes.push(field(`pf-cad-${key}`, label, controls[key]));
+    };
+    const daysControl = (key, label, toggle, max) => {
+      controls[key] = input(`pf-cad-${key}`, { inputmode: 'numeric', maxlength: '3', value: values[key] ?? '' });
+      const node = field(`pf-cad-${key}`, `${label} (1 a ${max})`, controls[key]);
+      const show = () => {
+        node.hidden = controls[toggle].value !== 'sim';
+      };
+      controls[toggle].addEventListener('change', show);
+      show();
+      nodes.push(node);
+    };
+    yesNoControl('geraFalta', 'Gera falta no ponto');
+    yesNoControl('descontaBeneficios', 'Desconta VA, VT e refeição');
+    yesNoControl('debitaFerias', 'Debita do saldo de férias');
+    daysControl('diasFerias', 'Quantos dias debita das férias', 'debitaFerias', 30);
+    yesNoControl('exigeCompensacao', 'Exige compensação');
+    daysControl('prazoCompensacao', 'Prazo para compensar, em dias', 'exigeCompensacao', 365);
   }
 
   return { controls, nodes };

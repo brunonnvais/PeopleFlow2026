@@ -79,7 +79,9 @@ test('A6-TC-003 prévia da carga: "valor restrito" sem a permissão; com ela, o 
         ['valor restrito', null],
       );
       assert.equal(restricted.embaralhado, false);
-      assert.ok(!JSON.stringify(restricted).includes('4500') && !JSON.stringify(restricted).includes('4.500'));
+      // sem o id da prévia (UUID aleatório: pode conter "4500" e fazer o teste falhar ao acaso — CI da C4.2, 22/10)
+      const content = JSON.stringify({ ...restricted, id: undefined });
+      assert.ok(!content.includes('4500') && !content.includes('4.500'));
       assert.deepEqual(await salaryViews(world), []);
 
       await grantSalary(world, 'RH');

@@ -17,6 +17,9 @@ const LISTS = Object.freeze({
 });
 /** 1.1-A9 (P-118, T-08): a aba "Pendências" da Central provisória, só para quem tem "Pendências × ver". */
 const PENDING_TAB = Object.freeze({ path: '/aprovacoes/pendencias', label: 'Pendências' });
+/** 1.1-C4.2 (45, passo 2): os formulários da emenda desta pessoa (o gestor; o RH no "sem gestor"), com o número a preencher. */
+const BRIDGE_TAB = Object.freeze({ path: '/aprovacoes/emenda', label: 'Emenda' });
+const fillsBridge = (user) => can(user, 'holiday-bridge-forms:edit') || can(user, 'holiday-bridge:create');
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
 
 /** Abas das listas (links: cada lista tem o próprio endereço). A de pendências mostra o número, lido do servidor. */
@@ -37,7 +40,17 @@ function tabs(current, user) {
     });
   }
 
-  return el('nav', { class: 'pf-tabs', 'aria-label': 'Listas de aprovação' }, links);
+  // a aba aparece para quem preenche formulários (GESTOR, RH) ou para quem o servidor diz ter algum (o gestor registrado de
+  // outro grupo — revisão da C4.2); o número vem do servidor
+  const bridge = link('emenda', BRIDGE_TAB);
+  if (fillsBridge(user) || current === 'emenda') links.push(bridge);
+  const nav = el('nav', { class: 'pf-tabs', 'aria-label': 'Listas de aprovação' }, links);
+  requestJson('GET', '/api/emenda/formularios').then(({ status, body }) => {
+    if (status !== 200) return;
+    bridge.textContent = `${BRIDGE_TAB.label} (${body.paraPreencher})`;
+    if (!bridge.isConnected && body.itens.length > 0) nav.append(bridge);
+  });
+  return nav;
 }
 
 /** @param {'decidir'|'minhas'} list */
@@ -63,6 +76,55 @@ export function approvalsPage(list, { user } = {}) {
         ),
     }),
   ];
+}
+
+/** 1.1-C4.2 (45, passo 2): aba "Emenda" — os formulários desta pessoa; abre o formulário para preencher. */
+export function bridgeFormsPage({ user, takeFlash } = {}) {
+  const title = el('h1', {}, ['Aprovações']);
+  const status = createStatusRegion({ notice: takeFlash?.() ?? null });
+  const body = el('div', {}, [stateView('loading', 'Carregando os formulários…')]);
+  const tones = { 'a-preencher': 'pendente', 'em-aprovacao': 'visto', devolvido: 'devolvida', aprovado: 'aprovada' };
+  requestJson('GET', '/api/emenda/formularios').then(({ status: code, body: data }) => {
+    if (code !== 200) {
+      body.replaceChildren(stateView('error', data?.error ?? 'Não foi possível carregar os formulários.'));
+      return;
+    }
+
+    body.replaceChildren(
+      data.itens.length === 0
+        ? stateView('empty', 'Nenhum formulário da emenda para você.')
+        : el(
+            'ul',
+            { class: 'pf-bridge-forms' },
+            data.itens.map((item) =>
+              el('li', { class: 'pf-card' }, [
+                el('p', {}, [el('strong', {}, [`${item.feriado}`]), ` — emendar ${item.dataEmenda}`]),
+                el('p', {}, [
+                  statusBadge(tones[item.situacao], item.situacaoRotulo),
+                  ...(item.etapa ? [` (${item.etapa})`] : []),
+                  ...(item.prazoVencido ? [' ', statusBadge('vencido', 'Prazo vencido')] : []),
+                ]),
+                el('p', { class: 'pf-muted' }, [
+                  `${item.gestor} · ${item.pessoas} ${item.pessoas === 1 ? 'pessoa' : 'pessoas'} · prazo ${item.prazo}`,
+                ]),
+                el(
+                  'a',
+                  {
+                    href: `/emenda/formularios/${encodeURIComponent(item.id)}`,
+                    'data-link': '',
+                    class: 'pf-button pf-button--view pf-button--small',
+                  },
+                  [
+                    item.situacao === 'a-preencher' || item.situacao === 'devolvido' ? 'Preencher' : 'Abrir',
+                    el('span', { class: 'pf-visually-hidden' }, [` o formulário de ${item.feriado}`]),
+                  ],
+                ),
+              ]),
+            ),
+          ),
+    );
+  });
+  return [title, status.node, tabs('emenda', user), body];
 }
 
 /**

@@ -531,7 +531,18 @@ function inputOf(record) {
     };
   }
 
-  if (record.register === 'effect-types') return { descricao: record.data.description ?? '' };
+  if (record.register === 'effect-types') {
+    const yes = (value) => (value === true ? 'sim' : 'nao');
+    return {
+      descricao: record.data.description ?? '',
+      geraFalta: yes(record.data.generatesAbsence),
+      descontaBeneficios: yes(record.data.deductsBenefits),
+      debitaFerias: yes(record.data.debitsVacation),
+      diasFerias: record.data.vacationDays ? String(record.data.vacationDays) : '',
+      exigeCompensacao: yes(record.data.requiresCompensation),
+      prazoCompensacao: record.data.compensationDays ? String(record.data.compensationDays) : '',
+    };
+  }
   if (record.register === 'cost-center-mappings') return { centroCusto: record.data.costCenter };
   return {};
 }

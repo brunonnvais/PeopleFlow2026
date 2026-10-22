@@ -24,6 +24,31 @@ function requiredName(value, errors, label = 'o nome', max = MAX_NAME) {
   return name;
 }
 
+/** 1.1-C4.2 (P-123): Sim/Não do tipo de efeito ("sim" | "nao"; vazio = não). */
+function yesNo(value, field, label, errors) {
+  const text = String(value ?? '').trim();
+  if (text === '' || text === 'nao') return false;
+  if (text === 'sim') return true;
+  errors.push({ field, message: `Escolha Sim ou Não em "${label}".` });
+  return false;
+}
+
+/** Quantidade de dias quando o Sim/Não pede (1 a max); sem o Sim, fica vazia. */
+function daysWhen(enabled, value, field, label, max, errors) {
+  if (!enabled) return null;
+  const text = String(value ?? '').trim();
+  const days = /^\d{1,3}$/.test(text) ? Number(text) : NaN;
+  if (!Number.isInteger(days) || days < 1 || days > max) {
+    errors.push({ field, message: `Informe ${label} (de 1 a ${max} dias).` });
+    return null;
+  }
+
+  return days;
+}
+
+const yesNoText = (value) => (value ? 'Sim' : 'Não');
+const daysText = (enabled, days, suffix) => (enabled ? `Sim, ${days} ${days === 1 ? 'dia' : 'dias'}${suffix}` : 'Não');
+
 function isoDate(value, errors) {
   const text = String(value ?? '').trim();
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
@@ -141,7 +166,9 @@ export const HR_REGISTERS = Object.freeze({
     gender: 'm',
     module: 'effect-types',
     feature: '44',
-    note: 'Por enquanto só nome, descrição e situação. Os campos do efeito (gera falta, desconta VA/VT, debita férias, exige compensação) foram confirmados pelo Tadeu em 19/10 (P-123), sem o Jurídico, e entram com a emenda de feriados (45), no pacote do teste de 09/11.',
+    // 1.1-C4.2 (P-123: Tadeu e Bruno, 19/10, sem o Jurídico): os campos do efeito entram com a emenda. Só cadastro: aplicar ao
+    // ponto, às férias e ao VA/VT é T2 [PROPOSTA] (módulos da 1.2). Tipos gravados antes abrem com "Não" em todos.
+    note: 'O tipo de efeito diz como o dia emendado entra no ponto e no saldo (6.3): gera falta, desconta VA/VT e refeição, debita férias e exige compensação (P-123). A campanha da emenda escolhe um tipo; ele vale para todos com Emendar = Sim. Aplicar o efeito ao ponto, às férias e ao VA/VT entra com esses módulos (1.2).',
     parse(input) {
       const errors = [];
       const name = requiredName(input.nome, errors);
@@ -150,15 +177,35 @@ export const HR_REGISTERS = Object.freeze({
         errors.push({ field: 'descricao', message: `A descrição tem até ${MAX_DESCRIPTION} caracteres.` });
       }
 
+      const generatesAbsence = yesNo(input.geraFalta, 'geraFalta', 'Gera falta no ponto', errors);
+      const deductsBenefits = yesNo(input.descontaBeneficios, 'descontaBeneficios', 'Desconta VA, VT e refeição', errors);
+      const debitsVacation = yesNo(input.debitaFerias, 'debitaFerias', 'Debita do saldo de férias', errors);
+      const vacationDays = daysWhen(debitsVacation, input.diasFerias, 'diasFerias', 'quantos dias debita das férias', 30, errors);
+      const requiresCompensation = yesNo(input.exigeCompensacao, 'exigeCompensacao', 'Exige compensação', errors);
+      const compensationDays = daysWhen(
+        requiresCompensation,
+        input.prazoCompensacao,
+        'prazoCompensacao',
+        'o prazo para compensar',
+        365,
+        errors,
+      );
       if (errors.length > 0) fail(errors);
-      return { name, data: { description } };
+      return {
+        name,
+        data: { description, generatesAbsence, deductsBenefits, debitsVacation, vacationDays, requiresCompensation, compensationDays },
+      };
     },
     uniqueKey: (record) => caseInsensitiveKey(record.name),
     fields: Object.freeze([
       { key: 'name', label: 'Nome' },
       { key: 'description', label: 'Descrição' },
+      { key: 'generatesAbsence', label: 'Gera falta no ponto' },
+      { key: 'deductsBenefits', label: 'Desconta VA, VT e refeição' },
+      { key: 'debitsVacation', label: 'Debita do saldo de férias' },
+      { key: 'requiresCompensation', label: 'Exige compensação' },
     ]),
-    present: (record) => ({ name: record.name, description: record.data.description || '' }),
+    present: (record) => ({ name: record.name, description: record.data.description || '', ...presentEffect(record.data) }),
   }),
   // 1.1-A10 (M-06, Meire 19/10; plano 1.1-de-para-centros-de-custo.md): DE → PARA "Departamento do Alterdata (nome) →
   // centro de custo do Vértice (código)". O DP mantém, o RH aprova pela fila (Q2). A chave é o nome normalizado (M-01).
@@ -192,6 +239,14 @@ export const HR_REGISTERS = Object.freeze({
       costCenter: refs.costCenters?.get(caseInsensitiveKey(record.data.costCenter))?.label ?? record.data.costCenter,
     }),
   }),
+});
+
+/** 1.1-C4.2: os campos do efeito em texto de tela (também a cópia guardada na campanha). Sem o campo (tipo antigo) = Não. */
+export const presentEffect = (data) => ({
+  generatesAbsence: yesNoText(data.generatesAbsence === true),
+  deductsBenefits: yesNoText(data.deductsBenefits === true),
+  debitsVacation: daysText(data.debitsVacation === true, data.vacationDays, ''),
+  requiresCompensation: daysText(data.requiresCompensation === true, data.compensationDays, ' para compensar'),
 });
 
 export const isHrRegister = (register) => typeof register === 'string' && Object.hasOwn(HR_REGISTERS, register);

@@ -135,14 +135,17 @@ test('3. feriado: tipo do cadastro, abrangência da cópia dos centros de custo 
   await expect(row).toContainText('Local 001 — Sede Fictícia');
 });
 
-test('4. tipo de efeito só com os campos [DEF] (nome, descrição, situação)', async ({ page, browser }, testInfo) => {
+test('4. tipo de efeito com os campos do efeito (P-123, 1.1-C4.2): os dias só aparecem com o Sim', async ({ page, browser }, testInfo) => {
   await signIn(page, 'e2e.rh');
   await openRegister(page, 'Tipos de efeito da emenda');
-  await expect(page.getByText('foram confirmados pelo Tadeu em 19/10 (P-123), sem o Jurídico')).toBeVisible(); // QA de 19/10
+  await expect(page.getByText('debita férias e exige compensação (P-123)')).toBeVisible();
   await page.getByRole('link', { name: 'Novo tipo de efeito' }).click();
   await page.getByLabel('Nome').fill(EFFECT);
   await page.getByLabel('Descrição (opcional)').fill('Tipo fictício do teste automatizado.');
-  await expect(page.locator('form .pf-field')).toHaveCount(2); // nada além de nome e descrição
+  await expect(page.locator('form .pf-field:visible')).toHaveCount(6); // nome, descrição e os 4 Sim/Não
+  await expect(page.getByLabel(/Prazo para compensar/)).toBeHidden();
+  await page.getByLabel('Exige compensação').selectOption('sim');
+  await page.getByLabel(/Prazo para compensar/).fill('30');
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
   await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação');
   await approveAs(browser, testInfo, EFFECT);

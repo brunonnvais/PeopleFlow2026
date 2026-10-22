@@ -26,6 +26,8 @@ export const STEP_PERMISSIONS = Object.freeze({
   access: Object.freeze({ module: 'approvals-access', action: 'approve' }),
   load: Object.freeze({ module: 'imports', action: 'approve' }),
   lgpd: Object.freeze({ module: 'lgpd', action: 'approve' }),
+  // 1.1-C4.2 (45, passo 5; Q-C4-1): o "diretor" da emenda é o grupo Diretoria — quem tem "Aprovações (Diretoria) × aprovar"
+  board: Object.freeze({ module: 'approvals-board', action: 'approve' }),
 });
 
 export const STEP_LABELS = Object.freeze({
@@ -34,6 +36,7 @@ export const STEP_LABELS = Object.freeze({
   access: 'Aprovação de acesso sensível',
   load: 'Conferência e aprovação da carga',
   lgpd: 'Confirmação do encarregado (LGPD)',
+  board: 'Diretoria',
 });
 export const STATUS_LABELS = Object.freeze({
   pending: 'Pendente',
@@ -629,7 +632,7 @@ export function createApprovalService({
         // b4: aprovação que depende de um trabalho anterior (ex.: a conferência da carga) — recusada, nada muda.
         if (decision === 'approve' && hook.beforeApprove) await hook.beforeApprove(request, identity);
         // Revisar (devolvido) tem, para o caso de uso, o mesmo efeito da reprovação (ex.: a carga pode ser enviada de novo).
-        if ((status === 'rejected' || status === 'returned') && hook.onReject) await hook.onReject(request, identity);
+        if ((status === 'rejected' || status === 'returned') && hook.onReject) await hook.onReject(after, identity); // o pedido já decidido (com o motivo)
         if (status === 'approved') {
           const approvedBy = [...new Set(steps.map((step) => step.decidedByLogin).filter(Boolean))].join(', ');
           executing.add(request.id);

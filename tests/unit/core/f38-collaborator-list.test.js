@@ -248,12 +248,16 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
   assert.ok(rh.includes('collaborators:view') && rh.includes('collaborators:export')); // T-13 (Tadeu, 19/10)
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('gestor')), [
     'collaborators-team:view', // 1.1-A1 (Q-T2)
+    'holiday-bridge-forms:edit', // 1.1-C4.2 (45)
     'org-chart:view', // 1.1-D (G10)
     'salary-team:view', // 1.1-S1 (T-16)
   ]);
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), [
     'collaborators:view',
     'approvals-access:approve',
+    'approvals-board:approve', // 1.1-C4.2 (45; Q-C4-1)
+    'holiday-bridge:view',
+    'holiday-bridge:export',
     'lgpd:view',
     'lgpd:approve',
     'org-chart:view', // G10 (1.1-D)

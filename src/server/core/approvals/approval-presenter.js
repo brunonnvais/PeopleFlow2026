@@ -199,6 +199,34 @@ export function presentChanges(request, viewer = {}) {
 
   if (request.module === JOB_TITLE_MODULE) return presentJobTitleChanges(before, after, { canSeeSalary: viewer.canSeeSalary === true });
 
+  // 1.1-C4.2 (45): campanha da emenda (os valores já vêm em texto de tela) e o formulário do gestor (totais e cada pessoa).
+  if (request.module === 'holiday-bridge') {
+    return [
+      ['holiday', 'Feriado'],
+      ['bridgeDate', 'Data a emendar'],
+      ['effectType', 'Tipo de efeito'],
+      ['scope', 'Escopo'],
+      ['deadline', 'Prazo de resposta dos gestores'],
+    ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
+  }
+
+  if (request.module === 'holiday-bridge-forms') {
+    const totals = after?.totals ?? {};
+    return [
+      { campo: 'Formulário de', antes: null, depois: text(after?.owner) },
+      { campo: 'Data a emendar', antes: null, depois: text(after?.bridgeDate) },
+      { campo: 'Tipo de efeito', antes: null, depois: text(after?.effectType) },
+      { campo: 'Total de colaboradores', antes: null, depois: text(totals.total) },
+      { campo: 'Trabalharão', antes: null, depois: text(totals.working) },
+      { campo: 'Emendarão', antes: null, depois: text(totals.bridging) },
+      ...(after?.rows ?? []).map((row) => ({
+        campo: row.jobFunction ? `${row.name} (${row.jobFunction})` : row.name,
+        antes: null,
+        depois: row.bridge ? 'Emenda' : 'Trabalha',
+      })),
+    ];
+  }
+
   if (request.module === 'parameters') {
     const changes = [];
     if ((before?.value ?? null) !== (after?.value ?? null))
