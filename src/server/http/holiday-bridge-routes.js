@@ -164,6 +164,7 @@ export function createHolidayBridgeRoutes({ holidayBridgeService, logger = { inf
       ...campaignBody(result.campaign),
       concluida: result.done,
       podeExportar: result.canExport,
+      foraDaCampanha: result.campaign.outsideScope ?? 0, // QA da C4.2: escopo restrito, sem centro de custo
       diasEmendados: result.bridgedDays,
       andamento: result.progress
         .map(({ form, totals, ...progress }) => ({
@@ -243,6 +244,7 @@ export function createHolidayBridgeRoutes({ holidayBridgeService, logger = { inf
         nome: row.name,
         funcao: row.jobFunction || '—',
         afastado: row.onLeave === true, // E-Q7
+        marcaCentroCusto: row.costCenterMark ?? null, // QA da C4.2: "Sem centro de custo" / "Centro de custo inativo"
         local: row.locationName,
         atividade: row.activityName,
         emendar: row.bridge ?? previous?.[row.collaboratorId] ?? null,

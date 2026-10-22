@@ -264,6 +264,16 @@ export function holidayBridgeDetailPage(id) {
           data.concluida ? statusBadge('aprovada', 'Concluída: todos os formulários aprovados') : statusBadge('pendente', 'Em andamento'),
         ],
       ]),
+      // QA da C4.2: escopo restrito — quem está sem centro de custo ficou fora; o RH completa em Pendências
+      ...(data.foraDaCampanha > 0
+        ? [
+            el('p', { class: 'pf-d10', role: 'note' }, [
+              `${data.foraDaCampanha} ${data.foraDaCampanha === 1 ? 'colaborador sem centro de custo ficou fora' : 'colaboradores sem centro de custo ficaram fora'} desta campanha; complete em `,
+              el('a', { href: '/aprovacoes/pendencias', 'data-link': '' }, ['Pendências']),
+              '.',
+            ]),
+          ]
+        : []),
       el('h2', {}, ['Andamento por gestor']),
       table(
         'Formulários da campanha, um por gestor.',
@@ -373,6 +383,7 @@ export function holidayBridgeFormPage(id, { navigate }) {
               el('strong', {}, [row.nome]),
               // E-Q7: o afastado aparece com a marca ao lado do nome (texto, nunca só a cor)
               ...(row.afastado ? [' ', el('span', { class: 'pf-status pf-status--devolvida' }, ['Afastado'])] : []),
+              ...(row.marcaCentroCusto ? [' ', el('span', { class: 'pf-status pf-status--vencido' }, [row.marcaCentroCusto])] : []),
               ` — ${row.funcao}`,
             ]),
             el('p', { class: 'pf-muted' }, [`${row.local ?? '—'} · ${row.atividade ?? '—'}`]),

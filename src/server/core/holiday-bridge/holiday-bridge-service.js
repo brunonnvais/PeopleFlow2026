@@ -12,6 +12,8 @@ import { isBusinessDay, suggestBridgeDate, today } from './bridge-dates.js';
 export const CAMPAIGN_MODULE = 'holiday-bridge';
 export const FORM_MODULE = 'holiday-bridge-forms';
 const ACTIVE_COST_CENTER = 'ATIVO';
+const NO_COST_CENTER = 'Sem centro de custo';
+const INACTIVE_COST_CENTER = 'Centro de custo inativo';
 /** Etapas do formulário depois do envio do gestor (cadeia fixa até a matriz da parte 4). */
 const FORM_ROUTING = Object.freeze({ steps: Object.freeze([{ kind: 'hr' }, { kind: 'board' }]) });
 export const FORM_STATUS = Object.freeze({ toFill: 'to-fill', returned: 'returned', approved: 'approved' });
@@ -201,11 +203,21 @@ export function createHolidayBridgeService({
         // E-Q7 (Bruno, 22/10): o afastado entra na lista com a marca "Afastado" (pode voltar antes da data)
         onLeave: person.status === 'on-leave',
         costCenter: person.costCenter ?? null,
-        locationName: center ? (locationOf(center).name ?? locationOf(center).code) : null,
-        activityName: center ? (activityOf(center).name ?? activityOf(center).code) : null,
+        locationName: center ? (locationOf(center).name ?? locationOf(center).code) : NO_COST_CENTER,
+        activityName: center ? (activityOf(center).name ?? activityOf(center).code) : '—',
+        // QA da C4.2 (Bruno, 22/10): sem centro de custo (vazio ou fora da cópia do Vértice) ou com ele inativo na cópia
+        ...(!center
+          ? { costCenterMark: NO_COST_CENTER }
+          : center.status !== ACTIVE_COST_CENTER
+            ? { costCenterMark: INACTIVE_COST_CENTER }
+            : {}),
         bridge: null,
       };
     };
+    // quem não está num centro de custo ativo da cópia (vazio, fora da cópia ou inativo): na carga real, quem não casa no DE → PARA
+    const activeKeys = new Set((await activeCenters()).map((center) => centerKey(center.code)));
+    const unplaced = people.filter((person) => !activeKeys.has(centerKey(person.costCenter)));
+    const wholeGroup = !campaign.scope.locationCode && !campaign.scope.activityCode;
 
     const groups = new Map(); // dono (id do gestor ou "rh") → { centers, rows }
     for (const center of inScope) {
@@ -218,6 +230,14 @@ export function createHolidayBridgeService({
       }
 
       groups.set(owner, group);
+    }
+
+    // QA da C4.2 (Bruno, 22/10): com escopo Todos/Todas, essas pessoas entram no formulário "sem gestor" (o RH preenche), com a
+    // marca; com escopo restrito, ficam fora e a campanha avisa quantas (completar em Pendências).
+    if (wholeGroup && unplaced.length > 0) {
+      const group = groups.get('rh') ?? { centers: [], rows: [] };
+      for (const person of unplaced) group.rows.push(rowOf(person));
+      groups.set('rh', group);
     }
 
     const forms = [];
@@ -251,7 +271,7 @@ export function createHolidayBridgeService({
       });
     }
 
-    return forms;
+    return { forms, outside: wholeGroup ? 0 : unplaced.length };
   }
 
   /** Quem preenche: o gestor dono; o formulário "sem gestor", quem abre campanhas (o RH, E-Q2). */
@@ -289,7 +309,7 @@ export function createHolidayBridgeService({
     return {
       state,
       stage: current?.label ?? null,
-      requestId: pending?.id ?? null,
+      requestId: pending?.id ?? form.lastRequestId ?? null, // QA da C4.2: o link também depois de aprovado ou devolvido
       overdue: state !== 'aprovado' && today(clock()) > campaign.deadline,
     };
   }
@@ -360,7 +380,8 @@ export function createHolidayBridgeService({
             openedAt: clock().toISOString(),
             version: 1,
           };
-          const forms = await dispatch(record);
+          const { forms, outside } = await dispatch(record);
+          record.outsideScope = outside; // escopo restrito: quantos sem centro de custo ficaram fora (aviso na campanha)
           await store.insertCampaign(record);
           for (const form of forms) await store.insertForm(form);
           return {
@@ -488,6 +509,7 @@ export function createHolidayBridgeService({
                 name: row.name,
                 jobFunction: row.jobFunction,
                 onLeave: row.onLeave === true,
+                costCenterMark: row.costCenterMark ?? null,
                 bridge: clean[row.collaboratorId],
               })),
               answers: clean,
@@ -502,6 +524,7 @@ export function createHolidayBridgeService({
             rows: form.rows.map((row) => ({ ...row, bridge: clean[row.collaboratorId] })),
             status: FORM_STATUS.approved,
             returnReason: null,
+            lastRequestId: approval?.requestId ?? form.lastRequestId ?? null,
             approvedAt: clock().toISOString(),
             version: form.version + 1,
           };
@@ -530,6 +553,7 @@ export function createHolidayBridgeService({
           status: FORM_STATUS.returned,
           returnReason: request.reason ?? null,
           lastAnswers: request.after?.answers ?? null,
+          lastRequestId: request.id,
           version: form.version + 1,
         },
         form.version,

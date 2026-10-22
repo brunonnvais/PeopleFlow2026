@@ -21,9 +21,10 @@ const CENTERS = [
   ['CC.A', 'L1', 'Sede (fictícia)', 'A1', 'Armazém (fictício)'],
   ['CC.B', 'L1', 'Sede (fictícia)', 'A2', 'Transporte (fictício)'],
   ['CC.C', 'L2', 'Filial (fictícia)', 'A1', 'Armazém (fictício)'],
-].map(([code, locationCode, locationName, activityCode, activityName]) => ({
+  ['CC.X', 'L1', 'Sede (fictícia)', 'A9', 'Encerrada (fictícia)', 'INATIVO'], // inativo na cópia
+].map(([code, locationCode, locationName, activityCode, activityName, status = 'ATIVO']) => ({
   code,
-  status: 'ATIVO',
+  status,
   locationCode,
   locationName,
   activityCode,
@@ -396,4 +397,55 @@ test('C4.2-TC-010 E-Q6 (Bruno, 22/10): cada etapa de um pedido exige uma pessoa 
   assert.equal((await env.approvals.listForDecision(env.as('rh'))).length, 0);
   await decide(env, 'diretoria', requestId); // outra pessoa decide
   assert.equal((await service.getForm(env.as('gestor'), mine.form.id)).state, 'aprovado');
+});
+
+test('C4.2-TC-011 (QA da C4.2) sem centro de custo, fora da cópia ou com ele inativo: com Todos/Todas entram no formulário do RH com a marca; com escopo restrito ficam fora e a campanha conta; o link do pedido continua depois de aprovado', async () => {
+  const unplaced = [
+    ['c6', 'Pessoa Fictícia Sem CC', null],
+    ['c7', 'Pessoa Fictícia Fora da Cópia', 'FORA.99'],
+    ['c8', 'Pessoa Fictícia CC Inativo', 'CC.X'],
+  ];
+  const withUnplaced = async () => {
+    const context = await setup();
+    for (const [id, name, costCenter] of unplaced) {
+      await context.env.collaboratorStore.insert(
+        { id, name, registration: id, jobFunction: 'Conferente', costCenter, status: 'active', version: 1 },
+        `key-${id}`,
+      );
+    }
+
+    return context;
+  };
+
+  // Todos · Todas
+  const whole = await withUnplaced();
+  const campaignId = await openApproved(whole.env, whole.service, { ...CAMPAIGN, locationCode: null });
+  const detail = await whole.service.getCampaign(whole.env.as('rh'), campaignId);
+  assert.equal(detail.campaign.outsideScope, 0);
+  const rhForm = detail.progress.find((item) => item.form.ownerUserId === null).form;
+  assert.deepEqual(
+    rhForm.rows
+      .filter((row) => row.costCenterMark)
+      .map((row) => [row.collaboratorId, row.costCenterMark, row.locationName])
+      .sort(),
+    [
+      ['c6', 'Sem centro de custo', 'Sem centro de custo'],
+      ['c7', 'Sem centro de custo', 'Sem centro de custo'],
+      ['c8', 'Centro de custo inativo', 'Sede (fictícia)'],
+    ],
+  );
+  const answers = Object.fromEntries(rhForm.rows.map((row) => [row.collaboratorId, true]));
+  const requestId = await submitted(() => whole.service.submit(whole.env.as('rh'), rhForm.id, { answers, expectedVersion: 1 }, 'c'));
+  await decide(whole.env, 'rh2', requestId);
+  await decide(whole.env, 'diretoria', requestId);
+  const after = await whole.service.getCampaign(whole.env.as('rh'), campaignId);
+  assert.equal(after.progress.find((item) => item.form.id === rhForm.id).requestId, requestId); // o link do pedido continua
+
+  // escopo restrito (Sede): ficam fora e a campanha diz quantos
+  const restricted = await withUnplaced();
+  const restrictedId = await openApproved(restricted.env, restricted.service);
+  const view = await restricted.service.getCampaign(restricted.env.as('rh'), restrictedId);
+  assert.equal(view.campaign.outsideScope, 3);
+  const everyone = view.progress.flatMap((item) => item.form.rows.map((row) => row.collaboratorId));
+  assert.ok(!everyone.some((id) => ['c6', 'c7', 'c8'].includes(id)));
 });

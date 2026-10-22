@@ -69,6 +69,31 @@ before(async () => {
   await record('ht-it', 'holiday-types', 'Nacional (fictício)', {});
   await record('h-it', 'holidays', 'Feriado Fictício IT', { date: '2026-11-17', typeId: 'ht-it', scopeLevel: 'empresa', scopeCode: '01' });
   await record('et-it', 'effect-types', 'Compensa (fictício)', { description: '', requiresCompensation: true, compensationDays: 30 });
+  await record('h-it2', 'holidays', 'Outro Feriado Fictício IT', {
+    date: '2026-12-01',
+    typeId: 'ht-it',
+    scopeLevel: 'empresa',
+    scopeCode: '01',
+  });
+  // QA da C4.2: uma pessoa sem centro de custo e outra com um código fora da cópia (como quem não casa no DE → PARA)
+  for (const [id, costCenter] of [
+    ['it-sem-cc', null],
+    ['it-fora', 'FIC.99.999'],
+  ]) {
+    await database.prisma.collaborator.create({
+      data: {
+        id,
+        functionalKey: `chave-${id}`,
+        name: `Pessoa Fictícia ${id}`,
+        registration: id.toUpperCase(),
+        admissionDate: new Date('2024-03-01'),
+        jobFunction: 'Conferente',
+        costCenter,
+        status: 'active',
+        version: 1,
+      },
+    });
+  }
   const app = composeApp({
     prisma: database.prisma,
     logger: createLogger({ sink: () => {} }),
@@ -155,6 +180,12 @@ test('C4.2-TC-060 MySQL: campanha pela fila → formulários (gestor e "sem gest
   const owners = detail.andamento.map((item) => item.gestor).sort();
   assert.deepEqual(owners, ['Sem gestor (RH preenche)', 'gestor.ficticio']);
   assert.equal(detail.resumo, null);
+  // escopo restrito (Local 01): quem está sem centro de custo ativo da cópia fica fora, e a campanha diz quantos
+  const [{ unplaced }] = await database.prisma.$queryRawUnsafe(
+    "SELECT COUNT(*) AS unplaced FROM `collaborators` c LEFT JOIN `cost_centers` cc ON cc.`code` = c.`cost_center` AND cc.`status` = 'ATIVO' WHERE c.`status` <> 'terminated' AND cc.`code` IS NULL",
+  );
+  assert.ok(Number(unplaced) >= 2);
+  assert.equal(detail.foraDaCampanha, Number(unplaced));
 
   // gestor: aba da Central e envio; o RH devolve; ele envia de novo; RH e Diretoria aprovam
   const mine = await (await get('gestor.ficticio', '/api/emenda/formularios')).json();
@@ -206,4 +237,40 @@ test('C4.2-TC-060 MySQL: campanha pela fila → formulários (gestor e "sem gest
     "SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_type` IN ('holiday-bridge-campaign', 'holiday-bridge-form')",
   );
   assert.equal(Number(n), 3); // a campanha e os dois formulários aprovados
+});
+
+test('C4.2-TC-061 MySQL (QA da C4.2): escopo Todos/Todas — quem está sem centro de custo entra no formulário do RH com a marca; o link do pedido aparece no andamento; E-Q6 no MySQL', async () => {
+  const input = { feriado: 'h-it2', dataEmenda: '2026-12-02', tipoEfeito: 'et-it', local: '', atividade: '', prazo: '2099-12-31' };
+  const opened = await send('rh.ficticio', 'POST', '/api/emenda/campanhas', input);
+  assert.equal(opened.status, 202, await opened.clone().text());
+  await approve('rh2.ficticio', (await opened.json()).aprovacao);
+  const campaign = (await (await get('rh.ficticio', '/api/emenda/campanhas')).json()).itens.find(
+    (item) => item.feriado === 'Outro Feriado Fictício IT',
+  );
+  const detail = await (await get('rh.ficticio', `/api/emenda/campanhas/${campaign.id}`)).json();
+  assert.equal(detail.foraDaCampanha, 0);
+  const rhRow = detail.andamento.find((item) => item.gestor === 'Sem gestor (RH preenche)');
+  const form = await (await get('rh.ficticio', `/api/emenda/formularios/${rhRow.formulario}`)).json();
+  const marked = Object.fromEntries(form.linhas.filter((row) => row.marcaCentroCusto).map((row) => [row.nome, row.marcaCentroCusto]));
+  assert.equal(marked['Pessoa Fictícia it-sem-cc'], 'Sem centro de custo');
+  assert.equal(marked['Pessoa Fictícia it-fora'], 'Sem centro de custo');
+
+  // E-Q6 no MySQL: o RH com a permissão da Diretoria aprova o RH e não decide a Diretoria do mesmo pedido
+  const [{ id: rhProfile }] = await database.prisma.$queryRawUnsafe("SELECT `id` FROM `profiles` WHERE `code` = 'RH'");
+  await database.prisma.grant.create({ data: { profileId: rhProfile, module: 'approvals-board', action: 'approve' } });
+  const sent = await submitAll('rh2.ficticio', rhRow.formulario);
+  await approve('rh.ficticio', sent.requestId);
+  const { versao } = await (await get('rh.ficticio', `/api/aprovacoes/${sent.requestId}`)).json();
+  const second = await send('rh.ficticio', 'POST', `/api/aprovacoes/${sent.requestId}/decisao`, { decisao: 'aprovar', versao });
+  assert.equal(second.status, 403);
+  assert.equal((await second.json()).error, 'Você já decidiu outra etapa deste pedido.');
+  await approve('diretoria.ficticio', sent.requestId);
+  await database.prisma.grant.delete({
+    where: { profileId_module_action: { profileId: rhProfile, module: 'approvals-board', action: 'approve' } },
+  });
+
+  // o andamento mostra o link do pedido também depois de aprovado
+  const after = await (await get('rh.ficticio', `/api/emenda/campanhas/${campaign.id}`)).json();
+  const approvedRow = after.andamento.find((item) => item.formulario === rhRow.formulario);
+  assert.deepEqual([approvedRow.situacao, approvedRow.aprovacao], ['aprovado', sent.requestId]);
 });

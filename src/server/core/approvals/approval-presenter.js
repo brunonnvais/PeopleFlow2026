@@ -220,7 +220,7 @@ export function presentChanges(request, viewer = {}) {
       { campo: 'Trabalharão', antes: null, depois: text(totals.working) },
       { campo: 'Emendarão', antes: null, depois: text(totals.bridging) },
       ...(after?.rows ?? []).map((row) => ({
-        campo: `${row.jobFunction ? `${row.name} (${row.jobFunction})` : row.name}${row.onLeave ? ' — Afastado' : ''}`,
+        campo: `${row.jobFunction ? `${row.name} (${row.jobFunction})` : row.name}${row.onLeave ? ' — Afastado' : ''}${row.costCenterMark ? ` — ${row.costCenterMark}` : ''}`,
         antes: null,
         depois: row.bridge ? 'Emenda' : 'Trabalha',
       })),
