@@ -4,3 +4,4 @@
 *.ico binary
 # Baseline documental: preservar bytes exatos (SHA-256 em docs/especificacao/README.md)
 docs/especificacao/** -text
+*.docx binary

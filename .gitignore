@@ -33,3 +33,5 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+# 1.1-A11: pacote montado para o TI (imagens em arquivo)
+dist/
