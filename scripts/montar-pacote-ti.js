@@ -33,7 +33,7 @@ try {
   run('git', ['archive', '--format=tar', '-o', archive, commit]);
   const code = join(work, 'codigo');
   mkdirSync(code);
-  run('tar', ['-xf', archive, '-C', code]);
+  run('tar', ['-xf', '../codigo.tar'], { cwd: code }); // caminho relativo: o tar do Git Bash lê "C:" como outra máquina
   const source = join(code, 'deploy', 'pacote-ti');
   const guide = join(code, 'docs', 'homologacao', 'Guia-de-instalacao-PeopleFlow-TI.docx');
 
