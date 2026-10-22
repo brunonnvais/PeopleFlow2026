@@ -124,7 +124,7 @@ test('3. feriado: tipo do cadastro, abrangência da cópia dos centros de custo 
   await expect(page.getByText('Dia da semana: terça-feira')).toBeVisible();
   await page.getByLabel('Tipo').selectOption({ label: TYPE });
   await page.getByLabel('Abrangência').selectOption('local');
-  await page.getByLabel('Qual').selectOption({ label: '001 — Sede Fictícia' });
+  await page.getByLabel('Qual').selectOption({ label: '01 — Sede Fictícia' });
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
   await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação');
   await approveAs(browser, testInfo, HOLIDAY);
@@ -132,7 +132,7 @@ test('3. feriado: tipo do cadastro, abrangência da cópia dos centros de custo 
   const row = page.getByRole('row', { name: new RegExp(HOLIDAY) });
   await expect(row).toContainText('08/12/2026');
   await expect(row).toContainText('terça-feira');
-  await expect(row).toContainText('Local 001 — Sede Fictícia');
+  await expect(row).toContainText('Local 01 — Sede Fictícia');
 });
 
 test('4. tipo de efeito com os campos do efeito (P-123, 1.1-C4.2): os dias só aparecem com o Sim', async ({ page, browser }, testInfo) => {

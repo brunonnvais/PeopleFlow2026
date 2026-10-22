@@ -135,6 +135,8 @@ export async function seedFictitiousCollaborators({ prisma, environment, rhUserI
     // Pela chave atual (CPF + empresa) ou, para registros da versão anterior do seed, pela chave antiga (a matrícula).
     const existing = (await store.findByKey(collaboratorKey(input))) ?? (await store.findByKey(input.registration));
     if (existing) {
+      // 1.1-B2: desligado não pode ser alterado (e o seed desliga alguns) — fica como está (ex.: código antigo do centro de custo)
+      if (existing.status === 'terminated') continue;
       const fields = ['cpf', 'companyCode', 'name', 'admissionDate', 'employmentType', 'costCenter', 'department', 'shift'];
       const changes = Object.fromEntries(fields.filter((field) => existing[field] !== input[field]).map((field) => [field, input[field]]));
       if (Object.keys(changes).length > 0) {
