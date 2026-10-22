@@ -196,7 +196,9 @@ test('F35-TC-051 MySQL: duas aprovações simultâneas não removem juntas os do
     const [first, second] = await Promise.all([decideAs('rh.ficticio', one.aprovacao), decideAs('rh.ficticio', two.aprovacao)]);
     const statuses = [first.status, second.status].sort();
     assert.equal(statuses[0], 200);
-    assert.ok([400, 409].includes(statuses[1]), `um dos dois é recusado (${statuses})`);
+    // Recusado pela regra do último administrador (400/409) ou, se o pedido que tira o "editar" do ADMIN aplicar primeiro, porque
+    // o outro pedido é reexecutado como o ADMIN, que já não edita grupos (403) — a ordem depende de quem chega antes (CI, 22/10).
+    assert.ok([400, 403, 409].includes(statuses[1]), `um dos dois é recusado (${statuses})`);
     const admins = await query(
       "SELECT COUNT(DISTINCT p.`id`) AS n FROM `profiles` p WHERE p.`active` = 1 AND EXISTS (SELECT 1 FROM `profile_grants` g WHERE g.`profile_id` = p.`id` AND g.`module` = 'access-profiles' AND g.`action` = 'view') AND EXISTS (SELECT 1 FROM `profile_grants` g WHERE g.`profile_id` = p.`id` AND g.`module` = 'access-profiles' AND g.`action` = 'edit')",
     );
