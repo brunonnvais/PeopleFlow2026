@@ -52,7 +52,8 @@ test('parâmetro do prazo → Vista, Perguntar/Responder pela tela e Revisar; "D
       has: page.getByRole('heading', { name: 'Central — prazo de decisão por etapa (dias úteis)' }),
     });
     await expect(block.locator('.pf-details')).toContainText('2');
-    await block.getByLabel(/Novo valor/).fill('3');
+    await expect(block.getByLabel(/Novo valor/)).toHaveValue(''); // QA da C4.1: começa vazio (o valor em vigor está acima)
+    await block.getByLabel(/Novo valor/).pressSequentially('3');
     await block.getByRole('button', { name: 'Enviar para aprovação' }).click();
     await expect(page.locator('.pf-flash')).toHaveText('Enviado para aprovação (RH). O valor só muda depois de aprovado.');
     await expect(block.getByText(/Há um pedido de troca esperando aprovação/)).toBeVisible();
@@ -74,7 +75,8 @@ test('parâmetro do prazo → Vista, Perguntar/Responder pela tela e Revisar; "D
     // a Diretoria vê o pedido (não decide) e responde
     // ela acha o pedido na aba "Perguntas para mim"
     await diretoria.page.goto('/aprovacoes');
-    await diretoria.page.getByRole('link', { name: 'Perguntas para mim' }).click();
+    await expect(diretoria.page.getByRole('link', { name: 'Perguntas para mim (1)' })).toBeVisible(); // QA da C4.1: com o número
+    await diretoria.page.getByRole('link', { name: 'Perguntas para mim (1)' }).click();
     await diretoria.page.locator(`a[href="/aprovacoes/${requestId}"]`).first().click();
     await expect(diretoria.page).toHaveURL(new RegExp(`/aprovacoes/${requestId}$`));
     await expect(diretoria.page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);

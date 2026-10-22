@@ -161,8 +161,23 @@ export function createApprovalService({
   }
 
   /** Avisos das etapas pendentes que a identidade veria decidir, mas não pode por falta da permissão a mais. */
+  /** QA da C4.1: quem decide uma etapa seguinte (ainda não chegou) — "Esta etapa ainda não chegou: aguarda <etapa atual>." */
+  async function notYetMessage(identity, request) {
+    const index = currentStepIndex(request);
+    if (index < 0 || (await canDecideStep(identity, request.steps[index]))) return null;
+    for (const step of request.steps.slice(index + 1)) {
+      if (step.decision === null && (await canDecideStep(identity, step))) {
+        return `Esta etapa ainda não chegou: aguarda ${request.steps[index].label}.`;
+      }
+    }
+
+    return null;
+  }
+
   async function waitingNotes(identity, request) {
     if (request.status !== 'pending' || request.requestedBy === identity.userId) return [];
+    const notYet = await notYetMessage(identity, request);
+    if (notYet) return [notYet];
     const step = request.steps[currentStepIndex(request)];
     if (step && step.requires && (await isEligible(identity, step)) && !(await canDecideStep(identity, step)))
       return [step.requires.waiting];
@@ -450,7 +465,10 @@ export function createApprovalService({
       const request = await requireForAction(identity, id, expectedVersion, { allowRequester: true });
       if (request.requestedBy === identity.userId)
         throw new AccessDeniedError('Quem gerou o pedido não pergunta nele: outra pessoa decide (D51).');
-      if ((await decidableSteps(identity, request)).length === 0) throw new AccessDeniedError();
+      if ((await decidableSteps(identity, request)).length === 0) {
+        throw new AccessDeniedError((await notYetMessage(identity, request)) ?? undefined);
+      }
+
       if (request.questions.length >= MAX_QUESTIONS) {
         throw new ValidationError('too-many-questions', `Este pedido já tem ${MAX_QUESTIONS} perguntas. Decida ou devolva para revisão.`, {
           field: 'texto',
@@ -529,7 +547,7 @@ export function createApprovalService({
       // D51: quem gerou não aprova nem reprova o próprio pedido — 403, mesmo pela API, com o motivo (QA do F8b).
       if (request.requestedBy === identity.userId) throw new AccessDeniedError('Quem gerou o pedido não pode aprová-lo (D51).');
       const mine = await decidableSteps(identity, request);
-      if (mine.length === 0) throw new AccessDeniedError();
+      if (mine.length === 0) throw new AccessDeniedError((await notYetMessage(identity, request)) ?? undefined);
       if (!['approve', 'reject', 'return'].includes(decision)) {
         throw new ValidationError('invalid-decision', 'Decisão inválida (aprovar, reprovar ou revisar).', { field: 'decisao' });
       }

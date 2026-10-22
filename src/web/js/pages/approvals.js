@@ -24,6 +24,11 @@ function tabs(current, user) {
   const link = (key, { path, label }) =>
     el('a', { href: path, 'data-link': '', class: 'pf-tab', ...(key === current ? { 'aria-current': 'page' } : {}) }, [label]);
   const links = Object.entries(LISTS).map(([key, list]) => link(key, list));
+  // QA da C4.1: a aba "Perguntas para mim" mostra o número, como "Pendências (n)"
+  const questionsTab = links[Object.keys(LISTS).indexOf('perguntas')];
+  requestJson('GET', '/api/aprovacoes/perguntas?tamanho=5').then(({ status, body }) => {
+    if (status === 200) questionsTab.textContent = `${LISTS.perguntas.label} (${body.total})`;
+  });
   if (can(user, 'pending-items:view')) {
     const pending = link('pendencias', PENDING_TAB);
     links.push(pending);

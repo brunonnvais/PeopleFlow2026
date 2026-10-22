@@ -24,7 +24,6 @@ export function parametersPage({ navigate, takeFlash }) {
       step: '1',
       ...(item.minimo !== null ? { min: String(item.minimo) } : {}),
       ...(item.maximo !== null ? { max: String(item.maximo) } : {}),
-      value: String(item.valor),
       'aria-describedby': `${id}-erro`,
     });
     const error = el('p', { id: `${id}-erro`, class: 'pf-field-error', hidden: '' });

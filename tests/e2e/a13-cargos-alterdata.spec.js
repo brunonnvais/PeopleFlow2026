@@ -95,7 +95,9 @@ test('1. o RH confere a tabela, revisa os níveis marcados e envia UM pedido; ou
 
 test('2. o DP não vê a carga; celular (390 px) sem rolagem horizontal na prévia', async ({ page }) => {
   await signIn(page, 'e2e.dp');
+  const listed = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/cargos');
   await page.goto('/cargos');
+  await listed; // CI da main (22/10): sem esperar, a lista em voo voltava 401 depois de limpar os cookies
   await expect(page.getByRole('link', { name: 'Carregar funções do Alterdata' })).toHaveCount(0);
   await page.context().clearCookies(); // outra pessoa entra
   await page.setViewportSize({ width: 390, height: 800 });

@@ -358,3 +358,17 @@ test('C4.1-TC-008 (revisão) aprovado depois de uma volta de etapa não guarda "
     [other],
   );
 });
+
+test('C4.1-TC-009 (QA da C4.1, ajuste 3) etapa que ainda não chegou: decidir ou perguntar pela API diz "Esta etapa ainda não chegou: aguarda <etapa atual>."; o detalhe mostra o aviso', async () => {
+  const { env } = await setup();
+  const id = await terminate(env);
+  const message = 'Esta etapa ainda não chegou: aguarda Gestor do centro de custo FIC.01.001.';
+  await assert.rejects(decide(env, 'rh', id, 'approve'), { message });
+  await assert.rejects(
+    env.approvals.ask(env.as('rh'), id, { toUserId: 'u-diretoria', text: 'Oi', expectedVersion: await version(env, id) }, 'c'),
+    { message },
+  );
+  assert.deepEqual((await env.approvals.get(env.as('rh'), id)).waiting, [message]);
+  // quem não tem relação com nenhuma etapa continua com a mensagem genérica
+  await assert.rejects(decide(env, 'diretoria', id, 'approve'), { message: 'Você não tem permissão para esta ação.' });
+});
