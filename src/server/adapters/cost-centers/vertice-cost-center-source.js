@@ -130,7 +130,9 @@ export function createVerticeCostCenterSource({ baseUrl, user, password, caFile 
     /** Porta da origem: sem paginação na API — tudo vem na primeira página. */
     async list({ since = null, page = 1 }) {
       if (page > 1) return { items: [], total: 0 };
-      const query = since === null ? '' : `?alteradoDesde=${encodeURIComponent(instantToLocal(since))}`;
+      // exatamente como no exemplo da Alessandra (22/10): ?alteradoDesde=2026-10-20T14:00:00 — os ":" vão sem codificar
+      // (permitidos na consulta, RFC 3986); o valor só tem dígitos, "-", "T" e ":"
+      const query = since === null ? '' : `?alteradoDesde=${instantToLocal(since)}`;
       const path = `${new URL('api/cost-centers/leitura', withSlash(base)).pathname}${query}`;
       let data;
       try {

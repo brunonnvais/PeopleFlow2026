@@ -103,7 +103,7 @@ test('B2-TC-003 leitura: token pedido uma vez e reaproveitado; "alteradoDesde" n
     const reads = vertice.calls.filter((call) => call.method === 'GET');
     assert.deepEqual(
       reads.map((call) => call.url),
-      ['/api/cost-centers/leitura', '/api/cost-centers/leitura?alteradoDesde=2026-10-22T09%3A30%3A00'],
+      ['/api/cost-centers/leitura', '/api/cost-centers/leitura?alteradoDesde=2026-10-22T09:30:00'],
     );
     assert.equal(vertice.calls.filter((call) => call.url === '/api/generate-token').length, 1);
   } finally {
@@ -252,4 +252,38 @@ test('B2-TC-011 (revisão) em desenvolvimento e teste um PF_VERTICE_URL esquecid
     loadConfig({ ...dev, PF_CC_SOURCE: 'vertice', PF_VERTICE_USUARIO: USER, PF_VERTICE_SENHA: SECRET }).costCenterSource,
     'vertice',
   );
+});
+
+test('B2-TC-012 resposta no formato do exemplo da Alessandra (22/10): envelope com message vazia, os 12 campos, "alteradoDesde" com ":" sem codificar', async () => {
+  // valores FICTÍCIOS no mesmo formato do exemplo (o arquivo de entrada não é copiado para o repositório)
+  const example = realItem({ ultimaAlteracao: '2026-10-20T15:30:00' });
+  assert.deepEqual(Object.keys(example).sort(), [
+    'atividadeCodigo',
+    'atividadeNome',
+    'codigo',
+    'empresaCodigo',
+    'empresaNome',
+    'filialCnpj',
+    'filialCodigo',
+    'filialNome',
+    'localCodigo',
+    'localNome',
+    'situacao',
+    'ultimaAlteracao',
+  ]);
+  const vertice = await fakeVertice({
+    read: (request, calls) =>
+      calls.at(-1).auth?.startsWith('Bearer ') ? { status: 200, json: { code: 200, message: '', data: [example] } } : null,
+  });
+  try {
+    const source = createVerticeCostCenterSource({ baseUrl: vertice.baseUrl, user: USER, password: SECRET });
+    const { items } = await source.list({ since: '2026-10-20T17:00:00.000Z', page: 1 });
+    assert.equal(parseCostCenter(items[0]).record.sourceUpdatedAt, '2026-10-20T18:30:00.000Z'); // 15:30 em São Paulo
+    const read = vertice.calls.find((call) => call.method === 'GET');
+    assert.equal(read.url, '/api/cost-centers/leitura?alteradoDesde=2026-10-20T14:00:00'); // 17:00 UTC = 14:00 local
+    const token = vertice.calls.find((call) => call.url === '/api/generate-token');
+    assert.deepEqual(Object.keys(JSON.parse(token.body)).sort(), ['name', 'password']);
+  } finally {
+    await vertice.close();
+  }
 });

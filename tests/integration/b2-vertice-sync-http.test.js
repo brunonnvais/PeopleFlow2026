@@ -114,7 +114,7 @@ test('B2-TC-050 MySQL: completa (inativo e centro sem data), incremental com "al
   state.data.push(centerItem('01.01.02.05', { ultimaAlteracao: '2026-10-21T14:15:00' }));
   const incremental = await sync.runManual({ mode: 'incremental', actorUserId: null, actorLogin: 'admin.ficticio' });
   assert.deepEqual([incremental.status, incremental.counts.inserted], ['ok', 1]);
-  assert.ok(state.calls.includes('/api/cost-centers/leitura?alteradoDesde=2026-10-20T09%3A00%3A00'));
+  assert.ok(state.calls.includes('/api/cost-centers/leitura?alteradoDesde=2026-10-20T09:00:00'));
   assert.equal(state.calls.filter((url) => url === '/api/generate-token').length, 1); // o token foi reaproveitado
 
   // Vértice com code ≠ 200: a execução fica registrada como falha e nada muda
