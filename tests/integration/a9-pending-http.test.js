@@ -109,3 +109,47 @@ test('A9-TC-050 MySQL: centro de custo inativado na cópia → pendência dos co
   assert.equal((await call(dp, '/api/pendencias')).status, 403);
   assert.equal((await call(null, '/api/pendencias')).status, 401);
 });
+
+test('B2-TC-060 MySQL (QA da B2, Bruno 22/10): centro de custo fora da cópia do Vértice — código que não existe na cópia ou ausente na conciliação → pendência com o texto; corrigido, some sozinho', async () => {
+  const rh = await login('rh.ficticio');
+  const outside = (list) => list.itens.filter((item) => item.tipo === 'cost-center-outside');
+  // um colaborador fictício com um código que não está na cópia (como quem não casou no DE → PARA)
+  const [person] = await database.prisma.$queryRawUnsafe(
+    "SELECT `id`, `cost_center` AS costCenter FROM `collaborators` WHERE `status` = 'active' AND `cost_center` IS NOT NULL LIMIT 1",
+  );
+  await database.prisma.$executeRawUnsafe("UPDATE `collaborators` SET `cost_center` = 'FIC.99.999' WHERE `id` = ?", person.id);
+  let list = await (await call(rh, '/api/pendencias?filtro.tipo=cost-center-outside&filtro.centrocusto=FIC.99.999&tamanho=25')).json();
+  const mine = outside(list).find((item) => item.colaboradorId === person.id);
+  assert.deepEqual(
+    [mine.centrocusto, mine.oquefazer],
+    ['FIC.99.999', 'Centro de custo não existe mais no Vértice: troque o centro de custo do colaborador.'],
+  );
+  const tipo = list.colunas.find((column) => column.chave === 'tipo');
+  assert.ok(
+    tipo.opcoes.some((option) => option.valor === 'cost-center-outside' && option.rotulo === 'Centro de custo fora da cópia do Vértice'),
+  );
+
+  // corrigido (de volta a um centro de custo ativo da cópia): some sozinho
+  await database.prisma.$executeRawUnsafe('UPDATE `collaborators` SET `cost_center` = ? WHERE `id` = ?', person.costCenter, person.id);
+  list = await (await call(rh, '/api/pendencias?filtro.tipo=cost-center-outside&filtro.centrocusto=FIC.99.999&tamanho=25')).json();
+  assert.ok(!outside(list).some((item) => item.colaboradorId === person.id));
+
+  // centro de custo que sumiu do Vértice (ausente na conciliação diária, ainda ATIVO na cópia): os colaboradores dele aparecem
+  const [{ code }] = await database.prisma.$queryRawUnsafe(
+    "SELECT cc.`code` FROM `cost_centers` cc JOIN `collaborators` c ON c.`cost_center` = cc.`code` WHERE cc.`status` = 'ATIVO' AND c.`status` <> 'terminated' GROUP BY cc.`code` LIMIT 1",
+  );
+  await database.prisma.$executeRawUnsafe('UPDATE `cost_centers` SET `absent_from_source` = 1 WHERE `code` = ?', code);
+  try {
+    const [{ n }] = await database.prisma.$queryRawUnsafe(
+      "SELECT COUNT(*) AS n FROM `collaborators` WHERE `status` <> 'terminated' AND `cost_center` = ?",
+      code,
+    );
+    list = await (
+      await call(rh, `/api/pendencias?filtro.tipo=cost-center-outside&filtro.centrocusto=${encodeURIComponent(code)}&tamanho=25`)
+    ).json();
+    assert.equal(list.total, Number(n));
+    assert.ok(Number(n) > 0 && outside(list).every((item) => item.centrocusto === code));
+  } finally {
+    await database.prisma.$executeRawUnsafe('UPDATE `cost_centers` SET `absent_from_source` = 0 WHERE `code` = ?', code);
+  }
+});

@@ -449,3 +449,21 @@ test('C4.2-TC-011 (QA da C4.2) sem centro de custo, fora da cópia ou com ele in
   const everyone = view.progress.flatMap((item) => item.form.rows.map((row) => row.collaboratorId));
   assert.ok(!everyone.some((id) => ['c6', 'c7', 'c8'].includes(id)));
 });
+
+test('C4.2-TC-012 (QA da B2, coerente com Pendências) centro de custo ausente do Vértice na conciliação conta como fora da cópia: com Todos/Todas, as pessoas vão ao formulário do RH com "Sem centro de custo"', async () => {
+  const absent = CENTERS.find((center) => center.code === 'CC.A');
+  absent.absentFromSource = true;
+  try {
+    const { env, service } = await setup();
+    const campaignId = await openApproved(env, service, { ...CAMPAIGN, locationCode: null });
+    const { progress } = await service.getCampaign(env.as('rh'), campaignId);
+    assert.ok(!progress.some((item) => item.form.ownerLogin === 'gestor.ficticio' && item.form.costCenters.includes('CC.A')));
+    const rhForm = progress.find((item) => item.form.ownerUserId === null).form;
+    assert.deepEqual(
+      rhForm.rows.filter((row) => ['c1', 'c2'].includes(row.collaboratorId)).map((row) => row.costCenterMark),
+      ['Sem centro de custo', 'Sem centro de custo'],
+    );
+  } finally {
+    delete absent.absentFromSource;
+  }
+});

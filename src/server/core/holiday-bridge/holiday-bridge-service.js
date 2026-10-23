@@ -88,7 +88,9 @@ export function createHolidayBridgeService({
   newId = randomUUID,
 }) {
   const deps = { gate, audit, transaction };
-  const activeCenters = async () => (await costCenters()).filter((center) => center.status === ACTIVE_COST_CENTER);
+  // QA da B2 (coerente com Pendências): o centro marcado como ausente do Vértice na conciliação não conta como ativo da cópia
+  const activeCenters = async () =>
+    (await costCenters()).filter((center) => center.status === ACTIVE_COST_CENTER && !center.absentFromSource);
 
   /** Opções da campanha: feriados ativos (com a data sugerida), tipos de efeito ativos, Locais e Atividades da cópia. */
   async function options(identity) {
@@ -195,7 +197,9 @@ export function createHolidayBridgeService({
     const managerByCenter = new Map((await managers.list()).map((entry) => [centerKey(entry.costCenter), entry.userId]));
     const people = (await collaborators.list()).filter((person) => person.status !== 'terminated');
     const rowOf = (person) => {
-      const center = centerByKey.get(centerKey(person.costCenter));
+      const found = centerByKey.get(centerKey(person.costCenter));
+      // QA da B2: ausente do Vértice na conciliação conta como fora da cópia (mesma regra de Pendências)
+      const center = found && !(found.absentFromSource && found.status === ACTIVE_COST_CENTER) ? found : null;
       return {
         collaboratorId: person.id,
         name: person.name ?? person.registration,

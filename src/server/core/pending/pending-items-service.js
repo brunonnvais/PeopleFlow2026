@@ -4,6 +4,8 @@
 //  - "Centro de custo inativado" (P-118): colaborador não desligado num centro de custo INATIVO na cópia do Vértice; ele
 //    continua nele até o RH trocar (decisão provisória do Bruno, 19/10).
 //  - "Sem centro de custo" (base da A10, DE → PARA): colaborador não desligado sem centro de custo.
+//  - "Centro de custo fora da cópia do Vértice" (QA da B2, Bruno 22/10; a mesma regra da emenda, E-Q8): o código do colaborador
+//    não existe na cópia ou ficou marcado como ausente do Vértice na conciliação diária (sumiu da origem).
 // Quem vê: "Pendências × ver" (no seed, o RH). Nunca CPF.
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
@@ -19,6 +21,10 @@ export const PENDING_KINDS = Object.freeze({
     action: 'Centro de custo inativado no Vértice: troque o centro de custo do colaborador.',
   }),
   'no-cost-center': Object.freeze({ label: 'Sem centro de custo', action: 'Colaborador sem centro de custo: informe o centro de custo.' }),
+  'cost-center-outside': Object.freeze({
+    label: 'Centro de custo fora da cópia do Vértice',
+    action: 'Centro de custo não existe mais no Vértice: troque o centro de custo do colaborador.',
+  }),
 });
 
 export const PENDING_GRID = defineGrid({
@@ -84,7 +90,19 @@ export function createPendingItemsService({ authorizer, collaborators, costCente
       }
 
       const center = copy.get(codeKey(person.costCenter));
-      if (center?.status === INACTIVE) {
+      // fora da cópia: o código não está nela, ou ficou como ausente do Vértice na conciliação (o inativo tem tipo próprio)
+      if (!center || (center.absentFromSource && center.status !== INACTIVE)) {
+        result.push({
+          id: `cost-center-outside:${person.id}`,
+          kind: 'cost-center-outside',
+          ...base,
+          costCenter: String(normalizeText(person.costCenter)),
+          since: center ? dateOf(center.syncedAt) : null, // ausente: desde a última vez que veio; fora da cópia: sem data
+        });
+        continue;
+      }
+
+      if (center.status === INACTIVE) {
         result.push({
           id: `cost-center-inactive:${person.id}`,
           kind: 'cost-center-inactive',
