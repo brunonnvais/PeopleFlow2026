@@ -148,7 +148,7 @@ test('C4.4-TC-060 MySQL: sequência do desligamento pela matriz (RH pede, outro 
   assert.deepEqual([escalated.kind, escalated.approverUserId], ['manager', await userId('gestor-area.ficticio')]);
   assert.equal(escalated.label, `Gestor do centro de custo ${boss.costCenter} (escalonado: prazo vencido)`);
   assert.equal((await detail('gestor-area.ficticio', id)).podeDecidir, true);
-  assert.equal((await get('gestor.ficticio', `/api/aprovacoes/${id}`)).status, 404); // ⚠️ 6: transferiu
+  assert.equal((await detail('gestor.ficticio', id)).podeDecidir, false); // ⚠️ 6: transferiu (continua vendo, sem decidir)
   const shown = await detail('gestor-area.ficticio', id);
   assert.match(shown.eventos.at(-1).oQue, /^Escalonado por prazo vencido: de Gestor do centro de custo .* para Gestor do centro de custo /);
   assert.equal((await send('admin.ficticio', 'POST', '/api/dev/escalonar', {})).status, 200);
