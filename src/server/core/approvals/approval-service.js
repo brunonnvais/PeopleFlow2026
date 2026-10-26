@@ -171,6 +171,7 @@ export function createApprovalService({
       managerLogin: step.approverLogin,
       delegationId: delegation.id,
       delegateLogin: delegation.delegateLogin,
+      until: delegation.endDate,
     };
     const salary = Boolean(step.requires) || salaryInvolved(request);
     // o procurador não é gestor do centro de custo: o alcance de equipe não vale para ele, só o total (P3-Q5)
@@ -214,7 +215,12 @@ export function createApprovalService({
     if (!step?.delegation) return [];
     const notices = step.delegation.notice ? [step.delegation.notice] : [];
     if (step.delegation.managerUserId === identity.userId) {
-      notices.push(`Você está com procuração para ${step.delegation.delegateLogin}: durante o período, não é você quem decide esta etapa.`);
+      const { delegateLogin, until } = step.delegation;
+      notices.push(
+        step.kind === 'manager'
+          ? `Você deu procuração a ${delegateLogin} até ${ddmm(until)}: durante o período, quem decide esta etapa é ${delegateLogin}.`
+          : `Você deu procuração a ${delegateLogin} até ${ddmm(until)}: durante o período, não é você quem decide esta etapa.`,
+      );
     }
 
     return notices;
@@ -718,13 +724,25 @@ export function createApprovalService({
         ...(acting.delegation ? { decidedAs: { label: acting.label, delegation: acting.delegation } } : {}),
       };
       const undecided = ({ decidedAs: _decidedAs, ...step }) => ({ ...step, ...UNDECIDED });
+      // revisão: a etapa do gestor que virou área (procurador = quem gerou ou inativo) e a etapa seguinte da MESMA área são
+      // decididas juntas, como "etapas iguais viram uma só" na criação do pedido (sem procuração, bastaria uma pessoa)
+      const next = view.steps[index + 1];
+      const absorbs =
+        Boolean(acting.delegation) &&
+        acting.kind !== 'manager' &&
+        next?.decision === null &&
+        next.kind === acting.kind &&
+        JSON.stringify(next.requires ?? null) === JSON.stringify(acting.requires ?? null);
+      const verdict = decision === 'approve' ? 'approved' : decision === 'return' ? 'returned' : 'rejected';
       const steps = goingBack
         ? // volta à etapa escolhida: as aprovações dali em diante são desfeitas (a etapa volta a ser a atual)
           request.steps.map((step, position) => (position >= backToStep ? undecided(step) : step))
         : request.steps.map((step, position) =>
             position === index
-              ? { ...step, decision: decision === 'approve' ? 'approved' : decision === 'return' ? 'returned' : 'rejected', ...decided }
-              : step,
+              ? { ...step, decision: verdict, ...decided }
+              : position === index + 1 && absorbs && decision === 'approve'
+                ? { ...step, decision: verdict, decidedBy: identity.userId, decidedByLogin: login, decidedAt: now }
+                : step,
           );
       const allApproved = steps.every((step) => step.decision === 'approved');
       const status = goingBack

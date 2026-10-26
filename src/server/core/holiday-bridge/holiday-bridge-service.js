@@ -81,7 +81,7 @@ export function createHolidayBridgeService({
   pendingFor,
   pendingCampaigns = async () => [], // E-Q5: campanhas ainda em aprovação (pedidos pendentes do módulo)
   // 1.1-C4 parte 3 (P3-Q2): procuração vigente do gestor num momento — o formulário passa ao procurador
-  delegations = { activeFor: async () => null },
+  delegations = { activeFor: async () => null, byId: async () => null },
   authorizer,
   gate,
   audit,
@@ -290,6 +290,14 @@ export function createHolidayBridgeService({
     return delegation && (await users.isActive(delegation.delegateUserId)) ? delegation : null;
   }
 
+  /** Na aprovação: quem enviou era o dono, ou o procurador da procuração gravada no envio (do dono deste formulário). */
+  async function filledBy(identity, form, asDelegate) {
+    if (!form.ownerUserId) return canFill(identity, form);
+    if (!asDelegate) return form.ownerUserId === identity.userId;
+    const delegation = await delegations.byId(asDelegate);
+    return delegation?.delegateUserId === identity.userId && delegation.managerUserId === form.ownerUserId;
+  }
+
   /** Quem preenche: o gestor dono (ou o procurador, no período); o formulário "sem gestor", quem abre campanhas (o RH, E-Q2). */
   async function canFill(identity, form, at = clock()) {
     // revisão: o registro de gestores é quem dá o formulário (como a etapa do gestor na Central); o gestor registrado preenche
@@ -489,12 +497,14 @@ export function createHolidayBridgeService({
      * Envio do formulário (passos 3 a 5): todos com Sim ou Não; a verificação dos totais bloqueia se não fechar. Vira pedido
      * RH → Diretoria (o envio é a etapa do gestor, 9.1); aprovado, grava as respostas (dias emendados de quem tem Sim).
      */
-    async submit(identity, id, { answers, expectedVersion }, correlationId, { approval, submittedAt = null } = {}) {
+    async submit(identity, id, { answers, expectedVersion, asDelegate = null }, correlationId, { approval } = {}) {
       if (!identity?.userId) throw new AccessDeniedError();
       const form = await requireForm(id);
-      // 1.1-C4 parte 3: na aprovação, vale quem podia preencher no momento do envio (a procuração pode ter acabado depois)
-      const at = approval && submittedAt ? new Date(submittedAt) : clock();
-      if (!(await canFill(identity, form, at))) throw new AccessDeniedError('Só quem recebeu o formulário pode preenchê-lo.');
+      // 1.1-C4 parte 3 (revisão): no envio, confere quem preenche agora; na aprovação, vale o que foi gravado no envio — o dono,
+      // ou o procurador daquela procuração (ela pode ter acabado ou sido encerrada antes depois do envio)
+      const delegation = approval ? null : await delegationOf(form);
+      if (!(approval ? await filledBy(identity, form, asDelegate) : await canFill(identity, form)))
+        throw new AccessDeniedError('Só quem recebeu o formulário pode preenchê-lo.');
       if (form.status === FORM_STATUS.approved) throw new ValidationError('already-approved', 'Este formulário já foi aprovado.');
       if (form.version !== expectedVersion) {
         throw new ValidationError('stale-form', 'O formulário mudou desde que você abriu. Recarregue e envie de novo.', {
@@ -544,7 +554,7 @@ export function createHolidayBridgeService({
               answers: clean,
             },
             routing: FORM_ROUTING,
-            replay: { action: 'submit', args: { id: form.id, answers: clean, expectedVersion } },
+            replay: { action: 'submit', args: { id: form.id, answers: clean, expectedVersion, asDelegate: delegation?.id ?? null } },
           },
         },
         async () => {
@@ -608,6 +618,6 @@ export const holidayBridgeExecutor = (service) => (request, approval) => {
 
 export const holidayBridgeFormExecutor = (service) => (request, approval) => {
   const identity = { userId: request.requestedBy, login: request.requestedByLogin };
-  const { id, answers, expectedVersion } = request.replay.args;
-  return service.submit(identity, id, { answers, expectedVersion }, request.correlationId, { approval, submittedAt: request.requestedAt });
+  const { id, answers, expectedVersion, asDelegate = null } = request.replay.args;
+  return service.submit(identity, id, { answers, expectedVersion, asDelegate }, request.correlationId, { approval });
 };

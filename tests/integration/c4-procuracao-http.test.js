@@ -127,7 +127,10 @@ test('C4.3-TC-060 MySQL: o gestor pede, o RH aprova; o desligamento aberto passa
   // P3-Q1: o pedido já aberto passa ao procurador; o gestor vê, com o aviso, e não decide
   const managerView = await detail('gestor.ficticio', terminationId);
   assert.equal(managerView.podeDecidir, false);
-  assert.match(managerView.avisos[0], /procuração para gestor-area\.ficticio/);
+  assert.match(
+    managerView.avisos[0],
+    /^Você deu procuração a gestor-area\.ficticio até .*: durante o período, quem decide esta etapa é gestor-area\.ficticio\.$/,
+  );
   assert.equal((await decideBlind('gestor.ficticio', terminationId)).status, 403);
   const delegateView = await detail('gestor-area.ficticio', terminationId);
   assert.equal(delegateView.podeDecidir, true);

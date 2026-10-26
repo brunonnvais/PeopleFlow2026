@@ -143,7 +143,7 @@ test('C4.3-TC-003 Central (P3-Q1): pedido aberto ANTES da procuração passa ao 
   const managerView = await env.approvals.get(env.as('gestor'), id);
   assert.equal(managerView.canDecide, false);
   assert.deepEqual(managerView.notices, [
-    'Você está com procuração para gestorArea.ficticio: durante o período, não é você quem decide esta etapa.',
+    'Você deu procuração a gestorArea.ficticio até 30/10: durante o período, quem decide esta etapa é gestorArea.ficticio.',
   ]);
   const delegateView = await env.approvals.get(env.as('gestorArea'), id);
   assert.equal(delegateView.canDecide, true);
@@ -181,7 +181,7 @@ test('C4.3-TC-004 o período manda: antes do início e depois do fim, o gestor d
   await decide(env, 'gestor', id);
 });
 
-test('C4.3-TC-005 D51: o procurador que gerou o pedido não decide — a etapa vai à área de reserva, com o motivo', async () => {
+test('C4.3-TC-005 D51: o procurador que gerou o pedido não decide — a etapa vai à área de reserva, com o motivo; com a etapa seguinte da mesma área, uma decisão só (revisão)', async () => {
   const { env } = await setup();
   await delegate(env, 'dp');
   const id = await terminate(env); // gerado pelo DP, que é o procurador
@@ -192,10 +192,17 @@ test('C4.3-TC-005 D51: o procurador que gerou o pedido não decide — a etapa v
   );
   await assert.rejects(decide(env, 'dp', id), AccessDeniedError);
   await assert.rejects(decide(env, 'gestor', id), AccessDeniedError);
-  await decide(env, 'rh', id); // a etapa do gestor, pelo RH
-  await assert.rejects(decide(env, 'rh', id), AccessDeniedError); // E-Q6: outra pessoa na etapa seguinte
-  await decide(env, 'rh2', id);
+  // a etapa do gestor virou RH e a seguinte também é RH: como sem procuração ("etapas iguais viram uma só"), uma decisão basta
+  await decide(env, 'rh', id);
   assert.equal((await env.collaboratorStore.findById('c1')).status, 'terminated');
+  const steps = (await env.approvalStore.get(id)).payload.steps;
+  assert.deepEqual(
+    steps.map((step) => [step.decision, step.decidedByLogin]),
+    [
+      ['approved', 'rh.ficticio'],
+      ['approved', 'rh.ficticio'],
+    ],
+  );
 });
 
 test('C4.3-TC-006 P3-Q5 (F8b): etapa com salário e procurador sem "Salário × ver" → o RH decide, com o aviso; com "Salário × ver", o procurador decide', async () => {
@@ -352,4 +359,87 @@ test('C4.3-TC-010 emenda (P3-Q2): no período, o formulário do gestor fica com 
   assert.equal((await service.getForm(env.as('gestor'), mine.form.id)).state, 'aprovado');
   assert.equal((await service.myForms(env.as('admin'))).length, 0); // depois do fim, o formulário volta ao gestor
   assert.equal((await service.myForms(env.as('gestor')))[0].fill, true);
+});
+
+test('C4.3-TC-011 revisão: o envio do gestor feito antes da procuração do mesmo dia continua aprovável; o do procurador também, depois de "Encerrar antes" no mesmo dia', async () => {
+  const { env, time } = await setup();
+  const hrRecords = createMemoryHrRecordStore();
+  const record = (id, register, name, data) => hrRecords.save({ id, register, name, uniqueKey: id, active: true, data, version: 1 }, 0);
+  await record('ht-1', 'holiday-types', 'Nacional', {});
+  await record('h-1', 'holidays', 'Feriado Fictício', { date: '2026-11-17', typeId: 'ht-1', scopeLevel: 'empresa', scopeCode: 'E1' });
+  await record('h-2', 'holidays', 'Outro Feriado Fictício', { date: '2026-11-19', typeId: 'ht-1', scopeLevel: 'empresa', scopeCode: 'E1' });
+  await record('et-1', 'effect-types', 'Compensa (fictício)', { description: '', requiresCompensation: true, compensationDays: 30 });
+  let sequence = 0;
+  const center = { code: CENTER, status: 'ATIVO', locationCode: 'L1', locationName: 'Sede', activityCode: 'A1', activityName: 'Armazém' };
+  const service = createHolidayBridgeService({
+    store: createMemoryHolidayBridgeStore(),
+    hrRecords,
+    costCenters: async () => [center],
+    managers: env.managerStore,
+    collaborators: env.collaboratorStore,
+    users: env.users,
+    collaboratorOfUser: async () => null,
+    pendingFor: (lockKey) => env.approvals.pendingFor(lockKey),
+    delegations: env.delegations,
+    authorizer: env.world.authorizer,
+    gate: env.gate,
+    audit: env.world.audit,
+    transaction: env.world.transaction,
+    clock: time.clock,
+    newId: () => `emenda-${(sequence += 1)}`,
+  });
+  env.approvals.registerExecutor('holiday-bridge', holidayBridgeExecutor(service));
+  env.approvals.registerExecutor('holiday-bridge-forms', holidayBridgeFormExecutor(service));
+  const campaign = {
+    holidayId: 'h-1',
+    bridgeDate: '2026-11-16',
+    effectTypeId: 'et-1',
+    locationCode: null,
+    activityCode: null,
+    deadline: '2026-10-30',
+  };
+  await decide(env, 'rh2', await submit(() => service.open(env.as('rh'), campaign, 'c')));
+  await decide(
+    env,
+    'rh2',
+    await submit(() => service.open(env.as('rh'), { ...campaign, holidayId: 'h-2', bridgeDate: '2026-11-20' }, 'c')),
+  );
+  const [first, second] = (await service.myForms(env.as('gestor'))).map((item) => item.form);
+  const answers = Object.fromEntries(first.rows.map((row) => [row.collaboratorId, true]));
+
+  // o gestor envia ANTES da procuração; ela começa no mesmo dia: o envio dele continua aprovável
+  const byManager = await submit(() => service.submit(env.as('gestor'), first.id, { answers, expectedVersion: 1 }, 'c'));
+  const delegationId = await delegate(env, 'admin');
+  await decide(env, 'rh', byManager);
+  await decide(env, 'diretoria', byManager);
+  assert.equal((await env.approvalStore.get(byManager)).status, 'approved');
+
+  // o procurador envia o outro e, no mesmo dia, o RH aprova "Encerrar antes": o envio continua aprovável
+  const byDelegate = await submit(() => service.submit(env.as('admin'), second.id, { answers, expectedVersion: 1 }, 'c'));
+  await decide(env, 'rh2', await submit(() => env.delegations.end(env.as('gestor'), delegationId, 1, 'c')));
+  assert.equal(await env.delegations.activeFor('u-gestor'), null);
+  await decide(env, 'rh', byDelegate);
+  await decide(env, 'diretoria', byDelegate);
+  assert.equal((await env.approvalStore.get(byDelegate)).status, 'approved');
+});
+
+test('C4.3-TC-012 revisão: aprovação que chega tarde — procuração já terminada não nasce; "Encerrar antes" de uma que já acabou é aprovado sem efeito e libera o gestor', async () => {
+  const { env, time } = await setup();
+  const late = await submit(() =>
+    env.delegations.create(env.as('gestor'), { managerUserId: 'u-gestor', delegateUserId: 'u-diretoria', ...PERIOD }, 'c'),
+  );
+  time.set('2026-10-31T13:00:00.000Z');
+  const error = await decide(env, 'rh', late).catch((caught) => caught);
+  assert.ok(error instanceof ValidationError);
+  assert.equal(error.details.field, 'fim');
+  await decide(env, 'rh', late, 'reject', { reason: 'Período já passou.' });
+
+  time.set('2026-10-26T13:00:00.000Z');
+  const id = await delegate(env, 'diretoria');
+  const end = await submit(() => env.delegations.end(env.as('gestor'), id, 1, 'c'));
+  time.set('2026-10-31T13:00:00.000Z'); // acabou sozinha antes da aprovação
+  await decide(env, 'rh', end);
+  assert.equal((await env.approvalStore.get(end)).status, 'approved');
+  const stored = await env.delegationStore.get(id);
+  assert.deepEqual([stored.endDate, stored.endedEarly, stored.version], ['2026-10-30', false, 1]); // nada mudou
 });

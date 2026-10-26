@@ -123,7 +123,7 @@ test('celular (360 px): o gestor pede, o RH aprova; o desligamento passa ao proc
     // P3-Q1: o pedido aberto antes passa ao procurador; o gestor vê o aviso e não tem "Aprovar"
     await page.goto(`/aprovacoes/${terminationId}`);
     await expect(page.locator('.pf-approval-steps')).toContainText('procuração para e2e.diretoria');
-    await expect(page.getByText('Você está com procuração para e2e.diretoria')).toBeVisible();
+    await expect(page.getByText('Você deu procuração a e2e.diretoria')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
     expect(await diretoria.pendingIds()).toContain(terminationId);
     await diretoria.page.setViewportSize({ width: 360, height: 780 });

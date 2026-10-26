@@ -159,6 +159,11 @@ export function createManagerDelegationService({
       return (await store.list()).find((item) => item.managerUserId === managerUserId && statusOf(item, day) === 'vigente') ?? null;
     },
 
+    /** Uma procuração pelo id, sem identidade (consulta interna: o envio da emenda feito como procurador). */
+    async byId(id) {
+      return typeof id === 'string' ? store.get(id) : null;
+    },
+
     /** Página do grid (F38) das procurações que esta pessoa vê. */
     async listGrid(identity, entries) {
       const all = await rows(identity);
@@ -245,6 +250,8 @@ export function createManagerDelegationService({
       const day = today();
       if (!start) errors.push({ field: 'inicio', message: 'Informe a data de início.' });
       else if (!approval && start < day) errors.push({ field: 'inicio', message: 'O início não pode ser antes de hoje.' });
+      // revisão: aprovada depois do fim, a procuração já nasceria terminada — recusa (o RH reprova e o gestor pede de novo)
+      if (approval && end && end < day) errors.push({ field: 'fim', message: 'O período desta procuração já terminou: peça de novo.' });
       if (!end) errors.push({ field: 'fim', message: 'Informe a data de fim.' });
       else if (start && end < start) errors.push({ field: 'fim', message: 'O fim não pode ser antes do início.' });
       if (errors.length === 0) {
@@ -301,7 +308,7 @@ export function createManagerDelegationService({
 
     /**
      * Encerrar antes (P-5): vai à fila e o RH aprova. Vigente → o fim passa a ser hoje; futura → cancelada (fim antes do
-     * início não existe). Conferido de novo na aprovação: se já terminou, recusa.
+     * início não existe). Na aprovação, se ela já terminou sozinha, nada muda (o pedido é aprovado sem efeito e libera o gestor).
      */
     async end(identity, id, expectedVersion, correlationId, { approval } = {}) {
       if (!identity?.userId) throw new AccessDeniedError();
@@ -309,6 +316,7 @@ export function createManagerDelegationService({
       if (!(await canRequestFor(identity, delegation.managerUserId))) throw new AccessDeniedError();
       const day = today();
       const status = statusOf(delegation, day);
+      if (approval && !['vigente', 'futura'].includes(status)) return delegation; // revisão: já terminou — nada a encerrar
       if (!['vigente', 'futura'].includes(status)) {
         throw new ValidationError('already-ended', 'Esta procuração já terminou: não há o que encerrar.');
       }
