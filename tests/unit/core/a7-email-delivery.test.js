@@ -75,6 +75,15 @@ test('A7-TC-011 SMTP fora do ar: nova tentativa com espera de 1, 2, 4 e 8 min; n
   assert.deepEqual([retryDelayMs(1), retryDelayMs(4)], [60_000, 480_000]);
 });
 
+test('A7-TC-016 E-SEC-1: destinatário fora da regra (vírgula, parêntese, aspas…) nunca chega ao transporte; o motivo não traz o endereço', async () => {
+  const { outbox, delivery, sent } = setup();
+  await outbox.send(message('pessoa@empresa.example, terceiro@outra.example'));
+  await delivery.deliverDue();
+  const [row] = await outbox.list();
+  assert.deepEqual([row.status, row.attempts, row.lastError], ['pending', 1, 'EDESTINATARIO']);
+  assert.equal(sent.length, 0);
+});
+
 test('A7-TC-012 U-4: e-mail gravado numa transação desfeita não sai; duas rodadas ao mesmo tempo mandam cada e-mail uma vez só; "enviando" preso volta a pendente', async () => {
   const { outbox, delivery, sent, advance } = setup();
   await assert.rejects(

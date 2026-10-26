@@ -1,6 +1,7 @@
 // ADAPTADOR 1.1-A7 (D53) — envio pelo SMTP do TI (nodemailer). O núcleo só conhece a porta "transporte"; a configuração vem
 // das variáveis de ambiente (config.js). Texto simples. Nunca registra o conteúdo nem a senha do usuário técnico.
 import nodemailer from 'nodemailer';
+import { isSafeRecipient } from '../../core/email/mailbox.js';
 
 /**
  * @param {{ host: string, port: number, security: 'tls'|'starttls'|'none', user: string|null, password: string|null }} smtp
@@ -22,6 +23,8 @@ export function createSmtpTransport(smtp) {
   });
   return Object.freeze({
     async send({ from, to, subject, text }) {
+      // E-SEC-1: última barreira antes do leitor de endereços do nodemailer (GHSA-8c8m-p3m8-cjg8 e afins)
+      if (!isSafeRecipient(to)) throw Object.assign(new Error('destinatário recusado'), { code: 'EDESTINATARIO' });
       await transporter.sendMail({ from, to, subject, text });
     },
     close() {

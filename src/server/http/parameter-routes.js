@@ -9,7 +9,7 @@ import { sendApprovalOutcome } from './approval-responses.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
-const parseJsonBody = express.json({ limit: '2kb', strict: true, type: 'application/json' });
+const parseJsonBody = express.json({ inflate: false, limit: '2kb', strict: true, type: 'application/json' });
 const KEY_PATTERN = /^[a-z][a-z0-9.-]{1,80}$/;
 
 class UnsupportedMediaError extends Error {}

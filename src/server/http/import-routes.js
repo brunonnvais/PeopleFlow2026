@@ -28,7 +28,7 @@ const sendJson = (response, status, body) => response.status(status).type(JSON_T
 /** [DECISÃO TÉCNICA DE SEGURANÇA] 1 MB por envio (os 493 colaboradores dão cerca de 50 KB). */
 export const MAX_UPLOAD_BYTES = 1024 * 1024;
 const readRawBody = express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
-const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'application/json' });
+const parseJsonBody = express.json({ inflate: false, limit: '10kb', strict: true, type: 'application/json' });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 /** b7: origens que a tela pode declarar (a regra de dado real fica no núcleo). */
 const ORIGINS = Object.freeze({ ficticio: 'synthetic', 'alterdata-ia': 'alterdata-ai-conversion' });

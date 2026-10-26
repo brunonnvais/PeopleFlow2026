@@ -15,9 +15,9 @@ import { countMatching, pageOf } from '../grid/in-memory.js';
 import { LOGIN_MAX_LENGTH, normalizeLogin } from '../auth/authentication-service.js';
 import { hashPassword } from '../auth/password.js';
 import { TEMPORARY_PASSWORD_HOURS, generateTemporaryPassword } from '../auth/password-policy.js';
+import { isMailbox } from '../email/mailbox.js';
 
 const MODULE = 'users';
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACCESS_ROUTING = Object.freeze({ steps: [Object.freeze({ kind: 'access' })] });
 const HR_ROUTING = Object.freeze({ steps: [Object.freeze({ kind: 'hr' })] });
 
@@ -351,8 +351,13 @@ export function createUserAdminService({
       const login = normalizeLogin(email);
       const errors = [];
       if (login === '') errors.push({ field: 'email', code: 'required', message: 'Informe o e-mail corporativo.' });
-      else if (login.length > LOGIN_MAX_LENGTH || !EMAIL.test(login)) {
-        errors.push({ field: 'email', code: 'invalid-email', message: 'Informe um e-mail válido (ex.: nome@empresa.com.br).' });
+      // E-SEC-1: o e-mail vira destinatário da senha provisória — sem espaço nem ( ) ; " < > , (mailbox.js)
+      else if (login.length > LOGIN_MAX_LENGTH || !isMailbox(login)) {
+        errors.push({
+          field: 'email',
+          code: 'invalid-email',
+          message: 'Informe um e-mail válido (ex.: nome@empresa.com.br), sem espaço nem os caracteres ( ) ; " < > ,',
+        });
       } else if (await credentials.findByLogin(login)) {
         errors.push({ field: 'email', code: 'duplicate-login', message: 'Já existe um usuário com este e-mail.' });
       }

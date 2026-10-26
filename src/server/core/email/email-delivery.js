@@ -5,6 +5,8 @@
 // link não ficam no banco). [DECISÃO TÉCNICA] um processo só (a homologação roda um): a "vaga" de cada e-mail é tomada por
 // atualização condicional (pendente → enviando), então dois entregadores no mesmo banco não mandam o mesmo e-mail duas vezes.
 
+import { isSafeRecipient } from './mailbox.js';
+
 /** [DECISÃO TÉCNICA] 5 tentativas; espera de 1, 2, 4 e 8 minutos entre elas (A7-3). */
 export const MAX_DELIVERY_ATTEMPTS = 5;
 export const retryDelayMs = (attempts) => 2 ** (attempts - 1) * 60_000;
@@ -47,6 +49,8 @@ export function createEmailDelivery({
       let delivered = false;
       let lastError = null;
       try {
+        // E-SEC-1: destinatário fora da regra nunca chega ao SMTP (falha registrada, sem o endereço no log)
+        if (!isSafeRecipient(message.to)) throw Object.assign(new Error('destinatário recusado'), { code: 'EDESTINATARIO' });
         await transport.send({ from, to: message.to, subject: message.subject, text: message.text });
         delivered = true;
       } catch (error) {

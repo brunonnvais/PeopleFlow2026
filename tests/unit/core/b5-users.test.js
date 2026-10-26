@@ -164,6 +164,24 @@ test('B5-TC-011 criar: e-mail, grupos e colaborador validados juntos; grupo com 
       code: 'invalid-email',
     },
   );
+  // E-SEC-1: o e-mail vira destinatário — sem ( ) ; " < > , (o espaço das pontas é tirado; no meio, recusado)
+  for (const email of [
+    'a(b)@empresa.example',
+    'a;b@empresa.example',
+    '"a"@empresa.example',
+    'a<b>@empresa.example',
+    'a,b@empresa.example',
+    'a b@empresa.example',
+  ]) {
+    await assert.rejects(
+      env.usersService.create(env.as('admin'), { email, profileIds: [COMMON_GROUP] }, 'c'),
+      (error) =>
+        error.details.errors[0].message ===
+        'Informe um e-mail válido (ex.: nome@empresa.com.br), sem espaço nem os caracteres ( ) ; " < > ,',
+      email,
+    );
+  }
+
   await assert.rejects(
     env.usersService.create(env.as('dp'), { email: 'x@empresa.example', profileIds: [env.world.profileIds.get('DP')] }, 'c'),
     AccessDeniedError,
@@ -425,4 +443,18 @@ test('A11-TC-002 (QA da A11) "Novo usuário" sabe se o envio de e-mail está lig
   await assert.rejects(withoutEmail.create(env.as('admin'), { email: 'sem.envio@empresa.example', profileIds: [COMMON_GROUP] }, 'c'), {
     code: 'email-unavailable',
   });
+});
+
+test('B5-TC-031 E-SEC-1: "esqueci a senha" de um login gravado fora da regra de destinatário não manda e-mail (a resposta é a mesma)', async () => {
+  const env = await setup();
+  // gravado direto (o cadastro já recusa): simula um login antigo com vírgula
+  await env.credentials.setCredentials(
+    env.as('diretoria').userId,
+    'pessoa@empresa.example,terceiro@outra.example',
+    await hashPassword(STRONG),
+  );
+  const sent = env.accounts.requestReset({ email: 'pessoa@empresa.example,terceiro@outra.example', clientKey: 'ip-9' });
+  assert.equal(sent.message, RESET_REQUESTED_MESSAGE);
+  await sent.done;
+  assert.equal((await env.outbox.list()).length, 0);
 });

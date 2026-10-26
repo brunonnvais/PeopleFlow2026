@@ -1,0 +1,14 @@
+{
+  "E-SEC-1": {
+    "decidedBy": "Bruno",
+    "decidedOn": "2026-10-26",
+    "expires": "2026-11-05",
+    "reason": "Correções publicadas há menos de 2 semanas (regra das versões). Os avisos estão neutralizados no nosso código: corpo compactado recusado com 415 e leitores de JSON com inflate: false (body-parser); destinatário de e-mail sem espaço nem ( ) ; \" < > , e até 254 caracteres no cadastro, no esqueci a senha, na fila de envio e no adaptador SMTP (nodemailer). Em 05/11: atualizar body-parser 2.4.0, nodemailer 10.1.x e qs no dev, CI completo e ensaio do pacote com SMTP fictício; homologação só depois do aceite de 12/11.",
+    "advisories": [
+      { "package": "body-parser", "id": "GHSA-27r3-jxmh-p828", "severity": "high" },
+      { "package": "nodemailer", "id": "GHSA-8c8m-p3m8-cjg8", "severity": "moderate" },
+      { "package": "nodemailer", "id": "GHSA-m943-m63m-w62w", "severity": "moderate" },
+      { "package": "nodemailer", "id": "GHSA-85x2-q946-cp5h", "severity": "moderate" }
+    ]
+  }
+}

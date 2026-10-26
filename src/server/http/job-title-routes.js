@@ -22,14 +22,14 @@ import { xlsxTableReader } from '../adapters/xlsx/xlsx-table-reader.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
-const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'application/json' });
+const parseJsonBody = express.json({ inflate: false, limit: '10kb', strict: true, type: 'application/json' });
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const FORM_FIELDS = ['departamento', 'cargo', 'nivel', 'salario', 'mediaMercado'];
 
 class UnsupportedMediaError extends Error {}
 class TooLargeError extends Error {}
 const readRawBody = express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
-const parseLoadBody = express.json({ limit: MAX_LOAD_BODY, strict: true, type: 'application/json' });
+const parseLoadBody = express.json({ inflate: false, limit: MAX_LOAD_BODY, strict: true, type: 'application/json' });
 const UPLOAD_TYPES = ['text/csv', 'application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 /** Excel (zip "PK" ou o .xls antigo, recusado pelo leitor) ou CSV — pelos bytes, como no importador (b3). */
 const isSpreadsheet = (bytes) => bytes.length >= 4 && (bytes.readUInt32LE(0) === 0x04034b50 || bytes.readUInt32BE(0) === 0xd0cf11e0);

@@ -20,7 +20,7 @@
     "secrets:scan": "node scripts/secret-scan.js",
     "import:exemplos": "node scripts/generate-import-samples.js",
     "esocial:exemplos": "node scripts/generate-esocial-samples.js",
-    "audit": "npm audit --audit-level=high",
+    "audit": "node scripts/audit-check.js",
     "db:up": "docker compose up -d mysql",
     "db:down": "docker compose down",
     "db:migrate": "node --env-file-if-exists=.env scripts/db-migrate.js",

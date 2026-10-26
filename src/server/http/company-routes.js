@@ -12,7 +12,7 @@ import { ExportTooLargeError } from '../core/grid/grid.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
-const parseJsonBody = express.json({ limit: '10kb', strict: true, type: 'application/json' });
+const parseJsonBody = express.json({ inflate: false, limit: '10kb', strict: true, type: 'application/json' });
 
 class UnsupportedMediaError extends Error {}
 

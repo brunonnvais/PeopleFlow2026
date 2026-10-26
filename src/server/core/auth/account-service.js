@@ -10,6 +10,7 @@ import { AccessDeniedError, ValidationError } from '../shared/errors.js';
 import { TooManyAttemptsError, normalizeLogin } from './authentication-service.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { PASSWORD_HISTORY_SIZE, RESET_LINK_MINUTES, assertStrongPassword, isRecentPassword } from './password-policy.js';
+import { isSafeRecipient } from '../email/mailbox.js';
 
 export const RESET_REQUESTED_MESSAGE =
   'Se o e-mail estiver cadastrado, você vai receber um link para criar uma nova senha. O link vale 30 minutos e só pode ser usado uma vez.';
@@ -80,6 +81,11 @@ export function createAccountService({
   async function sendResetLink(login) {
     const account = await credentials.findByLogin(login);
     if (!account || account.active !== true) return;
+    // E-SEC-1: login gravado que não é destinatário seguro não recebe e-mail (a resposta à pessoa é sempre a mesma)
+    if (!isSafeRecipient(account.login)) {
+      logger.warn('Esqueci a senha: o login não é um destinatário de e-mail aceito (E-SEC-1); nada enviado.', {});
+      return;
+    }
     if (!emailSender) {
       logger.warn('Esqueci a senha: envio de e-mail indisponível neste ambiente (D53).', {});
       return;

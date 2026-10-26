@@ -16,7 +16,7 @@ import { CSV_BOM, csvText } from '../core/grid/csv.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
-const parseJsonBody = express.json({ limit: '200kb', strict: true, type: 'application/json' });
+const parseJsonBody = express.json({ inflate: false, limit: '200kb', strict: true, type: 'application/json' });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 const STATE_LABELS = Object.freeze({
   'a-preencher': 'A preencher',

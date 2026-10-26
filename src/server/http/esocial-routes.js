@@ -17,7 +17,7 @@ import { sendCsv } from './csv-response.js';
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
 /** Corpo: 50 arquivos de 100 KB em base64 (+ ~37%) e a estrutura JSON. */
-const parseJsonBody = express.json({ limit: '7mb', strict: true, type: 'application/json' });
+const parseJsonBody = express.json({ inflate: false, limit: '7mb', strict: true, type: 'application/json' });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const UNAVAILABLE_MESSAGE =

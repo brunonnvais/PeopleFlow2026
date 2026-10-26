@@ -56,6 +56,21 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy =
     next();
   });
 
+  // E-SEC-1 (Bruno, 26/10): corpo compactado não é aceito (nenhuma tela manda) — 415 antes de qualquer leitura. Neutraliza o
+  // aviso GHSA-27r3-jxmh-p828 do body-parser (bytes depois do corpo compactado); os leitores de JSON também têm inflate: false.
+  app.use((request, response, next) => {
+    const encoding = String(request.headers['content-encoding'] ?? 'identity')
+      .trim()
+      .toLowerCase();
+    if (encoding === 'identity' || encoding === '') {
+      next();
+      return;
+    }
+
+    request.resume(); // descarta o corpo sem ler (nada é descompactado)
+    sendJson(response, 415, { error: 'Envie os dados sem compactação (Content-Encoding não é aceito).' });
+  });
+
   // Sessão e rotas de login (lê o cookie, POST /api/login, POST /api/logout, GET /api/usuarios/me).
   if (auth) {
     app.use(createAuthMiddleware({ ...auth, logger }));
