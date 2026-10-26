@@ -92,6 +92,11 @@ function composeAt(port) {
 
 /** Servidor HTTP da composição com o SMTP fora do ar (mesmo banco, mesmo segredo de sessão). */
 async function offlineServer() {
+  // CI da C4.3 (26/10): todo envio no servidor principal agenda uma rodada de entrega para 300 ms depois (soon). Se a rodada
+  // deixada pelo teste anterior rodasse no meio deste, entregaria pelo SMTP no ar o e-mail que aqui deve ficar na fila (o
+  // banco é o mesmo). Espera a rodada acontecer e terminar antes de começar.
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  await app.locals.emailDelivery.deliverDue();
   const offlineApp = composeAt(await freePortClosed());
   const httpServer = createServer(offlineApp);
   await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
