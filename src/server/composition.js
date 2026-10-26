@@ -413,6 +413,7 @@ export function composeApp({ prisma, logger, config }) {
   approvals.registerExecutor('holiday-bridge', holidayBridgeExecutor(holidayBridgeService));
   approvals.registerExecutor('holiday-bridge-forms', holidayBridgeFormExecutor(holidayBridgeService), {
     onReject: (request) => holidayBridgeService.returnForm(request),
+    canView: (request, identity) => holidayBridgeService.isFormOwner(request, identity), // QA da parte 3 (F3)
   });
   // 1.1-F8 (02): cargos e salários, na tabela genérica dos cadastros do RH; o salário só com "Salário × ver" e cada
   // visualização na trilha de acesso a dado restrito (P-105).

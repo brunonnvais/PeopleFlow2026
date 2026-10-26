@@ -15,7 +15,7 @@ import {
   ValidationError,
 } from '../../../src/server/core/shared/errors.js';
 import { DELEGATE_SALARY_NOTICE } from '../../../src/server/core/approvals/approval-service.js';
-import { presentSteps } from '../../../src/server/core/approvals/approval-presenter.js';
+import { presentChanges, presentSteps } from '../../../src/server/core/approvals/approval-presenter.js';
 import { collaboratorRequestHasSalary, salaryManagerStep } from '../../../src/server/core/collaborators/salary-access.js';
 import { createMemoryHolidayBridgeStore } from '../../../src/server/adapters/memory/memory-holiday-bridge-store.js';
 import { createMemoryHrRecordStore } from '../../../src/server/adapters/memory/memory-hr-record-store.js';
@@ -265,6 +265,11 @@ test('C4.3-TC-008 encerrar antes (P-5): vigente → fim hoje e vale já na aprov
   await assert.rejects(env.delegations.end(env.as('gestorArea'), id, 1, 'c'), AccessDeniedError);
   const requestId = await submit(() => env.delegations.end(env.as('gestor'), id, 1, 'c'));
   assert.ok(await env.delegations.activeFor('u-gestor')); // antes da aprovação, continua
+  // QA (F4): "O que muda" mostra só o fim e a situação (gestor e procurador estão no nome do pedido)
+  assert.deepEqual(presentChanges((await env.approvals.get(env.as('rh'), requestId)).request), [
+    { campo: 'Fim', antes: '30/10/2026', depois: '26/10/2026' },
+    { campo: 'Situação', antes: 'Vigente', depois: 'Encerrada' },
+  ]);
   await decide(env, 'rh', requestId);
   const ended = await env.delegations.get(env.as('gestor'), id);
   assert.deepEqual([ended.status, ended.delegation.endDate, ended.delegation.endedEarly], ['encerrada', '2026-10-26', true]);
@@ -339,6 +344,9 @@ test('C4.3-TC-010 emenda (P3-Q2): no período, o formulário do gestor fica com 
     deadline: '2026-10-30',
   };
   await decide(env, 'rh2', await submit(() => service.open(env.as('rh'), campaign, 'c')));
+  env.approvals.registerExecutor('holiday-bridge-forms', holidayBridgeFormExecutor(service), {
+    canView: (request, identity) => service.isFormOwner(request, identity), // QA (F3), como na composição
+  });
   await delegate(env, 'admin'); // qualquer usuário ativo (P3-Q4), sem permissão a mais para o formulário
 
   const [mine] = await service.myForms(env.as('admin'));
@@ -352,6 +360,11 @@ test('C4.3-TC-010 emenda (P3-Q2): no período, o formulário do gestor fica com 
     /Só quem recebeu o formulário/,
   );
   const sent = await submit(() => service.submit(env.as('admin'), mine.form.id, { answers, expectedVersion: 1 }, 'c'));
+  // QA (F3): o gestor titular abre o pedido que o procurador enviou — só leitura (não decide nem pergunta); outro gestor não vê
+  const ownerView = await env.approvals.get(env.as('gestor'), sent);
+  assert.deepEqual([ownerView.canDecide, ownerView.canAsk], [false, false]);
+  await assert.rejects(decide(env, 'gestor', sent), AccessDeniedError);
+  await assert.rejects(env.approvals.get(env.as('gestorArea'), sent), NotFoundError);
   time.set('2026-11-02T13:00:00.000Z'); // a procuração acabou antes da aprovação: o envio do procurador continua valendo
   await decide(env, 'rh', sent);
   await decide(env, 'diretoria', sent);

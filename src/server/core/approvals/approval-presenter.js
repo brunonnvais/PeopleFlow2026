@@ -229,15 +229,25 @@ export function presentChanges(request, viewer = {}) {
 
   // 1.1-C4 parte 3 (47): procuração de gestor (retratos já legíveis: logins e datas)
   if (request.module === 'manager-delegations') {
-    return [
-      ['manager', 'Gestor'],
-      ['delegate', 'Procurador'],
-      ['start', 'Início'],
-      ['end', 'Fim'],
-      ['status', 'Situação'],
-    ]
-      .filter(([field]) => before === null || before[field] !== after?.[field] || field === 'manager' || field === 'delegate')
-      .map(([field, label]) => ({ campo: label, antes: before === null ? null : text(before[field]), depois: text(after?.[field]) }));
+    // QA (F4): encerrar antes (ou cancelar) muda só o fim e a situação — gestor e procurador já estão no nome do pedido
+    const fields =
+      before === null
+        ? [
+            ['manager', 'Gestor'],
+            ['delegate', 'Procurador'],
+            ['start', 'Início'],
+            ['end', 'Fim'],
+            ['status', 'Situação'],
+          ]
+        : [
+            ['end', 'Fim'],
+            ['status', 'Situação'],
+          ];
+    return fields.map(([field, label]) => ({
+      campo: label,
+      antes: before === null ? null : text(before[field]),
+      depois: text(after?.[field]),
+    }));
   }
 
   if (request.module === 'parameters') {

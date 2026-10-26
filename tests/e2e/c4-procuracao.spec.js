@@ -107,6 +107,8 @@ test('celular (360 px): o gestor pede, o RH aprova; o desligamento passa ao proc
     await page.goto('/procuracoes');
     await page.getByRole('link', { name: 'Nova procuração' }).click();
     await expect(page.getByLabel('Gestor')).toHaveValue(/.+/); // o próprio gestor já vem escolhido
+    // QA (F1): o gestor escolhido não está na lista de procuradores
+    await expect(page.getByLabel('Procurador').locator('option', { hasText: /^e2e\.gestor$/ })).toHaveCount(0);
     await page.getByLabel('Procurador').selectOption({ label: 'e2e.diretoria' });
     const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()));
     await page.getByLabel('Início').fill(today);
@@ -118,6 +120,7 @@ test('celular (360 px): o gestor pede, o RH aprova; o desligamento passa ao proc
     await page.reload();
     const row = page.locator('.pf-grid tr, .pf-grid li', { has: page.getByRole('link', { name: /Abrir a procuração de e2e\.gestor/ }) });
     await expect(row.first()).toContainText('Vigente');
+    await expect(page.getByText(/^\d+ procuraç(ão|ões) encontradas?\.$/)).toHaveCount(1); // QA (F2): concordância
     await noSideScroll(page);
 
     // P3-Q1: o pedido aberto antes passa ao procurador; o gestor vê o aviso e não tem "Aprovar"

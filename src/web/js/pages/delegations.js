@@ -41,6 +41,7 @@ export function delegationsPage({ user, takeFlash }) {
     exportEndpoint: `${API}.csv`,
     label: LABEL,
     singular: 'procuração',
+    gender: 'f', // QA (F2): "procurações encontradas"
     emptyText: 'Nenhuma procuração para você.',
     rowAction: (item) =>
       el('a', { href: `${BASE}/${encodeURIComponent(item.id)}`, 'data-link': '', class: 'pf-button pf-button--view pf-button--small' }, [
@@ -83,10 +84,16 @@ export function delegationNewPage({ navigate }) {
     };
     // o gestor que pede para si já vem escolhido
     if (options.gestores.length === 1) controls.gestor.value = options.gestores[0].usuario;
-    // o próprio gestor não aparece como procurador (P3-Q4; o servidor também recusa)
+    // o próprio gestor não aparece como procurador (P3-Q4; o servidor também recusa). QA (F1): a lista é refeita sem ele —
+    // "hidden" numa <option> não a esconde na lista nativa do Chrome no Windows
     const refreshDelegates = () => {
-      for (const option of controls.procurador.options) option.hidden = option.value !== '' && option.value === controls.gestor.value;
-      if (controls.procurador.value === controls.gestor.value) controls.procurador.value = '';
+      const chosen = controls.procurador.value;
+      const available = options.procuradores.filter((item) => item.usuario !== controls.gestor.value);
+      controls.procurador.replaceChildren(
+        el('option', { value: '' }, ['Escolha o procurador']),
+        ...available.map((item) => el('option', { value: item.usuario }, [item.login])),
+      );
+      controls.procurador.value = available.some((item) => item.usuario === chosen) ? chosen : '';
     };
     controls.gestor.addEventListener('change', refreshDelegates);
     refreshDelegates();

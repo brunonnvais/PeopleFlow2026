@@ -582,6 +582,12 @@ export function createHolidayBridgeService({
       );
     },
 
+    /** QA da parte 3 (F3): o dono do formulário acompanha, só para leitura, o pedido que o procurador enviou por ele. */
+    async isFormOwner(request, identity) {
+      const form = typeof request.entityId === 'string' ? await store.getForm(request.entityId) : null;
+      return Boolean(form?.ownerUserId) && form.ownerUserId === identity?.userId;
+    },
+
     /** Revisar ou reprovar o pedido do formulário (E-Q3): o formulário volta ao gestor com o motivo e as respostas enviadas. */
     async returnForm(request) {
       const form = await store.getForm(request.entityId);

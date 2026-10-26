@@ -354,7 +354,10 @@ export function createApprovalService({
       }
     }
 
-    return false;
+    // QA da parte 3 (F3): quem o módulo diz que acompanha o pedido só para leitura (ex.: o dono do formulário da emenda que o
+    // procurador enviou) — vê, sem decidir nem perguntar
+    const canView = hooks.get(request.module)?.canView;
+    return canView ? (await canView(request, identity)) === true : false;
   }
 
   /** Texto livre de pergunta/resposta/motivo: obrigatório e com limite. */
@@ -415,9 +418,9 @@ export function createApprovalService({
      * Executor de um módulo: `(request, approval) => Promise<any>` — reexecuta o caso de uso como quem gerou, passando
      * `approval` (o portão confere que o pedido está sendo executado por esta fila).
      */
-    registerExecutor(module, execute, { beforeApprove, onReject } = {}) {
+    registerExecutor(module, execute, { beforeApprove, onReject, canView } = {}) {
       executors.set(module, execute);
-      hooks.set(module, { beforeApprove, onReject });
+      hooks.set(module, { beforeApprove, onReject, canView });
     },
 
     /** O portão só deixa passar `approval` de um pedido que esta fila está aplicando agora. */
