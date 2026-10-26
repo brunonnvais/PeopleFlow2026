@@ -193,10 +193,10 @@ test('C4.4-TC-006 emenda (45 passo 5; ⚠️ 4): a cadeia sai do Local e da Ativ
 test('C4.4-TC-007 escalonamento (P-78, ⚠️ 5, 6, 8): gestor vencido → o gestor acima (o do centro de custo em que ele está como colaborador); vencendo de novo → Diretoria; trilha com o sistema', async () => {
   const { env, time } = await setup();
   const id = await terminate(env); // gestor u-gestor (FIC.01.001) → RH
-  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 0 }); // ainda no prazo
+  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 0, failed: 0 }); // ainda no prazo
   time.set('2026-10-29T13:00:00.000Z'); // 2 dias úteis venceram em 28/10
-  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 1 });
-  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 0 }); // o prazo recomeçou
+  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 1, failed: 0 });
+  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 0, failed: 0 }); // o prazo recomeçou
   await assert.rejects(decide(env, 'gestor', id), AccessDeniedError); // ⚠️ 6: transfere
   const { request } = await env.approvals.get(env.as('gestorArea'), id);
   assert.equal(presentSteps(request)[0].aprovador, 'Gestor do centro de custo FIC.02.001 (escalonado: prazo vencido)');
@@ -209,12 +209,17 @@ test('C4.4-TC-007 escalonamento (P-78, ⚠️ 5, 6, 8): gestor vencido → o ges
   assert.deepEqual([trail.actorUserId, trail.context.action], [ESCALATION_ACTOR, 'escalate']);
 
   time.set('2026-11-03T13:00:00.000Z'); // venceu de novo; acima do Gestor de área não há ninguém → Diretoria
-  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 1 });
+  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 1, failed: 0 });
   await assert.rejects(decide(env, 'gestorArea', id), AccessDeniedError);
   await decide(env, 'diretoria', id);
-  time.set('2026-11-09T13:00:00.000Z'); // a etapa do RH venceu → Diretoria; mas a Diretoria já decidiu a anterior (E-Q6)
-  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 1 });
-  assert.equal((await env.approvalStore.get(id)).payload.steps[1].kind, 'board');
+  // revisão: a etapa do RH venceu, mas a Diretoria já decidiu a anterior — outra etapa da Diretoria exigiria outra pessoa (E-Q6)
+  // e poderia nunca ser decidida: não sobe (fica "Prazo vencido")
+  time.set('2026-11-09T13:00:00.000Z');
+  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 0, failed: 0 });
+  assert.equal((await env.approvalStore.get(id)).payload.steps[1].kind, 'hr');
+  // revisão: quem perdeu a etapa no escalonamento continua vendo o pedido (sem decidir)
+  const lost = await env.approvals.get(env.as('gestor'), id);
+  assert.equal(lost.canDecide, false);
 });
 
 test('C4.4-TC-008 escalonamento: pula quem gerou (D51) e quem já decidiu (E-Q6); RH/DP vencido → Diretoria; Diretoria não sobe; etapas fixas não sobem; sem prazo, nada', async () => {
@@ -226,9 +231,9 @@ test('C4.4-TC-008 escalonamento: pula quem gerou (D51) e quem já decidiu (E-Q6)
   await decide(env, 'gestorArea', id); // decide a etapa escalonada
   // a etapa do RH vence → Diretoria; vencendo outra vez, a Diretoria não sobe
   time.set('2026-11-03T13:00:00.000Z');
-  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 1 });
+  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 1, failed: 0 });
   time.set('2026-11-09T13:00:00.000Z');
-  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 0 });
+  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 0, failed: 0 });
 
   // acima do gestor está quem gerou o pedido → pula para a Diretoria (D51)
   await env.world.store.saveUser({ id: 'u-dp', active: true, collaboratorId: null, profileIds: [env.world.profileIds.get('DP')] });
@@ -242,7 +247,79 @@ test('C4.4-TC-008 escalonamento: pula quem gerou (D51) e quem já decidiu (E-Q6)
   // sem prazo configurado (parâmetro vazio), nada escalona; "force" (Ferramentas de teste) escalona
   const { env: noDeadline } = await setup({ days: null });
   const third = await terminate(noDeadline);
-  assert.deepEqual(await noDeadline.approvals.escalateOverdue(), { escalated: 0 });
-  assert.deepEqual(await noDeadline.approvals.escalateOverdue({ force: true }), { escalated: 1 });
+  assert.deepEqual(await noDeadline.approvals.escalateOverdue(), { escalated: 0, failed: 0 });
+  assert.deepEqual(await noDeadline.approvals.escalateOverdue({ force: true }), { escalated: 1, failed: 0 });
   assert.equal((await noDeadline.approvalStore.get(third)).payload.steps[0].approverUserId, 'u-gestor-area');
+});
+
+test('C4.4-TC-009 revisão: RH vencido antes de uma etapa da Diretoria → as duas da Diretoria são decididas juntas (uma pessoa basta, como na criação)', async () => {
+  const { env, time } = await setup();
+  await setRow(env, { process: 'collaborator-termination', steps: ['hr', 'board'] });
+  const id = await terminate(env);
+  time.set('2026-10-29T13:00:00.000Z');
+  assert.deepEqual(await env.approvals.escalateOverdue(), { escalated: 1, failed: 0 });
+  assert.deepEqual(await kinds(env, id), ['board', 'board']);
+  await decide(env, 'diretoria', id);
+  const stored = await env.approvalStore.get(id);
+  assert.deepEqual(
+    [stored.status, stored.payload.steps.map((step) => step.decidedByLogin)],
+    ['approved', ['diretoria.ficticio', 'diretoria.ficticio']],
+  );
+  assert.equal((await env.collaboratorStore.findById('c1')).status, 'terminated');
+});
+
+test('C4.4-TC-010 revisão (F8b, ⚠️ 11): etapa com salário só sobe para um gestor com "Salário × ver"; sem isso, à Diretoria', async () => {
+  const { env, time } = await setup();
+  env.approvals.registerExecutor('teste-salario', async () => ({ id: 'ok' }));
+  const { salaryManagerStep } = await import('../../../src/server/core/collaborators/salary-access.js');
+  const submitSalary = (n) =>
+    env.approvals.submit({
+      module: 'teste-salario',
+      entityType: 'teste',
+      operation: 'update',
+      actorUserId: 'u-dp',
+      correlationId: `c-${n}`,
+      proposal: {
+        label: `Salário fictício ${n}`,
+        lockKey: `teste-salario:${n}`,
+        replay: { action: 'update', args: {} },
+        routing: { steps: [salaryManagerStep('FIC.01.001')] },
+      },
+    });
+  const id = await submitSalary(1); // o gestor acima (Gestor de área) não tem "Salário × ver"
+  time.set('2026-10-29T13:00:00.000Z');
+  await env.approvals.escalateOverdue();
+  assert.equal((await env.approvalStore.get(id)).payload.steps[0].kind, 'board');
+});
+
+test('C4.4-TC-011 revisão: trocar a sequência de uma linha vai pelo id (o escopo é o da linha); escopo inativo → só voltar ao padrão', async () => {
+  const { env } = await setup();
+  await setRow(env, { process: 'collaborator-termination', costCenter: 'FIC.01.001', steps: ['hr'] });
+  await setRow(env, { process: 'collaborator-termination', steps: ['dp'] });
+  const specific = (await env.matrixStore.list()).find((row) => row.costCenter === 'FIC.01.001');
+  // o navegador manda outro escopo: vale o da linha (FIC.01.001), nunca a linha de "todos"
+  const changed = await submit(() =>
+    env.matrix.set(env.as('rh'), { id: specific.id, process: 'collaborator-termination', costCenter: null, steps: ['hr', 'dp'] }, 1, 'c'),
+  );
+  await decide(env, 'rh2', changed);
+  const after = await env.matrixStore.list();
+  assert.deepEqual(after.find((row) => row.id === specific.id).steps, ['hr', 'dp']);
+  assert.deepEqual(after.find((row) => row.costCenter === null).steps, ['dp']);
+  // linha de um centro de custo que saiu da cópia (inativo): só volta ao padrão
+  await env.matrixStore.save(
+    {
+      id: 'm-inativo',
+      process: 'collaborator-termination',
+      scopeKey: 'fic.09.999',
+      costCenter: 'FIC.09.999',
+      locationCode: null,
+      activityCode: null,
+      steps: ['hr'],
+      version: 1,
+    },
+    0,
+  );
+  const stale = (await env.matrixStore.list()).find((row) => row.costCenter === 'FIC.09.999');
+  const error = await env.matrix.set(env.as('rh'), { id: stale.id, steps: ['hr'] }, stale.version, 'c').catch((caught) => caught);
+  assert.equal(error.code, 'inactive-scope');
 });

@@ -489,3 +489,5 @@ O código usa a proposta de cada item; detalhes em `docs/planos/1.1-c4-4-matriz-
 | ⚠️ C4.4-8 | Escalona de novo a cada prazo vencido? | Sim: o prazo recomeça e sobe outro nível, até a Diretoria |
 | ⚠️ C4.4-9 | Lembrete antes do prazo (9.1, "com lembrete")? | Fora da parte 4 (sem aviso de aprovação por e-mail ainda; SMTP da homologação desligado) |
 | ⚠️ C4.4-10 | Mudança na matriz vale para pedidos já abertos? | Não: só para pedidos novos |
+| ⚠️ C4.4-11 | Etapa com salário vencida e gestor acima sem "Salário × ver": para quem vai? | Diretoria (alternativa: RH, como na procuração) |
+| ⚠️ C4.4-12 | O escalonamento vale para todos os pedidos da Central ou só para os processos da matriz? | Todos (9.1: prazo por etapa da Central); efeito: etapas de RH de parâmetros, usuários e da própria matriz também sobem |

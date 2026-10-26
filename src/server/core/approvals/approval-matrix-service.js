@@ -279,7 +279,18 @@ export function createApprovalMatrixService({
         }
 
         for (const kind of row.steps) {
-          steps.push(kind === 'manager' ? { kind: 'manager', costCenter: part.costCenter ?? null, fallback: entry.fallback } : { kind });
+          // revisão: a etapa padrão do mesmo tipo empresta o que tem a mais (ex.: a permissão de salário, F8b)
+          const template = part.steps.find((step) => step.kind === kind);
+          steps.push(
+            kind === 'manager'
+              ? {
+                  ...template,
+                  kind: 'manager',
+                  costCenter: part.costCenter ?? template?.costCenter ?? null,
+                  fallback: template?.fallback ?? entry.fallback,
+                }
+              : { ...template, kind },
+          );
         }
       }
 
@@ -362,6 +373,27 @@ export function createApprovalMatrixService({
     async set(identity, input, expectedVersion, correlationId, { approval } = {}) {
       if (!identity?.userId) throw new AccessDeniedError();
       await authorizer.ensure(identity, MATRIX_MODULE, 'edit');
+      // revisão: trocar a sequência de uma linha existente vem com o id — o escopo é o da linha, nunca o do navegador
+      const existing = input?.id ? (await store.list()).find((item) => item.id === input.id) : null;
+      if (input?.id && !existing && !approval) throw new NotFoundError();
+      if (existing) {
+        const scope = { costCenter: existing.costCenter, locationCode: existing.locationCode, activityCode: existing.activityCode };
+        const check = await validate({
+          process: existing.process,
+          ...scope,
+          steps: [MATRIX_PROCESSES[existing.process].approvers[0]],
+        }).catch(() => null);
+        if (!check) {
+          throw new ValidationError(
+            'inactive-scope',
+            'O escopo desta linha não está mais ativo na cópia dos centros de custo: só é possível voltar ao padrão.',
+            { field: 'etapas' },
+          );
+        }
+
+        input = { ...input, process: existing.process, ...scope };
+      }
+
       const row = await validate(input);
       const current = await store.find(row.process, row.scopeKey);
       if ((current?.version ?? 0) !== expectedVersion) throw new ConcurrencyError();

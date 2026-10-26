@@ -168,6 +168,8 @@ async function sequenceForm({ navigate, fixed = null, after }) {
     region.clear();
     save.disabled = true;
     const payload = {
+      // revisão: a troca de uma linha da matriz vai com o id (o servidor usa o escopo dela)
+      ...(fixed?.origem === 'matriz' ? { id: fixed.id } : {}),
       processo: process.value,
       centroCusto: costCenter.value,
       local: location.value,

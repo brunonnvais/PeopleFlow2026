@@ -124,10 +124,11 @@ export function createApprovalMatrixRoutes({ matrixService, authorizer, logger =
   }
 
   async function set(request, response, identity) {
-    const body = await readBody(request, response, ['processo', 'centroCusto', 'local', 'atividade', 'etapas', 'versao']);
+    const body = await readBody(request, response, ['id', 'processo', 'centroCusto', 'local', 'atividade', 'etapas', 'versao']);
     await service.set(
       identity,
       {
+        ...(typeof body.id === 'string' && body.id !== '' ? { id: body.id } : {}),
         process: body.processo,
         costCenter: body.centroCusto || null,
         locationCode: body.local || null,

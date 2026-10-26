@@ -53,7 +53,11 @@ if (app.locals.emailDelivery) {
 
 // 1.1-C4 parte 4 (9.1; P-78): escalonamento das etapas com prazo vencido, ao iniciar e a cada 15 minutos. Sem prazo
 // configurado (parâmetro da Central), não faz nada. Falha não derruba o servidor (fica no log).
-const runEscalation = () => app.locals.escalation().catch((error) => logger.error('Central: falha na rodada de escalonamento.', { error }));
+const runEscalation = () =>
+  app.locals
+    .escalation()
+    .then(({ failed }) => failed > 0 && logger.error('Central: pedidos com falha no escalonamento.', { failed }))
+    .catch((error) => logger.error('Central: falha na rodada de escalonamento.', { error }));
 runEscalation();
 setInterval(runEscalation, 15 * 60 * 1000).unref();
 

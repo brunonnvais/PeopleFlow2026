@@ -222,9 +222,15 @@ export function createApprovalService({
    * sem ninguém → Diretoria. RH/DP → Diretoria. Diretoria e as etapas fixas (acesso, carga, LGPD) não sobem (null).
    */
   async function escalationTarget(request, step) {
-    const board = { kind: 'board' };
+    // revisão: se a Diretoria já decidiu uma etapa deste pedido, outra etapa da Diretoria exigiria outra pessoa (E-Q6) e poderia
+    // nunca ser decidida — a etapa não sobe (fica "Prazo vencido") ⚠️ 7
+    const boardDecided = request.steps.some((item) => item.kind === 'board' && item.decision !== null);
+    const board = boardDecided ? null : { kind: 'board' };
     if (step.kind === 'hr' || step.kind === 'dp') return board;
     if (step.kind !== 'manager') return null;
+    // revisão (regra da F8b, como na procuração P3-Q5): etapa com salário só sobe para um gestor com "Salário × ver" (o alcance
+    // de equipe não vale: a equipe não é dele); sem isso, vai à Diretoria ⚠️ 11
+    const salary = Boolean(step.requires) || salaryInvolved(request);
     const deciders = new Set(request.steps.map((item) => item.decidedBy).filter(Boolean));
     const seen = new Set([step.approverUserId]);
     let current = step.approverUserId;
@@ -233,7 +239,8 @@ export function createApprovalService({
       if (!above || seen.has(above.userId)) break;
       seen.add(above.userId);
       if (above.userId !== request.requestedBy && !deciders.has(above.userId) && (await users.isActive(above.userId))) {
-        return { kind: 'manager', userId: above.userId, costCenter: above.costCenter };
+        if (salary && !(await authorizer.can({ userId: above.userId }, SALARY_PERMISSION.module, SALARY_PERMISSION.action))) return board;
+        return { kind: 'manager', userId: above.userId, costCenter: above.costCenter, salary };
       }
 
       current = above.userId;
@@ -380,6 +387,8 @@ export function createApprovalService({
     if ((request.questions ?? []).some((question) => question.toUserId === identity.userId)) return true; // 1.1-C4.1
     // 1.1-C4 parte 3: o gestor que deu procuração continua vendo os pedidos da etapa dele (não decide)
     if (request.steps.some((step) => step.delegation?.managerUserId === identity.userId)) return true;
+    // 1.1-C4 parte 4 (revisão): quem perdeu a etapa no escalonamento continua vendo (não decide)
+    if (request.steps.some((step) => (step.escalations ?? []).some((item) => item.fromUserId === identity.userId))) return true;
     for (const step of request.steps) {
       // P-132: quem é da etapa sem a permissão a mais VÊ o pedido (com o aviso), mas não decide.
       if (await isEligible(identity, step)) {
@@ -624,67 +633,76 @@ export function createApprovalService({
      * 1.1-C4 parte 4 (9.1: "escalonamento ao nível acima quando vencido"; P-78; ⚠️ 5 a 8): a etapa atual com prazo vencido sobe
      * um nível e passa para quem está acima (⚠️ 6: transfere — o anterior deixa de decidir); o prazo recomeça e, vencendo de
      * novo, sobe de novo (⚠️ 8). Rodada automática (index.js); `force` só nas Ferramentas de teste (considera vencido).
-     * @returns {Promise<{ escalated: number }>}
+     * Um pedido com erro não para a rodada (fica em `failed`; o index.js registra no log).
+     * @returns {Promise<{ escalated: number, failed: number }>}
      */
     async escalateOverdue({ force = false } = {}) {
       const days = await deadlineDays();
-      if (!days && !force) return { escalated: 0 };
+      if (!days && !force) return { escalated: 0, failed: 0 };
       let escalated = 0;
+      let failed = 0;
       for (const stored of await store.list({ status: 'pending' })) {
-        const request = fromStored(stored);
-        if (!force && !isOverdue(request.currentSince, days, clock())) continue;
-        const index = currentStepIndex(request);
-        const step = index >= 0 ? request.steps[index] : null;
-        const target = step ? await escalationTarget(request, step) : null;
-        if (!target) continue;
-        const now = clock().toISOString();
-        const from = step.label;
-        const withoutApprover = ({ approverUserId: _id, approverLogin: _login, fallback: _fallback, ...kept }) => kept;
-        const rest = withoutApprover({ ...step, ...UNDECIDED });
-        const moved =
-          target.kind === 'manager'
-            ? {
-                ...rest,
-                kind: 'manager',
-                approverUserId: target.userId,
-                approverLogin: await users.loginOf(target.userId),
-                fallback: step.fallback,
-                label: `Gestor do centro de custo ${target.costCenter} (escalonado: prazo vencido)`,
-              }
-            : { ...rest, kind: 'board', label: `${STEP_LABELS.board} (escalonado: prazo vencido)` };
-        moved.escalations = [...(step.escalations ?? []), { from, at: now }];
-        const after = {
-          ...request,
-          steps: request.steps.map((item, position) => (position === index ? moved : item)),
-          version: request.version + 1,
-          currentSince: now, // o prazo recomeça
-          events: [
-            ...request.events,
-            { type: 'escalate', by: null, byLogin: ESCALATION_LOGIN, at: now, step: index, from, to: moved.label },
-          ],
-        };
         try {
-          await transaction(async () => {
-            await store.update(toStored(after), request.version);
-            await audit.record({
-              actorUserId: ESCALATION_ACTOR,
-              operation: 'update',
-              entityType: 'approval-request',
-              entityId: request.id,
-              before: auditSummary(request),
-              after: { ...auditSummary(after), action: 'escalate' },
-              correlationId: `escalonamento-${request.id}-${request.version}`,
-              context: { gate: 'approval-queue', action: 'escalate', actorLogin: ESCALATION_LOGIN },
+          const request = fromStored(stored);
+          if (!force && !isOverdue(request.currentSince, days, clock())) continue;
+          const index = currentStepIndex(request);
+          const step = index >= 0 ? request.steps[index] : null;
+          const target = step ? await escalationTarget(request, step) : null;
+          if (!target) continue;
+          const now = clock().toISOString();
+          const from = step.label;
+          const withoutApprover = ({ approverUserId: _id, approverLogin: _login, fallback: _fallback, ...kept }) => kept;
+          const rest = withoutApprover({ ...step, ...UNDECIDED });
+          const moved =
+            target.kind === 'manager'
+              ? {
+                  ...rest,
+                  kind: 'manager',
+                  approverUserId: target.userId,
+                  approverLogin: await users.loginOf(target.userId),
+                  fallback: step.fallback,
+                  label: `Gestor do centro de custo ${target.costCenter} (escalonado: prazo vencido)`,
+                  // o gestor acima não é gestor da equipe do pedido: com salário, vale só o alcance total
+                  ...(target.salary ? { requires: { ...SALARY_PERMISSION, waiting: SALARY_WAITING } } : {}),
+                }
+              : { ...rest, kind: 'board', label: `${STEP_LABELS.board} (escalonado: prazo vencido)` };
+          // revisão: quem perdeu a etapa continua vendo o pedido (só não decide)
+          moved.escalations = [...(step.escalations ?? []), { from, fromUserId: step.approverUserId ?? null, at: now }];
+          const after = {
+            ...request,
+            steps: request.steps.map((item, position) => (position === index ? moved : item)),
+            version: request.version + 1,
+            currentSince: now, // o prazo recomeça
+            events: [
+              ...request.events,
+              { type: 'escalate', by: null, byLogin: ESCALATION_LOGIN, at: now, step: index, from, to: moved.label },
+            ],
+          };
+          try {
+            await transaction(async () => {
+              await store.update(toStored(after), request.version);
+              await audit.record({
+                actorUserId: ESCALATION_ACTOR,
+                operation: 'update',
+                entityType: 'approval-request',
+                entityId: request.id,
+                before: auditSummary(request),
+                after: { ...auditSummary(after), action: 'escalate' },
+                correlationId: `escalonamento-${request.id}-${request.version}`,
+                context: { gate: 'approval-queue', action: 'escalate', actorLogin: ESCALATION_LOGIN },
+              });
             });
-          });
-          escalated += 1;
+            escalated += 1;
+          } catch (error) {
+            // alguém decidiu o pedido no mesmo instante: fica para a próxima rodada (se ainda estiver vencido)
+            if (!(error instanceof ConcurrencyError)) throw error;
+          }
         } catch (error) {
-          // alguém decidiu o pedido no mesmo instante: fica para a próxima rodada (se ainda estiver vencido)
-          if (!(error instanceof ConcurrencyError)) throw error;
+          if (!(error instanceof ConcurrencyError)) failed += 1; // revisão: um pedido com erro não para a rodada
         }
       }
 
-      return { escalated };
+      return { escalated, failed };
     },
 
     /**
@@ -831,7 +849,7 @@ export function createApprovalService({
       // decididas juntas, como "etapas iguais viram uma só" na criação do pedido (sem procuração, bastaria uma pessoa)
       const next = view.steps[index + 1];
       const absorbs =
-        Boolean(acting.delegation) &&
+        (Boolean(acting.delegation) || (acting.escalations ?? []).length > 0) && // revisão da parte 4: também a escalonada
         acting.kind !== 'manager' &&
         next?.decision === null &&
         next.kind === acting.kind &&
