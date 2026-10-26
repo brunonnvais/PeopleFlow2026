@@ -80,6 +80,13 @@ export const MODULES = Object.freeze({
     feature: 'F42',
     actions: Object.freeze(['view', 'edit', 'export']), // QA da C: CSV só para quem exporta (RH e DP), como P-124/P-125
   }),
+  // 1.1-C4 parte 3 (47; 6.5 PC1): procuração temporária de gestor. Criar = pedir para si (quem está no registro de gestores);
+  // editar = pedir para qualquer gestor (6.5 PC1: "quando o gestor não puder, o RH atribui"); ver = ver todas. Vai à fila (P3-Q3).
+  'manager-delegations': Object.freeze({
+    label: 'Procurações de gestor',
+    feature: 'F47',
+    actions: Object.freeze(['view', 'create', 'edit', 'export']),
+  }),
   // b7 (D56; P4): registro LGPD (base legal, retenção) e a trilha de acesso a dado restrito — parte da trilha (37).
   lgpd: Object.freeze({
     label: 'LGPD (registro e acessos a dados restritos)',

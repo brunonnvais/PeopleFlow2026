@@ -107,6 +107,10 @@ export function bridgeFormsPage({ user, takeFlash } = {}) {
                 el('p', { class: 'pf-muted' }, [
                   `${item.gestor} · ${item.pessoas} ${item.pessoas === 1 ? 'pessoa' : 'pessoas'} · prazo ${item.prazo}`,
                 ]),
+                // 1.1-C4 parte 3: no período da procuração, quem preenche é o procurador
+                ...(item.procuracao
+                  ? [el('p', { class: 'pf-note' }, [`Procuração para ${item.procuracao.procurador} até ${item.procuracao.ate}.`])]
+                  : []),
                 el(
                   'a',
                   {
@@ -115,7 +119,9 @@ export function bridgeFormsPage({ user, takeFlash } = {}) {
                     class: 'pf-button pf-button--view pf-button--small',
                   },
                   [
-                    item.situacao === 'a-preencher' || item.situacao === 'devolvido' ? 'Preencher' : 'Abrir',
+                    item.possoPreencher !== false && (item.situacao === 'a-preencher' || item.situacao === 'devolvido')
+                      ? 'Preencher'
+                      : 'Abrir',
                     el('span', { class: 'pf-visually-hidden' }, [` o formulário de ${item.feriado}`]),
                   ],
                 ),
@@ -331,6 +337,8 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
     if (data.perguntas.length > 0 || data.podePerguntar) children.push(questions(data));
     // P-132: a etapa pede uma permissão que esta pessoa não tem (ex.: mudança de salário).
     if (data.aguarda) children.push(el('p', { class: 'pf-d10', role: 'note' }, [data.aguarda]));
+    // 1.1-C4 parte 3: procuração (a etapa com salário vai ao RH; o gestor vê que quem decide é o procurador)
+    for (const notice of data.avisos ?? []) children.push(el('p', { class: 'pf-note', role: 'note' }, [notice]));
     if (data.souSolicitante && data.situacao === 'pendente') {
       children.push(el('p', { class: 'pf-d10', role: 'note' }, ['Você gerou este pedido: outra pessoa precisa decidi-lo (D51).']));
     }
@@ -341,6 +349,7 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
       users: ['/usuarios', 'Abrir o usuário'],
       lgpd: ['/lgpd', 'Abrir o registro LGPD'],
       companies: ['/empresas', 'Abrir as empresas do grupo'],
+      'manager-delegations': ['/procuracoes', 'Abrir a procuração'],
     }[data.modulo];
     if (target && data.registro && data.situacao === 'aprovada') {
       const href = data.modulo === 'companies' || data.modulo === 'lgpd' ? target[0] : `${target[0]}/${encodeURIComponent(data.registro)}`;

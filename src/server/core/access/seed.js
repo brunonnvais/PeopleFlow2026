@@ -123,6 +123,13 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('ADMIN', 'holiday-bridge', ['view'], '45 (6.4: o ADMIN parametriza)'),
   ...grants('GESTOR', 'holiday-bridge-forms', ['edit'], '45 (6.4: o gestor preenche a sua equipe)'),
   ...grants('DIRETORIA', 'approvals-board', ['approve'], '45 (6.4, passo 5); Q-C4-1'),
+  // 1.1-C4 parte 3 (47; 6.5 PC1 "o gestor atribui; quando não puder, o RH atribui"; P3-Q3 o RH aprova). Quem vê todas:
+  // [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] RH, DP e ADMIN, como o registro de gestores (P-127).
+  ...grants('GESTOR', 'manager-delegations', ['create'], '47 (6.5 PC1)'),
+  ...grants('GESTOR_AREA', 'manager-delegations', ['create'], '47 (6.5 PC1): o gestor registrado de outro grupo'),
+  ...grants('RH', 'manager-delegations', ['view', 'edit', 'export'], '47 (6.5 PC1); P3-Q3'),
+  ...grants('DP', 'manager-delegations', ['view', 'export'], 'P-127 (assunção)'),
+  ...grants('ADMIN', 'manager-delegations', ['view'], 'P-127 (assunção)'),
   // 1.1-F8 (02): cargos e salários — P-131 (assunção): o RH mantém, o DP vê e exporta, o Gestor de área vê (S7/S8).
   ...grants('RH', 'job-titles', ['view', 'edit', 'export'], 'P-131 (assunção)'),
   ...grants('DP', 'job-titles', ['view', 'export'], 'P-131 (assunção)'),

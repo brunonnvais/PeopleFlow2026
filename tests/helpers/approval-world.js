@@ -14,6 +14,9 @@ import { sequentialIds, testCostCenters, testRegimeTags } from './synthetic.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
 import { createMemoryOutbox } from '../../src/server/adapters/memory/memory-account-stores.js';
 import { createUserAdminService, userAdminExecutor } from '../../src/server/core/users/user-admin-service.js';
+import { createManagerDelegationService, managerDelegationExecutor } from '../../src/server/core/approvals/manager-delegation-service.js';
+import { createMemoryManagerDelegationStore } from '../../src/server/adapters/memory/memory-manager-delegation-store.js';
+import { collaboratorRequestHasSalary } from '../../src/server/core/collaborators/salary-access.js';
 
 const loginOfKey = Object.fromEntries(Object.entries(USERS).map(([key, user]) => [user.id, `${key}.ficticio`]));
 
@@ -30,6 +33,8 @@ export async function createApprovalWorld({
   const approvalStore = world.track(createMemoryApprovalStore());
   const managerStore = world.track(createMemoryCostCenterManagerStore());
   const collaboratorStore = world.track(createMemoryCollaboratorStore());
+  const delegationStore = world.track(createMemoryManagerDelegationStore()); // 1.1-C4 parte 3
+  let delegations = null;
   const users = {
     loginOf: async (userId) => loginOfKey[userId] ?? null,
     isActive: async (userId) => (await world.store.getUser(userId))?.active === true,
@@ -45,6 +50,8 @@ export async function createApprovalWorld({
     newId: sequentialIds('pedido'),
     ...(approvalClock ? { clock: approvalClock } : {}),
     ...(deadlineDays ? { deadlineDays } : {}),
+    delegations: { activeFor: (managerUserId, at) => delegations.activeFor(managerUserId, at) },
+    salaryInvolved: collaboratorRequestHasSalary,
   });
   const gate = createApprovalQueueGate({ approvals });
   const deps = { authorizer: world.authorizer, gate, audit: world.audit, transaction: world.transaction };
@@ -69,6 +76,17 @@ export async function createApprovalWorld({
   approvals.registerExecutor('collaborators', collaboratorExecutor(collaborators));
   approvals.registerExecutor('access-profiles', accessAdminExecutor(access));
   approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(managers));
+  // 1.1-C4 parte 3 (47): procurações de gestor, com o mesmo relógio da fila
+  delegations = createManagerDelegationService({
+    ...deps,
+    store: delegationStore,
+    managers: managerStore,
+    users,
+    newId: sequentialIds('procuracao'),
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+    ...(approvalClock ? { clock: approvalClock } : {}),
+  });
+  approvals.registerExecutor('manager-delegations', managerDelegationExecutor(delegations));
   // b5: usuários (credenciais em memória, caixa de saída como envio de e-mail).
   const credentials = world.track(createMemoryCredentialStore({ accessStore: world.store, clock: now }));
   const outbox = world.track(createMemoryOutbox({ clock: now }));
@@ -95,6 +113,8 @@ export async function createApprovalWorld({
     collaborators,
     access,
     managers,
+    delegations,
+    delegationStore,
     gate,
     users,
     as,

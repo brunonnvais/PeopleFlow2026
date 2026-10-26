@@ -24,6 +24,7 @@ import { companiesPage } from './pages/companies.js';
 import { parametersPage } from './pages/parameters.js';
 import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, holidayBridgePage } from './pages/holiday-bridge.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
+import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
 import {
   hrMappingSpreadsheetPage,
   hrRecordDetailPage,
@@ -90,6 +91,10 @@ const pages = {
   holidayBridgeDetail: (route) => holidayBridgeDetailPage(route.params.id),
   holidayBridgeForm: (route, context) => holidayBridgeFormPage(route.params.id, context),
   approvalsBridge: (_route, context) => bridgeFormsPage(context),
+  // 1.1-C4 parte 3 (47): procurações de gestor
+  delegations: (_route, context) => delegationsPage(context),
+  delegationNew: (_route, context) => delegationNewPage(context),
+  delegationDetail: (route, context) => delegationDetailPage(route.params.id, context),
   costCenters: (_route, context) => costCentersPage(context),
   costCenterSync: (_route, context) => costCenterSyncPage(context),
   hrRegisters: (_route, context) => hrRegistersPage(context),

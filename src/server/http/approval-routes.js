@@ -183,6 +183,7 @@ export function createApprovalRoutes({
       canDecide,
       isRequester,
       waiting = [],
+      notices = [],
       currentStep = -1,
       deadline = null,
       canAsk = false,
@@ -223,6 +224,7 @@ export function createApprovalRoutes({
       podeDecidir: canDecide,
       souSolicitante: isRequester,
       aguarda: waiting.length > 0 ? waiting.join(' ') : null, // P-132: ex.: "Aguarda decisão de quem pode ver salário."
+      avisos: notices, // 1.1-C4 parte 3: procuração (etapa com salário que vai ao RH; o gestor vê quem decide no lugar dele)
       modulo: request.module,
       // Registro alterado (ou criado, depois de aprovado): a tela leva a ele (ex.: o colaborador ou o grupo).
       registro: request.result?.entityId ?? request.entityId ?? null,

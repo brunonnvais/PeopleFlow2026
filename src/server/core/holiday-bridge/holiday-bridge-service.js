@@ -80,6 +80,8 @@ export function createHolidayBridgeService({
   collaboratorOfUser,
   pendingFor,
   pendingCampaigns = async () => [], // E-Q5: campanhas ainda em aprovação (pedidos pendentes do módulo)
+  // 1.1-C4 parte 3 (P3-Q2): procuração vigente do gestor num momento — o formulário passa ao procurador
+  delegations = { activeFor: async () => null },
   authorizer,
   gate,
   audit,
@@ -278,11 +280,26 @@ export function createHolidayBridgeService({
     return { forms, outside: wholeGroup ? 0 : unplaced.length };
   }
 
-  /** Quem preenche: o gestor dono; o formulário "sem gestor", quem abre campanhas (o RH, E-Q2). */
-  async function canFill(identity, form) {
+  /**
+   * Procuração vigente do dono do formulário no momento `at` (1.1-C4 parte 3), se o procurador estiver ativo. Procurador
+   * inativo: o formulário fica com o gestor (ninguém mais poderia enviá-lo) [ASSUNÇÃO FUNCIONAL TEMPORÁRIA].
+   */
+  async function delegationOf(form, at = clock()) {
+    if (!form.ownerUserId) return null;
+    const delegation = await delegations.activeFor(form.ownerUserId, at);
+    return delegation && (await users.isActive(delegation.delegateUserId)) ? delegation : null;
+  }
+
+  /** Quem preenche: o gestor dono (ou o procurador, no período); o formulário "sem gestor", quem abre campanhas (o RH, E-Q2). */
+  async function canFill(identity, form, at = clock()) {
     // revisão: o registro de gestores é quem dá o formulário (como a etapa do gestor na Central); o gestor registrado preenche
     // mesmo sem o grupo GESTOR (ex.: Gestor de área) — senão o formulário ficaria parado e a campanha sem resumo
-    if (form.ownerUserId) return form.ownerUserId === identity.userId;
+    if (form.ownerUserId) {
+      // P3-Q1/P3-Q2: na procuração, só o procurador preenche e envia (sem permissão a mais: a procuração aprovada é a autorização)
+      const delegation = await delegationOf(form, at);
+      return (delegation?.delegateUserId ?? form.ownerUserId) === identity.userId;
+    }
+
     return authorizer.can(identity, CAMPAIGN_MODULE, 'create');
   }
 
@@ -431,25 +448,30 @@ export function createHolidayBridgeService({
       };
     },
 
-    /** Formulários desta pessoa (gestor dono; o RH também vê os "sem gestor"), para a aba da Central. */
+    /**
+     * Formulários desta pessoa (gestor dono; o RH também vê os "sem gestor"), para a aba da Central. 1.1-C4 parte 3: o
+     * procurador vê os do gestor (e preenche); o gestor continua vendo os dele no período, sem preencher (`fill`).
+     */
     async myForms(identity) {
       if (!identity?.userId) throw new AccessDeniedError();
       const result = [];
       for (const form of await store.listForms()) {
-        if (!(await canFill(identity, form))) continue;
+        const fill = await canFill(identity, form);
+        if (!fill && form.ownerUserId !== identity.userId) continue;
         const campaign = await store.getCampaign(form.campaignId);
-        result.push({ form, campaign, ...(await progressOf(form, campaign)) });
+        result.push({ form, campaign, fill, delegation: await delegationOf(form), ...(await progressOf(form, campaign)) });
       }
 
       return result;
     },
 
-    /** Um formulário: quem preenche ou quem vê a emenda. Com as respostas da última devolução, para corrigir. */
+    /** Um formulário: quem preenche, o gestor dono ou quem vê a emenda. Com as respostas da última devolução, para corrigir. */
     async getForm(identity, id) {
       if (!identity?.userId) throw new AccessDeniedError();
       const form = await requireForm(id);
       const fill = await canFill(identity, form);
-      if (!fill && !(await authorizer.can(identity, CAMPAIGN_MODULE, 'view'))) throw new NotFoundError();
+      const owner = form.ownerUserId !== null && form.ownerUserId === identity.userId;
+      if (!fill && !owner && !(await authorizer.can(identity, CAMPAIGN_MODULE, 'view'))) throw new NotFoundError();
       const campaign = await store.getCampaign(form.campaignId);
       const progress = await progressOf(form, campaign);
       const pendingAnswers = progress.requestId ? ((await pendingFor(formLock(form.id)))?.after?.answers ?? null) : null;
@@ -458,6 +480,7 @@ export function createHolidayBridgeService({
         campaign,
         ...progress,
         pendingAnswers,
+        delegation: await delegationOf(form), // 1.1-C4 parte 3: "procuração para X até dd/mm"
         canSubmit: fill && (progress.state === 'a-preencher' || progress.state === 'devolvido'),
       };
     },
@@ -466,10 +489,12 @@ export function createHolidayBridgeService({
      * Envio do formulário (passos 3 a 5): todos com Sim ou Não; a verificação dos totais bloqueia se não fechar. Vira pedido
      * RH → Diretoria (o envio é a etapa do gestor, 9.1); aprovado, grava as respostas (dias emendados de quem tem Sim).
      */
-    async submit(identity, id, { answers, expectedVersion }, correlationId, { approval } = {}) {
+    async submit(identity, id, { answers, expectedVersion }, correlationId, { approval, submittedAt = null } = {}) {
       if (!identity?.userId) throw new AccessDeniedError();
       const form = await requireForm(id);
-      if (!(await canFill(identity, form))) throw new AccessDeniedError('Só quem recebeu o formulário pode preenchê-lo.');
+      // 1.1-C4 parte 3: na aprovação, vale quem podia preencher no momento do envio (a procuração pode ter acabado depois)
+      const at = approval && submittedAt ? new Date(submittedAt) : clock();
+      if (!(await canFill(identity, form, at))) throw new AccessDeniedError('Só quem recebeu o formulário pode preenchê-lo.');
       if (form.status === FORM_STATUS.approved) throw new ValidationError('already-approved', 'Este formulário já foi aprovado.');
       if (form.version !== expectedVersion) {
         throw new ValidationError('stale-form', 'O formulário mudou desde que você abriu. Recarregue e envie de novo.', {
@@ -584,5 +609,5 @@ export const holidayBridgeExecutor = (service) => (request, approval) => {
 export const holidayBridgeFormExecutor = (service) => (request, approval) => {
   const identity = { userId: request.requestedBy, login: request.requestedByLogin };
   const { id, answers, expectedVersion } = request.replay.args;
-  return service.submit(identity, id, { answers, expectedVersion }, request.correlationId, { approval });
+  return service.submit(identity, id, { answers, expectedVersion }, request.correlationId, { approval, submittedAt: request.requestedAt });
 };

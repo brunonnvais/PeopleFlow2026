@@ -32,6 +32,8 @@ const DP_MATRIX_WITHOUT_EXPORT = [
   ['effect-types', 'export'],
   ['cost-center-managers', 'view'], // 1.1-C (P-127)
   ['cost-center-managers', 'export'], // QA da C
+  ['manager-delegations', 'view'], // 1.1-C4 parte 3 (P-127, assunção)
+  ['manager-delegations', 'export'],
   ['org-chart', 'view'], // 1.1-D (G10)
   ['job-titles', 'view'], // 1.1-F8 (P-131)
   ['job-titles', 'export'],
@@ -87,7 +89,7 @@ test('F35-TC-042 novo perfil: todos os erros de uma vez; nome único sem maiúsc
     assert.equal(created.status, 201);
     const body = await created.json();
     assert.deepEqual([body.codigo, body.ativo, body.oficial, body.podeInativar], ['AUDITORIA', true, false, true]);
-    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 64); // 1.1-C4.2: + aprovações (Diretoria), emenda (ver, criar, exportar), formulário da emenda (editar); // 1.1-A10: DE → PARA (ver, editar, exportar); 1.1-A9: pendências (ver, exportar); // 1.1-A1: + desligamento, minha equipe, aprovações (DP); 1.1-S1 (T-16): + salário da minha equipe
+    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 68); // 1.1-C4 parte 3: + procurações (ver, criar, editar, exportar); 1.1-C4.2: + aprovações (Diretoria), emenda (ver, criar, exportar), formulário da emenda (editar); // 1.1-A10: DE → PARA (ver, editar, exportar); 1.1-A9: pendências (ver, exportar); // 1.1-A1: + desligamento, minha equipe, aprovações (DP); 1.1-S1 (T-16): + salário da minha equipe
     assert.ok(body.matriz.flatMap((entry) => entry.acoes).every((item) => item.concedida === false));
     const notes = Object.fromEntries(body.matriz.filter((entry) => entry.sensivel).map((entry) => [entry.modulo, entry.avisoSensivel]));
     assert.match(notes['collaborator-cpf'], /CPF completo.*\(P-83\)/);

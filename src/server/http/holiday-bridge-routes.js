@@ -209,12 +209,14 @@ export function createHolidayBridgeRoutes({ holidayBridgeService, logger = { inf
       .end(`${CSV_BOM}${lines.join('\r\n')}\r\n`);
   }
 
-  const formSummary = ({ form, campaign, ...progress }) => ({
+  const formSummary = ({ form, campaign, delegation = null, fill: _fill, ...progress }) => ({
     id: form.id,
     feriado: campaign.holiday.name,
     dataEmenda: dateWithDay(campaign.bridgeDate),
     prazo: formatIsoDate(campaign.deadline),
     gestor: form.ownerLogin ?? 'Sem gestor (RH preenche)',
+    // 1.1-C4 parte 3: no período da procuração, quem preenche é o procurador
+    procuracao: delegation ? { procurador: delegation.delegateLogin, ate: formatIsoDate(delegation.endDate) } : null,
     pessoas: form.rows.length,
     ...progressBody(progress),
   });
@@ -222,10 +224,14 @@ export function createHolidayBridgeRoutes({ holidayBridgeService, logger = { inf
   async function myForms(_request, response, identity) {
     const items = await service.myForms(identity);
     const order = { devolvido: 0, 'a-preencher': 1, 'em-aprovacao': 2, aprovado: 3 };
-    const itens = items.map(formSummary).sort((a, b) => order[a.situacao] - order[b.situacao]);
+    const itens = items
+      .map((item) => ({ ...formSummary(item), possoPreencher: item.fill }))
+      .sort((a, b) => order[a.situacao] - order[b.situacao]);
     sendJson(response, 200, {
       itens,
-      paraPreencher: itens.filter((item) => item.situacao === 'a-preencher' || item.situacao === 'devolvido').length,
+      // o gestor com procuração vê os dele, mas quem preenche é o procurador (não conta para ele)
+      paraPreencher: itens.filter((item) => item.possoPreencher && (item.situacao === 'a-preencher' || item.situacao === 'devolvido'))
+        .length,
     });
   }
 

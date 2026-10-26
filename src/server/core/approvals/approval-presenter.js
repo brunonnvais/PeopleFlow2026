@@ -227,6 +227,19 @@ export function presentChanges(request, viewer = {}) {
     ];
   }
 
+  // 1.1-C4 parte 3 (47): procuração de gestor (retratos já legíveis: logins e datas)
+  if (request.module === 'manager-delegations') {
+    return [
+      ['manager', 'Gestor'],
+      ['delegate', 'Procurador'],
+      ['start', 'Início'],
+      ['end', 'Fim'],
+      ['status', 'Situação'],
+    ]
+      .filter(([field]) => before === null || before[field] !== after?.[field] || field === 'manager' || field === 'delegate')
+      .map(([field, label]) => ({ campo: label, antes: before === null ? null : text(before[field]), depois: text(after?.[field]) }));
+  }
+
   if (request.module === 'parameters') {
     const changes = [];
     if ((before?.value ?? null) !== (after?.value ?? null))
@@ -258,12 +271,15 @@ function stepState(request, step, position, current) {
   return 'aguardando';
 }
 
+/** 1.1-C4 parte 3: a etapa decidida pelo procurador (ou pela área, por causa da procuração) mostra o rótulo de então. */
+const stepLabel = (step) => step.decidedAs?.label ?? step.label;
+
 /** Etapas no contrato da API: quem aprova, a situação e a decisão (1.1-C4.1: em sequência; "vista" com quem e quando). */
 export const presentSteps = (request, current = request.steps.findIndex((step) => step.decision === null)) =>
   request.steps.map((step, position) => {
     const state = stepState(request, step, position, current);
     return {
-      aprovador: step.label,
+      aprovador: stepLabel(step),
       situacao: state,
       decisao: STEP_STATES[state],
       por: step.decidedByLogin ?? null,
@@ -289,7 +305,7 @@ export const presentQuestions = (request, answerable = []) =>
 /** 1.1-C4.1: decisões do pedido em ordem (inclui a volta de etapa, que desfaz aprovações e não fica nas etapas). */
 export const presentEvents = (request) =>
   (request.events ?? []).map((event) => {
-    const step = (index) => request.steps[index]?.label ?? 'etapa';
+    const step = (index) => (request.steps[index] ? stepLabel(request.steps[index]) : 'etapa');
     const what = {
       approve: `Aprovou (${step(event.step)})`,
       reject: `Reprovou e encerrou (${step(event.step)})`,
@@ -303,7 +319,7 @@ export const presentEvents = (request) =>
 export const stepsSummary = (request) => {
   const current = request.steps.findIndex((step) => step.decision === null);
   return request.steps
-    .map((step, position) => `${step.label}: ${STEP_STATES[stepState(request, step, position, current)].toLowerCase()}`)
+    .map((step, position) => `${stepLabel(step)}: ${STEP_STATES[stepState(request, step, position, current)].toLowerCase()}`)
     .join(' · ');
 };
 

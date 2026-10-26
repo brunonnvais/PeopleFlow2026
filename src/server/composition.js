@@ -18,7 +18,10 @@ import { DIRECT_GATE_ENVIRONMENTS } from './core/audit/change-gate.js';
 import { collaboratorExecutor, createCollaboratorService } from './core/collaborators/collaborator-service.js';
 import { collaboratorKey } from './core/collaborators/collaborator.js';
 import { createCollaboratorHistoryService } from './core/collaborators/collaborator-history.js';
-import { createSalaryAccess } from './core/collaborators/salary-access.js';
+import { collaboratorRequestHasSalary, createSalaryAccess } from './core/collaborators/salary-access.js';
+import { createManagerDelegationService, managerDelegationExecutor } from './core/approvals/manager-delegation-service.js';
+import { createPrismaManagerDelegationStore } from './adapters/prisma/prisma-manager-delegation-store.js';
+import { createManagerDelegationRoutes } from './http/manager-delegation-routes.js';
 import { accessAdminExecutor, createAccessAdminService } from './core/access/access-admin-service.js';
 import { createProfileListService } from './core/access/profile-list.js';
 import { createProfileHistoryService } from './core/access/profile-history.js';
@@ -130,6 +133,9 @@ export function composeApp({ prisma, logger, config }) {
     transaction: context.transaction,
     // 1.1-C4.1 (X-3): prazo da etapa, do parâmetro (o serviço de parâmetros é montado abaixo; só é lido a cada pedido)
     deadlineDays: async () => (await parameterService.effective(CENTRAL_DEADLINE_DAYS)).value,
+    // 1.1-C4 parte 3 (47; P3-Q1): a etapa do gestor com procuração vigente vai ao procurador (o serviço é montado abaixo)
+    delegations: { activeFor: (managerUserId, at) => delegationService.activeFor(managerUserId, at) },
+    salaryInvolved: collaboratorRequestHasSalary, // P3-Q5: cadastro de colaborador com salário
   });
   const gate = createApprovalQueueGate({ approvals });
   // b7 (D56): registro LGPD (base legal confirmada pelo encarregado, retenção provisória P-104) e trilha de acesso a dado
@@ -221,6 +227,18 @@ export function composeApp({ prisma, logger, config }) {
     audit,
     transaction: context.transaction,
   });
+  // 1.1-C4 parte 3 (47; 6.5 PC1; P3-Q3): procuração de gestor — pedida pelo gestor (para si) ou pelo RH; o RH aprova.
+  const delegationService = createManagerDelegationService({
+    store: createPrismaManagerDelegationStore(context),
+    managers: costCenterManagerStore,
+    users,
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+  });
+  approvals.registerExecutor('manager-delegations', managerDelegationExecutor(delegationService));
   approvals.registerExecutor('access-profiles', accessAdminExecutor(adminService));
   approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(costCenterManagers));
   if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
@@ -386,6 +404,7 @@ export function composeApp({ prisma, logger, config }) {
     collaboratorOfUser: async (userId) => (await accessStore.getUser(userId))?.collaboratorId ?? null,
     pendingFor: (lockKey) => approvals.pendingFor(lockKey),
     pendingCampaigns: () => approvals.pendingOfModule('holiday-bridge'), // E-Q5
+    delegations: delegationService, // 1.1-C4 parte 3 (P3-Q2): o formulário do gestor passa ao procurador no período
     authorizer,
     gate,
     audit,
@@ -496,6 +515,7 @@ export function composeApp({ prisma, logger, config }) {
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createOrgChartRoutes({ orgChartService, logger }),
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
+      createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4.1 (F36): tela de parametrização (o prazo da Central e o corte do organograma), pela fila
       createParameterRoutes({
         parameterService,

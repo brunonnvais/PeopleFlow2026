@@ -320,3 +320,21 @@ model HolidayBridgeForm {
   @@index([ownerUserId])
   @@map("holiday_bridge_forms")
 }
+
+/// 1.1-C4 parte 3 (47; 6.5 PC1; 6.9 A5): procuração temporária de gestor. Datas inclusivas (AAAA-MM-DD, São Paulo); a situação
+/// (vigente, futura, encerrada) sai das datas. cancelled: procuração futura encerrada antes de começar. data: logins de
+/// gestor, procurador e de quem pediu, encerramento antecipado e o pedido aprovado (rastreio).
+model ManagerDelegation {
+  id             String  @id @db.VarChar(36)
+  managerUserId  String  @map("manager_user_id") @db.VarChar(36)
+  delegateUserId String  @map("delegate_user_id") @db.VarChar(36)
+  startDate      String  @map("start_date") @db.Char(10)
+  endDate        String  @map("end_date") @db.Char(10)
+  cancelled      Boolean
+  data           Json
+  version        Int
+
+  @@index([managerUserId])
+  @@index([delegateUserId])
+  @@map("manager_delegations")
+}

@@ -113,6 +113,8 @@ export default async function globalSetup() {
     // b4: também as cargas fictícias do npm run import:exemplos (FIC-X-…) e as prévias/cargas dos testes.
     await prisma.$executeRawUnsafe("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%' OR `registration` LIKE 'FIC-X-%'");
     await prisma.$executeRawUnsafe('DELETE FROM `import_executions`');
+    // 1.1-C4 parte 3: procurações de execuções anteriores (os usuários do teste são recriados a cada execução)
+    await prisma.$executeRawUnsafe('DELETE FROM `manager_delegations`');
     // b7: o registro LGPD recomeça vazio (base legal não confirmada) a cada execução.
     await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` LIKE 'lgpd.%'");
     // 1.1-D: o nível de corte do organograma volta ao valor inicial (4) a cada execução.

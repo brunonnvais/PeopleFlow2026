@@ -78,6 +78,15 @@ export const ROUTES = Object.freeze([
   { path: '/emenda/nova', title: 'Nova campanha da emenda', page: 'holidayBridgeNew', section: '/emenda' },
   { pattern: new RegExp(`^/emenda/formularios/${ID}$`), title: 'Formulário da emenda', page: 'holidayBridgeForm', section: '/aprovacoes' },
   { pattern: new RegExp(`^/emenda/${ID}$`), title: 'Campanha da emenda', page: 'holidayBridgeDetail', section: '/emenda' },
+  // 1.1-C4 parte 3 (47): procurações de gestor ("nova" antes do id). O procurador sem permissão chega pela Central.
+  {
+    path: '/procuracoes',
+    title: 'Procurações',
+    page: 'delegations',
+    permission: 'manager-delegations:view|manager-delegations:create|manager-delegations:edit',
+  },
+  { path: '/procuracoes/nova', title: 'Nova procuração', page: 'delegationNew', section: '/procuracoes' },
+  { pattern: new RegExp(`^/procuracoes/${ID}$`), title: 'Procuração', page: 'delegationDetail', section: '/procuracoes' },
   // 1.1-C4.1 (F36): parametrização (o prazo da Central e o corte do organograma), pela fila.
   { path: '/parametros', title: 'Parâmetros', page: 'parameters', permission: 'parameters:view' },
   // 1.1-B (36): cadastros do RH em lista. O servidor decide quem vê e quem pede alteração (P-125). "novo" vem antes do id.

@@ -416,6 +416,14 @@ export function holidayBridgeFormPage(id, { navigate }) {
         ],
       ]),
       ...(data.motivoDevolucao ? [el('p', { class: 'pf-d10', role: 'note' }, [`Devolvido: ${data.motivoDevolucao}`])] : []),
+      // 1.1-C4 parte 3: no período da procuração, quem preenche e envia é o procurador
+      ...(data.procuracao
+        ? [
+            el('p', { class: 'pf-note', role: 'note' }, [
+              `Procuração de ${data.gestor} para ${data.procuracao.procurador} até ${data.procuracao.ate}: quem preenche e envia é o procurador.`,
+            ]),
+          ]
+        : []),
       ...(data.aprovacao
         ? [
             el('p', {}, [

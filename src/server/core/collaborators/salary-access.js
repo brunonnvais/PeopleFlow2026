@@ -33,6 +33,16 @@ export function createSalaryAccess({ authorizer, teamCostCenters = async () => [
 }
 
 /**
+ * 1.1-C4 parte 3 (P3-Q5): pedido de colaborador que mostra salário (cadastro com salário ou salário alterado — o pedido só
+ * mostra o que muda) — a etapa do gestor "envolve salário" e o procurador só a decide com "Salário × ver".
+ */
+export const collaboratorRequestHasSalary = (request) => {
+  if (request.module !== 'collaborators') return false;
+  const salaryOf = (snapshot) => snapshot?.salary ?? null;
+  return request.operation === 'create' ? salaryOf(request.after) !== null : salaryOf(request.before) !== salaryOf(request.after);
+};
+
+/**
  * T-16: etapa de salário decidida pelo gestor do centro de custo do colaborador (alcance equipe, ou total). Sem gestor
  * utilizável, a etapa de reserva exige o alcance total. Base dos 3 fluxos de mudança de salário (D1, depois do aceite):
  * nenhuma tela usa ainda.

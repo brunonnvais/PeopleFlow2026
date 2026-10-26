@@ -22,6 +22,7 @@ export async function deleteE2ECollaborators() {
     // b1: pedidos dos testes (a fila é do banco de TESTE; o histórico de auditoria continua).
     await connection.query('DELETE FROM `approval_requests`');
     await connection.query('DELETE FROM `cost_center_managers`');
+    await connection.query('DELETE FROM `manager_delegations`'); // 1.1-C4 parte 3: procurações dos testes
   } finally {
     await connection.end();
   }

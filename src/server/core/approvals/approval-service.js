@@ -14,10 +14,13 @@
 // 1.1-C4.1 (9.1; D40 provisório: esta fila é o adaptador da Central): etapas em SEQUÊNCIA (só a etapa atual é decidida);
 // questionar (pergunta em texto a qualquer usuário ativo, sem tirar da fila); revisar (devolve ao solicitante: encerra e
 // libera o registro); reprovar encerrando ou voltando a uma etapa anterior (aprovações desfeitas); "visto"; prazo da etapa.
+// 1.1-C4 parte 3 (47; 6.9 A5; P3-Q1): a etapa do gestor de quem tem procuração vigente HOJE é decidida pelo procurador —
+// conferido na hora (vale para os pedidos já abertos e acaba sozinho no fim do período). A etapa gravada continua do gestor.
 import { randomUUID } from 'node:crypto';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, PendingChangeExistsError, ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey, normalizeText } from '../shared/values.js';
 import { dueDate, isOverdue } from './business-days.js';
+import { SALARY_PERMISSION, SALARY_WAITING } from '../job-titles/job-title-definitions.js';
 
 /** Permissão que decide cada tipo de etapa (o gestor decide pelo registro de gestores, sem permissão). */
 export const STEP_PERMISSIONS = Object.freeze({
@@ -51,6 +54,9 @@ export const MAX_QUESTION_LENGTH = 1000;
 export const MAX_QUESTIONS = 20;
 /** Índice da etapa atual (a primeira ainda sem decisão), ou -1. */
 export const currentStepIndex = (request) => request.steps.findIndex((step) => step.decision === null);
+/** P3-Q5 (Bruno, 26/10; regra da F8b): etapa com salário e procurador sem "Salário × ver" → o RH decide. */
+export const DELEGATE_SALARY_NOTICE = 'Esta etapa envolve salário e o procurador não tem permissão para ver salário; o RH decide.';
+const ddmm = (ymd) => ymd.split('-').reverse().slice(0, 2).join('/');
 
 /**
  * @param {{
@@ -71,6 +77,10 @@ export function createApprovalService({
   clock = () => new Date(),
   newId = randomUUID,
   deadlineDays = async () => null, // 1.1-C4.1 (X-3): prazo da etapa em dias úteis (parâmetro); null = sem prazo
+  // 1.1-C4 parte 3: procuração vigente do gestor num momento ({ id, delegateUserId, delegateLogin, endDate } ou null)
+  delegations = { activeFor: async () => null },
+  // P3-Q5: o pedido tem salário (além da etapa com a permissão a mais)? Ex.: cadastro de colaborador com salário.
+  salaryInvolved = () => false,
 }) {
   /** Executores por módulo: reexecutam o caso de uso aprovado. Registrados na composição (evita dependência circular). */
   const executors = new Map();
@@ -93,6 +103,7 @@ export function createApprovalService({
         approverUserId: found.userId,
         approverLogin: await users.loginOf(found.userId),
         label: `Gestor do centro de custo ${text}`,
+        fallback, // 1.1-C4 parte 3: a área de reserva, se o procurador for quem gerou ou estiver inativo
         // 1.1-S1 (T-16): etapa de salário do gestor — exige o alcance de equipe (ou o total).
         ...(requires ? { requires: { ...requires } } : {}),
       };
@@ -141,6 +152,72 @@ export function createApprovalService({
     if (steps.length === 0) steps.push({ kind: 'hr', label: STEP_LABELS.hr, ...UNDECIDED });
 
     return steps;
+  }
+
+  /**
+   * 1.1-C4 parte 3: a etapa como vale AGORA. Etapa do gestor (sem decisão) com procuração vigente hoje → quem decide é o
+   * procurador (P3-Q1). Etapa com salário e procurador sem "Salário × ver" → o RH (P3-Q5, regra da F8b). Procurador = quem
+   * gerou (D51) ou inativo → a área de reserva da etapa, como "o gestor é quem gerou"/"gestor inativo" [ASSUNÇÃO FUNCIONAL
+   * TEMPORÁRIA]. `delegation` diz de quem é a procuração (o gestor continua vendo o pedido, sem decidir).
+   */
+  async function effectiveStep(request, step, memo) {
+    if (step.kind !== 'manager' || step.decision !== null) return step;
+    if (!memo.has(step.approverUserId)) memo.set(step.approverUserId, await delegations.activeFor(step.approverUserId, clock()));
+    const delegation = memo.get(step.approverUserId);
+    if (!delegation) return step;
+    const label = `${step.label} — procuração para ${delegation.delegateLogin} até ${ddmm(delegation.endDate)}`;
+    const via = {
+      managerUserId: step.approverUserId,
+      managerLogin: step.approverLogin,
+      delegationId: delegation.id,
+      delegateLogin: delegation.delegateLogin,
+    };
+    const salary = Boolean(step.requires) || salaryInvolved(request);
+    // o procurador não é gestor do centro de custo: o alcance de equipe não vale para ele, só o total (P3-Q5)
+    const salaryRequirement = salary ? { requires: { ...SALARY_PERMISSION, waiting: SALARY_WAITING } } : {};
+    const withoutApprover = ({ approverUserId: _id, approverLogin: _login, requires: _requires, ...rest }) => rest;
+    const toArea = (kind, why, notice = null) => {
+      return {
+        ...withoutApprover(step),
+        kind,
+        label: `${STEP_LABELS[kind] ?? kind} (${label}: ${why})`,
+        delegation: { ...via, ...(notice ? { notice } : {}) },
+        ...salaryRequirement,
+      };
+    };
+    if (delegation.delegateUserId === request.requestedBy) return toArea(step.fallback ?? 'hr', 'o procurador é quem gerou');
+    if (!(await users.isActive(delegation.delegateUserId))) return toArea(step.fallback ?? 'hr', 'procurador inativo');
+    if (salary && !(await authorizer.can({ userId: delegation.delegateUserId }, SALARY_PERMISSION.module, SALARY_PERMISSION.action))) {
+      return toArea('hr', 'envolve salário', DELEGATE_SALARY_NOTICE);
+    }
+
+    return {
+      ...step,
+      approverUserId: delegation.delegateUserId,
+      approverLogin: delegation.delegateLogin,
+      label,
+      delegation: via,
+      ...salaryRequirement,
+    };
+  }
+
+  /** O pedido com as etapas como valem agora — para conferir e mostrar, nunca para gravar. `memo`: uma consulta por gestor. */
+  async function viewOf(request, memo = new Map()) {
+    const steps = [];
+    for (const step of request.steps) steps.push(await effectiveStep(request, step, memo));
+    return { ...request, steps };
+  }
+
+  /** Avisos da etapa atual: o salário que vai ao RH (P3-Q5) e, para o gestor, que quem decide agora é o procurador. */
+  function noticesOf(identity, view) {
+    const step = view.status === 'pending' ? view.steps[currentStepIndex(view)] : null;
+    if (!step?.delegation) return [];
+    const notices = step.delegation.notice ? [step.delegation.notice] : [];
+    if (step.delegation.managerUserId === identity.userId) {
+      notices.push(`Você está com procuração para ${step.delegation.delegateLogin}: durante o período, não é você quem decide esta etapa.`);
+    }
+
+    return notices;
   }
 
   /** Tem a permissão do tipo de etapa (sem contar a permissão a mais)? Basta para VER o pedido. */
@@ -262,6 +339,8 @@ export function createApprovalService({
     if (request.requestedBy === identity.userId) return true;
     if (request.steps.some((step) => step.decidedBy === identity.userId)) return true;
     if ((request.questions ?? []).some((question) => question.toUserId === identity.userId)) return true; // 1.1-C4.1
+    // 1.1-C4 parte 3: o gestor que deu procuração continua vendo os pedidos da etapa dele (não decide)
+    if (request.steps.some((step) => step.delegation?.managerUserId === identity.userId)) return true;
     for (const step of request.steps) {
       // P-132: quem é da etapa sem a permissão a mais VÊ o pedido (com o aviso), mas não decide.
       if (await isEligible(identity, step)) {
@@ -280,11 +359,15 @@ export function createApprovalService({
     return value;
   }
 
-  /** Pedido pendente, que esta identidade vê, na versão aberta por ela (D51: quem gerou não age, salvo responder). */
+  /**
+   * Pedido pendente, que esta identidade vê, na versão aberta por ela (D51: quem gerou não age, salvo responder).
+   * Devolve o gravado (`request`, para gravar) e como vale agora (`view`, para conferir — procuração).
+   */
   async function requireForAction(identity, id, expectedVersion, { allowRequester = false } = {}) {
     if (!identity?.userId) throw new AccessDeniedError();
     const request = await requireRequest(id);
-    if (!(await canSee(identity, request))) throw new NotFoundError();
+    const view = await viewOf(request);
+    if (!(await canSee(identity, view))) throw new NotFoundError();
     if (request.status !== 'pending') throw new ValidationError('already-decided', 'Este pedido já foi decidido.');
     if (!allowRequester && request.requestedBy === identity.userId)
       throw new AccessDeniedError('Quem gerou o pedido não pode aprová-lo (D51).');
@@ -292,7 +375,7 @@ export function createApprovalService({
       throw new ValidationError('stale-request', 'O pedido mudou desde que você abriu. Recarregue e decida de novo.', { field: 'versao' });
     }
 
-    return request;
+    return { request, view };
   }
 
   /** Grava a ação no pedido e na trilha (mesma transação). */
@@ -309,7 +392,14 @@ export function createApprovalService({
     operation: request.operation,
     label: request.label,
     status: request.status,
-    steps: request.steps.map(({ kind, label, decision, decidedByLogin }) => ({ kind, label, decision, decidedByLogin })),
+    steps: request.steps.map(({ kind, label, decision, decidedByLogin, decidedAs }) => ({
+      kind,
+      label: decidedAs?.label ?? label,
+      decision,
+      decidedByLogin,
+      // 1.1-C4 parte 3 (P-7): decidida pelo procurador — de quem é a procuração
+      ...(decidedAs?.delegation ? { onBehalfOf: decidedAs.delegation.managerLogin } : {}),
+    })),
     ...(request.reason ? { reason: request.reason } : {}),
     ...((request.questions ?? []).length > 0 ? { questions: request.questions.length } : {}),
   });
@@ -387,8 +477,9 @@ export function createApprovalService({
     /** Pedidos pendentes que a identidade pode decidir ("Para eu decidir"). */
     async listForDecision(identity) {
       const result = [];
+      const memo = new Map();
       for (const stored of await store.list({ status: 'pending' })) {
-        const request = fromStored(stored);
+        const request = await viewOf(fromStored(stored), memo); // 1.1-C4 parte 3: o procurador vê as do gestor
         if ((await decidableSteps(identity, request)).length > 0) result.push(request);
       }
 
@@ -398,9 +489,13 @@ export function createApprovalService({
     /** 1.1-C4.1 (revisão): pedidos pendentes com pergunta sem resposta para esta identidade ("Perguntas para mim"). */
     async listQuestionsFor(identity) {
       if (!identity?.userId) throw new AccessDeniedError();
-      return (await store.list({ status: 'pending' }))
+      const memo = new Map();
+      const asked = (await store.list({ status: 'pending' }))
         .map(fromStored)
         .filter((request) => request.questions.some((question) => question.toUserId === identity.userId && question.answer === null));
+      const result = [];
+      for (const request of asked) result.push(await viewOf(request, memo));
+      return result;
     },
 
     /** Lê o prazo uma vez (para as listas). */
@@ -409,15 +504,19 @@ export function createApprovalService({
     /** Pedidos que a identidade gerou, em qualquer situação ("Minhas solicitações"). */
     async listMine(identity) {
       if (!identity?.userId) throw new AccessDeniedError();
-      return (await store.list({ requestedBy: identity.userId })).map(fromStored);
+      const memo = new Map();
+      const result = [];
+      for (const stored of await store.list({ requestedBy: identity.userId })) result.push(await viewOf(fromStored(stored), memo));
+      return result;
     },
 
     /** Detalhe, com o que esta identidade pode fazer. Quem não tem relação com o pedido recebe "não encontrado". */
     async get(identity, id, { markSeen = false, correlationId = null } = {}) {
       if (!identity?.userId) throw new AccessDeniedError();
       let request = await requireRequest(id);
-      if (!(await canSee(identity, request))) throw new NotFoundError();
-      const canDecide = (await decidableSteps(identity, request)).length > 0;
+      let view = await viewOf(request);
+      if (!(await canSee(identity, view))) throw new NotFoundError();
+      const canDecide = (await decidableSteps(identity, view)).length > 0;
       const index = currentStepIndex(request);
       // 1.1-C4.1 ("visto", 9.1): quem pode decidir a etapa atual abriu o pedido. Não muda a versão (quem já está com o
       // pedido aberto continua podendo decidir); a trilha registra.
@@ -440,13 +539,16 @@ export function createApprovalService({
           if (!(error instanceof ConcurrencyError)) throw error;
           request = await requireRequest(id);
         }
+
+        view = await viewOf(request);
       }
 
       return {
-        request,
+        request: view,
         canDecide,
         isRequester: request.requestedBy === identity.userId,
-        waiting: await waitingNotes(identity, request),
+        waiting: await waitingNotes(identity, view),
+        notices: noticesOf(identity, view), // 1.1-C4 parte 3
         currentStep: index,
         // etapas anteriores já aprovadas, para onde quem decide pode voltar ao reprovar (C4.1-4)
         backOptions: canDecide
@@ -467,7 +569,7 @@ export function createApprovalService({
     /** 1.1-C4.1: para quem perguntar — usuários ativos, menos quem pergunta (só para quem pode perguntar). */
     async askCandidates(identity, id) {
       if (!identity?.userId) throw new AccessDeniedError();
-      const request = await requireRequest(id);
+      const request = await viewOf(await requireRequest(id));
       if (!(await canSee(identity, request))) throw new NotFoundError();
       if ((await decidableSteps(identity, request)).length === 0) throw new AccessDeniedError();
       return (await users.listActive()).filter((user) => user.userId !== identity.userId);
@@ -481,11 +583,11 @@ export function createApprovalService({
      * tirar o item da fila. A pessoa perguntada passa a ver o pedido e responde. Não muda as etapas nem o prazo.
      */
     async ask(identity, id, { toUserId, text, expectedVersion }, correlationId) {
-      const request = await requireForAction(identity, id, expectedVersion, { allowRequester: true });
+      const { request, view } = await requireForAction(identity, id, expectedVersion, { allowRequester: true });
       if (request.requestedBy === identity.userId)
         throw new AccessDeniedError('Quem gerou o pedido não pergunta nele: outra pessoa decide (D51).');
-      if ((await decidableSteps(identity, request)).length === 0) {
-        throw new AccessDeniedError((await denialMessage(identity, request)) ?? undefined);
+      if ((await decidableSteps(identity, view)).length === 0) {
+        throw new AccessDeniedError((await denialMessage(identity, view)) ?? undefined);
       }
 
       if (request.questions.length >= MAX_QUESTIONS) {
@@ -527,7 +629,7 @@ export function createApprovalService({
 
     /** 1.1-C4.1: quem foi perguntado responde (uma vez), em texto; o pedido continua na fila. */
     async answer(identity, id, questionId, { text, expectedVersion }, correlationId) {
-      const request = await requireForAction(identity, id, expectedVersion, { allowRequester: true });
+      const { request } = await requireForAction(identity, id, expectedVersion, { allowRequester: true });
       const question = request.questions.find((item) => item.id === questionId);
       if (!question || question.toUserId !== identity.userId) throw new AccessDeniedError();
       if (question.answer !== null) throw new ValidationError('already-answered', 'Esta pergunta já foi respondida.');
@@ -551,7 +653,7 @@ export function createApprovalService({
 
     async pendingFor(lockKey) {
       const stored = await store.findPendingByLock(caseInsensitiveKey(lockKey));
-      return stored ? fromStored(stored) : null;
+      return stored ? viewOf(fromStored(stored)) : null; // 1.1-C4 parte 3: a etapa atual como vale agora (procuração)
     },
 
     /**
@@ -570,8 +672,9 @@ export function createApprovalService({
 
       // D51: quem gerou não aprova nem reprova o próprio pedido — 403, mesmo pela API, com o motivo (QA do F8b).
       if (request.requestedBy === identity.userId) throw new AccessDeniedError('Quem gerou o pedido não pode aprová-lo (D51).');
-      const mine = await decidableSteps(identity, request);
-      if (mine.length === 0) throw new AccessDeniedError((await denialMessage(identity, request)) ?? undefined);
+      const view = await viewOf(request); // 1.1-C4 parte 3: a procuração é conferida na hora de decidir (P3-Q1)
+      const mine = await decidableSteps(identity, view);
+      if (mine.length === 0) throw new AccessDeniedError((await denialMessage(identity, view)) ?? undefined);
       if (!['approve', 'reject', 'return'].includes(decision)) {
         throw new ValidationError('invalid-decision', 'Decisão inválida (aprovar, reprovar ou revisar).', { field: 'decisao' });
       }
@@ -606,13 +709,20 @@ export function createApprovalService({
 
       const now = clock().toISOString();
       const login = identity.login ?? (await users.loginOf(identity.userId));
-      const decidedSteps = new Set(mine);
-      const decided = { decidedBy: identity.userId, decidedByLogin: login, decidedAt: now };
+      const acting = view.steps[index]; // a etapa atual como vale agora (só ela é decidida)
+      const decided = {
+        decidedBy: identity.userId,
+        decidedByLogin: login,
+        decidedAt: now,
+        // 1.1-C4 parte 3 (P-7): decidida pelo procurador, ou pela área por causa da procuração — fica no pedido
+        ...(acting.delegation ? { decidedAs: { label: acting.label, delegation: acting.delegation } } : {}),
+      };
+      const undecided = ({ decidedAs: _decidedAs, ...step }) => ({ ...step, ...UNDECIDED });
       const steps = goingBack
         ? // volta à etapa escolhida: as aprovações dali em diante são desfeitas (a etapa volta a ser a atual)
-          request.steps.map((step, position) => (position >= backToStep ? { ...step, ...UNDECIDED } : step))
-        : request.steps.map((step) =>
-            decidedSteps.has(step)
+          request.steps.map((step, position) => (position >= backToStep ? undecided(step) : step))
+        : request.steps.map((step, position) =>
+            position === index
               ? { ...step, decision: decision === 'approve' ? 'approved' : decision === 'return' ? 'returned' : 'rejected', ...decided }
               : step,
           );
