@@ -304,6 +304,7 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
     'approvals-board:approve', // 1.1-C4.2 (45; Q-C4-1)
     'holiday-bridge:view',
     'holiday-bridge:export',
+    'approval-matrix:view', // 1.1-C4 parte 4 (assunção)
     'lgpd:view',
     'lgpd:approve',
     'org-chart:view',
@@ -311,6 +312,7 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
     'salary:view',
   ]); // P-93 (b1); P-103 (b7); P-124 (1.1-A); G10 (1.1-D); Q-T4 (1.1-S1)
   assert.deepEqual((await authorizer.permissionsOf(identity('gestorArea'))).sort(), [
+    'approval-matrix:view', // 1.1-C4 parte 4 (S8, assunção)
     'audit:view',
     'collaborators:view',
     'cost-center-managers:view', // P-127 (1.1-C)

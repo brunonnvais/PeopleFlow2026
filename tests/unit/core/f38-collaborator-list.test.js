@@ -259,6 +259,7 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
     'approvals-board:approve', // 1.1-C4.2 (45; Q-C4-1)
     'holiday-bridge:view',
     'holiday-bridge:export',
+    'approval-matrix:view', // 1.1-C4 parte 4 (assunção)
     'lgpd:view',
     'lgpd:approve',
     'org-chart:view', // G10 (1.1-D)

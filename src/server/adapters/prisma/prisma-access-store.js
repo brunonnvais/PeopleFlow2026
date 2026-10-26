@@ -3,7 +3,14 @@ import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
 import { isUniqueViolation } from './prisma-context.js';
 
 const toProfile = ({ id, systemKey, code, name, active, version }) => ({ id, systemKey, code, name, active, version });
-const toUser = ({ id, active, profiles }) => ({ id, active, profileIds: profiles.map((link) => link.profileId).sort() });
+// 1.1-C4 parte 4 (revisão): o vínculo com o colaborador (L8) vem junto quando existe — a emenda (o gestor na própria lista,
+// 6.4 passo 3) e o escalonamento (o nível acima, P-78) o leem daqui; o adaptador em memória já devolvia
+const toUser = ({ id, active, profiles, collaboratorId }) => ({
+  id,
+  active,
+  profileIds: profiles.map((link) => link.profileId).sort(),
+  ...(collaboratorId ? { collaboratorId } : {}),
+});
 const toGrant = ({ profileId, module, action }) => ({ profileId, module, action });
 
 /** @param {{ db: () => import('@prisma/client').PrismaClient, transaction: (work: () => Promise<any>) => Promise<any> }} context */

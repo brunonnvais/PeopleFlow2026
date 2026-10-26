@@ -321,6 +321,8 @@ export const presentEvents = (request) =>
       reject: `Reprovou e encerrou (${step(event.step)})`,
       return: `Devolveu para revisão (${step(event.step)})`,
       'back-to-step': `Reprovou e voltou para: ${step(event.toStep)}`,
+      // 1.1-C4 parte 4: escalonamento automático (prazo vencido)
+      escalate: `Escalonado por prazo vencido: de ${event.from} para ${event.to}`,
     }[event.type];
     return { oQue: what ?? event.type, por: event.byLogin ?? null, quando: formatDateTime(event.at), motivo: event.reason ?? null };
   });

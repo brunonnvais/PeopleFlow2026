@@ -22,10 +22,10 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 68 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 71 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    68, // 1.1-C4 parte 3: procurações de gestor × ver, criar, editar, exportar; 1.1-C4.2: aprovações (Diretoria) × aprovar, emenda × ver, criar, exportar, formulário da emenda × editar; DE → PARA × ver, editar, exportar — 1.1-A10; pendências × ver, exportar — 1.1-A9; salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
+    71, // 1.1-C4 parte 4: matriz de aprovadores × ver, editar, exportar; 1.1-C4 parte 3: procurações de gestor × ver, criar, editar, exportar; 1.1-C4.2: aprovações (Diretoria) × aprovar, emenda × ver, criar, exportar, formulário da emenda × editar; DE → PARA × ver, editar, exportar — 1.1-A10; pendências × ver, exportar — 1.1-A9; salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
@@ -42,6 +42,8 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
   const dp = await service(world).getProfile(admin, world.profileIds.get('DP'));
   // 1.1-A1 (T-11, Q-T1): o DP aprova o cadastro (não cria nem edita), desliga e aprova a carga (não importa).
   assert.deepEqual(marked(dp).sort(), [
+    'approval-matrix:export', // 1.1-C4 parte 4 (assunção)
+    'approval-matrix:view',
     'approvals-dp:approve',
     'audit:view',
     'collaborator-cpf:view',
@@ -113,6 +115,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'salary', action: 'view' }, // já tinha (1.1-S1, Q-T4)
       ...['view', 'create', 'export'].map((action) => ({ module: 'holiday-bridge', action })), // já tinha (1.1-C4.2, 45)
       ...['view', 'edit', 'export'].map((action) => ({ module: 'manager-delegations', action })), // já tinha (1.1-C4 parte 3, 47)
+      ...['view', 'edit', 'export'].map((action) => ({ module: 'approval-matrix', action })), // já tinha (1.1-C4 parte 4, 9.1)
       { module: 'approvals-access', action: 'approve' }, // nova
       { module: 'esocial', action: 'view' }, // nova
     ], // "parâmetros × editar" foi desmarcada → retirada
@@ -289,6 +292,7 @@ test('F35-TC-038 Q-T4 (substitui a P-87): quem administra grupos não dá "Salá
     { module: 'salary', action: 'view' }, // 1.1-S1 (Q-T4)
     ...['view', 'edit', 'export'].map((action) => ({ module: 'cost-center-mapping', action })), // 1.1-A10 (Q2)
     ...['view', 'export'].map((action) => ({ module: 'manager-delegations', action })), // 1.1-C4 parte 3
+    ...['view', 'export'].map((action) => ({ module: 'approval-matrix', action })), // 1.1-C4 parte 4
     { module: 'access-profiles', action: 'view' },
     { module: 'access-profiles', action: 'edit' },
   ];

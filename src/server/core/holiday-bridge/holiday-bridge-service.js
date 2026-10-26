@@ -15,7 +15,8 @@ const ACTIVE_COST_CENTER = 'ATIVO';
 const NO_COST_CENTER = 'Sem centro de custo';
 const INACTIVE_COST_CENTER = 'Centro de custo inativo';
 /** Etapas do formulário depois do envio do gestor (cadeia fixa até a matriz da parte 4). */
-const FORM_ROUTING = Object.freeze({ steps: Object.freeze([{ kind: 'hr' }, { kind: 'board' }]) });
+/** Padrão do sistema da cadeia do formulário (45 passo 5: gestor → RH → Diretor; o envio é a etapa do gestor). */
+const FORM_STEPS = Object.freeze([Object.freeze({ kind: 'hr' }), Object.freeze({ kind: 'board' })]);
 export const FORM_STATUS = Object.freeze({ toFill: 'to-fill', returned: 'returned', approved: 'approved' });
 
 const formLock = (formId) => `holiday-bridge-form:${formId}`;
@@ -298,6 +299,16 @@ export function createHolidayBridgeService({
     return delegation?.delegateUserId === identity.userId && delegation.managerUserId === form.ownerUserId;
   }
 
+  /** Roteamento do formulário: o processo da matriz com os pares (Local, Atividade) dos centros de custo dele. */
+  async function formRouting(form) {
+    const byKey = new Map((await costCenters()).map((center) => [centerKey(center.code), center]));
+    const pairs = (form.costCenters ?? [])
+      .map((code) => byKey.get(centerKey(code)))
+      .filter(Boolean)
+      .map((center) => ({ locationCode: locationOf(center).code ?? null, activityCode: activityOf(center).code ?? null }));
+    return { steps: [...FORM_STEPS], parts: [{ process: 'holiday-bridge-form', pairs, steps: [...FORM_STEPS] }] };
+  }
+
   /** Quem preenche: o gestor dono (ou o procurador, no período); o formulário "sem gestor", quem abre campanhas (o RH, E-Q2). */
   async function canFill(identity, form, at = clock()) {
     // revisão: o registro de gestores é quem dá o formulário (como a etapa do gestor na Central); o gestor registrado preenche
@@ -553,7 +564,8 @@ export function createHolidayBridgeService({
               })),
               answers: clean,
             },
-            routing: FORM_ROUTING,
+            // 1.1-C4 parte 4 (45 passo 5; ⚠️ 4): a cadeia sai da matriz pelos Locais e Atividades dos centros de custo do formulário
+            routing: await formRouting(form),
             replay: { action: 'submit', args: { id: form.id, answers: clean, expectedVersion, asDelegate: delegation?.id ?? null } },
           },
         },

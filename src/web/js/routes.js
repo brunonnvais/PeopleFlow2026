@@ -86,6 +86,15 @@ export const ROUTES = Object.freeze([
     permission: 'manager-delegations:view|manager-delegations:create|manager-delegations:edit',
   },
   { path: '/procuracoes/nova', title: 'Nova procuração', page: 'delegationNew', section: '/procuracoes' },
+  // 1.1-C4 parte 4 (9.1): matriz de aprovadores ("nova" antes do id; o id do padrão do sistema é "padrao-<processo>")
+  { path: '/matriz-aprovadores', title: 'Matriz de aprovadores', page: 'approvalMatrix', permission: 'approval-matrix:view' },
+  { path: '/matriz-aprovadores/nova', title: 'Nova linha da matriz', page: 'approvalMatrixNew', section: '/matriz-aprovadores' },
+  {
+    pattern: /^\/matriz-aprovadores\/([A-Za-z0-9-]{1,80})$/,
+    title: 'Linha da matriz',
+    page: 'approvalMatrixDetail',
+    section: '/matriz-aprovadores',
+  },
   { pattern: new RegExp(`^/procuracoes/${ID}$`), title: 'Procuração', page: 'delegationDetail', section: '/procuracoes' },
   // 1.1-C4.1 (F36): parametrização (o prazo da Central e o corte do organograma), pela fila.
   { path: '/parametros', title: 'Parâmetros', page: 'parameters', permission: 'parameters:view' },

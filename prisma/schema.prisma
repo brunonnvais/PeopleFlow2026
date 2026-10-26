@@ -338,3 +338,16 @@ model ManagerDelegation {
   @@index([delegateUserId])
   @@map("manager_delegations")
 }
+
+/// 1.1-C4 parte 4 (9.1; 45 passo 5): matriz de aprovadores. Uma linha por processo × escopo (scope_key: código do centro de
+/// custo sem maiúsculas, "Local|Atividade" na emenda, "*" = todos). data: centro de custo, Local, Atividade e a sequência.
+model ApprovalMatrixRow {
+  id       String @id @db.VarChar(36)
+  process  String @db.VarChar(64)
+  scopeKey String @map("scope_key") @db.VarChar(200)
+  data     Json
+  version  Int
+
+  @@unique([process, scopeKey])
+  @@map("approval_matrix_rows")
+}

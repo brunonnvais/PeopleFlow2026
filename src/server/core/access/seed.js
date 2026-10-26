@@ -130,6 +130,13 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('RH', 'manager-delegations', ['view', 'edit', 'export'], '47 (6.5 PC1); P3-Q3'),
   ...grants('DP', 'manager-delegations', ['view', 'export'], 'P-127 (assunção)'),
   ...grants('ADMIN', 'manager-delegations', ['view'], 'P-127 (assunção)'),
+  // 1.1-C4 parte 4 (9.1; 12.1: a Ivonilda, do RH, mantém a matriz). Quem vê: [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] como a
+  // parametrização (DP, ADMIN e Gestor de área veem — S8) e a Diretoria (aprova a última etapa de vários processos).
+  ...grants('RH', 'approval-matrix', ['view', 'edit', 'export'], '9.1; 12.1 (Ivonilda); ⚠️ 3'),
+  ...grants('DP', 'approval-matrix', ['view', 'export'], '9.1 (assunção)'),
+  ...grants('ADMIN', 'approval-matrix', ['view'], '9.1 (assunção)'),
+  ...grants('DIRETORIA', 'approval-matrix', ['view'], '9.1 (assunção)'),
+  ...grants('GESTOR_AREA', 'approval-matrix', ['view'], 'S8 (assunção)'),
   // 1.1-F8 (02): cargos e salários — P-131 (assunção): o RH mantém, o DP vê e exporta, o Gestor de área vê (S7/S8).
   ...grants('RH', 'job-titles', ['view', 'edit', 'export'], 'P-131 (assunção)'),
   ...grants('DP', 'job-titles', ['view', 'export'], 'P-131 (assunção)'),

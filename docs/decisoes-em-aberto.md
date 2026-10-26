@@ -473,3 +473,19 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | ID | Exceção | Situação |
 |---|---|---|
 | E-SEC-1 | **npm audit (26/10):** body-parser GHSA-27r3-jxmh-p828 (alto: negação de serviço com bytes depois de um corpo compactado) e nodemailer GHSA-8c8m-p3m8-cjg8, GHSA-m943-m63m-w62w, GHSA-85x2-q946-cp5h (moderados: endereço com `(` `;` `"` `>` lido errado vira outro destinatário). As correções (body-parser 2.4.0 — que também exige qs 6.16.1 — e nodemailer 10.1.4) têm menos de 2 semanas e trazem mudanças além da correção (zstd aceito; ajustes de sessão SMTP). | **Decidida (Bruno, 26/10), opção (2), sem trocar versão agora.** Neutralizadas no nosso código: (1) corpo com `Content-Encoding` diferente de `identity` → 415 na entrada do app, e todos os leitores de JSON com `inflate: false`; (2) destinatário de e-mail sem espaço nem `( ) ; " < > ,` e com até 254 caracteres — no cadastro de usuário, no "esqueci a senha", na fila de envio e no adaptador SMTP (`src/server/core/email/mailbox.js`). Testes E-SEC1-TC-001 a 005, A7-TC-016, B5-TC-011 e B5-TC-031. O CI aceita só esses 4 avisos e só até **05/11** (`security/audit-exceptions.json`, `scripts/audit-check.js`); a partir de 05/11 fica vermelho. **Em 05/11:** atualizar body-parser 2.4.0, nodemailer 10.1.x e qs no dev, CI completo e ensaio do pacote com SMTP fictício; levar à homologação só depois do aceite de 12/11. Conferido em 26/10: nenhum login do banco de desenvolvimento (15) nem dos testes fica fora da regra nova. O remetente (`PF_SMTP_FROM`, do TI) continua aceitando "Nome <e-mail>" (não é destinatário). |
+
+## Z. Entrega 1.1-C4 parte 4 (27/10/2026) — matriz de aprovadores e escalonamento (⚠️ decisões do Tadeu, 09/11)
+O código usa a proposta de cada item; detalhes em `docs/planos/1.1-c4-4-matriz-escalonamento.md`, seção 3.
+
+| ID | Pergunta | Proposta usada (até a decisão) |
+|---|---|---|
+| ⚠️ C4.4-1 | Quais processos da 1.1 entram na matriz? | Cadastro de colaborador; alteração de cargo, nível ou centro de custo; alteração dos demais dados; desligamento; formulário da emenda. Os demais ficam com a regra fixa (segurança/D10) |
+| ⚠️ C4.4-2 | A matriz aceita pessoa específica como aprovador ou só papéis? | Só papéis: gestor do centro de custo (aprovador padrão), RH, DP, Diretoria |
+| ⚠️ C4.4-3 | Quem aprova uma mudança na matriz? | Outra pessoa do RH (como a parametrização, P-94); alternativa: Diretoria |
+| ⚠️ C4.4-4 | Emenda: qual Local/Atividade escolhe a cadeia do formulário? | Os dos centros de custo do formulário; misturados → a regra menos específica |
+| ⚠️ C4.4-5 | P-78: o "nível acima" do gestor é o gestor do centro de custo em que ele está como colaborador? | Sim (vínculo L8); sem vínculo ou sem gestor acima → Diretoria |
+| ⚠️ C4.4-6 | Escalonar transfere a etapa ou acrescenta quem está acima? | Transfere (o anterior deixa de decidir) |
+| ⚠️ C4.4-7 | Etapa de RH/DP vencida sobe para quem? E a da Diretoria? | RH/DP → Diretoria; Diretoria não sobe (fica "Prazo vencido") |
+| ⚠️ C4.4-8 | Escalona de novo a cada prazo vencido? | Sim: o prazo recomeça e sobe outro nível, até a Diretoria |
+| ⚠️ C4.4-9 | Lembrete antes do prazo (9.1, "com lembrete")? | Fora da parte 4 (sem aviso de aprovação por e-mail ainda; SMTP da homologação desligado) |
+| ⚠️ C4.4-10 | Mudança na matriz vale para pedidos já abertos? | Não: só para pedidos novos |

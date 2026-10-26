@@ -17,6 +17,8 @@ import { createUserAdminService, userAdminExecutor } from '../../src/server/core
 import { createManagerDelegationService, managerDelegationExecutor } from '../../src/server/core/approvals/manager-delegation-service.js';
 import { createMemoryManagerDelegationStore } from '../../src/server/adapters/memory/memory-manager-delegation-store.js';
 import { collaboratorRequestHasSalary } from '../../src/server/core/collaborators/salary-access.js';
+import { approvalMatrixExecutor, createApprovalMatrixService } from '../../src/server/core/approvals/approval-matrix-service.js';
+import { createMemoryApprovalMatrixStore } from '../../src/server/adapters/memory/memory-approval-matrix-store.js';
 
 const loginOfKey = Object.fromEntries(Object.entries(USERS).map(([key, user]) => [user.id, `${key}.ficticio`]));
 
@@ -35,6 +37,8 @@ export async function createApprovalWorld({
   const collaboratorStore = world.track(createMemoryCollaboratorStore());
   const delegationStore = world.track(createMemoryManagerDelegationStore()); // 1.1-C4 parte 3
   let delegations = null;
+  const matrixStore = world.track(createMemoryApprovalMatrixStore()); // 1.1-C4 parte 4
+  let matrix = null;
   const users = {
     loginOf: async (userId) => loginOfKey[userId] ?? null,
     isActive: async (userId) => (await world.store.getUser(userId))?.active === true,
@@ -52,6 +56,16 @@ export async function createApprovalWorld({
     ...(deadlineDays ? { deadlineDays } : {}),
     delegations: { activeFor: (managerUserId, at) => delegations.activeFor(managerUserId, at) },
     salaryInvolved: collaboratorRequestHasSalary,
+    matrix: { resolve: (routing) => matrix.resolve(routing) },
+    // P-78 (⚠️ 5): o nível acima = o gestor do centro de custo em que o usuário está como colaborador
+    hierarchy: {
+      async managerAbove(userId) {
+        const collaboratorId = (await world.store.getUser(userId))?.collaboratorId ?? null;
+        const person = collaboratorId ? await collaboratorStore.findById(collaboratorId) : null;
+        const entry = person?.costCenter ? await managerStore.find(person.costCenter) : null;
+        return entry && entry.userId !== userId ? { userId: entry.userId, costCenter: entry.costCenter } : null;
+      },
+    },
   });
   const gate = createApprovalQueueGate({ approvals });
   const deps = { authorizer: world.authorizer, gate, audit: world.audit, transaction: world.transaction };
@@ -87,6 +101,15 @@ export async function createApprovalWorld({
     ...(approvalClock ? { clock: approvalClock } : {}),
   });
   approvals.registerExecutor('manager-delegations', managerDelegationExecutor(delegations));
+  // 1.1-C4 parte 4 (9.1): matriz de aprovadores
+  matrix = createApprovalMatrixService({
+    ...deps,
+    store: matrixStore,
+    costCenters: testCostCenters,
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+    newId: sequentialIds('matriz'),
+  });
+  approvals.registerExecutor('approval-matrix', approvalMatrixExecutor(matrix));
   // b5: usuários (credenciais em memória, caixa de saída como envio de e-mail).
   const credentials = world.track(createMemoryCredentialStore({ accessStore: world.store, clock: now }));
   const outbox = world.track(createMemoryOutbox({ clock: now }));
@@ -115,6 +138,8 @@ export async function createApprovalWorld({
     managers,
     delegations,
     delegationStore,
+    matrix,
+    matrixStore,
     gate,
     users,
     as,

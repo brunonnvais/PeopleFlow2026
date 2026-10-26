@@ -115,6 +115,7 @@ export default async function globalSetup() {
     await prisma.$executeRawUnsafe('DELETE FROM `import_executions`');
     // 1.1-C4 parte 3: procurações de execuções anteriores (os usuários do teste são recriados a cada execução)
     await prisma.$executeRawUnsafe('DELETE FROM `manager_delegations`');
+    await prisma.$executeRawUnsafe('DELETE FROM `approval_matrix_rows`'); // 1.1-C4 parte 4
     // b7: o registro LGPD recomeça vazio (base legal não confirmada) a cada execução.
     await prisma.$executeRawUnsafe("DELETE FROM `parameter_values` WHERE `key` LIKE 'lgpd.%'");
     // 1.1-D: o nível de corte do organograma volta ao valor inicial (4) a cada execução.

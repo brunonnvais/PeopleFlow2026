@@ -953,6 +953,13 @@ body[data-layout='login'] .pf-main {
   gap: 0.35rem;
 }
 
+/* 1.1-C4 parte 4: coluna única que encolhe — sem isso, a coluna do grid cresce até o conteúdo mais largo (ex.: a opção mais
+   longa de um seletor) e a tela de 360 px rola de lado */
+.pf-form,
+.pf-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* 1.1-A10: o campo de arquivo do navegador tem largura própria (~375 px) e estourava a tela de 390 px; cabe na coluna. */
 .pf-field input[type='file'] {
   min-width: 0;
@@ -962,6 +969,15 @@ body[data-layout='login'] .pf-main {
 .pf-field label,
 .pf-field-label {
   font-weight: 700;
+}
+
+/* 1.1-C4 parte 4: o fieldset cresce até o conteúdo mais largo (min-inline-size: min-content); no celular, cabe na tela */
+.pf-form fieldset {
+  min-inline-size: 0;
+}
+
+.pf-field select {
+  max-width: 100%;
 }
 
 .pf-field input,

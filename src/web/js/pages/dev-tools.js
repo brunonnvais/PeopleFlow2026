@@ -111,6 +111,18 @@ export function devToolsPage({ user }) {
     describe(body);
   });
 
+  // 1.1-C4 parte 4: escalonar agora, como se o prazo das etapas atuais tivesse vencido (sem esperar os dias úteis)
+  const escalateInfo = el('p', { class: 'pf-muted', 'aria-live': 'polite' });
+  const escalate = el('button', { type: 'button', class: 'pf-button' }, ['Escalonar agora (prazo vencido)']);
+  escalate.addEventListener('click', async () => {
+    status.clear();
+    escalate.disabled = true;
+    const { status: code, body } = await requestJson('POST', '/api/dev/escalonar', {});
+    escalate.disabled = false;
+    if (code === 200) escalateInfo.textContent = `Etapas escalonadas: ${body.escalonados}.`;
+    else status.error(body?.error ?? 'Não foi possível escalonar.');
+  });
+
   return [
     title,
     el('p', { class: 'pf-d10', role: 'note' }, [
@@ -127,6 +139,14 @@ export function devToolsPage({ user }) {
       clockInfo,
     ]),
     simulator, // 1.1-A: antes da caixa de saída (que cresce), para o QA achar
+    el('section', { class: 'pf-block', 'aria-labelledby': 'pf-escalonar-titulo' }, [
+      el('h2', { id: 'pf-escalonar-titulo' }, ['Escalonamento da Central']),
+      el('p', { class: 'pf-muted' }, [
+        'Sobe um nível a etapa atual de TODOS os pedidos pendentes, como se o prazo tivesse vencido (a rodada real roda a cada 15 minutos e só pega os vencidos). Gestor → o gestor acima; RH ou DP → Diretoria; Diretoria não sobe.',
+      ]),
+      escalate,
+      escalateInfo,
+    ]),
     el('section', { class: 'pf-block', 'aria-labelledby': 'pf-caixa-titulo' }, [
       el('h2', { id: 'pf-caixa-titulo' }, ['Caixa de saída de e-mails']),
       refresh,

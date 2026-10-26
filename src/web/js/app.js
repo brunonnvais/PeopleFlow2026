@@ -25,6 +25,7 @@ import { parametersPage } from './pages/parameters.js';
 import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, holidayBridgePage } from './pages/holiday-bridge.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
+import { approvalMatrixDetailPage, approvalMatrixNewPage, approvalMatrixPage } from './pages/approval-matrix.js';
 import {
   hrMappingSpreadsheetPage,
   hrRecordDetailPage,
@@ -95,6 +96,10 @@ const pages = {
   delegations: (_route, context) => delegationsPage(context),
   delegationNew: (_route, context) => delegationNewPage(context),
   delegationDetail: (route, context) => delegationDetailPage(route.params.id, context),
+  // 1.1-C4 parte 4 (9.1): matriz de aprovadores
+  approvalMatrix: (_route, context) => approvalMatrixPage(context),
+  approvalMatrixNew: (_route, context) => approvalMatrixNewPage(context),
+  approvalMatrixDetail: (route, context) => approvalMatrixDetailPage(route.params.id, context),
   costCenters: (_route, context) => costCentersPage(context),
   costCenterSync: (_route, context) => costCenterSyncPage(context),
   hrRegisters: (_route, context) => hrRegistersPage(context),

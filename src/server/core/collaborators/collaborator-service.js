@@ -36,18 +36,36 @@ const fieldsOf = (record) => Object.fromEntries(Object.keys(COLLABORATOR_FIELDS)
  */
 export const MANAGEMENT_FIELDS = Object.freeze(['jobFunction', 'level', 'costCenter']); // 1.1-C2 (C2-a): o nível segue o fluxo da função
 
-/** Etapas da aprovação de uma alteração (P-91: cadastro novo e alteração mista → gestor do centro de custo de destino e RH). */
+/**
+ * Etapas da aprovação de uma alteração (P-91: cadastro novo e alteração mista → gestor do centro de custo de destino e RH).
+ * 1.1-C4 parte 4: cada parte diz o processo da matriz de aprovadores (9.1) e o centro de custo; `steps` é o padrão do sistema
+ * (o que vale quando a matriz não tem linha para o processo).
+ */
 export function collaboratorRouting(operation, before, after) {
+  const part = (process, costCenter, steps) => ({ process, costCenter: costCenter ?? null, steps });
+  const parts = [];
   // Desligamento (o DP gera): gestor do centro de custo (A2) e RH (Q-T1); sem gestor, só o RH.
-  if (operation === 'terminate') return { steps: [{ kind: 'manager', costCenter: before.costCenter, fallback: 'hr' }, { kind: 'hr' }] };
-  // Cadastro (o RH gera): gestor do centro de custo (A2) e DP (T-11); sem gestor, o DP (P-134).
-  if (operation === 'create') return { steps: [{ kind: 'manager', costCenter: after.costCenter, fallback: 'dp' }, { kind: 'dp' }] };
-  const changed = Object.keys(COLLABORATOR_FIELDS).filter((field) => (before[field] ?? null) !== (after[field] ?? null));
-  const steps = [];
-  if (changed.some((field) => MANAGEMENT_FIELDS.includes(field)))
-    steps.push({ kind: 'manager', costCenter: after.costCenter, fallback: 'dp' });
-  if (changed.some((field) => !MANAGEMENT_FIELDS.includes(field))) steps.push({ kind: 'dp' });
-  return { steps };
+  if (operation === 'terminate') {
+    parts.push(
+      part('collaborator-termination', before.costCenter, [
+        { kind: 'manager', costCenter: before.costCenter, fallback: 'hr' },
+        { kind: 'hr' },
+      ]),
+    );
+  } else if (operation === 'create') {
+    // Cadastro (o RH gera): gestor do centro de custo (A2) e DP (T-11); sem gestor, o DP (P-134).
+    parts.push(
+      part('collaborator-create', after.costCenter, [{ kind: 'manager', costCenter: after.costCenter, fallback: 'dp' }, { kind: 'dp' }]),
+    );
+  } else {
+    const changed = Object.keys(COLLABORATOR_FIELDS).filter((field) => (before[field] ?? null) !== (after[field] ?? null));
+    if (changed.some((field) => MANAGEMENT_FIELDS.includes(field)))
+      parts.push(part('collaborator-management', after.costCenter, [{ kind: 'manager', costCenter: after.costCenter, fallback: 'dp' }]));
+    if (changed.some((field) => !MANAGEMENT_FIELDS.includes(field)))
+      parts.push(part('collaborator-data', after.costCenter, [{ kind: 'dp' }]));
+  }
+
+  return { steps: parts.flatMap((item) => item.steps), parts };
 }
 
 const labelOf = (data) => `Colaborador ${data.name ?? data.registration} (matrícula ${data.registration})`;

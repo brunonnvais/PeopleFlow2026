@@ -22,6 +22,9 @@ import { collaboratorRequestHasSalary, createSalaryAccess } from './core/collabo
 import { createManagerDelegationService, managerDelegationExecutor } from './core/approvals/manager-delegation-service.js';
 import { createPrismaManagerDelegationStore } from './adapters/prisma/prisma-manager-delegation-store.js';
 import { createManagerDelegationRoutes } from './http/manager-delegation-routes.js';
+import { approvalMatrixExecutor, createApprovalMatrixService } from './core/approvals/approval-matrix-service.js';
+import { createPrismaApprovalMatrixStore } from './adapters/prisma/prisma-approval-matrix-store.js';
+import { createApprovalMatrixRoutes } from './http/approval-matrix-routes.js';
 import { accessAdminExecutor, createAccessAdminService } from './core/access/access-admin-service.js';
 import { createProfileListService } from './core/access/profile-list.js';
 import { createProfileHistoryService } from './core/access/profile-history.js';
@@ -136,6 +139,17 @@ export function composeApp({ prisma, logger, config }) {
     // 1.1-C4 parte 3 (47; P3-Q1): a etapa do gestor com procuração vigente vai ao procurador (o serviço é montado abaixo)
     delegations: { activeFor: (managerUserId, at) => delegationService.activeFor(managerUserId, at) },
     salaryInvolved: collaboratorRequestHasSalary, // P3-Q5: cadastro de colaborador com salário
+    // 1.1-C4 parte 4 (9.1): a matriz troca as etapas padrão (montada abaixo; só é lida ao criar um pedido)
+    matrix: { resolve: (routing) => approvalMatrix.resolve(routing) },
+    // P-78 (⚠️ 5): o nível acima de um usuário = o gestor do centro de custo em que ele está como colaborador (vínculo L8)
+    hierarchy: {
+      async managerAbove(userId) {
+        const collaboratorId = (await accessStore.getUser(userId))?.collaboratorId ?? null;
+        const person = collaboratorId ? await collaboratorStore.findById(collaboratorId) : null;
+        const entry = person?.costCenter ? await costCenterManagerStore.find(person.costCenter) : null;
+        return entry && entry.userId !== userId ? { userId: entry.userId, costCenter: entry.costCenter } : null;
+      },
+    },
   });
   const gate = createApprovalQueueGate({ approvals });
   // b7 (D56): registro LGPD (base legal confirmada pelo encarregado, retenção provisória P-104) e trilha de acesso a dado
@@ -239,6 +253,17 @@ export function composeApp({ prisma, logger, config }) {
     pendingFor: (lockKey) => approvals.pendingFor(lockKey),
   });
   approvals.registerExecutor('manager-delegations', managerDelegationExecutor(delegationService));
+  // 1.1-C4 parte 4 (9.1): matriz de aprovadores (o RH mantém; ⚠️ 3: outra pessoa do RH aprova).
+  const approvalMatrix = createApprovalMatrixService({
+    store: createPrismaApprovalMatrixStore(context),
+    costCenters: () => costCenterStore.list(),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+  });
+  approvals.registerExecutor('approval-matrix', approvalMatrixExecutor(approvalMatrix));
   approvals.registerExecutor('access-profiles', accessAdminExecutor(adminService));
   approvals.registerExecutor('cost-center-managers', costCenterManagerExecutor(costCenterManagers));
   if (writeService) approvals.registerExecutor('collaborators', collaboratorExecutor(writeService));
@@ -517,6 +542,13 @@ export function composeApp({ prisma, logger, config }) {
       createOrgChartRoutes({ orgChartService, logger }),
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
+      // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste
+      createApprovalMatrixRoutes({
+        matrixService: approvalMatrix,
+        authorizer,
+        logger,
+        devEscalation: devMode ? () => approvals.escalateOverdue({ force: true }) : null,
+      }),
       // 1.1-C4.1 (F36): tela de parametrização (o prazo da Central e o corte do organograma), pela fila
       createParameterRoutes({
         parameterService,
@@ -583,5 +615,6 @@ export function composeApp({ prisma, logger, config }) {
   app.locals.retentionJob = retentionJob;
   app.locals.emailDelivery = emailDelivery; // 1.1-A7: rodada periódica no index.js (null sem SMTP)
   app.locals.costCenterSync = costCenterSync;
+  app.locals.escalation = () => approvals.escalateOverdue(); // 1.1-C4 parte 4: rodada agendada no index.js
   return app;
 }

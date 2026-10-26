@@ -87,6 +87,12 @@ export const MODULES = Object.freeze({
     feature: 'F47',
     actions: Object.freeze(['view', 'create', 'edit', 'export']),
   }),
+  // 1.1-C4 parte 4 (9.1): matriz de aprovadores — ver; editar = pedir a mudança (vai à fila; ⚠️ 3: outra pessoa do RH aprova).
+  'approval-matrix': Object.freeze({
+    label: 'Matriz de aprovadores',
+    feature: 'F32',
+    actions: Object.freeze(['view', 'edit', 'export']),
+  }),
   // b7 (D56; P4): registro LGPD (base legal, retenção) e a trilha de acesso a dado restrito — parte da trilha (37).
   lgpd: Object.freeze({
     label: 'LGPD (registro e acessos a dados restritos)',
