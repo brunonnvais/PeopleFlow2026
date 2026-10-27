@@ -38,7 +38,7 @@ e-mail dele.
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
 | 1.1 | Abra o link do e-mail que o Bruno repassou e entre com o seu e-mail e a senha provisória | O sistema pede uma senha nova | ☐ Sim ☐ Não |
-| 1.2 | Crie a senha nova (o sistema mostra as regras: tamanho mínimo, letras e números) | A tela inicial abre, com o menu à esquerda | ☐ Sim ☐ Não |
+| 1.2 | Crie a senha nova (o sistema mostra as regras: de 12 a 200 caracteres, com letra maiúscula, letra minúscula, número e caractere especial, sem a parte do seu e-mail antes do "@") | A tela inicial abre, com o menu à esquerda | ☐ Sim ☐ Não |
 | 1.3 | Saia (botão **Sair**, no alto à direita) e entre de novo com a senha nova | Entra normalmente | ☐ Sim ☐ Não |
 | 1.4 | Na tela de entrada, clique em **Esqueci a senha** e informe o seu e-mail. Avise o Bruno | O Bruno repassa o e-mail com um link para criar outra senha. Use o link e crie a senha | ☐ Sim ☐ Não |
 
@@ -49,7 +49,7 @@ carga dos colaboradores (seção 4) e da checagem do eSocial (seção 7).
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 2.1 | No menu, abra **Empresas do grupo** e cadastre as 4 empresas do arquivo: código, nome, **empregador** (raiz do CNPJ) e **estabelecimento** (CNPJ completo) | Cada inclusão vai para aprovação do RH. A Ivonilda aprova | ☐ Sim ☐ Não |
+| 2.1 | No menu, abra **Empresas do grupo** e cadastre as 4 empresas do arquivo, uma de cada vez: **código**, **nome**, tipo do empregador **Pessoa jurídica (CNPJ)** e o **CNPJ completo do estabelecimento** (a última coluna do arquivo). A raiz do CNPJ (empregador) o sistema tira do CNPJ completo | Cada inclusão vai para aprovação do RH. A Ivonilda aprova | ☐ Sim ☐ Não |
 | 2.2 | Depois das aprovações, confira a lista | As 4 empresas aparecem. **FIC-03 e FIC-04** dividem a raiz do CNPJ (matriz e filial) e têm CNPJs completos diferentes | ☐ Sim ☐ Não |
 
 ## 3. DE → PARA de centros de custo
@@ -75,13 +75,13 @@ relatório do Alterdata: com o Departamento e sem o centro de custo). Quem **env
 | 4.1 | Combine com a Ivonilda: ela abre **Importar colaboradores**, marca a origem **Dados fictícios de teste**, escolhe a planilha e clica em **Ver prévia** | Ela vê a prévia: 30 linhas novas, sem erro, e uma amostra. Nada é gravado nesta etapa | ☐ Sim ☐ Não |
 | 4.2 | A Ivonilda confere **Relatório: erros e avisos** e clica em **Enviar a carga para conferência** | **Erro** impediria a carga (a carga é tudo ou nada). **Aviso** só pede atenção: duas pessoas têm um Departamento que não está no DE → PARA e aparecem com o aviso "sem correspondência no DE → PARA" | ☐ Sim ☐ Não |
 | 4.3 | Você abre **Aprovações** › **Para eu decidir** e abre a carga | Uma amostra sorteada das linhas, por empresa, para conferir com a planilha. Na coluna **Centro de custo**: "Departamento X (Alterdata) → código" | ☐ Sim ☐ Não |
-| 4.4 | Confira as linhas da amostra com a planilha (nome, matrícula, admissão, função, departamento, centro de custo, turno) e aprove | A carga é gravada. Se uma linha da amostra estiver errada, o sistema pede para conferir todas | ☐ Sim ☐ Não |
+| 4.4 | Confira as linhas da amostra com a planilha (nome, matrícula, admissão, função, departamento, centro de custo, turno) : em cada linha, clique em **Correta** (ou **Errada**). Depois volte ao pedido e aprove | A amostra tem 6 linhas (4 da FIC-01 e 2 da FIC-02). Com todas conferidas, a carga é gravada. Se uma linha da amostra estiver errada, o sistema pede para conferir todas | ☐ Sim ☐ Não |
 | 4.5 | Abra **Colaboradores** | As 30 pessoas da planilha aparecem na lista (matrículas KIT-001 a KIT-030) | ☐ Sim ☐ Não |
 | 4.6 | Peça à Ivonilda para abrir **Aprovações** › **Pendências** | As duas pessoas sem correspondência no DE → PARA estão lá, sem centro de custo, para o RH completar | ☐ Sim ☐ Não |
 | 4.7 | Peça à Ivonilda para enviar a mesma planilha de novo e ver a prévia | As linhas aparecem como "já cadastradas, iguais": nada é duplicado | ☐ Sim ☐ Não |
 
 **Tabela de funções:** a Ivonilda também carrega o arquivo **04-funcoes-alterdata-ficticia.xlsx** em **Cargos e
-salários**, e quem aprova é o **Bruno** (a carga precisa de outra pessoa do RH para aprovar, e neste ambiente de teste o RH só tem a Ivonilda e o usuário de teste do Bruno). Você não precisa fazer nada nessa parte.
+salários**, e quem aprova é o **Bruno** (a carga precisa de outra pessoa do RH para aprovar, e neste ambiente de teste o RH só tem a Ivonilda e o usuário de teste do Bruno). Antes de enviar, a tela pede para a Ivonilda escolher o nível de 8 funções marcadas. Você não precisa fazer nada nessa parte.
 
 ## 5. Cadastro de colaboradores
 
