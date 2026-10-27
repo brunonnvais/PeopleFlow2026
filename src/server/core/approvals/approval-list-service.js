@@ -8,7 +8,7 @@ import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
 import { ValidationError } from '../shared/errors.js';
-import { OPERATION_LABELS, stepsSummary } from './approval-presenter.js';
+import { operationLabelOf, stepsSummary } from './approval-presenter.js';
 
 export const APPROVAL_GRID = defineGrid({
   id: 'aprovacoes',
@@ -58,7 +58,7 @@ const listStatus = (request) =>
 const toRow = (request, deadline) => ({
   id: request.id,
   label: request.label,
-  operationLabel: OPERATION_LABELS[request.operation] ?? 'Alteração',
+  operationLabel: operationLabelOf(request),
   requester: request.requestedByLogin ?? '—',
   requestedDate: saoPauloDate(request.requestedAt),
   steps: stepsSummary(request),

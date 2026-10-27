@@ -19,7 +19,7 @@
 import { randomUUID } from 'node:crypto';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, PendingChangeExistsError, ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey, normalizeText } from '../shared/values.js';
-import { dueDate, isOverdue } from './business-days.js';
+import { dueDate, isOverdue, localDate } from './business-days.js';
 import { SALARY_PERMISSION, SALARY_WAITING } from '../job-titles/job-title-definitions.js';
 
 /** Permissão que decide cada tipo de etapa (o gestor decide pelo registro de gestores, sem permissão). */
@@ -249,11 +249,35 @@ export function createApprovalService({
     return board;
   }
 
+  /** A etapa saiu desta pessoa (gestor) ou da área dela (RH, DP) num escalonamento? Devolve o escalonamento, ou null. */
+  async function lostByEscalation(identity, request, steps = request.steps) {
+    for (const step of steps) {
+      for (const item of step.escalations ?? []) {
+        if (item.fromUserId && item.fromUserId === identity.userId) return item;
+        // escalonamento gravado antes do QA da parte 4 não tem a área: sai do rótulo da etapa ("RH …", "DP …")
+        const kind = item.fromKind ?? (/^RH\b/.test(item.from ?? '') ? 'hr' : /^DP\b/.test(item.from ?? '') ? 'dp' : null);
+        const permission = !item.fromUserId && kind && kind !== 'manager' ? STEP_PERMISSIONS[kind] : null;
+        if (permission && (await authorizer.can(identity, permission.module, permission.action))) return item;
+      }
+    }
+
+    return null;
+  }
+
   /** Avisos da etapa atual: o salário que vai ao RH (P3-Q5) e, para o gestor, que quem decide agora é o procurador. */
-  function noticesOf(identity, view) {
+  async function noticesOf(identity, view) {
     const step = view.status === 'pending' ? view.steps[currentStepIndex(view)] : null;
-    if (!step?.delegation) return [];
-    const notices = step.delegation.notice ? [step.delegation.notice] : [];
+    // QA da parte 4 (M7): quem tinha a etapa e a perdeu no escalonamento vê por quê (como o aviso da procuração)
+    const lost = step ? await lostByEscalation(identity, view, [step]) : null;
+    const escalated =
+      lost && !(await canDecideStep(identity, step))
+        ? [
+            // escalonamento gravado antes do QA da parte 4 não tem o "para quem": sai do rótulo da etapa, sem o "(escalonado: …)"
+            `Esta etapa foi escalonada por prazo vencido para ${lost.to ?? step.label.replace(/ \(escalonado: prazo vencido\)$/, '')} em ${ddmm(localDate(lost.at))}; você acompanha sem decidir.`,
+          ]
+        : [];
+    if (!step?.delegation) return escalated;
+    const notices = [...escalated, ...(step.delegation.notice ? [step.delegation.notice] : [])];
     if (step.delegation.managerUserId === identity.userId) {
       const { delegateLogin, until } = step.delegation;
       notices.push(
@@ -387,8 +411,8 @@ export function createApprovalService({
     if ((request.questions ?? []).some((question) => question.toUserId === identity.userId)) return true; // 1.1-C4.1
     // 1.1-C4 parte 3: o gestor que deu procuração continua vendo os pedidos da etapa dele (não decide)
     if (request.steps.some((step) => step.delegation?.managerUserId === identity.userId)) return true;
-    // 1.1-C4 parte 4 (revisão): quem perdeu a etapa no escalonamento continua vendo (não decide)
-    if (request.steps.some((step) => (step.escalations ?? []).some((item) => item.fromUserId === identity.userId))) return true;
+    // 1.1-C4 parte 4 (revisão; QA M2): quem perdeu a etapa no escalonamento — o gestor ou a área (RH, DP) — continua vendo
+    if (await lostByEscalation(identity, request)) return true;
     for (const step of request.steps) {
       // P-132: quem é da etapa sem a permissão a mais VÊ o pedido (com o aviso), mas não decide.
       if (await isEligible(identity, step)) {
@@ -599,7 +623,7 @@ export function createApprovalService({
         canDecide,
         isRequester: request.requestedBy === identity.userId,
         waiting: await waitingNotes(identity, view),
-        notices: noticesOf(identity, view), // 1.1-C4 parte 3
+        notices: await noticesOf(identity, view), // 1.1-C4 parte 3; parte 4 (QA M7)
         currentStep: index,
         // etapas anteriores já aprovadas, para onde quem decide pode voltar ao reprovar (C4.1-4)
         backOptions: canDecide
@@ -667,7 +691,18 @@ export function createApprovalService({
                 }
               : { ...rest, kind: 'board', label: `${STEP_LABELS.board} (escalonado: prazo vencido)` };
           // revisão: quem perdeu a etapa continua vendo o pedido (só não decide)
-          moved.escalations = [...(step.escalations ?? []), { from, fromUserId: step.approverUserId ?? null, at: now }];
+          moved.escalations = [
+            ...(step.escalations ?? []),
+            // QA da parte 4 (M2): de quem saiu — a pessoa (gestor) ou a área (RH, DP) —, que continua vendo o pedido
+            {
+              from,
+              fromUserId: step.kind === 'manager' ? (step.approverUserId ?? null) : null,
+              fromKind: step.kind,
+              // para quem foi, sem o "(escalonado: …)" do rótulo (o aviso de quem perdeu a etapa o mostra)
+              to: target.kind === 'manager' ? `o Gestor do centro de custo ${target.costCenter}` : 'a Diretoria',
+              at: now,
+            },
+          ];
           const after = {
             ...request,
             steps: request.steps.map((item, position) => (position === index ? moved : item)),

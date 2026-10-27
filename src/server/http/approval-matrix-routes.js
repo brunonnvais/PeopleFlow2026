@@ -117,7 +117,7 @@ export function createApprovalMatrixRoutes({ matrixService, authorizer, logger =
         aprovadores: item.approvers.map(({ kind, label }) => ({ chave: kind, rotulo: label })),
         padrao: item.defaultSequence,
       })),
-      centrosCusto: result.costCenters,
+      centrosCusto: result.costCenters.map((item) => ({ codigo: item.code, rotulo: item.label })),
       locais: result.locations.map((item) => ({ codigo: item.code, nome: item.name })),
       atividades: result.activities.map((item) => ({ codigo: item.code, nome: item.name })),
     });
@@ -142,7 +142,7 @@ export function createApprovalMatrixRoutes({ matrixService, authorizer, logger =
   }
 
   async function detail(_request, response, identity, id) {
-    const { row, stored, steps, pending, canEdit } = await service.get(identity, id);
+    const { row, stored, steps, pending, canEdit, afterRemove } = await service.get(identity, id);
     sendJson(response, 200, {
       id: row.id,
       processo: row.process,
@@ -156,10 +156,23 @@ export function createApprovalMatrixRoutes({ matrixService, authorizer, logger =
       faixaValor: row.valueRange,
       origem: row.origin === 'matrix' ? 'matriz' : 'padrao',
       padraoDoSistema: MATRIX_PROCESSES[row.process].defaultSteps.map((kind) => MATRIX_APPROVERS[kind]).join(' → '),
+      depoisDoPadrao: afterRemove, // QA M4 b: o que passa a valer se voltar ao padrão
       pendente: pending ? { aprovacao: pending.requestId, pedidoEm: pending.requestedAt, pedidoPor: pending.requestedByLogin } : null,
       podeEditar: canEdit && !pending,
       versao: row.version,
     });
+  }
+
+  /** QA M4 a: GET /api/matriz-aprovadores/vale?processo=&centroCusto=&local=&atividade= → o que vale hoje para o escopo. */
+  async function applying(request, response, identity) {
+    const params = gridParams(request);
+    const text = await service.applying(identity, {
+      process: params.get('processo'),
+      costCenter: params.get('centroCusto'),
+      locationCode: params.get('local'),
+      activityCode: params.get('atividade'),
+    });
+    sendJson(response, 200, { valeHoje: text });
   }
 
   async function backToDefault(request, response, identity, id) {
@@ -181,6 +194,7 @@ export function createApprovalMatrixRoutes({ matrixService, authorizer, logger =
     if (path === '/api/matriz-aprovadores') return read ? [list] : method === 'POST' ? [set] : null;
     if (path === '/api/matriz-aprovadores.csv') return read ? [exportCsv] : null;
     if (path === '/api/matriz-aprovadores/opcoes') return read ? [options] : null;
+    if (path === '/api/matriz-aprovadores/vale') return read ? [applying] : null;
     const item = /^\/api\/matriz-aprovadores\/([^/]+)(\/padrao)?$/.exec(path);
     if (item && ID_PATTERN.test(item[1])) {
       if (item[2]) return method === 'POST' ? [backToDefault, item[1]] : null;

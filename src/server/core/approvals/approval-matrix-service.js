@@ -12,6 +12,7 @@ import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../
 import { countMatching, pageOf } from '../grid/in-memory.js';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey } from '../shared/values.js';
+import { describeCostCenter } from './cost-center-manager-service.js';
 
 export const MATRIX_MODULE = 'approval-matrix';
 export const MATRIX_ENTITY = 'approval-matrix-row';
@@ -262,6 +263,22 @@ export function createApprovalMatrixService({
     ];
   }
 
+  /**
+   * QA da parte 4 (M1, M4): o que vale hoje para um escopo, sem contar a linha `exceptKey` — a linha menos específica que casa
+   * (ex.: a de "todos") ou o padrão do sistema. Texto para o pedido ("antes"/"depois") e para a tela ("Hoje vale: …").
+   */
+  async function applyingLabel(process, scope, exceptKey = null) {
+    const part =
+      MATRIX_PROCESSES[process].dimension === 'location-activity'
+        ? { pairs: [{ locationCode: scope.locationCode ?? null, activityCode: scope.activityCode ?? null }] }
+        : { costCenter: scope.costCenter ?? null };
+    const candidates = candidatesOf(process, part).filter((key) => key !== exceptKey);
+    const row = await matching(process, candidates);
+    if (!row) return `Padrão do sistema: ${sequenceLabel(MATRIX_PROCESSES[process].defaultSteps)}`;
+    const general = row.scopeKey === scopeKeyOf(process, {});
+    return `${general ? 'Linha de "todos"' : `Linha ${await scopeLabel(process, row)}`}: ${sequenceLabel(row.steps)}`;
+  }
+
   return Object.freeze({
     /**
      * Etapas de um pedido (chamado pela fila ao criar o pedido): cada parte com processo da matriz troca as etapas padrão pela
@@ -345,10 +362,27 @@ export function createApprovalMatrixService({
           approvers: entry.approvers.map((kind) => ({ kind, label: MATRIX_APPROVERS[kind] })),
           defaultSequence: sequenceLabel(entry.defaultSteps),
         })),
-        costCenters: centers.map((center) => center.code).sort(),
+        // QA da parte 4 (M5): o código com a descrição, como na tela de Gestores de centro de custo
+        costCenters: centers
+          .map((center) => ({ code: center.code, label: [center.code, describeCostCenter(center)].filter(Boolean).join(' · ') }))
+          .sort((a, b) => a.code.localeCompare(b.code)),
         locations: distinct('locationCode', 'locationName'),
         activities: distinct('activityCode', 'activityName'),
       };
+    },
+
+    /** QA da parte 4 (M4 a): o que vale hoje para um processo e um escopo ("Hoje vale: …"). */
+    async applying(identity, input) {
+      await authorizer.ensure(identity, MATRIX_MODULE, 'view');
+      const process = MATRIX_PROCESSES[input?.process] ? input.process : null;
+      if (!process) throw new ValidationError('invalid-process', 'Escolha o processo.', { field: 'processo' });
+      const scope = {
+        costCenter: input.costCenter || null,
+        locationCode: input.locationCode || null,
+        activityCode: input.activityCode || null,
+      };
+      const own = await store.find(process, scopeKeyOf(process, scope));
+      return own ? `Esta linha: ${sequenceLabel(own.steps)}` : await applyingLabel(process, scope);
     },
 
     /** Uma linha (da matriz ou o padrão do sistema de um processo), com o pedido pendente. */
@@ -363,6 +397,8 @@ export function createApprovalMatrixService({
       return {
         row,
         stored,
+        // QA da parte 4 (M4 b): o que passa a valer se a linha voltar ao padrão
+        afterRemove: stored ? await applyingLabel(row.process, stored, stored.scopeKey) : null,
         steps: stored?.steps ?? [...MATRIX_PROCESSES[row.process].defaultSteps],
         pending: request ? { requestId: request.id, requestedAt: request.requestedAt, requestedByLogin: request.requestedByLogin } : null,
         canEdit: await authorizer.can(identity, MATRIX_MODULE, 'edit'),
@@ -400,7 +436,10 @@ export function createApprovalMatrixService({
       if (current && JSON.stringify(current.steps) === JSON.stringify(row.steps))
         throw new ValidationError('same-sequence', 'A sequência escolhida já é a atual.', { field: 'etapas' });
       const record = { id: current?.id ?? input.id ?? newId(), ...row, version: (current?.version ?? 0) + 1 };
-      const before = await snapshot(current);
+      // QA da parte 4 (M1): sem linha, o "antes" é o que vale hoje para o escopo (a linha de "todos" ou o padrão do sistema)
+      const before = current
+        ? await snapshot(current)
+        : { ...(await snapshot(record)), sequence: await applyingLabel(row.process, row, row.scopeKey) };
       const after = await snapshot(record);
       return write(
         identity,
@@ -433,9 +472,8 @@ export function createApprovalMatrixService({
       if (!current) throw new NotFoundError();
       if (current.version !== expectedVersion) throw new ConcurrencyError();
       const before = await snapshot(current);
-      const fallback = { ...current, steps: [...MATRIX_PROCESSES[current.process].defaultSteps] };
-      const after = { ...(await snapshot(fallback)), sequence: `${sequenceLabel(fallback.steps)} (padrão do sistema)` };
-      const general = current.scopeKey === scopeKeyOf(current.process, {});
+      // QA da parte 4 (M1): o "depois" é o que passa a valer (a linha de "todos" ou o padrão do sistema)
+      const after = { ...before, sequence: await applyingLabel(current.process, current, current.scopeKey) };
       return write(
         identity,
         {
@@ -447,7 +485,7 @@ export function createApprovalMatrixService({
             label: `Matriz de aprovadores: ${before.process} — ${before.scope} (voltar ao padrão)`,
             lockKey: lockKey(current.process, current.scopeKey),
             before,
-            after: general ? after : { ...after, sequence: 'a linha de "todos", ou o padrão do sistema' },
+            after,
             routing: { steps: [{ kind: 'hr' }] }, // ⚠️ 3
             replay: { action: 'remove', args: { id: current.id, expectedVersion } },
           },

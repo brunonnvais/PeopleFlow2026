@@ -7,7 +7,7 @@ import { payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 import { AccessDeniedError, PendingApprovalError, ValidationError } from '../../../src/server/core/shared/errors.js';
 import { ESCALATION_ACTOR } from '../../../src/server/core/approvals/approval-service.js';
-import { presentEvents, presentSteps } from '../../../src/server/core/approvals/approval-presenter.js';
+import { operationLabelOf, presentChanges, presentEvents, presentSteps } from '../../../src/server/core/approvals/approval-presenter.js';
 import { MATRIX_PROCESSES } from '../../../src/server/core/approvals/approval-matrix-service.js';
 
 const person = (n, costCenter) => ({
@@ -322,4 +322,92 @@ test('C4.4-TC-011 revisão: trocar a sequência de uma linha vai pelo id (o esco
   const stale = (await env.matrixStore.list()).find((row) => row.costCenter === 'FIC.09.999');
   const error = await env.matrix.set(env.as('rh'), { id: stale.id, steps: ['hr'] }, stale.version, 'c').catch((caught) => caught);
   assert.equal(error.code, 'inactive-scope');
+});
+
+test('C4.4-TC-012 QA (M1, M4): o pedido mostra processo, escopo e a sequência de antes (o que vale hoje) → depois; nomes das operações; "Hoje vale" e o que passa a valer ao voltar ao padrão', async () => {
+  const { env } = await setup();
+  const general = await submit(() =>
+    env.matrix.set(env.as('rh'), { process: 'collaborator-termination', steps: ['manager', 'hr', 'dp'] }, 0, 'c'),
+  );
+  let { request } = await env.approvals.get(env.as('rh2'), general);
+  assert.deepEqual(presentChanges(request), [
+    { campo: 'Processo', antes: null, depois: 'Desligamento' },
+    { campo: 'Escopo', antes: null, depois: 'Todos os centros de custo' },
+    {
+      campo: 'Sequência de aprovação',
+      antes: 'Padrão do sistema: Gestor do centro de custo (aprovador padrão) → RH',
+      depois: 'Gestor do centro de custo (aprovador padrão) → RH → DP',
+    },
+  ]);
+  assert.equal(operationLabelOf(request), 'Nova linha da matriz');
+  await decide(env, 'rh2', general);
+
+  // M4 a: numa linha de centro de custo, "hoje vale" é a linha de "todos"
+  assert.equal(
+    await env.matrix.applying(env.as('rh'), { process: 'collaborator-termination', costCenter: 'FIC.01.001' }),
+    'Linha de "todos": Gestor do centro de custo (aprovador padrão) → RH → DP',
+  );
+  const specific = await submit(() =>
+    env.matrix.set(env.as('rh'), { process: 'collaborator-termination', costCenter: 'FIC.01.001', steps: ['hr'] }, 0, 'c'),
+  );
+  ({ request } = await env.approvals.get(env.as('rh2'), specific));
+  assert.equal(presentChanges(request)[2].antes, 'Linha de "todos": Gestor do centro de custo (aprovador padrão) → RH → DP');
+  await decide(env, 'rh2', specific);
+  const rows = await env.matrixStore.list();
+  const own = rows.find((row) => row.costCenter === 'FIC.01.001');
+  const all = rows.find((row) => row.costCenter === null);
+  // M4 b: voltar ao padrão da linha do centro de custo → a de "todos"; a de "todos" → o padrão do sistema
+  assert.equal(
+    (await env.matrix.get(env.as('rh'), own.id)).afterRemove,
+    'Linha de "todos": Gestor do centro de custo (aprovador padrão) → RH → DP',
+  );
+  assert.equal(
+    (await env.matrix.get(env.as('rh'), all.id)).afterRemove,
+    'Padrão do sistema: Gestor do centro de custo (aprovador padrão) → RH',
+  );
+  const change = await submit(() => env.matrix.set(env.as('rh'), { id: own.id, steps: ['dp'] }, 1, 'c'));
+  assert.equal(operationLabelOf((await env.approvals.get(env.as('rh2'), change)).request), 'Troca da sequência');
+  await decide(env, 'rh2', change, 'reject', { reason: 'Teste.' });
+  const back = await submit(() => env.matrix.remove(env.as('rh'), all.id, 1, 'c'));
+  ({ request } = await env.approvals.get(env.as('rh2'), back));
+  assert.equal(operationLabelOf(request), 'Voltar ao padrão');
+  assert.deepEqual(presentChanges(request)[2], {
+    campo: 'Sequência de aprovação',
+    antes: 'Gestor do centro de custo (aprovador padrão) → RH → DP',
+    depois: 'Padrão do sistema: Gestor do centro de custo (aprovador padrão) → RH',
+  });
+  // M5: o centro de custo com a descrição (como na tela de Gestores)
+  const { costCenters } = await env.matrix.options(env.as('rh'));
+  assert.equal(
+    costCenters.find((item) => item.code === 'FIC.01.001').label,
+    'FIC.01.001 · Filial Fictícia · Sede Fictícia · Administração (fictícia)',
+  );
+});
+
+test('C4.4-TC-013 QA (M2, M7): quem tinha a etapa — a área (RH, DP) ou o gestor — continua vendo o pedido escalonado, com o aviso, sem decidir', async () => {
+  const { env, time } = await setup();
+  const id = await terminate(env); // gestor → RH
+  await decide(env, 'gestor', id);
+  time.set('2026-10-29T13:00:00.000Z'); // a etapa do RH venceu → Diretoria
+  await env.approvals.escalateOverdue();
+  for (const key of ['rh', 'rh2']) {
+    const view = await env.approvals.get(env.as(key), id);
+    assert.equal(view.canDecide, false, key);
+    assert.deepEqual(
+      view.notices,
+      ['Esta etapa foi escalonada por prazo vencido para a Diretoria em 29/10; você acompanha sem decidir.'],
+      key,
+    );
+  }
+
+  const second = await terminate(env, 2);
+  time.set('2026-11-03T13:00:00.000Z');
+  await env.approvals.escalateOverdue(); // o gestor vence → o Gestor de área
+  const lost = await env.approvals.get(env.as('gestor'), second);
+  assert.equal(lost.canDecide, false);
+  assert.match(
+    lost.notices[0],
+    /^Esta etapa foi escalonada por prazo vencido para o Gestor do centro de custo FIC\.02\.001 em 03\/11; você acompanha sem decidir\.$/,
+  );
+  assert.deepEqual((await env.approvals.get(env.as('gestorArea'), second)).notices, []); // quem decide agora não vê o aviso
 });

@@ -58,12 +58,13 @@ test('celular (360 px): o RH define a sequência do desligamento, outro RH aprov
 
     await page.getByRole('link', { name: 'Nova linha' }).click();
     await page.getByLabel('Processo').selectOption({ label: 'Desligamento' });
-    await expect(page.getByText('Padrão do sistema: Gestor do centro de custo (aprovador padrão) → RH.')).toBeVisible();
+    await expect(page.getByText('Hoje vale: Padrão do sistema: Gestor do centro de custo (aprovador padrão) → RH.')).toBeVisible();
     await page.getByLabel('1º aprovador').selectOption({ label: 'Gestor do centro de custo (aprovador padrão)' });
     await page.getByLabel('2º aprovador').selectOption({ label: 'RH' });
     await page.getByLabel('3º aprovador').selectOption({ label: 'RH' }); // repetido: o servidor recusa
     await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
     await expect(page.locator('#pf-matriz-etapas-erro')).toHaveText('O mesmo aprovador não pode aparecer duas vezes.');
+    await expect(page.getByLabel('3º aprovador')).toBeFocused(); // QA M6: o foco vai ao repetido
     await page.getByLabel('3º aprovador').selectOption({ label: 'DP' });
     await noSideScroll(page);
     await page.getByRole('button', { name: 'Enviar para aprovação' }).click();

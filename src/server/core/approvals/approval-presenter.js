@@ -24,6 +24,16 @@ export const OPERATION_LABELS = Object.freeze({
 });
 
 const EMPTY = '—';
+
+/** Nome da operação para a tela (QA da parte 4, M1: na matriz, "Cadastro" confundia). */
+export function operationLabelOf(request) {
+  if (request.module === 'approval-matrix') {
+    if (request.replay?.action === 'remove') return 'Voltar ao padrão';
+    return request.operation === 'create' ? 'Nova linha da matriz' : 'Troca da sequência';
+  }
+
+  return OPERATION_LABELS[request.operation] ?? 'Alteração';
+}
 const permissionLabel = (key) => {
   const [module, action] = key.split('|');
   return `${MODULES[module]?.label ?? module} · ${(ACTIONS[action] ?? action).toLocaleLowerCase('pt-BR')}`;
@@ -224,6 +234,15 @@ export function presentChanges(request, viewer = {}) {
         antes: null,
         depois: row.bridge ? 'Emenda' : 'Trabalha',
       })),
+    ];
+  }
+
+  // 1.1-C4 parte 4 (QA M1): mudança na matriz — processo, escopo e a sequência de antes (o que vale hoje) e de depois
+  if (request.module === 'approval-matrix') {
+    return [
+      { campo: 'Processo', antes: null, depois: text(after?.process ?? before?.process) },
+      { campo: 'Escopo', antes: null, depois: text(after?.scope ?? before?.scope) },
+      { campo: 'Sequência de aprovação', antes: text(before?.sequence), depois: text(after?.sequence) },
     ];
   }
 

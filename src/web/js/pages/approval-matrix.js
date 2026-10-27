@@ -86,7 +86,7 @@ async function sequenceForm({ navigate, fixed = null, after }) {
   const costCenter = select(
     'pf-matriz-centro',
     'Todos os centros de custo',
-    options.centrosCusto.map((code) => [code, code]),
+    options.centrosCusto.map((item) => [item.codigo, item.rotulo]), // QA M5: código · filial · Local · Atividade
   );
   const location = select(
     'pf-matriz-local',
@@ -106,6 +106,26 @@ async function sequenceForm({ navigate, fixed = null, after }) {
   const locationField = field('pf-matriz-local', 'Local', location);
   const activityField = field('pf-matriz-atividade', 'Atividade', activity);
 
+  /** QA M4 a: o que vale hoje para o processo e o escopo escolhidos (linha da matriz ou padrão do sistema), do servidor. */
+  let applyingRequest = 0;
+  async function showApplying(chosen) {
+    if (!chosen) {
+      defaultInfo.textContent = '';
+      return;
+    }
+
+    const id = (applyingRequest += 1);
+    const params = new URLSearchParams({
+      processo: chosen.chave,
+      centroCusto: costCenter.value,
+      local: location.value,
+      atividade: activity.value,
+    });
+    const { status: code, body } = await requestJson('GET', `${API}/vale?${params}`);
+    if (id !== applyingRequest) return; // resposta de uma escolha anterior
+    defaultInfo.textContent = code === 200 ? `Hoje vale: ${body.valeHoje}.` : `Padrão do sistema: ${chosen.padrao}.`;
+  }
+
   /** Ajusta escopo e aprovadores ao processo escolhido (o servidor confere de novo). */
   function refresh() {
     const chosen = options.processos.find((item) => item.chave === process.value) ?? null;
@@ -113,7 +133,7 @@ async function sequenceForm({ navigate, fixed = null, after }) {
     costCenterField.hidden = !chosen || byLocation;
     locationField.hidden = !chosen || !byLocation;
     activityField.hidden = !chosen || !byLocation;
-    defaultInfo.textContent = chosen ? `Padrão do sistema: ${chosen.padrao}.` : '';
+    showApplying(chosen);
     for (const [index, stepSelect] of stepSelects.entries()) {
       const previous = stepSelect.value;
       stepSelect.replaceChildren(
@@ -125,6 +145,9 @@ async function sequenceForm({ navigate, fixed = null, after }) {
   }
 
   process.addEventListener('change', refresh);
+  for (const scope of [costCenter, location, activity]) {
+    scope.addEventListener('change', () => showApplying(options.processos.find((item) => item.chave === process.value) ?? null));
+  }
   if (fixed) {
     process.value = fixed.processo;
     process.disabled = true;
@@ -181,7 +204,16 @@ async function sequenceForm({ navigate, fixed = null, after }) {
     save.disabled = false;
     if (result === 202) return navigate(after(data), { notice: SENT });
     if (result === 400 && data?.erros?.length) {
-      const inputs = { processo: process, centroCusto: costCenter, local: location, atividade: activity, etapas: stepSelects[0] };
+      // QA M6: o foco vai ao aprovador repetido (ou ao 1º, nos outros erros da sequência)
+      const values = stepSelects.map((stepSelect) => stepSelect.value);
+      const repeated = values.findIndex((value, index) => value !== '' && values.indexOf(value) !== index);
+      const inputs = {
+        processo: process,
+        centroCusto: costCenter,
+        local: location,
+        atividade: activity,
+        etapas: stepSelects[repeated >= 0 ? repeated : 0],
+      };
       const ids = { etapas: 'pf-matriz-etapas' };
       region.fieldErrors({ errors: data.erros, inputs, idOf: (campo) => ids[campo] ?? inputs[campo]?.id ?? campo, fallback: data.error });
       return undefined;
@@ -221,7 +253,8 @@ export function approvalMatrixDetailPage(id, { navigate, takeFlash }) {
     const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-matriz-padrao-titulo' }, [
       el('h2', { id: 'pf-matriz-padrao-titulo' }, [`Voltar ao padrão: ${item.processoRotulo} — ${item.escopo}?`]),
       el('p', {}, [
-        `Vai para aprovação de outra pessoa do RH. Aprovado, passa a valer a linha de "todos" (se houver) ou o padrão do sistema: ${item.padraoDoSistema}.`,
+        // QA M4 b: o que passa a valer vem do servidor (a linha de "todos" ou o padrão do sistema)
+        `Vai para aprovação de outra pessoa do RH. Aprovado, passa a valer: ${item.depoisDoPadrao ?? `Padrão do sistema: ${item.padraoDoSistema}`}.`,
       ]),
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);

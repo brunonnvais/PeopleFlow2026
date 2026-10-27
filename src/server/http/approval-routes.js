@@ -29,7 +29,7 @@ import {
   presentQuestions,
   presentSteps,
   statusLabel,
-  OPERATION_LABELS,
+  operationLabelOf,
 } from '../core/approvals/approval-presenter.js';
 import { formatDateTime } from '../core/audit/entity-history.js';
 import { sendCsv } from './csv-response.js';
@@ -201,7 +201,7 @@ export function createApprovalRoutes({
     return {
       id: request.id,
       oQue: request.label,
-      operacao: OPERATION_LABELS[request.operation] ?? 'Alteração',
+      operacao: operationLabelOf(request),
       situacao: STATUS_KEYS[request.status] ?? 'pendente',
       situacaoRotulo: statusLabel(request.status),
       pedidoPor: request.requestedByLogin ?? null,

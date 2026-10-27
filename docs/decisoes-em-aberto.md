@@ -491,3 +491,5 @@ O código usa a proposta de cada item; detalhes em `docs/planos/1.1-c4-4-matriz-
 | ⚠️ C4.4-10 | Mudança na matriz vale para pedidos já abertos? | Não: só para pedidos novos |
 | ⚠️ C4.4-11 | Etapa com salário vencida e gestor acima sem "Salário × ver": para quem vai? | Diretoria (alternativa: RH, como na procuração) |
 | ⚠️ C4.4-12 | O escalonamento vale para todos os pedidos da Central ou só para os processos da matriz? | Todos (9.1: prazo por etapa da Central); efeito: etapas de RH de parâmetros, usuários e da própria matriz também sobem |
+| ⚠️ C4.4-13 | Matriz e D51: etapa da mesma área de quem costuma gerar o processo (ex.: "Gestor → RH → DP" no desligamento gerado pelo DP) só anda com outra pessoa da área | Avisar na tela da matriz (proposta; nada implementado) |
+| ⚠️ C4.4-14 | Emenda: o gestor entra no próprio formulário (letra da 6.4) ou no do centro de custo em que é colaborador? | Hoje: no do centro de custo dele quando está no escopo (assunção da revisão da C4.2) |
