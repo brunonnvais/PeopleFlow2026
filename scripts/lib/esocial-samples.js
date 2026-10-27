@@ -28,7 +28,7 @@ const shiftDay = (iso) => {
   return date.toISOString().slice(0, 10);
 };
 
-function s2200({
+export function s2200({
   id,
   registration,
   admissionDate,
@@ -65,7 +65,13 @@ function s2200({
 `;
 }
 
-function s2299({ id, registration, terminationDate = '2026-09-30', cpf = FICTITIOUS_CPF, employer = FICTITIOUS_EMPLOYERS['FIC-01'] }) {
+export function s2299({
+  id,
+  registration,
+  terminationDate = '2026-09-30',
+  cpf = FICTITIOUS_CPF,
+  employer = FICTITIOUS_EMPLOYERS['FIC-01'],
+}) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <eSocial xmlns="${NS}/evtDeslig/v_S_01_03_00">
   <evtDeslig Id="${id}">
@@ -79,7 +85,7 @@ function s2299({ id, registration, terminationDate = '2026-09-30', cpf = FICTITI
 `;
 }
 
-function s1200({
+export function s1200({
   id,
   registration,
   period = '2026-09',
