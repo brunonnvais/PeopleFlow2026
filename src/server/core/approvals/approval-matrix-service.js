@@ -72,6 +72,8 @@ export const MATRIX_PROCESSES = Object.freeze({
 });
 
 const sequenceLabel = (steps) => steps.map((kind) => MATRIX_APPROVERS[kind]).join(' → ');
+/** QA da parte 4 (M1): o padrão do sistema de um processo, no formato do pedido ("… (padrão do sistema)"). */
+export const systemDefaultLabel = (process) => `${sequenceLabel(MATRIX_PROCESSES[process].defaultSteps)} (padrão do sistema)`;
 const lockKey = (process, scopeKey) => `approval-matrix:${process}|${scopeKey}`;
 
 /** Chave do escopo: o código do centro de custo (sem maiúsculas) ou "Local|Atividade" ("*" = todos). */
@@ -120,7 +122,9 @@ export function createApprovalMatrixService({
   pendingFor = async () => null,
   newId = randomUUID,
 }) {
-  const activeCenters = async () => (await costCenters()).filter((center) => center.status === ACTIVE && !center.absentFromSource);
+  // QA da parte 4 (M3): a mesma fonte da tela de Gestores — todo centro de custo ATIVO da cópia (o ausente do Vértice na última
+  // conciliação também entra, com a marca, para a matriz não perder uma linha por uma falha de conciliação)
+  const activeCenters = async () => (await costCenters()).filter((center) => center.status === ACTIVE);
 
   /** Texto do escopo para a tela. */
   async function scopeLabel(process, row) {
@@ -274,9 +278,9 @@ export function createApprovalMatrixService({
         : { costCenter: scope.costCenter ?? null };
     const candidates = candidatesOf(process, part).filter((key) => key !== exceptKey);
     const row = await matching(process, candidates);
-    if (!row) return `Padrão do sistema: ${sequenceLabel(MATRIX_PROCESSES[process].defaultSteps)}`;
+    if (!row) return systemDefaultLabel(process);
     const general = row.scopeKey === scopeKeyOf(process, {});
-    return `${general ? 'Linha de "todos"' : `Linha ${await scopeLabel(process, row)}`}: ${sequenceLabel(row.steps)}`;
+    return `${sequenceLabel(row.steps)} (${general ? 'linha de "todos"' : `linha ${await scopeLabel(process, row)}`})`;
   }
 
   return Object.freeze({
@@ -364,7 +368,10 @@ export function createApprovalMatrixService({
         })),
         // QA da parte 4 (M5): o código com a descrição, como na tela de Gestores de centro de custo
         costCenters: centers
-          .map((center) => ({ code: center.code, label: [center.code, describeCostCenter(center)].filter(Boolean).join(' · ') }))
+          .map((center) => ({
+            code: center.code,
+            label: `${[center.code, describeCostCenter(center)].filter(Boolean).join(' · ')}${center.absentFromSource ? ' (ausente do Vértice na última conciliação)' : ''}`,
+          }))
           .sort((a, b) => a.code.localeCompare(b.code)),
         locations: distinct('locationCode', 'locationName'),
         activities: distinct('activityCode', 'activityName'),
@@ -382,7 +389,7 @@ export function createApprovalMatrixService({
         activityCode: input.activityCode || null,
       };
       const own = await store.find(process, scopeKeyOf(process, scope));
-      return own ? `Esta linha: ${sequenceLabel(own.steps)}` : await applyingLabel(process, scope);
+      return own ? `${sequenceLabel(own.steps)} (esta linha)` : await applyingLabel(process, scope);
     },
 
     /** Uma linha (da matriz ou o padrão do sistema de um processo), com o pedido pendente. */

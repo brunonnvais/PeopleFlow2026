@@ -335,7 +335,7 @@ test('C4.4-TC-012 QA (M1, M4): o pedido mostra processo, escopo e a sequência d
     { campo: 'Escopo', antes: null, depois: 'Todos os centros de custo' },
     {
       campo: 'Sequência de aprovação',
-      antes: 'Padrão do sistema: Gestor do centro de custo (aprovador padrão) → RH',
+      antes: 'Gestor do centro de custo (aprovador padrão) → RH (padrão do sistema)',
       depois: 'Gestor do centro de custo (aprovador padrão) → RH → DP',
     },
   ]);
@@ -345,13 +345,13 @@ test('C4.4-TC-012 QA (M1, M4): o pedido mostra processo, escopo e a sequência d
   // M4 a: numa linha de centro de custo, "hoje vale" é a linha de "todos"
   assert.equal(
     await env.matrix.applying(env.as('rh'), { process: 'collaborator-termination', costCenter: 'FIC.01.001' }),
-    'Linha de "todos": Gestor do centro de custo (aprovador padrão) → RH → DP',
+    'Gestor do centro de custo (aprovador padrão) → RH → DP (linha de "todos")',
   );
   const specific = await submit(() =>
     env.matrix.set(env.as('rh'), { process: 'collaborator-termination', costCenter: 'FIC.01.001', steps: ['hr'] }, 0, 'c'),
   );
   ({ request } = await env.approvals.get(env.as('rh2'), specific));
-  assert.equal(presentChanges(request)[2].antes, 'Linha de "todos": Gestor do centro de custo (aprovador padrão) → RH → DP');
+  assert.equal(presentChanges(request)[2].antes, 'Gestor do centro de custo (aprovador padrão) → RH → DP (linha de "todos")');
   await decide(env, 'rh2', specific);
   const rows = await env.matrixStore.list();
   const own = rows.find((row) => row.costCenter === 'FIC.01.001');
@@ -359,11 +359,11 @@ test('C4.4-TC-012 QA (M1, M4): o pedido mostra processo, escopo e a sequência d
   // M4 b: voltar ao padrão da linha do centro de custo → a de "todos"; a de "todos" → o padrão do sistema
   assert.equal(
     (await env.matrix.get(env.as('rh'), own.id)).afterRemove,
-    'Linha de "todos": Gestor do centro de custo (aprovador padrão) → RH → DP',
+    'Gestor do centro de custo (aprovador padrão) → RH → DP (linha de "todos")',
   );
   assert.equal(
     (await env.matrix.get(env.as('rh'), all.id)).afterRemove,
-    'Padrão do sistema: Gestor do centro de custo (aprovador padrão) → RH',
+    'Gestor do centro de custo (aprovador padrão) → RH (padrão do sistema)',
   );
   const change = await submit(() => env.matrix.set(env.as('rh'), { id: own.id, steps: ['dp'] }, 1, 'c'));
   assert.equal(operationLabelOf((await env.approvals.get(env.as('rh2'), change)).request), 'Troca da sequência');
@@ -374,7 +374,7 @@ test('C4.4-TC-012 QA (M1, M4): o pedido mostra processo, escopo e a sequência d
   assert.deepEqual(presentChanges(request)[2], {
     campo: 'Sequência de aprovação',
     antes: 'Gestor do centro de custo (aprovador padrão) → RH → DP',
-    depois: 'Padrão do sistema: Gestor do centro de custo (aprovador padrão) → RH',
+    depois: 'Gestor do centro de custo (aprovador padrão) → RH (padrão do sistema)',
   });
   // M5: o centro de custo com a descrição (como na tela de Gestores)
   const { costCenters } = await env.matrix.options(env.as('rh'));
@@ -410,4 +410,44 @@ test('C4.4-TC-013 QA (M2, M7): quem tinha a etapa — a área (RH, DP) ou o gest
     /^Esta etapa foi escalonada por prazo vencido para o Gestor do centro de custo FIC\.02\.001 em 03\/11; você acompanha sem decidir\.$/,
   );
   assert.deepEqual((await env.approvals.get(env.as('gestorArea'), second)).notices, []); // quem decide agora não vê o aviso
+});
+
+test('C4.4-TC-014 QA (M1, M3): pedido de nova linha criado antes do ajuste mostra o "antes" calculado; o centro de custo ATIVO ausente do Vértice entra na matriz, com a marca', async () => {
+  // M1: pedido antigo (sem "antes"): na linha de "todos", o padrão do sistema; na de um escopo, o aviso da época
+  const old = (scope) => ({
+    module: 'approval-matrix',
+    operation: 'create',
+    before: null,
+    after: { process: 'Desligamento', scope, sequence: 'Gestor do centro de custo (aprovador padrão) → RH → DP' },
+    replay: { action: 'set' },
+  });
+  assert.equal(
+    presentChanges(old('Todos os centros de custo'))[2].antes,
+    'Gestor do centro de custo (aprovador padrão) → RH (padrão do sistema)',
+  );
+  assert.equal(
+    presentChanges(old('Centro de custo FIC.01.001'))[2].antes,
+    'Gestor do centro de custo (aprovador padrão) → RH (padrão do sistema), ou a linha de "todos" que valia na época',
+  );
+
+  // M3: ATIVO na cópia mas ausente do Vértice na conciliação — a mesma fonte da tela de Gestores
+  const { createApprovalMatrixService } = await import('../../../src/server/core/approvals/approval-matrix-service.js');
+  const { env } = await setup();
+  const centers = async () => [
+    { code: 'FIC.01.001', status: 'ATIVO', branchName: 'Filial', locationName: 'Sede', activityName: 'Administração' },
+    { code: 'FIC.01.006', status: 'ATIVO', absentFromSource: true, branchName: 'Filial', locationName: 'Sede', activityName: 'Nova 1' },
+    { code: 'FIC.09.999', status: 'INATIVO', branchName: 'Filial', locationName: 'Sede', activityName: 'Encerrada' },
+  ];
+  const matrix = createApprovalMatrixService({
+    store: env.matrixStore,
+    costCenters: centers,
+    authorizer: env.world.authorizer,
+    gate: env.gate,
+    audit: env.world.audit,
+  });
+  const { costCenters } = await matrix.options(env.as('rh'));
+  assert.deepEqual(
+    costCenters.map((item) => item.label),
+    ['FIC.01.001 · Filial · Sede · Administração', 'FIC.01.006 · Filial · Sede · Nova 1 (ausente do Vértice na última conciliação)'],
+  );
 });

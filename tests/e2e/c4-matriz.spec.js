@@ -58,7 +58,7 @@ test('celular (360 px): o RH define a sequência do desligamento, outro RH aprov
 
     await page.getByRole('link', { name: 'Nova linha' }).click();
     await page.getByLabel('Processo').selectOption({ label: 'Desligamento' });
-    await expect(page.getByText('Hoje vale: Padrão do sistema: Gestor do centro de custo (aprovador padrão) → RH.')).toBeVisible();
+    await expect(page.getByText('Hoje vale: Gestor do centro de custo (aprovador padrão) → RH (padrão do sistema).')).toBeVisible();
     await page.getByLabel('1º aprovador').selectOption({ label: 'Gestor do centro de custo (aprovador padrão)' });
     await page.getByLabel('2º aprovador').selectOption({ label: 'RH' });
     await page.getByLabel('3º aprovador').selectOption({ label: 'RH' }); // repetido: o servidor recusa

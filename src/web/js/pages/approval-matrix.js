@@ -123,7 +123,7 @@ async function sequenceForm({ navigate, fixed = null, after }) {
     });
     const { status: code, body } = await requestJson('GET', `${API}/vale?${params}`);
     if (id !== applyingRequest) return; // resposta de uma escolha anterior
-    defaultInfo.textContent = code === 200 ? `Hoje vale: ${body.valeHoje}.` : `Padrão do sistema: ${chosen.padrao}.`;
+    defaultInfo.textContent = `Hoje vale: ${code === 200 ? body.valeHoje : `${chosen.padrao} (padrão do sistema)`}.`;
   }
 
   /** Ajusta escopo e aprovadores ao processo escolhido (o servidor confere de novo). */
@@ -254,7 +254,7 @@ export function approvalMatrixDetailPage(id, { navigate, takeFlash }) {
       el('h2', { id: 'pf-matriz-padrao-titulo' }, [`Voltar ao padrão: ${item.processoRotulo} — ${item.escopo}?`]),
       el('p', {}, [
         // QA M4 b: o que passa a valer vem do servidor (a linha de "todos" ou o padrão do sistema)
-        `Vai para aprovação de outra pessoa do RH. Aprovado, passa a valer: ${item.depoisDoPadrao ?? `Padrão do sistema: ${item.padraoDoSistema}`}.`,
+        `Vai para aprovação de outra pessoa do RH. Aprovado, passa a valer: ${item.depoisDoPadrao ?? `${item.padraoDoSistema} (padrão do sistema)`}.`,
       ]),
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);

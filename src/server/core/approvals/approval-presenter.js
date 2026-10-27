@@ -10,6 +10,7 @@ import { HR_REGISTER_MODULES } from '../hr-registers/hr-register-definitions.js'
 import { presentHrChanges } from '../hr-registers/hr-register-history.js';
 import { JOB_TITLE_MODULE, presentJobTitleChanges } from '../job-titles/job-title-definitions.js';
 import { SCRAMBLED_NOTICE } from '../lgpd/scrambler.js';
+import { MATRIX_PROCESSES, systemDefaultLabel } from './approval-matrix-service.js';
 import { describeCompany } from '../companies/inscriptions.js';
 
 export const OPERATION_LABELS = Object.freeze({
@@ -239,10 +240,20 @@ export function presentChanges(request, viewer = {}) {
 
   // 1.1-C4 parte 4 (QA M1): mudança na matriz — processo, escopo e a sequência de antes (o que vale hoje) e de depois
   if (request.module === 'approval-matrix') {
+    // pedido criado antes do QA (M1) não tem o "antes" de uma linha nova: na linha de "todos" é sempre o padrão do sistema; numa
+    // linha de escopo, era o padrão do sistema ou a linha de "todos" que existisse na época
+    const process = Object.keys(MATRIX_PROCESSES).find((key) => MATRIX_PROCESSES[key].label === after?.process);
+    const general = /^Todos /.test(after?.scope ?? '');
+    const formerly =
+      before === null && process
+        ? general
+          ? systemDefaultLabel(process)
+          : `${systemDefaultLabel(process)}, ou a linha de "todos" que valia na época`
+        : before?.sequence;
     return [
       { campo: 'Processo', antes: null, depois: text(after?.process ?? before?.process) },
       { campo: 'Escopo', antes: null, depois: text(after?.scope ?? before?.scope) },
-      { campo: 'Sequência de aprovação', antes: text(before?.sequence), depois: text(after?.sequence) },
+      { campo: 'Sequência de aprovação', antes: text(formerly), depois: text(after?.sequence) },
     ];
   }
 
