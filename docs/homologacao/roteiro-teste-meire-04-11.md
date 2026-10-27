@@ -26,6 +26,7 @@ Neste teste, os e-mails do PeopleFlow (acesso e "Esqueci a senha") **não vão d
 de teste, e o **Bruno repassa para você pelo e-mail da empresa**. Nos passos 1.1 e 1.4, avise o Bruno e aguarde o
 e-mail dele.
 
+- O Bruno encaminha cada e-mail de acesso **só para a dona dele** e o apaga da caixa de teste logo em seguida.
 - A senha provisória vale por 24 horas. Se passar do prazo, avise o Bruno: o administrador do sistema reenvia o e-mail de acesso.
 - No primeiro acesso, o sistema obriga a trocar a senha provisória por uma senha sua.
 - Nunca mande senha por chat ou WhatsApp.
@@ -80,7 +81,7 @@ relatório do Alterdata: com o Departamento e sem o centro de custo). Quem **env
 | 4.7 | Peça à Ivonilda para enviar a mesma planilha de novo e ver a prévia | As linhas aparecem como "já cadastradas, iguais": nada é duplicado | ☐ Sim ☐ Não |
 
 **Tabela de funções:** a Ivonilda também carrega o arquivo **04-funcoes-alterdata-ficticia.xlsx** em **Cargos e
-salários** (outra pessoa do RH aprova). Você não precisa fazer nada nessa parte.
+salários**, e quem aprova é o **Bruno** (a carga precisa de outra pessoa do RH para aprovar, e neste ambiente de teste o RH só tem a Ivonilda e o usuário de teste do Bruno). Você não precisa fazer nada nessa parte.
 
 ## 5. Cadastro de colaboradores
 
@@ -89,16 +90,17 @@ do centro de custo (sem gestor, a você). O **desligamento é seu**, e quem apro
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 5.1 | Em **Colaboradores**, procure uma pessoa pelo nome na busca (ex.: "K007") e aperte Enter | A lista mostra só quem tem aquele nome | ☐ Sim ☐ Não |
+| 5.1 | Em **Colaboradores**, procure uma pessoa pelo nome na busca (ex.: "Pessoa Fictícia K007", como está na planilha 03) e aperte Enter | A lista mostra só quem tem aquele nome | ☐ Sim ☐ Não |
 | 5.2 | Clique em **Filtros** e filtre por situação **Afastado** | A lista mostra só as duas pessoas afastadas. **Limpar filtros** volta à lista completa | ☐ Sim ☐ Não |
 | 5.3 | Clique em **CSV** | Baixa um arquivo com as linhas e colunas que estão na tela | ☐ Sim ☐ Não |
 | 5.4 | Clique em **Visualizar** numa pessoa | Os dados da pessoa, com o CPF completo. Não aparecem os botões **Editar** nem **Novo colaborador** (quem cadastra é o RH) | ☐ Sim ☐ Não |
 | 5.5 | Peça à Ivonilda para trocar o turno dessa pessoa (**Editar** › salvar) | Para ela: mensagem de que a alteração foi para aprovação. **Os dados só mudam depois de aprovados** | ☐ Sim ☐ Não |
 | 5.6 | Você abre **Aprovações** › **Para eu decidir** e abre o pedido | O que muda (de → para), quem pediu. Aprove | ☐ Sim ☐ Não |
 | 5.7 | Abra o colaborador de novo | O turno novo aparece | ☐ Sim ☐ Não |
-| 5.8 | Peça à Ivonilda para cadastrar um colaborador novo (**Novo colaborador**), com dados inventados, escolhendo o **Centro de custo** da lista | O cadastro vai para aprovação: a sua e, se o centro de custo tiver gestor, a do gestor. O sistema só aceita centro de custo da lista | ☐ Sim ☐ Não |
+| 5.8 | Peça à Ivonilda para cadastrar um colaborador novo (**Novo colaborador**), com dados inventados, escolhendo o **Centro de custo** da lista | O cadastro vai para aprovação. Neste ambiente de teste nenhum centro de custo tem gestor, então **o pedido vai só para você**. O sistema só aceita centro de custo da lista | ☐ Sim ☐ Não |
 | 5.9 | Aprove o cadastro em **Aprovações** | Depois de todas as aprovações, o colaborador aparece na lista | ☐ Sim ☐ Não |
 | 5.10 | Abra um colaborador e clique em **Desligar** | O sistema pede confirmação. Confirmando, o desligamento vai para aprovação do gestor do centro de custo da pessoa **e do RH** (sem gestor, só do RH). Você não aprova o seu próprio pedido | ☐ Sim ☐ Não |
+| 5.11 | *(Opcional)* Peça à Ivonilda para trocar o turno de outra pessoa. Em **Aprovações** › **Para eu decidir**, abra o pedido, clique em **Reprovar** e escreva o motivo | A Ivonilda abre **Aprovações** › **Minhas solicitações** e vê o pedido reprovado, com o motivo que você escreveu. O turno da pessoa não muda | ☐ Sim ☐ Não |
 
 ## 6. Histórico de alterações
 
