@@ -66,7 +66,13 @@ export function s2200({
 `;
 }
 
-function s2299({ id, registration, terminationDate = '2026-09-30', cpf = FICTITIOUS_CPF, employer = FICTITIOUS_EMPLOYERS['FIC-01'] }) {
+export function s2299({
+  id,
+  registration,
+  terminationDate = '2026-09-30',
+  cpf = FICTITIOUS_CPF,
+  employer = FICTITIOUS_EMPLOYERS['FIC-01'],
+}) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <eSocial xmlns="${NS}/evtDeslig/v_S_01_03_00">
   <evtDeslig Id="${id}">
