@@ -40,7 +40,7 @@ e-mail dele.
 | 1.1 | Abra o link do e-mail que o Bruno repassou e entre com o seu e-mail e a senha provisória | O sistema pede uma senha nova | ☐ Sim ☐ Não |
 | 1.2 | Crie a senha nova (o sistema mostra as regras: de 12 a 200 caracteres, com letra maiúscula, letra minúscula, número e caractere especial, sem a parte do seu e-mail antes do "@") | A tela inicial abre, com o menu à esquerda | ☐ Sim ☐ Não |
 | 1.3 | Saia (botão **Sair**, no alto à direita) e entre de novo com a senha nova | Entra normalmente | ☐ Sim ☐ Não |
-| 1.4 | Na tela de entrada, clique em **Esqueci a senha** e informe o seu e-mail. Avise o Bruno | O Bruno repassa o e-mail com um link para criar outra senha. Use o link e crie a senha | ☐ Sim ☐ Não |
+| 1.4 | Na tela de entrada, clique em **Esqueci a senha** e informe o seu e-mail. Avise o Bruno | O Bruno repassa o e-mail com um link para criar outra senha assim que ele chegar. **O link vale 30 minutos e só pode ser usado uma vez.** Use o link e crie a senha | ☐ Sim ☐ Não |
 
 ## 2. Empresas do grupo
 
