@@ -180,17 +180,18 @@ export function createHrRegisterService({
     );
   }
 
-  /** 1.1-F1: os itens da lista "Aguardando" em texto de tela (sem dado pessoal; vistos por quem tem sessão). */
+  /** 1.1-F1: os itens da lista "Aguardando" em texto de tela (sem dado pessoal; vistos por quem tem sessão). Revisão: a lista
+   *  inteira inclui os inativados (situação "resolvido"); os avisos, só os ativos e "Aguardando". */
   async function awaitingItems() {
     return (await store.list('awaiting-items'))
-      .filter((record) => record.active)
       .map((record) => ({
         id: record.id,
         oQueFalta: record.name,
         deQuem: record.data.from,
         deOnde: record.data.source,
         desde: record.data.since,
-        situacao: record.data.status,
+        situacao: record.active ? record.data.status : 'resolvido',
+        ativo: record.active,
         telas: record.data.screens ?? [],
       }))
       .sort((a, b) => String(a.desde).localeCompare(String(b.desde)) || a.oQueFalta.localeCompare(b.oQueFalta, 'pt-BR'));
@@ -202,7 +203,7 @@ export function createHrRegisterService({
     /** 1.1-F1: os avisos de uma tela — só os itens "Aguardando" ligados a ela. Tela fora do catálogo: nenhum. */
     async awaitingNotices(screen) {
       if (!Object.hasOwn(AWAITING_SCREENS, screen)) return [];
-      return (await awaitingItems()).filter((item) => item.situacao === 'aguardando' && item.telas.includes(screen));
+      return (await awaitingItems()).filter((item) => item.ativo && item.situacao === 'aguardando' && item.telas.includes(screen));
     },
 
     /** Os cadastros que esta identidade vê (para o índice "Cadastros do RH"). */

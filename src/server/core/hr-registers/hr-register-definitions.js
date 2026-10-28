@@ -265,7 +265,8 @@ export const AWAITING_SCREENS = Object.freeze({
   pendencias: 'Pendências',
 });
 export const AWAITING_STATUS = Object.freeze({ aguardando: 'Aguardando', resolvido: 'Resolvido' });
-const MAX_AWAITING_ITEM = 200;
+// revisão: o "o que falta" mora na coluna name (VarChar(100)) de hr_records — mais que isso travaria a aprovação
+const MAX_AWAITING_ITEM = 100;
 const MAX_AWAITING_FROM = 100;
 const MAX_AWAITING_SOURCE = 200;
 

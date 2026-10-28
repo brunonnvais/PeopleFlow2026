@@ -167,7 +167,7 @@ const select = (id, options, value) => {
 /** Controles do formulário de cada cadastro. */
 function buildControls(register, values, options) {
   const awaiting = register === AWAITING_SLUG;
-  const controls = { nome: input('pf-cad-nome', { maxlength: awaiting ? '200' : '100', value: values.nome ?? '' }) };
+  const controls = { nome: input('pf-cad-nome', { maxlength: '100', value: values.nome ?? '' }) };
   // 1.1-A10: no DE → PARA, o "nome" é o Departamento do Alterdata, como vem na folha. 1.1-F1: na lista "Aguardando", o que falta.
   const nameLabel =
     register === 'de-para-centros-custo' ? 'Departamento do Alterdata (como vem na folha)' : awaiting ? 'O que falta' : 'Nome';
@@ -289,7 +289,10 @@ function buildAwaitingControls(controls, nodes, values) {
   nodes.push(field('pf-cad-deQuem', 'De quem', controls.deQuem, 'Ex.: Meire.'));
   controls.deOnde = input('pf-cad-deOnde', { maxlength: '200', value: values.deOnde ?? '' });
   nodes.push(field('pf-cad-deOnde', 'De onde', controls.deOnde, 'Ex.: relatório do Alterdata.'));
-  controls.desde = input('pf-cad-desde', { type: 'date', value: values.desde ?? new Date().toISOString().slice(0, 10) });
+  // revisão: a data de hoje no horário local (toISOString daria o dia seguinte depois das 21h em Brasília)
+  const today = new Date();
+  const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  controls.desde = input('pf-cad-desde', { type: 'date', value: values.desde ?? localToday });
   nodes.push(field('pf-cad-desde', 'Desde', controls.desde));
   controls.situacao = select(
     'pf-cad-situacao',
@@ -306,11 +309,16 @@ function buildAwaitingControls(controls, nodes, values) {
     box.checked = chosen.has(value);
     return el('div', { class: 'pf-picker-option' }, [box, el('label', { for: box.id }, [label])]);
   });
-  const group = el('fieldset', { class: 'pf-picker-results', id: 'pf-cad-telas', 'aria-describedby': 'pf-cad-telas-erro' }, [
-    el('legend', {}, ['Telas em que o aviso aparece']),
-    ...boxes,
-    el('p', { id: 'pf-cad-telas-erro', class: 'pf-field-error', hidden: '' }),
-  ]);
+  // revisão: tabindex -1 para o resumo de erros conseguir levar o foco ao grupo
+  const group = el(
+    'fieldset',
+    { class: 'pf-picker-results', id: 'pf-cad-telas', tabindex: '-1', 'aria-describedby': 'pf-cad-telas-erro' },
+    [
+      el('legend', {}, ['Telas em que o aviso aparece']),
+      ...boxes,
+      el('p', { id: 'pf-cad-telas-erro', class: 'pf-field-error', hidden: '' }),
+    ],
+  );
   Object.defineProperty(group, 'value', { get: () => [...group.querySelectorAll('input:checked')].map((box) => box.value) });
   controls.telas = group;
   nodes.push(group);

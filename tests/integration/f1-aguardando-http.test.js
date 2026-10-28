@@ -79,6 +79,8 @@ test('F1-TC-060 MySQL: o ADMIN pede, a Diretoria aprova (o próprio ADMIN não);
     ['nome', 'deQuem', 'deOnde', 'desde', 'telas'],
   );
   assert.equal((await call(manager, 'POST', '/api/cadastros-rh/aguardando', ITEM)).status, 403); // só o ADMIN mantém
+  // revisão: acima de 100 caracteres é recusado na entrada (a coluna name do banco tem 100; senão a aprovação travaria)
+  assert.equal((await call(admin, 'POST', '/api/cadastros-rh/aguardando', { ...ITEM, nome: 'x'.repeat(101) })).status, 400);
 
   const sent = await call(admin, 'POST', '/api/cadastros-rh/aguardando', ITEM);
   assert.equal(sent.status, 202, await sent.clone().text());

@@ -222,7 +222,7 @@ export function createApprovalService({
   /**
    * 1.1-C4 parte 4 (9.1; P-78; ⚠️ 5 a 7): para onde sobe a etapa vencida. Gestor → o gestor do centro de custo em que ele está
    * como colaborador, subindo enquanto o de cima for quem gerou, já tiver decidido outra etapa (D51, E-Q6) ou estiver inativo;
-   * sem ninguém → Diretoria. RH/DP → Diretoria. Diretoria e as etapas fixas (acesso, carga, LGPD) não sobem (null).
+   * sem ninguém → Diretoria. RH/DP → Diretoria. Diretoria e as etapas fixas (acesso, carga, LGPD, lista "Aguardando") não sobem (null).
    */
   async function escalationTarget(request, step) {
     // revisão: se a Diretoria já decidiu uma etapa deste pedido, outra etapa da Diretoria exigiria outra pessoa (E-Q6) e poderia

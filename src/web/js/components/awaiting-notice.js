@@ -7,7 +7,7 @@ const formatDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 
 /** Um aviso por item: "Aguardando: <o que falta> — <de onde> (<de quem>). Desde dd/mm/aaaa." */
 const noticeOf = (item) =>
-  el('div', { class: 'pf-d10 pf-awaiting', role: 'note' }, [
+  el('div', { class: 'pf-note pf-awaiting', role: 'note' }, [
     el('strong', {}, ['Aguardando: ']),
     `${item.oQueFalta} — ${item.deOnde} (${item.deQuem}).`,
     item.desde ? ` Desde ${formatDate(item.desde)}.` : '',
