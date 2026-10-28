@@ -28,7 +28,7 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
 | T4 | **Regra de firewall**: entrada **só na TCP 8443**, só da rede interna (perfil de domínio/privado). Nada para 5090 nem 3311 | 27/10 | Só o proxy HTTPS fica visível na rede | Idem |
 | T5 | **Instalação**: Docker Desktop (ou MySQL 8.4 como serviço), Node.js 24 LTS, Git, Nginx para Windows e PM2 (`npm i -g pm2`); **conta de serviço** para rodar o PM2 | 27/10 | Executar o sistema | Idem |
 | T6 | **Destino da cópia de segurança** (pasta de rede ou sistema de backup da casa), com guarda de 14 dias | 27/10 | Cópia diária cifrada | **Sem dado real** enquanto não houver cópia e restauração testada |
-| T7 | **Serviço de e-mail** (D53): servidor SMTP (ou API da casa), porta, usuário técnico, remetente (ex.: `peopleflow@...`) e se exige TLS (**com cifra: TLS ou STARTTLS**; relay sem cifra exige decisão, V-7; certificado da autoridade interna: V-6) | **29/10** | Senha provisória, "esqueci a senha" e criação dos logins de quem testa | Sem e-mail, criar usuário responde 503: **só as duas pessoas iniciais (Tadeu e Douglas) entram**. O adaptador de envio é feito quando o TI disser o tipo de serviço |
+| T7 | **Serviço de e-mail** (D53): servidor SMTP (ou API da casa), porta, usuário técnico, remetente (ex.: `peopleflow@...`) e se exige TLS (**com cifra: TLS ou STARTTLS**; relay sem cifra exige decisão, V-7; certificado da autoridade interna: V-6) | **29/10** | Senha provisória, "esqueci a senha" e criação dos logins de quem testa | Sem e-mail, criar usuário responde 503: **só as duas pessoas iniciais (Tadeu e Antonio Augusto) entram**. O adaptador de envio é feito quando o TI disser o tipo de serviço |
 | T8 | Como o código chega à máquina: **remoto Git da casa** (Azure DevOps, GitHub da empresa) **ou** cópia por arquivo (`git bundle`) | 27/10 | Atualizar a versão de forma rastreável | Cópia por arquivo |
 | T9 | **Quem administra a máquina** (console, RDP/SSH): nomes, para o registro da seção 11 | 27/10 | Saber quem pode ver o banco e o `.env` | Bruno não sobe a homologação sem essa lista |
 
@@ -122,12 +122,13 @@ inicialização no servidor". Os e-mails corporativos estão na **pasta de entra
 ```
 node --env-file=.env scripts/criar-primeiro-admin.js ^
   --email <e-mail do Antonio Tadeu> --grupos ADMIN,GESTOR_AREA --arquivo C:\peopleflow-homolog\segredos\senha-tadeu.txt ^
-  --email <e-mail do Douglas Midena> --grupos DIRETORIA --arquivo C:\peopleflow-homolog\segredos\senha-douglas.txt
+  --email <e-mail do Antonio Augusto> --grupos DIRETORIA --arquivo C:\peopleflow-homolog\segredos\senha-antonio-augusto.txt
 ```
 
 - **Decisões:** T-02 (Tadeu, 19/10) — o administrador do sistema é o **Antonio Tadeu**, também titular do Gestor de área
-  (S7); P-143 (Bruno, 20/10) — o **Douglas Midena** (Diretoria) é criado junto e **aprova os demais acessos**, criados pela
-  tela Usuários com o e-mail.
+  (S7); P-143 (Bruno, 20/10) — o **Antonio Augusto** (Diretoria, dono da empresa) é criado junto e **aprova os demais acessos**, criados pela
+  tela Usuários com o e-mail. **Correção AA-9 (Bruno, 28/10):** antes estava o Douglas Midena, que é gestor (centro de
+  custo 0215 CONDO MOBILIDADE) e, se testar em 09/11, é criado pela tela no grupo **GESTOR**.
 - Cria os grupos oficiais, se ainda não existirem.
 - Cada pessoa tem o **próprio arquivo** de senha provisória; uma das duas precisa estar no grupo ADMIN.
 - Os arquivos são criados **antes** de gravar no banco: se um já existir ou a pasta não aceitar, nada é criado. No Windows, a proteção do arquivo é a **permissão da pasta `segredos`** (seção 2), não o modo do arquivo.
@@ -141,8 +142,8 @@ node --env-file=.env scripts/criar-primeiro-admin.js ^
   sessão aberta com ela cai. Quem já tem senha definitiva é recusado (usa "Esqueci a senha"). Não cria usuário nem muda
   grupos; fica na trilha, sem a senha.
 - **Recusa** se já houver administrador ativo (por isso as duas pessoas vêm na mesma execução). A partir daí, todo usuário
-  é criado pela tela Usuários, com dupla checagem e e-mail, e quem entra em grupo com salário é aprovado pelo Douglas.
-- **Cada pessoa (Tadeu e Douglas)** abre o **próprio** arquivo **localmente, na máquina**, faz o primeiro acesso e troca a
+  é criado pela tela Usuários, com dupla checagem e e-mail, e quem entra em grupo com salário é aprovado pelo Antonio Augusto.
+- **Cada pessoa (Tadeu e Antonio Augusto)** abre o **próprio** arquivo **localmente, na máquina**, faz o primeiro acesso e troca a
   senha, e o arquivo é **apagado** no mesmo dia. A senha não é entregue a ninguém, nem em mãos (T-05); quem opera a máquina não
   abre o arquivo.
 - **Regra do Bruno (16/10/2026):** no servidor do TI, o admin da homologação recebe uma **senha provisória nova**, gerada
@@ -199,7 +200,7 @@ sistema.
 - **E-mail não chegou ou a provisória venceu (24 h):** depois que o e-mail do TI estiver ligado (A7/T7), o ADMIN abre o
   usuário em Usuários e clica em **Reenviar e-mail de acesso** (1.1-A8): vai uma provisória nova e a anterior deixa de valer.
   Só para quem ainda não fez o primeiro acesso; fica na trilha, sem a senha. **Antes do e-mail do TI o botão não aparece.**
-- **Atenção (Tadeu e Douglas, antes do e-mail do TI):** a provisória do comando inicial (seção 4) vale 24 h e, sem o e-mail,
+- **Atenção (Tadeu e Antonio Augusto, antes do e-mail do TI):** a provisória do comando inicial (seção 4) vale 24 h e, sem o e-mail,
   não há reenvio pela tela. Se um deles perder o prazo, renovar pelo comando (`--renovar`, seção 4).
 - Quem sai da lista é **inativado** no mesmo dia.
 - **Salário (1.1-S1, Q-T4 e T-16), conferir na tela Grupos antes de 04/11:** "Salário — ver" (alcance total) marcado nos
@@ -216,8 +217,9 @@ sistema.
 | Pessoa | Papel no teste | Grupos | Pedido/aprovação | Liberado em | Inativado em |
 |---|---|---|---|---|---|
 | Antonio Tadeu | Administrador e Gestor de área | ADMIN, GESTOR_AREA | Seção 4 (comando inicial) | __/__ | |
-| Douglas Midena | Diretoria (aprova os acessos) | DIRETORIA | Seção 4 (comando inicial) | __/__ | |
-| Bruno | Responsável | | Tela Usuários; o Douglas aprova | __/__ | |
+| Antonio Augusto | Diretoria, dono da empresa (aprova os acessos e o registro LGPD) | DIRETORIA | Seção 4 (comando inicial) | __/__ | |
+| Douglas Midena | Gestor do centro de custo 0215 CONDO MOBILIDADE (se testar em 09/11) | GESTOR | Tela Usuários; o Antonio Augusto aprova | __/__ | |
+| Bruno | Responsável | | Tela Usuários; o Antonio Augusto aprova | __/__ | |
 | Meire | Piloto DP | | | | |
 | Ivonilda | Piloto RH | | | | |
 | Tadeu | Encarregado LGPD | | | | |

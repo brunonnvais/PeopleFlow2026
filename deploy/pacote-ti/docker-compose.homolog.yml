@@ -99,7 +99,7 @@ services:
     restart: unless-stopped
 
   # Ferramentas (não sobem com "up"; rodam com "docker compose run --rm <nome>")
-  # NOSSO, não do TI: as duas pessoas iniciais (Tadeu e Douglas); cada senha provisória vai para um arquivo em ./primeiro-acesso
+  # NOSSO, não do TI: as duas pessoas iniciais (Tadeu e Antonio Augusto); cada senha provisória vai para um arquivo em ./primeiro-acesso
   primeiro-acesso:
     image: *app-image
     profiles: ['ferramentas']

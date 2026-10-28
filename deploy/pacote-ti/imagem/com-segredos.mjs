@@ -1,6 +1,6 @@
 /* global process, console -- script Node avulso (.mjs) da imagem do pacote do TI */
 // 1.1-A11 — Roda um comando do sistema com os segredos do volume interno no ambiente (sem mostrá-los). Usado pela subida do
-// app e pelo comando inicial das duas pessoas (Tadeu e Douglas), que é nosso e não do TI.
+// app e pelo comando inicial das duas pessoas (Tadeu e Antonio Augusto), que é nosso e não do TI.
 // Uso: node pacote/com-segredos.mjs <script> [argumentos...]
 import { existsSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';

@@ -1,5 +1,8 @@
 # Plano de impacto — decisões do Tadeu de 19/10/2026
 
+> **Correção posterior (Bruno, 28/10, AA-9):** a Diretoria é o **Antonio Augusto** (dono da empresa); o Douglas Midena é
+> gestor (centro de custo 0215 CONDO MOBILIDADE) e, se testar em 09/11, entra no grupo GESTOR. O texto abaixo é de 19/10.
+
 *19/10/2026 · do Bruno (com o Claude) · para aprovação do Bruno antes de qualquer código.* Origem: "Tadeu, documento de
 decisões 19/10" (registro em `decisoes-em-aberto.md`, seção I, T-01 a T-15). Horas no cenário principal da estimativa
 (escala × 0,183: P 0,7–1,5 h · M 1,5–2,9 h · G 2,9–5,9 h · GG 5,9–10,2 h).
