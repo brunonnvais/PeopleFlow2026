@@ -28,7 +28,7 @@ const shiftDay = (iso) => {
   return date.toISOString().slice(0, 10);
 };
 
-function s2200({
+export function s2200({
   id,
   registration,
   admissionDate,

@@ -61,12 +61,13 @@ export function createScrambler(key) {
 
 /**
  * Política do ambiente: fora de produção, dado real só entra embaralhado (e sem a chave, é recusado); em produção não se
- * embaralha (a chave é recusada na configuração).
- * @param {{ environment: string, scrambleKey: string|null }} config
+ * embaralha (a chave é recusada na configuração). 1.1-E (AA-2): com PF_EMBARALHAR_DADO_REAL=nao (scrambleRealData false),
+ * o dado real entra como está — na carga e na checagem do eSocial, que usam esta mesma política.
+ * @param {{ environment: string, scrambleKey: string|null, scrambleRealData?: boolean }} config
  * @returns {{ required: boolean, scrambler: ReturnType<typeof createScrambler>|null }}
  */
-export const scramblingFor = ({ environment, scrambleKey }) =>
+export const scramblingFor = ({ environment, scrambleKey, scrambleRealData = true }) =>
   Object.freeze({
-    required: environment !== 'production',
+    required: environment !== 'production' && scrambleRealData !== false,
     scrambler: scrambleKey ? createScrambler(scrambleKey) : null,
   });

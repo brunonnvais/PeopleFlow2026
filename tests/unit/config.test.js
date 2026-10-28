@@ -78,3 +78,28 @@ test('A11-TC-001 PF_BIND_HOST: padrão só a própria máquina; 0.0.0.0 no pacot
     assert.throws(() => loadConfig({ ...base, PF_BIND_HOST: value }), /PF_BIND_HOST/);
   }
 });
+
+test('E-DR-TC-001..004 PF_EMBARALHAR_DADO_REAL (1.1-E, AA-2): padrão embaralha; "nao" fora de produção; produção e valor inválido recusados', () => {
+  const homolog = { PF_ENV: 'homologacao', PF_DB_NAME: 'pf_homolog', PF_PUBLIC_ORIGIN: 'https://pf-homolog.exemplo:8443' };
+  const test = { PF_ENV: 'test', PF_DB_NAME: 'peopleflow_test' };
+  // E-DR-TC-001: ausente, vazio ou "sim" → embaralha (como antes)
+  for (const value of [undefined, '', 'sim', ' SIM ']) {
+    assert.equal(loadConfig({ ...homolog, PF_EMBARALHAR_DADO_REAL: value }).scrambleRealData, true);
+  }
+  // E-DR-TC-002: "nao" desliga na homologação (decisão do Tadeu) e em desenvolvimento/teste (QA com dado fictício)
+  assert.equal(loadConfig({ ...homolog, PF_EMBARALHAR_DADO_REAL: 'nao' }).scrambleRealData, false);
+  assert.equal(loadConfig({ ...test, PF_EMBARALHAR_DADO_REAL: 'NAO' }).scrambleRealData, false);
+  assert.equal(loadConfig({ PF_ENV: 'development', PF_DB_NAME: 'peopleflow_dev', PF_EMBARALHAR_DADO_REAL: 'nao' }).scrambleRealData, false);
+  // E-DR-TC-003: produção não embaralha; "nao" lá é recusado (não se aplica)
+  assert.throws(
+    () => loadConfig({ PF_ENV: 'production', PF_DB_NAME: 'peopleflow', PF_EMBARALHAR_DADO_REAL: 'nao' }),
+    /não se aplica a produção/,
+  );
+  // E-DR-TC-004: valor inválido derruba a subida, sem ecoar o valor
+  for (const value of ['talvez', 'não', 'false', '0']) {
+    assert.throws(
+      () => loadConfig({ ...homolog, PF_EMBARALHAR_DADO_REAL: value }),
+      (error) => /deve ser sim ou nao/.test(error.message) && !error.message.includes(value),
+    );
+  }
+});

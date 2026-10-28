@@ -57,6 +57,8 @@ services:
       PF_VERTICE_URL: ${PF_VERTICE_URL:-}
       PF_VERTICE_USUARIO: ${PF_VERTICE_USUARIO:-}
       PF_VERTICE_SENHA: ${PF_VERTICE_SENHA:-}
+      # 1.1-E (AA-2): sim = embaralha CPF e salário de dado real (padrão); nao = CPF e salário reais (decisão do Tadeu)
+      PF_EMBARALHAR_DADO_REAL: ${PF_EMBARALHAR_DADO_REAL:-sim}
     volumes:
       - segredos:/segredos:ro
       - ./certificado:/certificado:ro # B2-Q2: vertice-ca.pem, se a autoridade do certificado do Vértice for interna

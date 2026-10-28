@@ -25,6 +25,10 @@ const app = composeApp({ prisma, logger, config });
 const server = createServer(app);
 server.listen(config.port, config.bindHost, () => {
   logger.info('PeopleFlow iniciado.', { environment: config.environment, port: config.port });
+  if (config.environment !== 'production' && config.scrambleRealData === false) {
+    // 1.1-E (AA-2): visível no log de início — dado real com CPF e salário como estão no arquivo (o registro LGPD continua exigido)
+    logger.warn('Dado real SEM embaralhamento (PF_EMBARALHAR_DADO_REAL=nao): CPF e salário entram como estão no arquivo.');
+  }
 });
 
 // b7 (LGPD, P-104): limpeza por retenção ao iniciar e a cada 24 h. Falha não derruba o servidor (fica no log).

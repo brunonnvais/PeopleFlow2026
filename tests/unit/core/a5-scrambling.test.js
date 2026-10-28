@@ -130,3 +130,11 @@ test('A5-TC-006 eSocial (revisão): com a chave, todo XML é embaralhado, mesmo 
   assert.equal(raw.totals.scrambled, undefined);
   assert.ok(!(await plain.report(identity, raw.id)).items.some((item) => /não encontrado no cadastro/.test(item.message)));
 });
+
+test('E-DR-TC-005 política (1.1-E, AA-2): com scrambleRealData false não exige embaralhar, mesmo com a chave; padrão continua exigindo', () => {
+  assert.equal(scramblingFor({ environment: 'homologacao', scrambleKey: KEY, scrambleRealData: false }).required, false);
+  assert.equal(scramblingFor({ environment: 'test', scrambleKey: null, scrambleRealData: false }).required, false);
+  assert.equal(scramblingFor({ environment: 'homologacao', scrambleKey: KEY }).required, true);
+  assert.equal(scramblingFor({ environment: 'homologacao', scrambleKey: KEY, scrambleRealData: true }).required, true);
+  assert.equal(scramblingFor({ environment: 'production', scrambleKey: null, scrambleRealData: true }).required, false);
+});

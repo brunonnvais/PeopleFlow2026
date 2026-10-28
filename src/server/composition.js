@@ -188,7 +188,8 @@ export function composeApp({ prisma, logger, config }) {
     : null;
   // F40 fase A: só a PRÉVIA, e só onde existem as políticas de TESTE do cadastro (development/test). Nos demais ambientes
   // a importação responde 503: o registro LGPD da carga ainda não existe (P-25/P-26). Sem política do lote (P-36).
-  // 1.1-A5 (P-112, Q-T3): fora de produção, dado real só entra embaralhado (chave PF_SCRAMBLE_KEY; sem ela, recusa).
+  // 1.1-A5 (P-112, Q-T3): fora de produção, dado real só entra embaralhado (chave PF_SCRAMBLE_KEY; sem ela, recusa) —
+  // a não ser com PF_EMBARALHAR_DADO_REAL=nao (1.1-E, AA-2: homologação com CPF e salário reais).
   const scrambling = scramblingFor(config);
   const importPreview = writeService
     ? createCollaboratorImportPreview({

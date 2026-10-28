@@ -58,6 +58,7 @@ export function loadConfig(env = process.env) {
   const vertice = costCenterSource === 'vertice' ? parseVertice(environment, env) : null;
   const orgChartSource = parseOrgChartSource(environment, env.PF_ORG_SOURCE);
   const scrambleKey = parseScrambleKey(environment, env.PF_SCRAMBLE_KEY);
+  const scrambleRealData = parseScrambleRealData(environment, env.PF_EMBARALHAR_DADO_REAL);
   const smtp = parseSmtp(environment, env);
   return Object.freeze({
     environment,
@@ -71,6 +72,7 @@ export function loadConfig(env = process.env) {
     vertice,
     orgChartSource,
     scrambleKey,
+    scrambleRealData,
     smtp,
   });
 }
@@ -115,6 +117,22 @@ function parseScrambleKey(environment, value) {
   if (environment === 'production') throw new Error('PF_SCRAMBLE_KEY não é permitida em produção (lá os dados não são embaralhados).');
   if (value.length < MIN_SCRAMBLE_KEY_LENGTH) throw new Error(`PF_SCRAMBLE_KEY deve ter pelo menos ${MIN_SCRAMBLE_KEY_LENGTH} caracteres.`);
   return value;
+}
+
+/**
+ * 1.1-E (AA-2): dado real fora de produção entra embaralhado (P-112), a não ser que a configuração diga "nao" — decisão do
+ * Tadeu para a homologação (CPF e salário reais). Padrão: embaralha. Em produção não se embaralha, e "nao" é recusado (não
+ * se aplica). Valor inválido: o servidor não sobe. [DECISÃO TÉCNICA DE SEGURANÇA]
+ */
+function parseScrambleRealData(environment, value) {
+  const choice = (value ?? '').trim().toLowerCase();
+  if (choice === '' || choice === 'sim') return true;
+  if (choice !== 'nao') throw new Error('PF_EMBARALHAR_DADO_REAL deve ser sim ou nao.');
+  if (environment === 'production') {
+    throw new Error('PF_EMBARALHAR_DADO_REAL=nao não se aplica a produção (lá os dados não são embaralhados): retire a variável.');
+  }
+
+  return false;
 }
 
 /**
