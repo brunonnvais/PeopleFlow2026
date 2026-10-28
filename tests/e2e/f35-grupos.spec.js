@@ -106,7 +106,7 @@ test.describe('ADMIN administra grupos', () => {
     await page.reload();
     await page.getByRole('link', { name: 'Abrir o grupo' }).click();
     await expect(page.locator('.pf-details')).toContainText('Criado na aplicação');
-    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(71); // + matriz de aprovadores ver/editar/exportar (1.1-C4 parte 4); + procurações ver/criar/editar/exportar (1.1-C4 parte 3); + aprovações (Diretoria), emenda ver/criar/exportar e formulário da emenda (1.1-C4.2); + DE → PARA ver, editar e exportar (1.1-A10); pendências ver e exportar (1.1-A9); + salário da minha equipe (1.1-S1, T-16); + centros de custo (1.1-A), cadastros do RH (1.1-B), gestores × exportar (QA da C), organograma (1.1-D), cargos (1.1-F8) e A1 (aprovações do DP, desligamento, equipe do gestor)
+    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(74); // + lista "Aguardando" ver/editar/aprovar (1.1-F1); + matriz de aprovadores ver/editar/exportar (1.1-C4 parte 4); + procurações ver/criar/editar/exportar (1.1-C4 parte 3); + aprovações (Diretoria), emenda ver/criar/exportar e formulário da emenda (1.1-C4.2); + DE → PARA ver, editar e exportar (1.1-A10); pendências ver e exportar (1.1-A9); + salário da minha equipe (1.1-S1, T-16); + centros de custo (1.1-A), cadastros do RH (1.1-B), gestores × exportar (QA da C), organograma (1.1-D), cargos (1.1-F8) e A1 (aprovações do DP, desligamento, equipe do gestor)
     await expect(page.locator('.pf-matrix input:checked')).toHaveCount(0);
     await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro');
     await expect(page.locator('.pf-history-item').first()).toContainText('aprovada por e2e.rh');
