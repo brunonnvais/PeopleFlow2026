@@ -111,6 +111,9 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DIRETORIA', 'cost-centers', ['view'], 'P-124 (assunção)'),
   ...grants('GESTOR_AREA', 'cost-centers', ['view'], 'S7; P-124 (assunção)'),
   ...grants('ADMIN', 'cost-center-sync', ['view', 'create'], '7.1; P-124 (assunção)'),
+  // 1.1-F1 (AA-15, Bruno 28/10): o ADMIN mantém a lista "Aguardando"; outra pessoa com "aprovar" (ADMIN ou DIRETORIA) aprova.
+  ...grants('ADMIN', 'awaiting-items', ['view', 'edit', 'approve'], 'AA-15 (assunção técnica: quem aprova)'),
+  ...grants('DIRETORIA', 'awaiting-items', ['view', 'approve'], 'AA-15 (assunção técnica: quem aprova)'),
   // 1.1-B (36; C1 "o RH mantém"): cadastros do RH — P-125 (assunção). Gestor de área vê (S8, visão temporária de RH).
   ...['regime-tags', 'holidays', 'effect-types'].flatMap((module) => [
     ...grants('RH', module, ['view', 'edit', 'export'], 'C1; P-125 (assunção)'),

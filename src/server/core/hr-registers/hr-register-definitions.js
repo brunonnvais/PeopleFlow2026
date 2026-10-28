@@ -68,7 +68,7 @@ function isoDate(value, errors) {
  * - uniqueKey(record): o que não pode repetir no cadastro (sem maiúsculas nem espaços nas pontas).
  * - present(record, refs): os campos para a tela, a lista, o pedido de aprovação e a trilha (sempre legíveis, nunca ids).
  */
-export const HR_REGISTERS = Object.freeze({
+const BASE_REGISTERS = Object.freeze({
   'regime-tags': Object.freeze({
     label: 'Etiquetas de regime de contratação',
     slug: 'etiquetas-regime',
@@ -248,6 +248,95 @@ export const presentEffect = (data) => ({
   debitsVacation: daysText(data.debitsVacation === true, data.vacationDays, ''),
   requiresCompensation: daysText(data.requiresCompensation === true, data.compensationDays, ' para compensar'),
 });
+
+/**
+ * 1.1-F1 (AA-15, Bruno 28/10): telas que mostram os avisos da lista "Aguardando" (catálogo fixo; a chave vai na consulta da
+ * tela). Toda tela vazia ou incompleta porque depende de algo diz o que falta, de quem e de onde.
+ */
+export const AWAITING_SCREENS = Object.freeze({
+  colaboradores: 'Colaboradores',
+  importacao: 'Importar colaboradores',
+  'centros-custo': 'Centros de custo',
+  organograma: 'Organograma',
+  'gestores-centro-custo': 'Gestores de centro de custo',
+  'de-para': 'DE → PARA',
+  empresas: 'Empresas do grupo',
+  cargos: 'Cargos e salários',
+  pendencias: 'Pendências',
+});
+export const AWAITING_STATUS = Object.freeze({ aguardando: 'Aguardando', resolvido: 'Resolvido' });
+const MAX_AWAITING_ITEM = 200;
+const MAX_AWAITING_FROM = 100;
+const MAX_AWAITING_SOURCE = 200;
+
+/** 1.1-F1: um texto obrigatório com limite (o "de quem" e o "de onde"). */
+function requiredText(value, field, label, max, errors) {
+  const text = normalizeText(String(value ?? ''));
+  if (text === '' || text.length > max) errors.push({ field, message: `Informe ${label} (até ${max} caracteres).` });
+  return text;
+}
+
+/** 1.1-F1: as telas escolhidas (uma ou mais, só do catálogo), na ordem do catálogo. */
+function screensOf(value, errors) {
+  const wanted = [...new Set((Array.isArray(value) ? value : [value]).map((item) => String(item ?? '')).filter(Boolean))];
+  const screens = Object.keys(AWAITING_SCREENS).filter((key) => wanted.includes(key));
+  if (screens.length === 0 || screens.length !== wanted.length) {
+    errors.push({ field: 'telas', message: 'Escolha uma ou mais telas da lista.' });
+  }
+
+  return screens;
+}
+
+// 1.1-F1 (AA-15): a lista "Aguardando" fica junto dos cadastros em lista (mesma fila, trilha e histórico), com o próprio módulo
+// e a própria etapa de aprovação (o ADMIN mantém; outra pessoa com "Lista Aguardando × aprovar" aprova).
+const AWAITING_REGISTER = Object.freeze({
+  'awaiting-items': Object.freeze({
+    label: 'Aguardando (o que falta no sistema)',
+    slug: 'aguardando',
+    plural: 'itens',
+    singular: 'item',
+    gender: 'm',
+    module: 'awaiting-items',
+    feature: 'AA-15',
+    approval: 'awaiting',
+    note: 'O que falta para uma tela ficar completa: o quê, de quem e de onde. Cada item "Aguardando" vira um aviso nas telas escolhidas e aparece na Situação do projeto; marcado como Resolvido, o aviso some.',
+    parse(input) {
+      const errors = [];
+      const name = requiredName(input.nome, errors, 'o que falta', MAX_AWAITING_ITEM);
+      const from = requiredText(input.deQuem, 'deQuem', 'de quem se espera', MAX_AWAITING_FROM, errors);
+      const source = requiredText(input.deOnde, 'deOnde', 'de onde vem', MAX_AWAITING_SOURCE, errors);
+      const before = errors.length;
+      const since = isoDate(input.desde, errors);
+      if (errors.length > before)
+        errors[errors.length - 1] = { field: 'desde', message: 'Informe desde quando se espera (uma data válida).' };
+      const status = String(input.situacao ?? 'aguardando');
+      if (!Object.hasOwn(AWAITING_STATUS, status)) errors.push({ field: 'situacao', message: 'Escolha Aguardando ou Resolvido.' });
+      const screens = screensOf(input.telas, errors);
+      if (errors.length > 0) fail(errors);
+      return { name, data: { from, source, since, status, screens } };
+    },
+    uniqueKey: (record) => foldedName(record.name),
+    fields: Object.freeze([
+      { key: 'name', label: 'O que falta' },
+      { key: 'from', label: 'De quem' },
+      { key: 'source', label: 'De onde' },
+      { key: 'since', label: 'Desde' },
+      { key: 'awaitingStatus', label: 'Situação' },
+      { key: 'screens', label: 'Telas' },
+    ]),
+    present: (record) => ({
+      name: record.name,
+      from: record.data.from,
+      source: record.data.source,
+      since: record.data.since ? formatIsoDate(record.data.since) : '',
+      awaitingStatus: AWAITING_STATUS[record.data.status] ?? record.data.status,
+      screens: (record.data.screens ?? []).map((key) => AWAITING_SCREENS[key] ?? key).join(', '),
+    }),
+  }),
+});
+
+/** Todos os cadastros em lista: os do RH e (1.1-F1) a lista "Aguardando". */
+export const HR_REGISTERS = Object.freeze({ ...BASE_REGISTERS, ...AWAITING_REGISTER });
 
 export const isHrRegister = (register) => typeof register === 'string' && Object.hasOwn(HR_REGISTERS, register);
 /** Endereço em português (QA da B) → nome interno do cadastro, ou null. */

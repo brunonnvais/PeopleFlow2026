@@ -2003,3 +2003,49 @@ button.pf-org-box[data-nivel]:hover {
   padding: 0.5rem 0;
   background: var(--pf-bg-page);
 }
+
+/* 1.1-F1 (AA-15): avisos "Aguardando" (o que falta, de quem e de onde) e a lista na Situação do projeto */
+.pf-awaiting-list:empty {
+  display: none;
+}
+
+.pf-awaiting-list .pf-awaiting {
+  margin: 0.5rem 0;
+}
+
+.pf-awaiting-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pf-awaiting-table th,
+.pf-awaiting-table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--pf-shell-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 48rem) {
+  .pf-awaiting-table thead {
+    display: none;
+  }
+
+  .pf-awaiting-table tr {
+    display: block;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--pf-shell-border);
+  }
+
+  .pf-awaiting-table td {
+    display: block;
+    padding: 0.25rem 0;
+    border: 0;
+  }
+
+  .pf-awaiting-table td::before {
+    content: attr(data-rotulo) ': ';
+    font-weight: 600;
+  }
+}

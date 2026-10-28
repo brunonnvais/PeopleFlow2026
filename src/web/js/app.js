@@ -25,6 +25,7 @@ import { parametersPage } from './pages/parameters.js';
 import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, holidayBridgePage } from './pages/holiday-bridge.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
+import { awaitingNotice, awaitingTable } from './components/awaiting-notice.js';
 import { approvalMatrixDetailPage, approvalMatrixNewPage, approvalMatrixPage } from './pages/approval-matrix.js';
 import {
   hrMappingSpreadsheetPage,
@@ -52,6 +53,7 @@ const pages = {
     el('h1', {}, ['Situação do projeto']),
     el('p', {}, ['Baseline vigente: Especificação Funcional v2.1. Planejamento: Backlog da Fase 1 v0.4 (documento derivado).']),
     el('p', {}, ['Padrão técnico da casa: em adoção (aparência e base técnica).']),
+    awaitingTable(), // 1.1-F1 (AA-15): o que falta no sistema, de quem e de onde
   ],
   collaborators: (_route, context) => collaboratorsPage(context),
   collaboratorNew: (_route, context) => collaboratorFormPage(null, context),
@@ -211,6 +213,16 @@ function render() {
     },
   };
   main.replaceChildren(...pages[route.page](route, context));
+  // 1.1-F1 (AA-15): telas do catálogo mostram, abaixo do título, o que falta (lista "Aguardando"). O DE → PARA é a lista do
+  // cadastro "de-para-centros-custo".
+  const awaitingScreen =
+    route.awaiting ?? (route.page === 'hrRegisterList' && route.params?.register === 'de-para-centros-custo' ? 'de-para' : null);
+  if (awaitingScreen) {
+    const heading = main.querySelector('h1');
+    const notice = awaitingNotice(awaitingScreen);
+    if (heading) heading.after(notice);
+    else main.prepend(notice);
+  }
   document.title = documentTitle(route);
   renderUser();
   for (const link of document.querySelectorAll('.pf-nav a')) {

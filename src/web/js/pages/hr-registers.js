@@ -25,9 +25,23 @@ const PLURALS = Object.freeze({
   feriados: 'feriados',
   'tipos-efeito': 'tipos de efeito',
   'de-para-centros-custo': 'correspondências',
+  aguardando: 'itens', // 1.1-F1
 });
 const api = (register) => `/api/cadastros-rh/${register}`;
 const MAPPING_SLUG = 'de-para-centros-custo';
+// 1.1-F1 (AA-15): a lista "Aguardando" e o catálogo de telas (o mesmo do servidor)
+const AWAITING_SLUG = 'aguardando';
+const AWAITING_SCREENS = Object.freeze([
+  ['colaboradores', 'Colaboradores'],
+  ['importacao', 'Importar colaboradores'],
+  ['centros-custo', 'Centros de custo'],
+  ['organograma', 'Organograma'],
+  ['gestores-centro-custo', 'Gestores de centro de custo'],
+  ['de-para', 'DE → PARA'],
+  ['empresas', 'Empresas do grupo'],
+  ['cargos', 'Cargos e salários'],
+  ['pendencias', 'Pendências'],
+]);
 
 function listHref(register) {
   try {
@@ -152,10 +166,13 @@ const select = (id, options, value) => {
 
 /** Controles do formulário de cada cadastro. */
 function buildControls(register, values, options) {
-  const controls = { nome: input('pf-cad-nome', { maxlength: '100', value: values.nome ?? '' }) };
-  // 1.1-A10: no DE → PARA, o "nome" é o Departamento do Alterdata, como vem na folha.
-  const nameLabel = register === 'de-para-centros-custo' ? 'Departamento do Alterdata (como vem na folha)' : 'Nome';
-  const nodes = [field('pf-cad-nome', nameLabel, controls.nome)];
+  const awaiting = register === AWAITING_SLUG;
+  const controls = { nome: input('pf-cad-nome', { maxlength: awaiting ? '200' : '100', value: values.nome ?? '' }) };
+  // 1.1-A10: no DE → PARA, o "nome" é o Departamento do Alterdata, como vem na folha. 1.1-F1: na lista "Aguardando", o que falta.
+  const nameLabel =
+    register === 'de-para-centros-custo' ? 'Departamento do Alterdata (como vem na folha)' : awaiting ? 'O que falta' : 'Nome';
+  const nodes = [field('pf-cad-nome', nameLabel, controls.nome, awaiting ? 'Ex.: CPF dos colaboradores — 762 prontos para carga.' : null)];
+  if (awaiting) buildAwaitingControls(controls, nodes, values);
   if (register === 'de-para-centros-custo') {
     controls.centroCusto = select(
       'pf-cad-centro-custo',
@@ -266,6 +283,39 @@ function buildControls(register, values, options) {
   return { controls, nodes };
 }
 
+/** 1.1-F1 (AA-15): de quem, de onde, desde quando, situação e as telas em que o aviso aparece. */
+function buildAwaitingControls(controls, nodes, values) {
+  controls.deQuem = input('pf-cad-deQuem', { maxlength: '100', value: values.deQuem ?? '' });
+  nodes.push(field('pf-cad-deQuem', 'De quem', controls.deQuem, 'Ex.: Meire.'));
+  controls.deOnde = input('pf-cad-deOnde', { maxlength: '200', value: values.deOnde ?? '' });
+  nodes.push(field('pf-cad-deOnde', 'De onde', controls.deOnde, 'Ex.: relatório do Alterdata.'));
+  controls.desde = input('pf-cad-desde', { type: 'date', value: values.desde ?? new Date().toISOString().slice(0, 10) });
+  nodes.push(field('pf-cad-desde', 'Desde', controls.desde));
+  controls.situacao = select(
+    'pf-cad-situacao',
+    [
+      { value: 'aguardando', label: 'Aguardando (o aviso aparece nas telas)' },
+      { value: 'resolvido', label: 'Resolvido (o aviso some)' },
+    ],
+    values.situacao ?? 'aguardando',
+  );
+  nodes.push(field('pf-cad-situacao', 'Situação', controls.situacao));
+  const chosen = new Set(values.telas ?? []);
+  const boxes = AWAITING_SCREENS.map(([value, label]) => {
+    const box = el('input', { type: 'checkbox', id: `pf-cad-tela-${value}`, value });
+    box.checked = chosen.has(value);
+    return el('div', { class: 'pf-picker-option' }, [box, el('label', { for: box.id }, [label])]);
+  });
+  const group = el('fieldset', { class: 'pf-picker-results', id: 'pf-cad-telas', 'aria-describedby': 'pf-cad-telas-erro' }, [
+    el('legend', {}, ['Telas em que o aviso aparece']),
+    ...boxes,
+    el('p', { id: 'pf-cad-telas-erro', class: 'pf-field-error', hidden: '' }),
+  ]);
+  Object.defineProperty(group, 'value', { get: () => [...group.querySelectorAll('input:checked')].map((box) => box.value) });
+  controls.telas = group;
+  nodes.push(group);
+}
+
 export function hrRecordFormPage(register, id, { user, navigate }) {
   const title = el('h1', {}, [id ? 'Alterar item' : 'Novo item']);
   const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando o formulário…')]);
@@ -294,7 +344,12 @@ export function hrRecordFormPage(register, id, { user, navigate }) {
     const { controls, nodes } = buildControls(register, detail.body?.campos ?? {}, opts.body);
     const save = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Enviar para aprovação']);
     const form = el('form', { class: 'pf-form', novalidate: '' }, [
-      d10Notice(user?.d10, 'Quem aprova: outra pessoa do RH (P-125).'),
+      d10Notice(
+        user?.d10,
+        register === AWAITING_SLUG
+          ? 'Quem aprova: outra pessoa com "Lista Aguardando × aprovar" (no início, ADMIN ou Diretoria).'
+          : 'Quem aprova: outra pessoa do RH (P-125).',
+      ),
       region.node,
       ...nodes,
       el('div', { class: 'pf-form-actions' }, [save, backToList(register)]),
