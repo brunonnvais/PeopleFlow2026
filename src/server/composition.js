@@ -527,7 +527,13 @@ export function composeApp({ prisma, logger, config }) {
         authorizer,
         logger,
       }),
-      createImportRoutes({ ...importPreview, authorizer, logger, restrictedAccess }),
+      createImportRoutes({
+        ...importPreview,
+        authorizer,
+        logger,
+        restrictedAccess,
+        realDataReadiness: () => lgpdService.readiness(), // 1.1-E (AA-Q2): aviso da tela
+      }),
       createCompanyRoutes({ companyService, authorizer, logger }),
       // 1.1-A9 (P-118, T-08): pendências da Central provisória, calculadas do cadastro e da cópia dos centros de custo.
       createPendingRoutes({
@@ -566,7 +572,12 @@ export function composeApp({ prisma, logger, config }) {
         simulator: devMode && costCenterSource?.kind === 'simulador' ? costCenterSource : null,
       }),
       createLgpdRoutes({ lgpdService, accessList: createRestrictedAccessListService({ audit, authorizer }), authorizer, logger }),
-      createEsocialRoutes({ checkService: esocialCheck, authorizer, logger }),
+      createEsocialRoutes({
+        checkService: esocialCheck,
+        authorizer,
+        logger,
+        realDataReadiness: () => lgpdService.readiness(), // 1.1-E (AA-Q2): aviso da tela
+      }),
       createApprovalRoutes({
         approvals,
         accessEmailStatus, // QA da A7: aprovar a criação de usuário diz se o e-mail já saiu

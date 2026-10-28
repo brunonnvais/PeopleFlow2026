@@ -7,6 +7,7 @@ import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { createGrid } from '../components/grid.js';
 import { requestJson, uploadFile } from '../api.js';
+import { realDataNotice } from '../components/real-data-notice.js';
 
 const MAX_BYTES = 1024 * 1024;
 const LINE_HINT = 'Linha 1 = cabeçalho; linha 2 = primeira linha de dados (como no Excel).';
@@ -27,11 +28,9 @@ const costCenterCell = (row) =>
   row.centroCustoPeloDePara ? `Departamento ${row.departamento} (Alterdata) → ${row.centroCusto}` : (row.centroCusto ?? '—');
 const toUpload = () => el('a', { href: '/importacoes/colaboradores', 'data-link': '', class: 'pf-back-link' }, ['‹ Enviar outro arquivo']);
 
-/** Aviso fixo: só dados fictícios e o formato aceito. */
+/** Aviso fixo: dado real aceito ou não (1.1-E, AA-Q2: pelo registro LGPD) e o formato aceito. */
 function rulesNotice() {
-  return el('div', { class: 'pf-d10', role: 'note' }, [
-    el('strong', {}, ['Somente arquivos fictícios: ']),
-    'até o registro LGPD da carga (P-25/P-26), nenhum arquivo com dados reais pode ser enviado. ',
+  return realDataNotice('/api/importacoes/origens', [
     'Formato: planilha do Excel (.xlsx, a primeira aba) ou CSV UTF-8 com ponto e vírgula (;), até 1 MB e 10.000 linhas de dados. ',
     'Na planilha, vale o valor que o Excel mostra (fórmulas pelo resultado salvo); células mescladas na área de dados são erro. ',
     LINE_HINT,
@@ -70,6 +69,7 @@ export function importUploadPage({ user, navigate }) {
     el('legend', {}, ['Origem do arquivo']),
     ...[
       ['ficticio', 'Dados fictícios de teste'],
+      ['planilha-rh', 'Planilha do RH (dados reais: exige o registro LGPD completo)'], // 1.1-E (AA-Q1)
       ['alterdata-ia', 'Relatório do Alterdata convertido por IA (dados reais: exige o registro LGPD completo)'],
     ].map(([value, label], index) => {
       const id = `pf-importacao-origem-${value}`;

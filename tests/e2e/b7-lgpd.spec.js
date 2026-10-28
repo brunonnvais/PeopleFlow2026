@@ -81,8 +81,11 @@ test('2. dados reais recusados enquanto o registro estiver incompleto (com o que
   const file = { name: sample.name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: sample.bytes };
   await signIn(page, 'e2e.rh'); // 1.1-A1 (Q-T1): o RH importa
   await page.goto('/importacoes/colaboradores');
+  // 1.1-E (AA-Q2): registro incompleto → o aviso fixo continua restritivo (o servidor diz)
+  await expect(page.locator('[data-dado-real="recusado"]')).toBeVisible();
+  await expect(page.getByText('Somente arquivos fictícios:')).toBeVisible();
   await page.getByLabel('Planilha (.xlsx) ou arquivo CSV').setInputFiles(file);
-  await page.getByLabel(/Relatório do Alterdata convertido por IA/).check();
+  await page.getByLabel(/Planilha do RH/).check(); // 1.1-E (AA-Q1): a origem da carga real também é recusada
   await page.getByRole('button', { name: 'Ver prévia' }).click();
   await expect(page.locator('main').getByRole('alert')).toContainText(
     'Dados reais só com o registro LGPD completo. Falta: base legal confirmada de "Acesso ao sistema"',

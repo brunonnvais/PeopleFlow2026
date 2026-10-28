@@ -9,13 +9,14 @@
 // - POST /api/importacoes/:id/enviar            b4: envia a carga para conferência e aprovação (202 + número do pedido)
 // - GET  /api/importacoes/:id/conferencia       b4: amostra (ou todas as novas) com quem conferiu cada linha
 // - PUT  /api/importacoes/:id/conferencia/:linha { correta: true|false }   b4: marca a linha (quem gerou não confere)
+// - GET  /api/importacoes/origens               1.1-E (AA-Q2): origens aceitas agora (dado real só com o registro LGPD completo)
 // "Importador × criar" é conferida ANTES de ler o corpo (403 antes de 503/415/413/400); a conferência exige "Importador ×
 // aprovar" (ou ter gerado a carga, só para acompanhar), decidido no núcleo. Só em development/test:
 // nos demais ambientes a prévia responde 503 (registro LGPD da carga pendente). O conteúdo NUNCA vai para o log.
 import express from 'express';
 import { AccessDeniedError, NotFoundError, PendingDecisionError, ValidationError } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
-import { safeFileName } from '../core/import/input-contract.js';
+import { SOURCE_ORIGINS, safeFileName } from '../core/import/input-contract.js';
 import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
 import { formatCpf, maskCpf } from '../core/shared/values.js';
 import { RESTRICTED, SALARY_PERMISSION, formatMoney } from '../core/job-titles/job-title-definitions.js';
@@ -31,7 +32,8 @@ const readRawBody = express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
 const parseJsonBody = express.json({ inflate: false, limit: '10kb', strict: true, type: 'application/json' });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 /** b7: origens que a tela pode declarar (a regra de dado real fica no núcleo). */
-const ORIGINS = Object.freeze({ ficticio: 'synthetic', 'alterdata-ia': 'alterdata-ai-conversion' });
+// 1.1-E (AA-Q1): + Planilha do RH (dado real, sem IA). A ordem é a da tela; a Planilha do DP continua fora.
+const ORIGINS = Object.freeze({ ficticio: 'synthetic', 'planilha-rh': 'hr-spreadsheet', 'alterdata-ia': 'alterdata-ai-conversion' });
 const ACCEPTED_TYPES = ['text/csv', 'application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
 /** b3: planilha do Excel (zip "PK" ou o .xls antigo, recusado com mensagem própria pelo leitor) ou CSV. Pelos bytes, nunca pelo nome. */
@@ -158,7 +160,17 @@ const toApiSummary = (id, result, { showSalary = false } = {}) => ({
 // b7: trilha de acesso a dado restrito (CPF sem máscara); sem ela (testes antigos), nada é registrado.
 const NO_ACCESS_LOG = Object.freeze({ record: async () => null });
 
-export function createImportRoutes({ previewEngine, reportService, authorizer, logger, restrictedAccess = NO_ACCESS_LOG }) {
+/** 1.1-E (AA-Q2): sem a leitura do registro LGPD (testes antigos), dado real aparece como não aceito. */
+const NO_READINESS = async () => ({ ready: false, missing: [] });
+
+export function createImportRoutes({
+  previewEngine,
+  reportService,
+  authorizer,
+  logger,
+  restrictedAccess = NO_ACCESS_LOG,
+  realDataReadiness = NO_READINESS,
+}) {
   if (!authorizer) {
     throw new Error('Rotas de importação: autorizador obrigatório.');
   }
@@ -217,6 +229,20 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
     }
   }
 
+  /** 1.1-E (AA-Q2): o que a tela mostra no aviso fixo — se dado real é aceito agora e por quais origens. */
+  async function origins(_request, response) {
+    const readiness = await realDataReadiness();
+    sendJson(response, 200, {
+      dadoRealAceito: readiness.ready === true,
+      ...(readiness.ready === true ? {} : { falta: readiness.missing }),
+      origens: Object.entries(ORIGINS).map(([valor, origin]) => ({
+        valor,
+        rotulo: SOURCE_ORIGINS[origin].label,
+        dadoReal: SOURCE_ORIGINS[origin].realData,
+      })),
+    });
+  }
+
   async function preview(request, response, identity) {
     if (!previewEngine) {
       sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
@@ -227,8 +253,8 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
     const format = formatOf(bytes);
     // CSV: UTF-8 estrito também no servidor (nunca confia só na tela). Excel: os bytes vão ao leitor de planilha.
     const content = format === 'csv' ? decodeCsvBytes(bytes) : new Uint8Array(bytes);
-    // b7: origem declarada (cabeçalho X-Origem): dados fictícios (padrão) ou o relatório do Alterdata convertido por IA, aceito
-    // só com o registro LGPD completo (o núcleo confere).
+    // b7: origem declarada (cabeçalho X-Origem): dados fictícios (padrão), a planilha do RH (1.1-E) ou o relatório do Alterdata
+    // convertido por IA; as duas últimas são dado real, aceito só com o registro LGPD completo (o núcleo confere).
     const origin = ORIGINS[request.headers['x-origem'] ?? 'ficticio'];
     if (!origin) throw new ValidationError('unknown-origin', 'Origem do arquivo inválida.', { field: 'origem' });
     const result = await previewEngine.preview(identity, { fileName: readFileName(request), format, origin, content });
@@ -384,6 +410,7 @@ export function createImportRoutes({ previewEngine, reportService, authorizer, l
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/importacoes/colaboradores/previa') return method === 'POST' ? [preview, null, null, true] : null;
+    if (path === '/api/importacoes/origens') return read ? [origins, null, null, true] : null;
     const parts = path.split('/'); // ['', 'api', 'importacoes', id, ...]
     if (parts.length < 4 || parts.length > 6 || parts[1] !== 'api' || parts[2] !== 'importacoes' || !ID_PATTERN.test(parts[3])) {
       return null;

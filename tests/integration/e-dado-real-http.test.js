@@ -81,7 +81,7 @@ async function withApp(run, { scrambleRealData } = {}) {
       headers: {
         'content-type': 'text/csv',
         'x-nome-arquivo': encodeURIComponent('carga-e-dado-real.csv'),
-        'x-origem': 'alterdata-ia', // origem com dado real que a rota aceita hoje
+        'x-origem': 'planilha-rh', // 1.1-E (AA-Q1): a origem da carga real
         origin: base,
         cookie: await cookieOf(login),
       },

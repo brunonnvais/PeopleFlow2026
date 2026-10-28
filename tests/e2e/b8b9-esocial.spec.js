@@ -116,6 +116,8 @@ test('3. leitor real: pacote do download em S-1.2 lido sem ocorrências; versão
 test('4. XML do portal é dado real: recusado enquanto o registro LGPD estiver incompleto, com o que falta', async ({ page }) => {
   await signIn(page, 'e2e.dp');
   await page.goto('/esocial');
+  await expect(page.locator('[data-dado-real="recusado"]')).toBeVisible(); // 1.1-E (AA-Q2)
+  await expect(page.getByText('Somente arquivos fictícios:')).toBeVisible();
   await page.getByLabel('Arquivos XML').setInputFiles(filesOf('04-funcao-diferente'));
   await page.getByLabel(/XML baixados do portal do eSocial/).check();
   await page.getByRole('button', { name: 'Checar' }).click();

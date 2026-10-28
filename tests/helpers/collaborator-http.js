@@ -302,6 +302,7 @@ export async function withCollaboratorServer(
         authorizer: world.authorizer,
         logger,
         restrictedAccess,
+        realDataReadiness: () => lgpdService.readiness(), // 1.1-E (AA-Q2)
       }),
       createCompanyRoutes({ companyService, authorizer: world.authorizer }),
       createLgpdRoutes({
@@ -324,6 +325,7 @@ export async function withCollaboratorServer(
           : null,
         authorizer: world.authorizer,
         logger,
+        realDataReadiness: () => lgpdService.readiness(), // 1.1-E (AA-Q2)
       }),
       createUserRoutes({
         userService,

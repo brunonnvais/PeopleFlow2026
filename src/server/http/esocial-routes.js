@@ -4,13 +4,14 @@
 // - GET  /api/esocial/checagens/:id                                         resumo da checagem
 // - GET  /api/esocial/checagens/:id/relatorio?(parâmetros do grid F38)      relatório (divergências, avisos, erros)
 // - GET  /api/esocial/checagens/:id/relatorio.csv?(mesmos, sem pagina/tamanho)  exportação (F-07)
+// - GET  /api/esocial/origens     1.1-E (AA-Q2): origens aceitas agora (XML do portal só com o registro LGPD completo)
 // Permissão conferida ANTES de ler o corpo: POST "Checagem eSocial × criar"; GET "× ver". Só em development/test (503 nos
 // demais: registro LGPD pendente). O conteúdo dos XML NUNCA vai para o log.
 import express from 'express';
 import { AccessDeniedError, NotFoundError, PendingDecisionError, ValidationError } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { safeFileName } from '../core/import/input-contract.js';
-import { MAX_FILES_PER_CHECK } from '../core/esocial/esocial-preview-service.js';
+import { ESOCIAL_ORIGINS, MAX_FILES_PER_CHECK } from '../core/esocial/esocial-preview-service.js';
 import { MAX_XML_FILE_BYTES, decodeXmlBytes } from '../adapters/esocial-xml/xml-bytes.js';
 import { sendCsv } from './csv-response.js';
 
@@ -57,7 +58,10 @@ const toApiSummary = ({ id, fileName, origin, totals, pending }) => ({
 });
 
 /** @param {{ checkService: object|null, authorizer: { ensure: Function }, logger: object }} deps  checkService null = 503 */
-export function createEsocialRoutes({ checkService, authorizer, logger }) {
+/** 1.1-E (AA-Q2): sem a leitura do registro LGPD (testes antigos), dado real aparece como não aceito. */
+const NO_READINESS = async () => ({ ready: false, missing: [] });
+
+export function createEsocialRoutes({ checkService, authorizer, logger, realDataReadiness = NO_READINESS }) {
   if (!authorizer) {
     throw new Error('Rotas da checagem eSocial: autorizador obrigatório.');
   }
@@ -181,9 +185,24 @@ export function createEsocialRoutes({ checkService, authorizer, logger }) {
   }
 
   /** [handler, id, ação] pelo caminho normalizado (comparação exata) e método. */
+  /** 1.1-E (AA-Q2): o que a tela mostra no aviso fixo — se o XML do portal (dado real) é aceito agora. */
+  async function origins(_request, response) {
+    const readiness = await realDataReadiness();
+    sendJson(response, 200, {
+      dadoRealAceito: readiness.ready === true,
+      ...(readiness.ready === true ? {} : { falta: readiness.missing }),
+      origens: Object.entries(ESOCIAL_ORIGIN_HEADERS).map(([valor, origin]) => ({
+        valor,
+        rotulo: ESOCIAL_ORIGINS[origin].label,
+        dadoReal: ESOCIAL_ORIGINS[origin].realData,
+      })),
+    });
+  }
+
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/esocial/checagens') return method === 'POST' ? [check, null, 'create'] : null;
+    if (path === '/api/esocial/origens') return read ? [origins, null, 'create'] : null;
     const parts = path.split('/'); // ['', 'api', 'esocial', 'checagens', id, sub?]
     if (parts.length < 5 || parts.length > 6 || parts[2] !== 'esocial' || parts[3] !== 'checagens' || !ID_PATTERN.test(parts[4]) || !read) {
       return null;

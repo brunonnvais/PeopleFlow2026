@@ -6,6 +6,7 @@ import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { createGrid } from '../components/grid.js';
 import { requestJson } from '../api.js';
+import { realDataNotice } from '../components/real-data-notice.js';
 
 const MAX_FILES = 50;
 const MAX_BYTES = 100 * 1024;
@@ -13,10 +14,11 @@ const VIEW_ONLY = 'Enviar XML para checagem exige a permissão "Checagem eSocial
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
 const toUpload = () => el('a', { href: '/esocial', 'data-link': '', class: 'pf-back-link' }, ['‹ Fazer outra checagem']);
 
+/** 1.1-E (AA-Q2): a primeira frase diz se o XML do portal (dado real) é aceito agora, pelo registro LGPD. */
 function rulesNotice() {
-  return el('div', { class: 'pf-d10', role: 'note' }, [
+  return realDataNotice('/api/esocial/origens', [
     el('strong', {}, ['Só leitura: ']),
-    'nada é gravado no cadastro. XML baixado do portal só com o registro LGPD completo (b7); até lá, só XML fictícios. ',
+    'nada é gravado no cadastro. ',
     'Eventos S-2200, S-2299 e S-1200 do portal (soltos ou no pacote do download), em UTF-8; até 50 arquivos de 100 KB por envio. ',
     // QA da A14: a regra nova da ligação com a empresa (estabelecimento → raiz → empresa ambígua; S-2299 por CPF + matrícula, P-144).
     'Ligação com o cadastro por CPF + código da empresa ("Empresas do grupo"): o estabelecimento do XML (CNPJ completo ou CAEPF) indica o código; sem estabelecimento, vale a raiz do CNPJ (ou o CPF do empregador); se a raiz tiver mais de um código, aparece "empresa ambígua" e o arquivo não é comparado — no desligamento (S-2299), antes disso o sistema procura o colaborador por CPF + matrícula entre os códigos da raiz (P-144). ',

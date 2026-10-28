@@ -170,3 +170,42 @@ test('B7-TC-005 retenção: cargas de colaboradores guardadas para sempre (T-10)
     { writable: true, queue: true },
   );
 });
+
+test('E-DR-TC-006 origens (1.1-E, AA-Q1/AA-Q2): a tela sabe se dado real é aceito; "Planilha do RH" é dado real — recusada sem o registro, aceita com ele; a Planilha do DP continua fora', async () => {
+  await withCollaboratorServer(
+    async (ctx) => {
+      const viaRh = () => ctx.upload(PREVIEW, 'rh', VALID.bytes, { fileName: VALID.name, headers: { 'x-origem': 'planilha-rh' } });
+      const before = await (await ctx.get('/api/importacoes/origens', 'rh')).json();
+      assert.equal(before.dadoRealAceito, false);
+      assert.ok(before.falta.length > 0);
+      assert.deepEqual(
+        before.origens.map((item) => [item.valor, item.rotulo, item.dadoReal]),
+        [
+          ['ficticio', 'Dados sintéticos de teste', false],
+          ['planilha-rh', 'Planilha do RH', true],
+          ['alterdata-ia', 'Relatório do Alterdata convertido por IA', true],
+        ],
+      );
+      const esocialBefore = await (await ctx.get('/api/esocial/origens', 'dp')).json();
+      assert.equal(esocialBefore.dadoRealAceito, false);
+      assert.equal((await viaRh()).status, 422);
+      assert.equal((await ctx.get('/api/importacoes/origens', 'gestor')).status, 403); // só quem importa
+      const dpSheet = await ctx.upload(PREVIEW, 'rh', VALID.bytes, { fileName: VALID.name, headers: { 'x-origem': 'planilha-dp' } });
+      assert.equal(dpSheet.status, 400);
+
+      for (const chave of ['collaborators', 'access', 'audit', 'salary', 'initial-load']) await confirmTreatment(ctx, chave);
+      const after = await (await ctx.get('/api/importacoes/origens', 'rh')).json();
+      assert.equal(after.dadoRealAceito, true);
+      assert.equal('falta' in after, false);
+      const esocialAfter = await (await ctx.get('/api/esocial/origens', 'dp')).json();
+      assert.deepEqual(
+        [esocialAfter.dadoRealAceito, esocialAfter.origens.filter((item) => item.dadoReal).map((item) => item.valor)],
+        [true, ['portal']],
+      );
+      const accepted = await viaRh();
+      assert.equal(accepted.status, 200);
+      assert.equal((await accepted.json()).origem, 'Planilha do RH'); // rótulo curto, como nas telas e na trilha
+    },
+    { writable: true, queue: true },
+  );
+});

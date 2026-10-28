@@ -6,11 +6,13 @@ import { PendingDecisionError, ValidationError } from '../shared/errors.js';
 export const MAX_SOURCE_LENGTH = 5_000_000;
 
 /**
- * Origem declarada do arquivo. Enquanto não houver o registro LGPD (doc 07), só dados sintéticos entram.
- * Nenhuma origem com dado real é aceita: relatório do Alterdata convertido por IA ou planilha do DP.
+ * Origem declarada do arquivo. Enquanto não houver o registro LGPD completo (b7/D56), só dados sintéticos entram; as
+ * origens com dado real (realData) só com o registro. 1.1-E (AA-Q1): "Planilha do RH" é a origem da carga real (sem IA);
+ * a "Planilha do DP" continua fora da tela e da API.
  */
 export const SOURCE_ORIGINS = Object.freeze({
   synthetic: { label: 'Dados sintéticos de teste', shortLabel: 'Dados fictícios', realData: false },
+  'hr-spreadsheet': { label: 'Planilha do RH', shortLabel: 'Planilha do RH', realData: true },
   'alterdata-ai-conversion': {
     label: 'Relatório do Alterdata convertido por IA',
     shortLabel: 'Alterdata convertido por IA',
