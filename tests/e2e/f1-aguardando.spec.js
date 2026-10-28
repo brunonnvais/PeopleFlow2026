@@ -64,7 +64,9 @@ test('1. o ADMIN cadastra o item pela tela; a Diretoria aprova; o aviso aparece 
   await page.getByLabel('Cargos e salários').check();
   await expect(page.getByText('Quem aprova: outra pessoa com "Lista Aguardando × aprovar"')).toBeVisible();
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
-  await expect(page.locator('.pf-flash')).toBeVisible();
+  // QA da F1 (T1): a lista "Aguardando" é aprovada pela Diretoria, não por "outra pessoa do RH"
+  await expect(page.locator('.pf-flash')).toContainText('(no início, a Diretoria)');
+  await expect(page.locator('.pf-flash')).not.toContainText('outra pessoa do RH');
   await approveAsBoard(browser, testInfo);
 
   await page.goto('/cargos');
@@ -97,6 +99,10 @@ test('3. marcado como Resolvido (aprovado), o aviso some da tela e a lista mostr
   await page.getByRole('searchbox').first().fill(ITEM);
   await page.getByRole('searchbox').first().press('Enter');
   await page.getByRole('link', { name: new RegExp(`Visualizar ${ITEM}`) }).click();
+  // QA da F1 (T2): uma só "Situação" (Aguardando/Resolvido) e nenhum "Inativar": encerra-se por Resolvido
+  await expect(page.getByRole('heading', { name: ITEM, level: 1 })).toBeVisible();
+  await expect(page.locator('.pf-details dt', { hasText: /^Situação$/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Inativar' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Alterar' }).click();
   await page.getByLabel('Situação').selectOption('resolvido');
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();

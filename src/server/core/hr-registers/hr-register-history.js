@@ -10,7 +10,10 @@ const status = (value) => (value === true ? 'Ativo' : value === false ? 'Inativo
 /** Mudanças campo a campo; no cadastro, os valores iniciais. */
 export function presentHrChanges(before, after) {
   const register = after?.register ?? before?.register;
-  const fields = [...(HR_REGISTERS[register]?.fields ?? []), { key: 'active', label: 'Situação', format: status }];
+  const fields = [
+    ...(HR_REGISTERS[register]?.fields ?? []),
+    { key: 'active', label: register === 'awaiting-items' ? 'Registro' : 'Situação', format: status },
+  ];
   return fields
     .filter((field) => before === null || (before?.[field.key] ?? null) !== (after?.[field.key] ?? null))
     .map((field) => {

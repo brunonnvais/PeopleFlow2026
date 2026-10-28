@@ -89,7 +89,7 @@ export const HR_REGISTER_GRIDS = Object.freeze({
         filter: true,
         options: Object.entries(AWAITING_STATUS).map(([value, label]) => ({ value, stored: value, label })),
       },
-      statusColumn,
+      { ...statusColumn, label: 'Registro' }, // QA da F1 (T2): não confundir com a situação do item
     ],
     defaultSort: { key: 'desde' },
   }),

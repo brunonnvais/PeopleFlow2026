@@ -15,7 +15,10 @@ const setTitle = (text) => {
 };
 const capitalize = (text) => text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
 
-const SENT = 'Enviado para aprovação (outra pessoa do RH). A lista só muda depois de aprovada.';
+/** QA da F1 (T1): quem aprova depende do cadastro — a lista "Aguardando" é aprovada pela Diretoria, não pelo RH. */
+const APPROVER = (register) =>
+  register === 'aguardando' ? 'outra pessoa com "Lista Aguardando × aprovar" (no início, a Diretoria)' : 'outra pessoa do RH';
+const SENT = (register) => `Enviado para aprovação (${APPROVER(register)}). A lista só muda depois de aprovada.`;
 const UNCHANGED = 'Nenhuma alteração para enviar.';
 const base = (register) => `/cadastros-rh/${register}`;
 /** Plural de cada cadastro pelo endereço (a lista guarda o último filtro com esse nome). */
@@ -75,7 +78,7 @@ export function hrRegistersPage() {
 
     body.replaceChildren(
       el('p', { class: 'pf-d10', role: 'note' }, [
-        'Cadastros mantidos pelo RH (parametrização, 36). Toda inclusão, alteração ou inativação vai para aprovação de outra pessoa do RH e fica no histórico. Nada é excluído: inativa-se.',
+        'Cadastros mantidos pelo RH (parametrização, 36). Toda inclusão, alteração ou inativação vai para aprovação de outra pessoa do RH e fica no histórico. Nada é excluído: inativa-se. A lista "Aguardando" é mantida pelo ADMIN e aprovada pela Diretoria.',
       ]),
       el(
         'ul',
@@ -352,12 +355,7 @@ export function hrRecordFormPage(register, id, { user, navigate }) {
     const { controls, nodes } = buildControls(register, detail.body?.campos ?? {}, opts.body);
     const save = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Enviar para aprovação']);
     const form = el('form', { class: 'pf-form', novalidate: '' }, [
-      d10Notice(
-        user?.d10,
-        register === AWAITING_SLUG
-          ? 'Quem aprova: outra pessoa com "Lista Aguardando × aprovar" (no início, ADMIN ou Diretoria).'
-          : 'Quem aprova: outra pessoa do RH (P-125).',
-      ),
+      d10Notice(user?.d10, register === AWAITING_SLUG ? `Quem aprova: ${APPROVER(register)}.` : 'Quem aprova: outra pessoa do RH (P-125).'),
       region.node,
       ...nodes,
       el('div', { class: 'pf-form-actions' }, [save, backToList(register)]),
@@ -372,7 +370,7 @@ export function hrRecordFormPage(register, id, { user, navigate }) {
         ? await requestJson('PUT', `${api(register)}/${encodeURIComponent(id)}`, { ...values, versao: detail.body.versao })
         : await requestJson('POST', api(register), values);
       save.disabled = false;
-      if (code === 202) return navigate(base(register), { notice: SENT });
+      if (code === 202) return navigate(base(register), { notice: SENT(register) });
       if (code === 200) return navigate(id ? `${base(register)}/${encodeURIComponent(id)}` : base(register), { notice: UNCHANGED });
       if (code === 400 && result?.erros?.length) {
         region.fieldErrors({
@@ -416,6 +414,7 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
 
     title.textContent = item.campos.nome;
     setTitle(`${capitalize(meta.body.cadastro.singular)}: ${item.campos.nome}`);
+    const awaiting = register === AWAITING_SLUG;
     const region = createStatusRegion();
     const toggle = el('button', { type: 'button', class: item.ativo ? 'pf-button pf-button--danger' : 'pf-button' }, [
       item.ativo ? 'Inativar' : 'Reativar',
@@ -430,8 +429,8 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
       el('h2', { id: 'pf-cad-situacao-titulo' }, [`${item.ativo ? 'Inativar' : 'Reativar'} ${singular} "${item.campos.nome}"?`]),
       el('p', {}, [
         item.ativo
-          ? 'Vai para aprovação de outra pessoa do RH. Aprovado, o item deixa de ser oferecido nas escolhas; nada é excluído e o histórico fica.'
-          : 'Vai para aprovação de outra pessoa do RH. Aprovado, o item volta a ser oferecido nas escolhas.',
+          ? `Vai para aprovação de ${APPROVER(register)}. Aprovado, o item deixa de ser oferecido nas escolhas; nada é excluído e o histórico fica.`
+          : `Vai para aprovação de ${APPROVER(register)}. Aprovado, o item volta a ser oferecido nas escolhas.`,
       ]),
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
@@ -450,7 +449,7 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
         versao: item.versao,
       });
       confirm.disabled = false;
-      if (result === 202) return navigate(base(register), { notice: SENT });
+      if (result === 202) return navigate(base(register), { notice: SENT(register) });
       const link =
         result === 409 && data?.aprovacao
           ? [el('a', { href: `/aprovacoes/${encodeURIComponent(data.aprovacao)}`, 'data-link': '' }, ['Ver o pedido pendente'])]
@@ -463,8 +462,13 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
       region.node,
       el('dl', { class: 'pf-details' }, [
         ...item.exibicao.flatMap((entry) => [el('dt', {}, [entry.rotulo]), el('dd', {}, [entry.valor])]),
-        el('dt', {}, ['Situação']),
-        el('dd', {}, [item.ativo ? 'Ativo' : 'Inativo']),
+        // QA da F1 (T2): na lista "Aguardando" a situação é Aguardando/Resolvido (acima); Ativo/Inativo só se o registro
+        // tiver sido inativado antes, com outro nome
+        ...(!awaiting
+          ? [el('dt', {}, ['Situação']), el('dd', {}, [item.ativo ? 'Ativo' : 'Inativo'])]
+          : item.ativo
+            ? []
+            : [el('dt', {}, ['Registro']), el('dd', {}, ['Inativo'])]),
       ]),
       ...(item.podeEditar
         ? [
@@ -474,8 +478,8 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
                 { href: `${base(register)}/${encodeURIComponent(id)}/editar`, 'data-link': '', class: 'pf-button pf-button--confirm' },
                 ['Alterar'],
               ),
-              toggle,
-              dialog,
+              // QA da F1 (T2): na lista "Aguardando" encerra-se por "Resolvido" (Alterar), não por Inativar
+              ...(awaiting && item.ativo ? [] : [toggle, dialog]),
             ]),
           ]
         : []),
