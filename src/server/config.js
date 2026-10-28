@@ -126,7 +126,11 @@ function parseScrambleKey(environment, value) {
  */
 function parseScrambleRealData(environment, value) {
   // "não" com acento também vale (escrita natural em pt-BR)
-  const choice = (value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const choice = (value ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
   if (choice === '' || choice === 'sim') return true;
   if (choice !== 'nao') throw new Error('PF_EMBARALHAR_DADO_REAL deve ser sim ou nao (ou não).');
   if (environment === 'production') {
