@@ -247,10 +247,10 @@ export function esocialSamples() {
       ],
     },
     {
-      folder: '11-mais-de-50-arquivos',
-      description: '51 arquivos S-2200 pequenos.',
-      expected: 'Envio recusado: "Envie de 1 a 50 arquivos XML."',
-      files: Array.from({ length: 51 }, (_, index) =>
+      folder: '11-mais-de-1000-arquivos',
+      description: '1.001 arquivos S-2200 pequenos (1.1-G: o limite é 1.000).',
+      expected: 'Envio recusado: "Envie de 1 a 1.000 arquivos XML."',
+      files: Array.from({ length: 1001 }, (_, index) =>
         file(`s2200-${String(index + 1).padStart(2, '0')}.xml`, admissionOf('F-0002', `ID-FIC-11-${index + 1}`)),
       ),
     },

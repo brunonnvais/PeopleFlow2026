@@ -86,7 +86,7 @@ v2.1 e um sem divergência, mais os de recusa:
 `01-sem-divergencia`, `02-admitido-sem-s2200`, `03-desligado-sem-s2299`, `04-funcao-diferente`,
 `05-data-admissao-diferente`, `06-salario-pendente-p28`, `07-avisos-p46` (matrícula fora do cadastro; S-2299 de ativo),
 `08-recusados-por-arquivo` (DOCTYPE/XXE, expansão de entidades, evento não suportado, XML malformado),
-`09-codificacao-iso-8859-1`, `10-acima-de-100kb`, `11-mais-de-50-arquivos`.
+`09-codificacao-iso-8859-1`, `10-acima-de-100kb`, `11-mais-de-1000-arquivos`.
 
 ## 9. Pendências por pergunta
 | Pergunta | Pendente |

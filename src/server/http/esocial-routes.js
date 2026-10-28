@@ -1,6 +1,7 @@
 // F41 fase A — API da checagem eSocial só na leitura (plano docs/planos/f41-checagem-esocial.md). Nenhuma regra aqui:
 // leitura, sigilo (valores descartados, P-72), comparação e permissões ficam no núcleo (esocial-preview-service).
-// - POST /api/esocial/checagens   JSON { arquivos: [{ nome, conteudo (base64 do XML) }] } — 1 a 50 arquivos de até 100 KB
+// - POST /api/esocial/checagens   JSON { arquivos: [{ nome, conteudo (base64 do XML) }] } — 1 a 1.000 arquivos de até 100 KB,
+//                                  20 MB no total (1.1-G)
 // - GET  /api/esocial/checagens/:id                                         resumo da checagem
 // - GET  /api/esocial/checagens/:id/relatorio?(parâmetros do grid F38)      relatório (divergências, avisos, erros)
 // - GET  /api/esocial/checagens/:id/relatorio.csv?(mesmos, sem pagina/tamanho)  exportação (F-07)
@@ -11,14 +12,20 @@ import express from 'express';
 import { AccessDeniedError, NotFoundError, PendingDecisionError, ValidationError } from '../core/shared/errors.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { safeFileName } from '../core/import/input-contract.js';
-import { ESOCIAL_ORIGINS, MAX_FILES_PER_CHECK } from '../core/esocial/esocial-preview-service.js';
+import {
+  ESOCIAL_ORIGINS,
+  FILE_COUNT_MESSAGE,
+  MAX_CHECK_TOTAL_BYTES,
+  MAX_FILES_PER_CHECK,
+} from '../core/esocial/esocial-preview-service.js';
 import { MAX_XML_FILE_BYTES, decodeXmlBytes } from '../adapters/esocial-xml/xml-bytes.js';
 import { sendCsv } from './csv-response.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
-/** Corpo: 50 arquivos de 100 KB em base64 (+ ~37%) e a estrutura JSON. */
-const parseJsonBody = express.json({ inflate: false, limit: '7mb', strict: true, type: 'application/json' });
+/** Corpo (1.1-G): até 20 MB de XML em base64 (+ ~34%) e a estrutura JSON de até 1.000 arquivos. */
+const parseJsonBody = express.json({ inflate: false, limit: '28mb', strict: true, type: 'application/json' });
+const TOTAL_TOO_LARGE = 'O envio passa de 20 MB no total (soma dos arquivos XML). Envie menos arquivos de uma vez.';
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const UNAVAILABLE_MESSAGE =
@@ -91,14 +98,21 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
     try {
       await new Promise((resolve, reject) => parseJsonBody(request, response, (error) => (error ? reject(error) : resolve())));
     } catch (error) {
-      if (error?.type === 'entity.too.large') throw new TooLargeError('O envio passa do tamanho máximo (50 arquivos de 100 KB).');
+      if (error?.type === 'entity.too.large') throw new TooLargeError(TOTAL_TOO_LARGE);
       throw new ValidationError('invalid-body', 'Requisição inválida.', { field: 'arquivos' });
     }
 
     const list = request.body?.arquivos;
     if (!Array.isArray(list) || list.length === 0 || list.length > MAX_FILES_PER_CHECK) {
-      throw new ValidationError('file-count', `Envie de 1 a ${MAX_FILES_PER_CHECK} arquivos XML.`, { field: 'arquivos' });
+      throw new ValidationError('file-count', FILE_COUNT_MESSAGE, { field: 'arquivos' });
     }
+
+    // 1.1-G: a soma pelo tamanho do base64, antes de decodificar qualquer XML
+    const total = list.reduce((sum, item) => {
+      const encoded = typeof item?.conteudo === 'string' ? item.conteudo : '';
+      return sum + Math.floor((encoded.length * 3) / 4) - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0);
+    }, 0);
+    if (total > MAX_CHECK_TOTAL_BYTES) throw new TooLargeError(TOTAL_TOO_LARGE);
 
     return list.map((item) => {
       const fileName = safeFileName(item?.nome);

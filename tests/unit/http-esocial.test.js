@@ -182,8 +182,8 @@ test('F41-TC-042 recusas do envio: codificação, tamanho, quantidade, base64 in
 
       const big = await runCheck(server, '10-acima-de-100kb');
       assert.deepEqual([big.status, big.body.error], [413, 'O arquivo "s2200-grande.xml" passa de 100 KB.']);
-      const many = await runCheck(server, '11-mais-de-50-arquivos');
-      assert.deepEqual([many.status, many.body.error], [400, 'Envie de 1 a 50 arquivos XML.']);
+      const many = await runCheck(server, '11-mais-de-1000-arquivos');
+      assert.deepEqual([many.status, many.body.error], [400, 'Envie de 1 a 1.000 arquivos XML.']);
       for (const body of [
         {},
         { arquivos: [] },

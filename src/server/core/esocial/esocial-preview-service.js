@@ -16,8 +16,15 @@ import { SCRAMBLE_KEY_MISSING } from '../lgpd/scrambler.js';
 const MODULE = 'esocial';
 /** Leiaute da checagem em import_executions [DECISÃO TÉCNICA]: guarda só o relatório (P-27: retenção antes de XML real). */
 export const ESOCIAL_CHECK_LAYOUT = 'esocial-checagem';
-/** [DECISÃO TÉCNICA DE SEGURANÇA] arquivos por envio (um evento do eSocial por arquivo). */
-export const MAX_FILES_PER_CHECK = 50;
+/**
+ * [DECISÃO TÉCNICA DE SEGURANÇA] arquivos por envio (um evento do eSocial por arquivo). 1.1-G (Bruno, 28/10): 1.000 — com dado
+ * real são cerca de 495 S-1200 por mês, e a comparação só vale dentro do mesmo envio (P-44), então lotes separados não servem.
+ */
+export const MAX_FILES_PER_CHECK = 1000;
+/** 1.1-G: soma máxima dos arquivos XML de um envio (cada um continua com até 100 KB). */
+export const MAX_CHECK_TOTAL_BYTES = 20 * 1024 * 1024;
+/** Mensagem da quantidade, com o número como a tela escreve ("1.000"). */
+export const FILE_COUNT_MESSAGE = `Envie de 1 a ${MAX_FILES_PER_CHECK.toLocaleString('pt-BR')} arquivos XML.`;
 
 const DIVERGENCE_MESSAGES = Object.freeze({
   'admitted-without-s2200': 'Admitido sem S-2200 nos arquivos enviados.',
@@ -216,7 +223,7 @@ export function createEsocialPreviewService({
       const companies = companyRegistry ? await companyRegistry() : null;
       const knownVersions = eventReader.knownVersions ?? null;
       if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES_PER_CHECK) {
-        throw new ValidationError('file-count', `Envie de 1 a ${MAX_FILES_PER_CHECK} arquivos XML.`, { field: 'arquivos' });
+        throw new ValidationError('file-count', FILE_COUNT_MESSAGE, { field: 'arquivos' });
       }
 
       const items = [];

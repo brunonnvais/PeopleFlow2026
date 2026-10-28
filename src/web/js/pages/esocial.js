@@ -8,7 +8,8 @@ import { createGrid } from '../components/grid.js';
 import { requestJson } from '../api.js';
 import { realDataNotice } from '../components/real-data-notice.js';
 
-const MAX_FILES = 50;
+const MAX_FILES = 1000; // 1.1-G
+const MAX_TOTAL_BYTES = 20 * 1024 * 1024; // 1.1-G: soma dos arquivos de um envio
 const MAX_BYTES = 100 * 1024;
 const VIEW_ONLY = 'Enviar XML para checagem exige a permissão "Checagem eSocial — criar". Cada checagem é vista só por quem a enviou.';
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
@@ -19,7 +20,7 @@ function rulesNotice() {
   return realDataNotice('/api/esocial/origens', [
     el('strong', {}, ['Só leitura: ']),
     'nada é gravado no cadastro. ',
-    'Eventos S-2200, S-2299 e S-1200 do portal (soltos ou no pacote do download), em UTF-8; até 50 arquivos de 100 KB por envio. ',
+    'Eventos S-2200, S-2299 e S-1200 do portal (soltos ou no pacote do download), em UTF-8; até 1.000 arquivos de 100 KB (20 MB no total) por envio, numa só checagem. ',
     // QA da A14: a regra nova da ligação com a empresa (estabelecimento → raiz → empresa ambígua; S-2299 por CPF + matrícula, P-144).
     'Ligação com o cadastro por CPF + código da empresa ("Empresas do grupo"): o estabelecimento do XML (CNPJ completo ou CAEPF) indica o código; sem estabelecimento, vale a raiz do CNPJ (ou o CPF do empregador); se a raiz tiver mais de um código, aparece "empresa ambígua" e o arquivo não é comparado — no desligamento (S-2299), antes disso o sistema procura o colaborador por CPF + matrícula entre os códigos da raiz (P-144). ',
     'Salário não é comparado na 1.0 (depende de cargos e salários e das faixas, 1.1). A assinatura digital não é verificada (P-29).',
@@ -40,7 +41,10 @@ function toBase64(buffer) {
 /** Primeiro problema que a tela já consegue apontar (o servidor confere tudo de novo). */
 async function firstProblem(files) {
   if (files.length === 0) return 'Escolha os arquivos XML.';
-  if (files.length > MAX_FILES) return `Envie de 1 a ${MAX_FILES} arquivos XML.`;
+  if (files.length > MAX_FILES) return `Envie de 1 a ${MAX_FILES.toLocaleString('pt-BR')} arquivos XML.`;
+  if (files.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_BYTES) {
+    return 'O envio passa de 20 MB no total (soma dos arquivos XML). Envie menos arquivos de uma vez.';
+  }
   for (const file of files) {
     if (file.size > MAX_BYTES) return `O arquivo "${file.name}" passa de 100 KB.`;
     try {

@@ -93,8 +93,8 @@ test.describe('DP checa XML fictícios', () => {
     await expect(page.locator('main').getByRole('alert')).toHaveText(
       'O arquivo "s2200-iso-8859-1.xml" não está em UTF-8. Salve o XML em UTF-8.',
     );
-    await sendFolder(page, '11-mais-de-50-arquivos');
-    await expect(page.locator('main').getByRole('alert')).toHaveText('Envie de 1 a 50 arquivos XML.');
+    await sendFolder(page, '11-mais-de-1000-arquivos');
+    await expect(page.locator('main').getByRole('alert')).toHaveText('Envie de 1 a 1.000 arquivos XML.');
     await expect(page.locator('main').getByRole('alert')).toHaveCount(1);
 
     // O servidor confere a codificação mesmo sem a tela.
