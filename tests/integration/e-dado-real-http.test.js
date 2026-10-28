@@ -189,34 +189,52 @@ test('E-DR-TC-061 MySQL: com a configuração padrão (ou "sim"), o mesmo tipo d
   }
 });
 
-test('E-DR-TC-062 MySQL: com "nao", a checagem do eSocial com XML do portal casa pelo CPF real com o cadastro carregado sem embaralhar', async () => {
+/** Checagem do eSocial com o S-2200 (XML "do portal") de quem foi carregado como EDR-504. */
+async function checkAdmissionOf504(app) {
+  const xml = s2200({
+    id: `ID1${'9'.repeat(13)}${'4'.padStart(20, '0')}`,
+    registration: 'EDR-504',
+    admissionDate: '2024-03-01',
+    jobTitle: 'Conferente',
+    cpf: digitsOf(504),
+    employer: FICTITIOUS_EMPLOYERS['FIC-01'],
+  });
+  const response = await app.call(
+    'dp.ficticio',
+    'POST',
+    '/api/esocial/checagens',
+    { arquivos: [{ nome: 'S-2200-EDR-504.xml', conteudo: Buffer.from(xml, 'utf8').toString('base64') }] },
+    { 'x-origem': 'portal' },
+  );
+  assert.equal(response.status, 200, await response.clone().text());
+  return response.json();
+}
+
+test('E-DR-TC-062 MySQL: com "nao", a checagem do eSocial com XML do portal casa pelo CPF real com o cadastro carregado sem embaralhar (controle: com a configuração padrão, não casa)', async () => {
   await withApp(
     async (app) => {
       await completeLgpdRegister(app);
-      const xml = s2200({
-        id: `ID1${'9'.repeat(13)}${'1'.padStart(20, '0')}`,
-        registration: 'EDR-501',
-        admissionDate: '2024-03-01',
-        jobTitle: 'Conferente',
-        cpf: digitsOf(501),
-        employer: FICTITIOUS_EMPLOYERS['FIC-01'],
-      });
-      const response = await app.call(
-        'dp.ficticio',
-        'POST',
-        '/api/esocial/checagens',
-        { arquivos: [{ nome: 'S-2200-EDR-501.xml', conteudo: Buffer.from(xml, 'utf8').toString('base64') }] },
-        { 'x-origem': 'portal' },
-      );
-      assert.equal(response.status, 200, await response.clone().text());
-      const body = await response.json();
+      // o próprio colaborador do teste (não depende do TC-060)
+      const preview = await (await app.upload('rh.ficticio', [HEADER, lineOf(504, 'EDR-504', '')].join('\n'))).json();
+      assert.equal(preview.embaralhado, false);
+      await sendAndApprove(app, preview.id);
+
+      const body = await checkAdmissionOf504(app);
       assert.equal(body.embaralhado, false);
       assert.deepEqual(
         [body.totais.eventos.s2200, body.totais.recusados, body.totais.avisos, body.totais.divergencias],
         [1, 0, 0, 0],
-        'o XML foi lido e casou com o cadastro pelo CPF real (sem "empresa ambígua" nem divergência)',
+        'o XML foi lido e casou com o cadastro pelo CPF real (sem "empresa ambígua", "não encontrado" nem divergência)',
       );
     },
     { scrambleRealData: false },
   );
+
+  // controle: o mesmo XML com a configuração padrão é embaralhado na leitura e não acha o CPF real guardado (por isso a
+  // configuração nunca muda com dados carregados — revisão M1)
+  await withApp(async (app) => {
+    const body = await checkAdmissionOf504(app);
+    assert.equal(body.embaralhado, true);
+    assert.deepEqual([body.totais.eventos.s2200, body.totais.avisos], [1, 1]);
+  });
 });

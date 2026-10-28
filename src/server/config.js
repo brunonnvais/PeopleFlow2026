@@ -125,9 +125,10 @@ function parseScrambleKey(environment, value) {
  * se aplica). Valor inválido: o servidor não sobe. [DECISÃO TÉCNICA DE SEGURANÇA]
  */
 function parseScrambleRealData(environment, value) {
-  const choice = (value ?? '').trim().toLowerCase();
+  // "não" com acento também vale (escrita natural em pt-BR)
+  const choice = (value ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   if (choice === '' || choice === 'sim') return true;
-  if (choice !== 'nao') throw new Error('PF_EMBARALHAR_DADO_REAL deve ser sim ou nao.');
+  if (choice !== 'nao') throw new Error('PF_EMBARALHAR_DADO_REAL deve ser sim ou nao (ou não).');
   if (environment === 'production') {
     throw new Error('PF_EMBARALHAR_DADO_REAL=nao não se aplica a produção (lá os dados não são embaralhados): retire a variável.');
   }

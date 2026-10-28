@@ -56,6 +56,11 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
      antes da primeira carga real. **Não guardar cópia** em lugar nenhum (nem no cofre): sem ela, ninguém volta ao CPF ou
      ao salário reais. Sem a chave, a homologação recusa a carga e a checagem do eSocial com dado real ("Dados reais só
      entram embaralhados nos testes (P-112)…").
+   - **1.1-E (AA-2, 28/10):** a homologação passou a usar **dado real sem embaralhamento** (decisão do Tadeu). No `.env`
+     do servidor, `PF_EMBARALHAR_DADO_REAL=nao` (trocar a versão do pacote não muda um `.env` já instalado: a linha precisa
+     ser acrescentada à mão). Com `nao`, a `PF_SCRAMBLE_KEY` não é usada. **Nunca trocar essa configuração com dados já
+     carregados:** o CPF guardado e o do XML do eSocial deixam de casar. No 8443, a troca para `nao` acontece só depois de
+     restaurar a cópia da manhã de 04/11 (kit apagado) e antes da carga real.
    - Gerar cada valor com o comando do próprio modelo. Não existe `PF_DEV_USERS_PASSWORD` na homologação.
    - **E-mail do TI (1.1-A7, T7, em 29/10):** `PF_SMTP_HOST`, `PF_SMTP_PORT`, `PF_SMTP_SECURITY` (`tls` ou `starttls`;
      `none` é recusado), `PF_SMTP_USER`/`PF_SMTP_PASSWORD` (se o TI exigir; os dois juntos) e `PF_SMTP_FROM`. É **só
@@ -158,9 +163,9 @@ nela**, pela tela "LGPD", e registrar abaixo:
 | Cópia de segurança e restauração testadas (seção 7) | Bruno | __/__/____ | [ ] |
 | Tadeu autoriza o primeiro dado real | Tadeu | __/__/____ | [ ] |
 | Bruno aprova por escrito a primeira carga real | Bruno | __/__/____ | [ ] |
-| `PF_SCRAMBLE_KEY` gerada pelo TI no servidor (P-112), sem cópia | TI | __/__/____ | [ ] |
+| `PF_EMBARALHAR_DADO_REAL=nao` no `.env` (1.1-E, AA-2: dado real sem embaralhar; substitui a `PF_SCRAMBLE_KEY` na homologação), com o banco sem cargas (kit apagado) | Bruno | __/__/____ | [ ] |
 | **Empresas do grupo (1.1-A14):** as 6 empresas da folha cadastradas **pela tela** (Meire ou RH pede, outra pessoa aprova): 00001–00005 pelo CNPJ completo (M-05) e o 00006 pelo CPF do empregador (na pasta de entrada; nunca em documento) e o CAEPF, se houver (P-142). Nenhuma vem do seed | Meire ou RH | __/__/____ | [ ] |
-| **Depois do teste:** `PF_SCRAMBLE_KEY` apagada do `.env` e o servidor reiniciado (variante A: daí em diante ninguém volta aos valores reais) | TI, com o Tadeu | __/__/____ | [ ] |
+| ~~Depois do teste: `PF_SCRAMBLE_KEY` apagada do `.env`~~ — não se aplica desde a 1.1-E (AA-2): sem embaralhamento, não há valor embaralhado a proteger | — | — | — |
 
 Enquanto a linha "Registro completo" não estiver marcada, a importação com origem real é recusada com "Dados reais só
 com o registro LGPD completo".

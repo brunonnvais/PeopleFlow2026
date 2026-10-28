@@ -89,6 +89,8 @@ test('E-DR-TC-001..004 PF_EMBARALHAR_DADO_REAL (1.1-E, AA-2): padrão embaralha;
   // E-DR-TC-002: "nao" desliga na homologação (decisão do Tadeu) e em desenvolvimento/teste (QA com dado fictício)
   assert.equal(loadConfig({ ...homolog, PF_EMBARALHAR_DADO_REAL: 'nao' }).scrambleRealData, false);
   assert.equal(loadConfig({ ...test, PF_EMBARALHAR_DADO_REAL: 'NAO' }).scrambleRealData, false);
+  assert.equal(loadConfig({ ...homolog, PF_EMBARALHAR_DADO_REAL: 'não' }).scrambleRealData, false);
+  assert.equal(loadConfig({ ...homolog, PF_EMBARALHAR_DADO_REAL: 'NÃO' }).scrambleRealData, false);
   assert.equal(loadConfig({ PF_ENV: 'development', PF_DB_NAME: 'peopleflow_dev', PF_EMBARALHAR_DADO_REAL: 'nao' }).scrambleRealData, false);
   // E-DR-TC-003: produção não embaralha; "nao" lá é recusado (não se aplica)
   assert.throws(
@@ -96,7 +98,7 @@ test('E-DR-TC-001..004 PF_EMBARALHAR_DADO_REAL (1.1-E, AA-2): padrão embaralha;
     /não se aplica a produção/,
   );
   // E-DR-TC-004: valor inválido derruba a subida, sem ecoar o valor
-  for (const value of ['talvez', 'não', 'false', '0']) {
+  for (const value of ['talvez', 'naoo', 'false', '0']) {
     assert.throws(
       () => loadConfig({ ...homolog, PF_EMBARALHAR_DADO_REAL: value }),
       (error) => /deve ser sim ou nao/.test(error.message) && !error.message.includes(value),
