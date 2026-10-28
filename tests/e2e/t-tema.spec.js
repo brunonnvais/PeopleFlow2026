@@ -43,6 +43,7 @@ test('1. abre no escuro; o botão do login leva ao claro, que continua ao recarr
   await expect(page.locator('.pf-login-logo.pf-logo-claro')).toBeVisible();
   await expect(page.locator('.pf-login-logo.pf-logo-escuro')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Usar tema escuro' })).toBeFocused(); // o foco fica no botão
+  await expect(page.getByRole('status').filter({ hasText: 'Tema claro ativado.' })).toBeAttached(); // revisão: leitor de tela
 
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-tema', 'claro');
@@ -75,9 +76,14 @@ test.describe('celular 360×800', () => {
     await page.getByRole('button', { name: 'Abrir menu' }).tap();
     const toggle = page.locator('.pf-sidebar').getByRole('button', { name: 'Usar tema claro' });
     await expect(toggle).toBeVisible();
+    const box = await toggle.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
     await toggle.tap();
     await expect(page.locator('html')).toHaveAttribute('data-tema', 'claro');
     await expect(page.locator('.pf-sidebar').getByRole('button', { name: 'Usar tema escuro' })).toBeVisible();
+    // revisão: a cópia escondida do cabeçalho também foi redesenhada (vale ao girar a tela / alargar a janela)
+    await expect(page.locator('.pf-user .pf-theme-toggle')).toHaveAttribute('aria-label', 'Usar tema escuro');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.locator('.pf-sidebar').getByRole('button', { name: 'Usar tema escuro' }).tap(); // deixa o escuro
     await expect(page.locator('html')).not.toHaveAttribute('data-tema');
@@ -96,4 +102,38 @@ test('3. armazenamento bloqueado: abre no escuro e o botão troca na página abe
   expect(await pageColor(page)).toBe(DARK_PAGE);
   await page.getByRole('button', { name: 'Usar tema claro' }).click();
   expect(await pageColor(page)).toBe(LIGHT_PAGE);
+  await page.reload(); // sem armazenamento, a escolha não sobrevive: volta ao escuro
+  await expect(page.getByRole('button', { name: 'Usar tema claro' })).toBeVisible();
+  expect(await pageColor(page)).toBe(DARK_PAGE);
+});
+
+test.describe('sistema operacional no tema claro', () => {
+  test.use({ colorScheme: 'light' });
+
+  test('4. abre no escuro mesmo assim (F-10: não segue a preferência do sistema)', async ({ page }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: 'Usar tema claro' })).toBeVisible();
+    expect(await pageColor(page)).toBe(DARK_PAGE);
+  });
+});
+
+test('5. "Esqueci a senha" tem o botão no cartão e troca o tema', async ({ page }) => {
+  await page.goto('/esqueci-senha');
+  await expect(page.getByRole('heading', { name: 'Esqueci a senha', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Usar tema claro' }).click();
+  expect(await pageColor(page)).toBe(LIGHT_PAGE);
+  await page.getByRole('button', { name: 'Usar tema escuro' }).click();
+  expect(await pageColor(page)).toBe(DARK_PAGE);
+});
+
+test('6. outra aba aberta acompanha a troca', async ({ page, context }) => {
+  await page.goto('/login');
+  const other = await context.newPage();
+  await other.goto('/login');
+  await page.getByRole('button', { name: 'Usar tema claro' }).click();
+  await expect(other.locator('html')).toHaveAttribute('data-tema', 'claro');
+  await expect(other.getByRole('button', { name: 'Usar tema escuro' })).toBeVisible();
+  await page.getByRole('button', { name: 'Usar tema escuro' }).click();
+  await expect(other.locator('html')).not.toHaveAttribute('data-tema');
+  await other.close();
 });

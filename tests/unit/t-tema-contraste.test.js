@@ -43,13 +43,17 @@ const TEXT = [
     'text-primary',
     bg,
   ]),
-  ...['bg-page', 'bg-surface', 'bg-table-head'].map((bg) => ['text-secondary', bg]),
+  ...['bg-page', 'bg-surface', 'bg-table-head', 'hover', 'bg-paper', 'login-card'].map((bg) => ['text-secondary', bg]),
   ...['bg-page', 'bg-surface'].flatMap((bg) => [
     ['accent-text', bg],
     ['focus', bg], // links
     ['danger-text', bg],
     ['warning-text', bg],
   ]),
+  // revisão: ícone de ordenação no cabeçalho da tabela; link no cartão do login; vago na linha em destaque
+  ['accent-text', 'bg-table-head'],
+  ['focus', 'login-card'],
+  ['warning-text', 'hover'],
   ['nav-text', 'bg-shell'],
   ['nav-text', 'hover'],
   ['text-on-color', 'success'],
@@ -60,10 +64,18 @@ const TEXT = [
 ];
 const COMPONENT = [
   ['field-border', 'bg-surface'],
+  ['field-border', 'bg-page'],
+  ['field-border', 'bg-paper'], // campo dentro de diálogo
   ['login-input-border', 'login-card'],
+  ['login-input-border', 'login-input'],
   ['focus', 'bg-page'],
   ['focus', 'bg-surface'],
   ['cancel-border', 'bg-shell'],
+  // revisão: cor com significado (legenda do organograma, G7; faixa de aviso; bolinha de situação) — WCAG 1.4.11
+  ...['org-1', 'org-2', 'org-3', 'org-4', 'org-5', 'warning', 'positive'].flatMap((mark) => [
+    [mark, 'bg-surface'],
+    [mark, 'bg-page'],
+  ]),
 ];
 
 for (const theme of Object.keys(themes)) {
@@ -84,7 +96,25 @@ for (const theme of Object.keys(themes)) {
   });
 }
 
-test('T-TC-003 o padrão é o escuro: o claro só existe sob data-tema="claro"', () => {
+test('T-TC-004 base.css não tem cor fixa fora da lista (cor nova entra como token, com o par no teste de contraste)', () => {
+  const base = readFileSync(new URL('../../src/web/css/base.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  // legíveis nos dois temas: aviso e informação do login (fundo claro fixo) e a faixa da homologação (branco sobre âmbar)
+  const allowed = new Set(['#ffebee', '#b71c1c', '#e8f5e9', '#1b5e20', '#8a5a00', '#fff']);
+  const found = [...base.matchAll(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/gi)].map(([color]) => color.toLowerCase());
+  assert.deepEqual([...new Set(found.filter((color) => !allowed.has(color)))], []);
+});
+
+test('T-TC-005 sem "piscar": /js/tema.js é síncrono e vem antes das folhas de estilo e do app', () => {
+  const html = readFileSync(new URL('../../src/web/index.html', import.meta.url), 'utf8');
+  const script = html.indexOf('<script src="/js/tema.js"></script>');
+  assert.ok(script > 0, 'script clássico, sem defer, async nem type=module');
+  assert.ok(script < html.indexOf('<link rel="stylesheet"'));
+  assert.ok(script < html.indexOf('/js/app.js'));
+});
+
+test('T-TC-003 o padrão é o escuro: o claro só existe sob data-tema="claro" e nada segue o sistema operacional', () => {
   assert.match(css, /:root \{\s*color-scheme: dark;/);
   assert.match(css, /:root\[data-tema='claro'\] \{\s*color-scheme: light;/);
+  const base = readFileSync(new URL('../../src/web/css/base.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css + base, /prefers-color-scheme/);
 });

@@ -36,18 +36,40 @@ function paint(button) {
   button.replaceChildren(icon(current()));
 }
 
-function apply(theme) {
+/** Revisão: o leitor de tela nem sempre relê o rótulo trocado com o foco parado; uma região de status confirma a troca. */
+function announce(theme) {
+  let region = document.getElementById('pf-tema-status');
+  if (!region) {
+    region = document.createElement('p');
+    region.id = 'pf-tema-status';
+    region.className = 'pf-visually-hidden';
+    region.setAttribute('role', 'status');
+    document.body.append(region);
+  }
+
+  region.textContent = theme === 'claro' ? 'Tema claro ativado.' : 'Tema escuro ativado.';
+}
+
+/** @param {'claro'|'escuro'} theme @param {{ save?: boolean }} [options] save=false quando a troca veio de outra aba */
+function apply(theme, { save = true } = {}) {
   if (theme === 'claro') document.documentElement.dataset.tema = 'claro';
   else delete document.documentElement.dataset.tema;
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme === 'claro' ? 'light' : 'dark');
-  try {
-    window.localStorage.setItem(KEY, theme);
-  } catch {
-    // armazenamento bloqueado: a troca vale só nesta página
+  if (save) {
+    try {
+      window.localStorage.setItem(KEY, theme);
+    } catch {
+      // armazenamento bloqueado: a troca vale só nesta página
+    }
   }
 
   for (const button of document.querySelectorAll('.pf-theme-toggle')) paint(button);
 }
+
+// Revisão: as outras abas abertas acompanham a troca (o evento "storage" só chega às abas que não gravaram)
+window.addEventListener('storage', (event) => {
+  if (event.key === KEY) apply(event.newValue === 'claro' ? 'claro' : 'escuro', { save: false });
+});
 
 /**
  * @param {string} [extraClass] classe de posição (ex.: no cartão do login)
@@ -58,6 +80,10 @@ export function themeToggle(extraClass = '') {
   button.type = 'button';
   button.className = `pf-theme-toggle ${extraClass}`.trim();
   paint(button);
-  button.addEventListener('click', () => apply(current() === 'escuro' ? 'claro' : 'escuro'));
+  button.addEventListener('click', () => {
+    const next = current() === 'escuro' ? 'claro' : 'escuro';
+    apply(next);
+    announce(next);
+  });
   return button;
 }

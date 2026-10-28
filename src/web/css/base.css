@@ -134,7 +134,8 @@ h1 {
 }
 
 /* 1.1-T: botão de tema — quadrado de 44 px com o ícone (sol/lua); o rótulo acessível diz o que o clique faz. */
-.pf-theme-toggle {
+button.pf-theme-toggle {
+  /* revisão: "button." vence a regra compartilhada com .pf-header-action (mais abaixo), que daria padding lateral */
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -197,7 +198,7 @@ h1 {
 
 .pf-sidebar[data-open='true'] {
   display: block;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--pf-menu-shadow);
 }
 
 /* Celular, menu aberto: fundo escurecido (preto 50%); tocar nele fecha o menu. Visível sempre que existe (nunca camada
@@ -1717,13 +1718,6 @@ body[data-layout='login'] .pf-main {
 }
 
 /* 1.1-D (01): organograma em cascata — caixas ligadas por linhas, cor por nível (G7), +/− com 44 px. */
-.pf-org-page {
-  --pf-org-1: #f26b4f;
-  --pf-org-2: #2196f3;
-  --pf-org-3: #5ed3c0;
-  --pf-org-4: #f59e0b;
-  --pf-org-5: #7a8a96;
-}
 
 .pf-org-toolbar {
   display: flex;

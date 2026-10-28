@@ -51,6 +51,14 @@
   --pf-login-input-border: #6b7b88; /* 1.1-T: 3,82:1 sobre o cartão do login (o #444444 dava 1,71:1) */
   --pf-login-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
   --pf-symbol-body: #ffffff; /* corpo do símbolo no spinner: branco no escuro, Petróleo no claro (kit da marca) */
+  --pf-menu-shadow: 4px 0 12px rgba(0, 0, 0, 0.5); /* menu do celular aberto */
+
+  /* 1.1-D (01, G7): cor por nível do organograma (borda da caixa e legenda); no claro, tons escurecidos (≥ 3:1) */
+  --pf-org-1: #f26b4f;
+  --pf-org-2: #2196f3;
+  --pf-org-3: #5ed3c0;
+  --pf-org-4: #f59e0b;
+  --pf-org-5: #7a8a96;
 
   /* Tipografia (guia, seção 2) */
   --pf-font: 'DM Sans', 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif; /* pilha da casa como reserva */
@@ -103,4 +111,13 @@
   --pf-login-shadow: 0 4px 16px rgba(18, 32, 43, 0.12);
   --pf-symbol-body: #0e7c86; /* Petróleo, como no símbolo claro do kit */
   --pf-shadow: 0 1px 3px rgba(18, 32, 43, 0.15);
+  --pf-menu-shadow: 4px 0 12px rgba(18, 32, 43, 0.18);
+
+  /* revisão: marcadores (faixa lateral de aviso, bolinha de situação) e níveis do organograma com ≥ 3:1 sobre branco e Névoa */
+  --pf-warning: #b26b00;
+  --pf-positive: #15803d;
+  --pf-org-1: #d9502f;
+  --pf-org-2: #1976d2;
+  --pf-org-3: #138a7a;
+  --pf-org-4: #b26b00;
 }
