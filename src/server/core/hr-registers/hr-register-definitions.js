@@ -297,7 +297,7 @@ const AWAITING_REGISTER = Object.freeze({
     singular: 'item',
     gender: 'm',
     module: 'awaiting-items',
-    feature: 'AA-15',
+    feature: 'F36',
     approval: 'awaiting',
     note: 'O que falta para uma tela ficar completa: o quê, de quem e de onde. Cada item "Aguardando" vira um aviso nas telas escolhidas e aparece na Situação do projeto; marcado como Resolvido, o aviso some.',
     parse(input) {

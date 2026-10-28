@@ -304,6 +304,8 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
     'approvals-board:approve', // 1.1-C4.2 (45; Q-C4-1)
     'holiday-bridge:view',
     'holiday-bridge:export',
+    'awaiting-items:view', // 1.1-F1 (AA-15)
+    'awaiting-items:approve',
     'approval-matrix:view', // 1.1-C4 parte 4 (assunção)
     'lgpd:view',
     'lgpd:approve',

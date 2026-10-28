@@ -75,7 +75,7 @@ export const MODULES = Object.freeze({
   // 1.1-F1 (AA-15): a lista "Aguardando" (o que falta no sistema, de quem e de onde). O ADMIN mantém; outra pessoa aprova.
   'awaiting-items': Object.freeze({
     label: 'Lista "Aguardando"',
-    feature: 'AA-15',
+    feature: 'F36', // AA-15: o texto dos avisos muda pela tela, sem mexer no código (parametrização)
     actions: Object.freeze(['view', 'edit', 'approve']),
   }),
   // 1.1-A9: a Central provisória é a fila (D40). Revisão: exportar é ação própria (F-07), e ver exige também "Colaboradores × ver".

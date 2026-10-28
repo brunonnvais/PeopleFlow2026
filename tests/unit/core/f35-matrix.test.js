@@ -22,15 +22,16 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 71 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 74 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    71, // 1.1-C4 parte 4: matriz de aprovadores × ver, editar, exportar; 1.1-C4 parte 3: procurações de gestor × ver, criar, editar, exportar; 1.1-C4.2: aprovações (Diretoria) × aprovar, emenda × ver, criar, exportar, formulário da emenda × editar; DE → PARA × ver, editar, exportar — 1.1-A10; pendências × ver, exportar — 1.1-A9; salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
+    74, // 1.1-F1: lista "Aguardando" × ver, editar, aprovar; 1.1-C4 parte 4: matriz de aprovadores × ver, editar, exportar; 1.1-C4 parte 3: procurações de gestor × ver, criar, editar, exportar; 1.1-C4.2: aprovações (Diretoria) × aprovar, emenda × ver, criar, exportar, formulário da emenda × editar; DE → PARA × ver, editar, exportar — 1.1-A10; pendências × ver, exportar — 1.1-A9; salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
     PERMISSION_MATRIX.filter((entry) => entry.actions.includes('approve')).map((entry) => entry.module),
-    ['approvals-hr', 'approvals-dp', 'approvals-access', 'approvals-board', 'lgpd', 'imports'], // 1.1-A1 (T-11): aprovações do DP; 1.1-C4.2: Diretoria
+    // 1.1-A1 (T-11): aprovações do DP; 1.1-C4.2: Diretoria; 1.1-F1: lista "Aguardando"
+    ['approvals-hr', 'approvals-dp', 'approvals-access', 'approvals-board', 'awaiting-items', 'lgpd', 'imports'],
   );
   assert.deepEqual(PERMISSION_MATRIX.find((entry) => entry.module === 'collaborators').actions, ['view', 'create', 'edit', 'export']);
   assert.equal(PERMISSION_MATRIX.find((entry) => entry.module === 'audit-sensitive').sensitive, true);
