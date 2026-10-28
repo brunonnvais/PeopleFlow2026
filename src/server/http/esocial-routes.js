@@ -57,10 +57,10 @@ const toApiSummary = ({ id, fileName, origin, totals, pending }) => ({
   pendencias: pending.map((item) => ({ tema: item.topic, pergunta: item.question })),
 });
 
-/** @param {{ checkService: object|null, authorizer: { ensure: Function }, logger: object }} deps  checkService null = 503 */
 /** 1.1-E (AA-Q2): sem a leitura do registro LGPD (testes antigos), dado real aparece como não aceito. */
 const NO_READINESS = async () => ({ ready: false, missing: [] });
 
+/** @param {{ checkService: object|null, authorizer: { ensure: Function }, logger: object }} deps  checkService null = 503 */
 export function createEsocialRoutes({ checkService, authorizer, logger, realDataReadiness = NO_READINESS }) {
   if (!authorizer) {
     throw new Error('Rotas da checagem eSocial: autorizador obrigatório.');
@@ -184,10 +184,10 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
     });
   }
 
-  /** [handler, id, ação] pelo caminho normalizado (comparação exata) e método. */
   /** 1.1-E (AA-Q2): o que a tela mostra no aviso fixo — se o XML do portal (dado real) é aceito agora. */
   async function origins(_request, response) {
-    const readiness = await realDataReadiness();
+    // revisão: sem a checagem montada neste ambiente (503), dado real nunca aparece como aceito
+    const readiness = checkService ? await realDataReadiness() : { ready: false, missing: ['checagem indisponível neste ambiente'] };
     sendJson(response, 200, {
       dadoRealAceito: readiness.ready === true,
       ...(readiness.ready === true ? {} : { falta: readiness.missing }),
@@ -199,6 +199,7 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
     });
   }
 
+  /** [handler, id, ação] pelo caminho normalizado (comparação exata) e método. */
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/esocial/checagens') return method === 'POST' ? [check, null, 'create'] : null;

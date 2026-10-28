@@ -195,7 +195,7 @@ test('F40-TC-001 contrato de entrada: CSV (texto) ou Excel .xlsx (bytes, b3), sÃ
   assert.equal(acceptImportSource(source(new Uint8Array([1]), { format: 'xlsx' })).format, 'xlsx');
   assert.throws(() => acceptImportSource(source('x', { format: 'xlsx' })), { code: 'empty-file' }); // planilha vem em bytes
   assert.throws(() => acceptImportSource(source('x', { format: 'pdf' })), { code: 'unsupported-format' });
-  for (const origin of ['alterdata-ai-conversion', 'dp-spreadsheet']) {
+  for (const origin of ['hr-spreadsheet', 'alterdata-ai-conversion', 'dp-spreadsheet']) {
     assert.throws(() => acceptImportSource(source('x', { origin })), { code: 'real-data-lgpd-pending' });
   }
 

@@ -231,7 +231,8 @@ export function createImportRoutes({
 
   /** 1.1-E (AA-Q2): o que a tela mostra no aviso fixo — se dado real é aceito agora e por quais origens. */
   async function origins(_request, response) {
-    const readiness = await realDataReadiness();
+    // revisão: sem a prévia montada neste ambiente (503), dado real nunca aparece como aceito
+    const readiness = previewEngine ? await realDataReadiness() : { ready: false, missing: ['importação indisponível neste ambiente'] };
     sendJson(response, 200, {
       dadoRealAceito: readiness.ready === true,
       ...(readiness.ready === true ? {} : { falta: readiness.missing }),

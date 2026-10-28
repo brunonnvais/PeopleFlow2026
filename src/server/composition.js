@@ -220,6 +220,13 @@ export function composeApp({ prisma, logger, config }) {
         scrambling, // 1.1-A5 (P-112): a mesma chave da carga
       })
     : null;
+  // 1.1-E (AA-Q2, revisão): o aviso só diz "dados reais aceitos" quando o envio passaria: registro LGPD completo e, se o
+  // ambiente ainda exige embaralhar (P-112), a chave configurada.
+  const noticeReadiness = async () => {
+    const readiness = await lgpdService.readiness();
+    if (!readiness.ready || !(scrambling.required && !scrambling.scrambler)) return readiness;
+    return { ready: false, missing: [...readiness.missing, 'chave de embaralhamento no servidor (P-112)'] };
+  };
   const readUser = createCurrentUserReader({ accessStore, credentials, authorizer });
   // A tela mostra o aviso da D10 conforme o servidor (nunca por suposição do navegador): b1 = fila de aprovação.
   const d10 = { cumprida: gate.d10Compliant === true, modo: 'fila-de-aprovacao' };
@@ -532,7 +539,7 @@ export function composeApp({ prisma, logger, config }) {
         authorizer,
         logger,
         restrictedAccess,
-        realDataReadiness: () => lgpdService.readiness(), // 1.1-E (AA-Q2): aviso da tela
+        realDataReadiness: noticeReadiness, // 1.1-E (AA-Q2): aviso da tela
       }),
       createCompanyRoutes({ companyService, authorizer, logger }),
       // 1.1-A9 (P-118, T-08): pendências da Central provisória, calculadas do cadastro e da cópia dos centros de custo.
@@ -576,7 +583,7 @@ export function composeApp({ prisma, logger, config }) {
         checkService: esocialCheck,
         authorizer,
         logger,
-        realDataReadiness: () => lgpdService.readiness(), // 1.1-E (AA-Q2): aviso da tela
+        realDataReadiness: noticeReadiness, // 1.1-E (AA-Q2): aviso da tela
       }),
       createApprovalRoutes({
         approvals,

@@ -40,7 +40,7 @@ after(async () => {
   await database?.drop();
 });
 
-async function withApp(run, { scrambleRealData } = {}) {
+async function withApp(run, { scrambleRealData, scrambleKey = KEY } = {}) {
   const app = composeApp({
     prisma: database.prisma,
     logger: createLogger({ sink: () => {} }),
@@ -48,7 +48,7 @@ async function withApp(run, { scrambleRealData } = {}) {
       environment: 'test',
       trustProxy: 'loopback',
       auth: { jwtSecret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10, publicOrigin: null },
-      scrambleKey: KEY,
+      scrambleKey,
       ...(scrambleRealData === undefined ? {} : { scrambleRealData }),
     },
   });
@@ -237,4 +237,25 @@ test('E-DR-TC-062 MySQL: com "nao", a checagem do eSocial com XML do portal casa
     assert.equal(body.embaralhado, true);
     assert.deepEqual([body.totais.eventos.s2200, body.totais.avisos], [1, 1]);
   });
+});
+
+test('E-DR-TC-063 MySQL: o aviso só diz "dados reais aceitos" quando o envio passaria — sem a chave e embaralhando (P-112), não; com "nao", sim', async () => {
+  await withApp(
+    async (app) => {
+      await completeLgpdRegister(app);
+      const origins = await (await app.call('rh.ficticio', 'GET', '/api/importacoes/origens')).json();
+      assert.equal(origins.dadoRealAceito, false);
+      assert.ok(origins.falta.some((item) => item.includes('chave de embaralhamento')));
+      const esocial = await (await app.call('dp.ficticio', 'GET', '/api/esocial/origens')).json();
+      assert.equal(esocial.dadoRealAceito, false);
+    },
+    { scrambleKey: null },
+  );
+  await withApp(
+    async (app) => {
+      const origins = await (await app.call('rh.ficticio', 'GET', '/api/importacoes/origens')).json();
+      assert.equal(origins.dadoRealAceito, true);
+    },
+    { scrambleKey: null, scrambleRealData: false },
+  );
 });

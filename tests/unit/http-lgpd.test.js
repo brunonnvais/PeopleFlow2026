@@ -190,6 +190,7 @@ test('E-DR-TC-006 origens (1.1-E, AA-Q1/AA-Q2): a tela sabe se dado real é acei
       assert.equal(esocialBefore.dadoRealAceito, false);
       assert.equal((await viaRh()).status, 422);
       assert.equal((await ctx.get('/api/importacoes/origens', 'gestor')).status, 403); // só quem importa
+      assert.equal((await ctx.get('/api/esocial/origens', 'gestor')).status, 403); // só quem checa o eSocial
       const dpSheet = await ctx.upload(PREVIEW, 'rh', VALID.bytes, { fileName: VALID.name, headers: { 'x-origem': 'planilha-dp' } });
       assert.equal(dpSheet.status, 400);
 
