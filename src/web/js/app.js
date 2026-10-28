@@ -26,6 +26,7 @@ import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, h
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
 import { awaitingNotice, awaitingTable } from './components/awaiting-notice.js';
+import { themeToggle } from './components/theme-toggle.js';
 import { approvalMatrixDetailPage, approvalMatrixNewPage, approvalMatrixPage } from './pages/approval-matrix.js';
 import {
   hrMappingSpreadsheetPage,
@@ -122,6 +123,10 @@ const pages = {
 const main = document.getElementById('conteudo');
 const userArea = document.querySelector('.pf-user');
 const sidebarUser = document.querySelector('.pf-sidebar-user'); // nome completo no topo do menu do celular
+// 1.1-T: no celular o botão de tema fica no topo do menu (no cabeçalho de 360 px não cabe sem cortar o nome e o "Sair")
+document
+  .querySelector('.pf-sidebar-theme')
+  .append(el('span', { class: 'pf-muted', 'aria-hidden': 'true' }, ['Tema']), themeToggle('pf-theme-toggle--menu'));
 
 function renderUser() {
   sidebarUser.textContent = currentUser ? currentUser.login : '';
@@ -160,7 +165,7 @@ function renderUser() {
     returnTo = '/';
     navigate(LOGIN_PATH, { replace: true });
   });
-  userArea.replaceChildren(el('span', { class: 'pf-user-name' }, [currentUser.login]), logoutButton);
+  userArea.replaceChildren(el('span', { class: 'pf-user-name' }, [currentUser.login]), themeToggle(), logoutButton); // 1.1-T
 }
 
 function render() {

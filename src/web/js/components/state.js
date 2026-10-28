@@ -20,7 +20,14 @@ export function brandSpinner() {
   const arc = (d, extra) => svg('path', { class: `pf-arc${extra}`, d, stroke: '#5ED3C0', 'stroke-width': '6', 'stroke-linecap': 'round' });
   root.append(
     svg('circle', { class: 'pf-head', cx: '32', cy: '17', r: '9', fill: '#F26B4F' }),
-    svg('path', { d: 'M16 54 C16 43 23 38 32 38 C41 38 48 43 48 54', stroke: '#FFFFFF', 'stroke-width': '9', 'stroke-linecap': 'round' }),
+    // 1.1-T: o corpo segue o tema pelo CSS (branco no escuro, Petróleo no claro — símbolos do kit)
+    svg('path', {
+      class: 'pf-body',
+      d: 'M16 54 C16 43 23 38 32 38 C41 38 48 43 48 54',
+      stroke: '#FFFFFF',
+      'stroke-width': '9',
+      'stroke-linecap': 'round',
+    }),
     arc('M44 27 C52 28 58 34 58 44', ''),
     arc('M20 27 C12 28 6 34 6 44', ' pf-arc2'),
   );

@@ -20,6 +20,9 @@
   /* Texto */
   --pf-text-primary: #ffffff;
   --pf-text-secondary: rgba(255, 255, 255, 0.7);
+  --pf-text-on-color: #ffffff; /* 1.1-T: texto dos botões verde, vermelho e Petróleo (igual nos dois temas) */
+  --pf-nav-text: #e5e7eb; /* itens do menu lateral */
+  --pf-warning-text: #f59e0b; /* texto de alerta (vago, dado sensível) */
   --pf-text-on-light: #12202b; /* Tinta: texto do ciano e do azul (branco reprova o AA; F-08) */
   --pf-accent-text: #5ed3c0; /* Menta: texto/link de destaque sobre fundo escuro (9,12:1 sobre Tinta) */
 
@@ -42,7 +45,12 @@
   --pf-warning: #f59e0b;
   --pf-positive: #22c55e;
   --pf-border: #444444;
-  --pf-field-border: #555555;
+  --pf-field-border: #6b7b88; /* 1.1-T: Aço escurecido, 3,35:1 sobre o card (o #555555 dava 1,96:1, abaixo do AA de componente) */
+  --pf-login-card: #1e1e1e; /* cartão do login (guia, seção 7) */
+  --pf-login-input: #2a2a2a; /* campos do login */
+  --pf-login-input-border: #6b7b88; /* 1.1-T: 3,82:1 sobre o cartão do login (o #444444 dava 1,71:1) */
+  --pf-login-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --pf-symbol-body: #ffffff; /* corpo do símbolo no spinner: branco no escuro, Petróleo no claro (kit da marca) */
 
   /* Tipografia (guia, seção 2) */
   --pf-font: 'DM Sans', 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif; /* pilha da casa como reserva */
@@ -61,4 +69,38 @@
   /* Alvo de toque mínimo (P2, celular desde a 1.0). Prevalece sobre os 36 px do botão de menu do guia. */
   --pf-touch: 44px;
   --pf-button-height: 48px; /* alturas padronizadas 40/48/52 (guia, seção 17), respeitando 44 px */
+}
+
+/*
+ * 1.1-T — Tema claro da marca (Névoa de fundo, Tinta no texto), escolhido pelo botão do cabeçalho (padrão: escuro, F-10).
+ * Só superfícies, texto e bordas mudam; os botões semânticos são os mesmos. Contrastes (WCAG 2.x) conferidos por teste
+ * (tests/unit/t-tema-contraste.test.js). [ASSUNÇÃO TÉCNICA TEMPORÁRIA] os tons; a marca fixa Névoa e Tinta.
+ */
+:root[data-tema='claro'] {
+  color-scheme: light;
+
+  --pf-bg-page: #f5f7f8; /* Névoa (marca) */
+  --pf-bg-shell: #ffffff;
+  --pf-bg-surface: #ffffff;
+  --pf-bg-paper: #ffffff;
+  --pf-bg-table-head: #e8edf0;
+  --pf-hover: #e6ecef;
+  --pf-shell-border: #c5d0d8; /* decorativa: o texto e os campos garantem o contraste */
+
+  --pf-text-primary: #12202b; /* Tinta: 15,42:1 sobre Névoa */
+  --pf-text-secondary: #4a5a66; /* 6,63:1 sobre Névoa */
+  --pf-nav-text: #12202b;
+  --pf-accent-text: #0b666e; /* Petróleo escurecido: 6,22:1 sobre Névoa (a Menta daria 1,7:1) */
+  --pf-focus: #1565c0; /* link e anel de foco: 5,35:1 sobre Névoa */
+  --pf-danger-text: #b71c1c; /* 6,11:1 sobre Névoa */
+  --pf-warning-text: #8a5a00; /* 5,52:1 sobre Névoa */
+
+  --pf-border: #c5d0d8;
+  --pf-field-border: #7a8a96; /* Aço: 3,31:1 sobre Névoa (≥ 3:1 de componente) */
+  --pf-login-card: #ffffff;
+  --pf-login-input: #ffffff;
+  --pf-login-input-border: #7a8a96; /* Aço: 3,56:1 sobre o cartão branco */
+  --pf-login-shadow: 0 4px 16px rgba(18, 32, 43, 0.12);
+  --pf-symbol-body: #0e7c86; /* Petróleo, como no símbolo claro do kit */
+  --pf-shadow: 0 1px 3px rgba(18, 32, 43, 0.15);
 }

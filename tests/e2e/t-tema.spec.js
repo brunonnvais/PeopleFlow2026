@@ -1,0 +1,99 @@
+// 1.1-T — Botão de tema: abre no escuro (F-10); o botão troca para o claro, que continua depois de recarregar, no login e
+// depois de entrar; volta ao escuro. No celular o botão fica no topo do menu. Armazenamento bloqueado não quebra a tela.
+import { test, expect } from '@playwright/test';
+
+const errors = new WeakMap();
+const DARK_PAGE = 'rgb(18, 32, 43)'; // Tinta
+const LIGHT_PAGE = 'rgb(245, 247, 248)'; // Névoa
+
+test.beforeEach(async ({ page }) => {
+  errors.set(page, []);
+  page.on('console', (message) => {
+    const where = `${message.text()} ${message.location().url}`;
+    if (message.type() === 'error' && !where.includes('/api/usuarios/me')) errors.get(page).push(where);
+  });
+  page.on('pageerror', (error) => errors.get(page).push(error.message));
+});
+
+test.afterEach(async ({ page }) => {
+  expect(errors.get(page), 'erros de console/página').toEqual([]);
+});
+
+const pageColor = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+async function signIn(page) {
+  await page.getByLabel('Usuário (e-mail corporativo)').fill('e2e.rh');
+  await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
+  await page.getByRole('button', { name: 'Acessar' }).click();
+  await expect(page).toHaveURL(/\/$/);
+}
+
+test('1. abre no escuro; o botão do login leva ao claro, que continua ao recarregar e depois de entrar; volta ao escuro', async ({
+  page,
+}) => {
+  await page.goto('/login');
+  await expect(page.locator('html')).not.toHaveAttribute('data-tema');
+  expect(await pageColor(page)).toBe(DARK_PAGE);
+  await expect(page.locator('.pf-login-logo.pf-logo-escuro')).toBeVisible();
+  await expect(page.locator('.pf-login-logo.pf-logo-claro')).toBeHidden();
+
+  await page.getByRole('button', { name: 'Usar tema claro' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-tema', 'claro');
+  expect(await pageColor(page)).toBe(LIGHT_PAGE);
+  await expect(page.locator('.pf-login-logo.pf-logo-claro')).toBeVisible();
+  await expect(page.locator('.pf-login-logo.pf-logo-escuro')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Usar tema escuro' })).toBeFocused(); // o foco fica no botão
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-tema', 'claro');
+  await signIn(page);
+  expect(await pageColor(page)).toBe(LIGHT_PAGE);
+  await expect(page.locator('.pf-brand-logo.pf-logo-claro')).toBeVisible();
+  const toggle = page.locator('.pf-header').getByRole('button', { name: 'Usar tema escuro' });
+  await expect(toggle).toBeVisible();
+  const box = await toggle.boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+
+  await toggle.click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-tema');
+  expect(await pageColor(page)).toBe(DARK_PAGE);
+  await expect(page.locator('.pf-brand-logo.pf-logo-escuro')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.pf-header').getByRole('button', { name: 'Usar tema claro' })).toBeVisible();
+  expect(await pageColor(page)).toBe(DARK_PAGE);
+});
+
+test.describe('celular 360×800', () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true });
+
+  test('2. o botão fica no topo do menu (não no cabeçalho); troca o tema sem rolagem horizontal', async ({ page }) => {
+    await page.goto('/login');
+    await signIn(page);
+    await expect(page.locator('.pf-user .pf-theme-toggle')).toBeHidden();
+    await expect(page.locator('.pf-user-name')).toBeVisible(); // o nome continua no cabeçalho
+    await page.getByRole('button', { name: 'Abrir menu' }).tap();
+    const toggle = page.locator('.pf-sidebar').getByRole('button', { name: 'Usar tema claro' });
+    await expect(toggle).toBeVisible();
+    await toggle.tap();
+    await expect(page.locator('html')).toHaveAttribute('data-tema', 'claro');
+    await expect(page.locator('.pf-sidebar').getByRole('button', { name: 'Usar tema escuro' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.locator('.pf-sidebar').getByRole('button', { name: 'Usar tema escuro' }).tap(); // deixa o escuro
+    await expect(page.locator('html')).not.toHaveAttribute('data-tema');
+  });
+});
+
+test('3. armazenamento bloqueado: abre no escuro e o botão troca na página aberta, sem erro', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('bloqueado', 'SecurityError');
+      },
+    });
+  });
+  await page.goto('/login');
+  expect(await pageColor(page)).toBe(DARK_PAGE);
+  await page.getByRole('button', { name: 'Usar tema claro' }).click();
+  expect(await pageColor(page)).toBe(LIGHT_PAGE);
+});

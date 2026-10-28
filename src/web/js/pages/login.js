@@ -3,6 +3,7 @@
 // b5: login pelo e-mail corporativo (L3); "Esqueci a senha" (L5) leva ao pedido do link.
 import { el } from '../dom.js';
 import { login } from '../api.js';
+import { themeToggle } from '../components/theme-toggle.js';
 
 /** @param {{ onSuccess: () => void, notice?: string|null }} options */
 export function loginPage({ onSuccess, notice = null }) {
@@ -68,10 +69,19 @@ export function loginPage({ onSuccess, notice = null }) {
 
   return [
     el('section', { class: 'pf-login-card', 'aria-labelledby': 'pf-login-title' }, [
+      themeToggle('pf-login-theme'), // 1.1-T
+      // 1.1-T: logo do kit para cada fundo (escuro: "People" branco; claro: Tinta e Petróleo); o CSS mostra o do tema
       el('p', { class: 'pf-login-brand' }, [
         el('img', {
-          class: 'pf-login-logo',
+          class: 'pf-login-logo pf-logo-escuro',
           src: '/img/peopleflow-logo-horizontal-escuro.svg',
+          alt: 'PeopleFlow · Gestão de Pessoas',
+          width: '300',
+          height: '59',
+        }),
+        el('img', {
+          class: 'pf-login-logo pf-logo-claro',
+          src: '/img/peopleflow-logo-horizontal-claro.svg',
           alt: 'PeopleFlow · Gestão de Pessoas',
           width: '300',
           height: '59',

@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
+    <!-- 1.1-T: aplica o tema salvo antes da pintura (padrão escuro) -->
+    <script src="/js/tema.js"></script>
     <title>PeopleFlow</title>
     <link rel="icon" href="/img/peopleflow-icone-app.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/css/tokens.css" />
@@ -19,13 +21,27 @@
         </svg>
       </button>
       <a class="pf-brand" href="/" data-link>
-        <img class="pf-brand-logo" src="/img/peopleflow-logo-horizontal-compacto-escuro.svg" alt="PeopleFlow" width="164" height="32" />
+        <img
+          class="pf-brand-logo pf-logo-escuro"
+          src="/img/peopleflow-logo-horizontal-compacto-escuro.svg"
+          alt="PeopleFlow"
+          width="164"
+          height="32"
+        />
+        <img
+          class="pf-brand-logo pf-logo-claro"
+          src="/img/peopleflow-logo-horizontal-compacto-claro.svg"
+          alt="PeopleFlow"
+          width="164"
+          height="32"
+        />
       </a>
       <div class="pf-user"></div>
     </header>
     <div class="pf-backdrop" hidden></div>
     <nav id="pf-sidebar" class="pf-sidebar pf-nav" aria-label="Menu principal">
       <p class="pf-sidebar-user"></p>
+      <div class="pf-sidebar-theme"></div>
       <a href="/" data-link>Início</a>
       <a href="/aprovacoes" data-link>Aprovações</a>
       <a href="/colaboradores" data-link data-permission="collaborators:view|collaborators-team:view" hidden>Colaboradores</a>
