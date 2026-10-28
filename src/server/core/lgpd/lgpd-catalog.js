@@ -42,7 +42,7 @@ export const LGPD_TREATMENTS = Object.freeze([
   Object.freeze({
     key: 'salary',
     label: 'Remuneração',
-    data: 'Salário (S-1200 do eSocial na checagem; salário do colaborador vindo da carga da folha, embaralhado nos testes — P-112; cargos, salários e faixas a partir da 1.1).',
+    data: 'Salário (S-1200 do eSocial na checagem; salário do colaborador vindo da carga da folha — na homologação, real (decisão AA-2, PF_EMBARALHAR_DADO_REAL=nao); nos demais ambientes de teste, embaralhado (P-112); cargos, salários e faixas a partir da 1.1).',
     purpose: 'Conferência do cadastro com o eSocial (41) e política salarial (02, 48), com acesso só por "Salário × ver".',
     origin: 'v2.4: 41, 02, 48; S1; P4',
   }),

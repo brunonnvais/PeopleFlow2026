@@ -264,7 +264,7 @@ export function importPreviewPage(id, { user, navigate }) {
     return el('section', { class: 'pf-block', 'aria-labelledby': 'pf-carga-titulo' }, [
       el('h2', { id: 'pf-carga-titulo' }, ['Carga']),
       el('p', { class: 'pf-d10', role: 'note' }, [
-        `Sem erros: ${data.totais.novas} colaboradores novos${toFillText(data.totais.salarioAPreencher)}. Ao enviar, o sistema sorteia 20% das linhas novas de cada empresa para a conferência contra o relatório de origem. `,
+        `Sem erros: ${data.totais.novas} colaboradores novos${toFillText(data.totais.salarioAPreencher)}. Ao enviar, o sistema sorteia 20% das linhas novas de cada empresa para a conferência contra o arquivo de origem. `,
         'Quem confere e aprova é outra pessoa com "Importador — aprovar" (o RH envia; o DP confere a amostra e aprova a carga). Só depois da aprovação a carga é gravada, inteira.',
       ]),
       status.node,
@@ -336,7 +336,7 @@ const IMPORT_STATUS = Object.freeze({ nova: 'Nova', 'ja-cadastrada': 'Já cadast
 
 /** 1.1-A5 (P-112): carga com dado real fora de produção — CPF e salário embaralhados. */
 const SCRAMBLED_NOTICE =
-  'CPF e salário embaralhados (P-112): não são os valores do arquivo. Na conferência contra o relatório de origem, confira os outros campos.';
+  'CPF e salário embaralhados (P-112): não são os valores do arquivo. Na conferência contra o arquivo de origem, confira os outros campos.';
 const scrambledNote = () =>
   el('p', { class: 'pf-d10', role: 'note', 'data-embaralhado': '' }, [el('strong', {}, ['Embaralhamento: ']), SCRAMBLED_NOTICE]);
 /** 1.1-A6: a coluna "Salário" só aparece quando o arquivo traz salário (o servidor manda o valor ou "valor restrito"). */
@@ -458,7 +458,7 @@ export function importReviewPage(id, { navigate, takeFlash }) {
     } else if (data.situacao === 'em-conferencia') {
       notes.push(
         el('p', { class: 'pf-muted' }, [
-          'Compare cada linha com o relatório de origem (PDF). Todas as linhas da amostra precisam estar corretas; se alguma estiver errada, confere-se todas (6.8 C5). Depois, aprove em "Ver o pedido de aprovação".',
+          'Compare cada linha com o arquivo de origem. Todas as linhas da amostra precisam estar corretas; se alguma estiver errada, confere-se todas (6.8 C5). Depois, aprove em "Ver o pedido de aprovação".',
         ]),
       );
     }
