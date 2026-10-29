@@ -65,6 +65,12 @@ const STATUS_BY_LABEL = new Map(Object.entries(COLLABORATOR_STATUS).map(([key, l
  *   keyLabel "Matrícula" (nome da chave nas mensagens; sem ele, "Chave") e keyField "registration" (coluna do leiaute que
  *   forma a chave: vai na coluna do relatório e permite dizer "com outra grafia").
  */
+/**
+ * Campos que só contam quando a linha os traz (1.1-A6: salário; revisão da 1.1-F2: prestadora) — reenviar um arquivo sem a
+ * coluna não vira "dados diferentes" de quem já tem o valor no cadastro.
+ */
+const OPTIONAL_IN_FILE = Object.freeze(['salary', 'provider']);
+
 export function createCollaboratorImportTarget(collaborators, { keyLabel, keyField, departmentMappings = async () => new Map() } = {}) {
   let regimes = new Map(); // etiquetas ativas, carregadas por prepare() antes das linhas
   let costCenters = new Map(); // QA da C: códigos ativos da cópia dos centros de custo, carregados por prepare()
@@ -141,7 +147,7 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
         .filter(
           ([field]) =>
             compared(field, data) &&
-            (field !== 'salary' || (data.salary ?? null) !== null) &&
+            (!OPTIONAL_IN_FILE.includes(field) || (data[field] ?? null) !== null) &&
             (existing[field] ?? null) !== (data[field] ?? null),
         )
         .map(([field, label]) => (field === 'cpf' ? 'CPF' : label.charAt(0).toLocaleUpperCase('pt-BR') + label.slice(1))),
@@ -152,7 +158,11 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
       (existing.salary ?? null) === null &&
       (data.salary ?? null) !== null &&
       Object.keys(COLLABORATOR_FIELDS).every(
-        (field) => field === 'salary' || !compared(field, data) || (existing[field] ?? null) === (data[field] ?? null),
+        (field) =>
+          field === 'salary' ||
+          (field === 'provider' && (data.provider ?? null) === null) || // revisão 1.1-F2: linha sem prestadora não conta
+          !compared(field, data) ||
+          (existing[field] ?? null) === (data[field] ?? null),
       ),
 
     fill: (identity, id, data, correlationId, { batchId, approval, origin }) =>
@@ -163,7 +173,7 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
     isSame: (existing, data) =>
       Object.keys(COLLABORATOR_FIELDS).every(
         (field) =>
-          (field === 'salary' && (data.salary ?? null) === null) ||
+          (OPTIONAL_IN_FILE.includes(field) && (data[field] ?? null) === null) ||
           !compared(field, data) ||
           (existing[field] ?? null) === (data[field] ?? null),
       ),

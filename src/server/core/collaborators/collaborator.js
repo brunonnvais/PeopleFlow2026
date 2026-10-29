@@ -84,9 +84,10 @@ const MESSAGES = Object.freeze({
  * Valida e normaliza os dados do cadastro mínimo. Confere TODOS os campos e, se houver erro, lança um ValidationError
  * com o primeiro erro (code/message/field, como antes) e a lista completa em details.errors — a tela mostra todos de uma vez.
  * @param {Record<string, unknown>} input
- * @param {{ unitRequired: boolean }} policy unidade obrigatória ou pendente (P-33, P-34)
+ * @param {{ unitRequired: boolean, costCenterOptional?: boolean, providerRule?: boolean }} policy unidade obrigatória ou pendente
+ *   (P-33, P-34); providerRule: confere "prestadora só para PJ e Terceiro" (1.1-F2)
  */
-export function buildCollaboratorData(input, { unitRequired, costCenterOptional = false }) {
+export function buildCollaboratorData(input, { unitRequired, costCenterOptional = false, providerRule = true }) {
   for (const field of Object.keys(input)) {
     if (!Object.hasOwn(COLLABORATOR_FIELDS, field)) {
       // Campo fora do cadastro (lista permitida): não é aceito nem gravado.
@@ -149,7 +150,8 @@ export function buildCollaboratorData(input, { unitRequired, costCenterOptional 
   const unit = text('unit', { required: unitRequired });
   // 1.1-F2: prestadora opcional; preenchida, só com o regime PJ ou Terceiro
   const provider = text('provider', { required: false });
-  if (provider && !acceptsProvider(employmentType)) fail('provider', 'provider-regime', MESSAGES.provider.regime);
+  // revisão: providerRule = false quando nem a prestadora nem o regime mudam (etiqueta renomeada não trava outras edições)
+  if (providerRule && provider && !acceptsProvider(employmentType)) fail('provider', 'provider-regime', MESSAGES.provider.regime);
   // 1.1-A6: salário opcional (vazio = sem salário), como no F8 (1.234,56 ou número). Nunca repete o valor na mensagem.
   const moneyErrors = [];
   const salary = parseMoney(input.salary ?? null, 'salary', 'Salário', moneyErrors);

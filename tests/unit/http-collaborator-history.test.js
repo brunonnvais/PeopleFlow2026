@@ -51,7 +51,7 @@ test('F37-TC-031 cadastro → alteração → desligamento: mais recente primeir
 
       assert.deepEqual(body.itens[0].mudancas, [{ campo: 'Situação', antes: 'Afastado', depois: 'Desligado' }]);
       assert.deepEqual(body.itens[1].mudancas, [{ campo: 'Situação', antes: 'Ativo', depois: 'Afastado' }]);
-      assert.equal(body.itens[2].mudancas.length, 14); // cadastro: valores iniciais (1.1-C2: + Nível; 1.1-F2: + Prestadora)
+      assert.equal(body.itens[2].mudancas.length, 13); // cadastro: valores iniciais (1.1-C2: + Nível; a prestadora vazia não aparece)
       assert.ok(!JSON.stringify(body).includes('u-dp') && !JSON.stringify(body).includes('u-rh'));
       // CPF no histórico: o ADMIN não tem "CPF do colaborador × ver" (P-83) → mascarado; o DP vê formatado.
       const cpfOf = (history) => history.itens[2].mudancas.find((change) => change.campo === 'CPF').depois;

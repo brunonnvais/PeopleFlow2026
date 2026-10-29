@@ -369,9 +369,12 @@ export function collaboratorFormPage(id, { user, navigate }) {
     }
 
     // 1.1-F2: o campo Prestadora aparece só com o regime PJ ou Terceiro
+    // revisão: com prestadora já gravada, o campo continua visível enquanto o regime não muda (etiqueta renomeada)
     const providerField = inputs.prestadora?.closest('.pf-field') ?? null;
+    const initialRegime = inputs.vinculo?.value;
+    const regimeChanged = () => inputs.vinculo?.value !== initialRegime;
     const syncProvider = () => {
-      if (providerField) providerField.hidden = !hasProvider(inputs.vinculo?.value);
+      if (providerField) providerField.hidden = !hasProvider(inputs.vinculo?.value) && !(values.prestadora && !regimeChanged());
     };
     inputs.vinculo?.addEventListener('change', syncProvider);
     syncProvider();
@@ -426,7 +429,11 @@ export function collaboratorFormPage(id, { user, navigate }) {
       summary.clear();
       const payload = {};
       for (const field of FIELDS) if (inputs[field.key]) payload[field.key] = inputs[field.key].value;
-      if (providerField?.hidden) payload.prestadora = ''; // 1.1-F2: regime sem prestadora: o campo escondido vai vazio
+      // 1.1-F2: campo escondido — vazio só quando o regime mudou (ou no cadastro novo); senão nem vai (não apaga sem querer)
+      if (providerField?.hidden) {
+        if (isNew || regimeChanged()) payload.prestadora = '';
+        else delete payload.prestadora;
+      }
       payload.situacao = inputs.situacao ? inputs.situacao.value : 'desligado';
       if (!isNew) payload.versao = version;
 

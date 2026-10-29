@@ -21,7 +21,7 @@ const refuseSalary = () => {
 
 /** QA da A1 (d): mensagem da recusa (409). */
 export const TERMINATED_MESSAGE = 'Colaborador desligado não pode ser alterado.';
-import { caseInsensitiveKey } from '../shared/values.js';
+import { caseInsensitiveKey, normalizeText } from '../shared/values.js';
 
 const MODULE = 'collaborators';
 
@@ -81,6 +81,16 @@ const labelOf = (data) => `Colaborador ${data.name ?? data.registration} (matrí
  *   costCenters — a cópia dos centros de custo (03, entrega A da 1.1). QA da C: no cadastro e na troca, o centro de custo
  *     é um código ATIVO da cópia; na carga inicial, fora da cópia é aviso (P-128).
  */
+/**
+ * Revisão da 1.1-F2: a regra "prestadora só para PJ e Terceiro" vale quando a alteração mexe na prestadora ou no regime —
+ * editar o turno de quem já tem prestadora não é recusado se a etiqueta foi renomeada depois (o nome é a assunção da regra).
+ */
+function touchesProvider(before, changes = {}) {
+  const changed = (field) =>
+    Object.hasOwn(changes, field) && normalizeText(String(changes[field] ?? '')) !== normalizeText(String(before[field] ?? ''));
+  return changed('provider') || changed('employmentType');
+}
+
 export function createCollaboratorService({
   store,
   authorizer,
@@ -187,8 +197,8 @@ export function createCollaboratorService({
   }
 
   /** Valida sem gravar (também usado pela prévia do importador, com o catálogo de regimes carregado antes). */
-  function validate(input, catalog = new Map(), { costCenterOptional = false } = {}) {
-    const data = resolveRegime(buildCollaboratorData(input, { ...policy, costCenterOptional }), catalog);
+  function validate(input, catalog = new Map(), { costCenterOptional = false, providerRule = true } = {}) {
+    const data = resolveRegime(buildCollaboratorData(input, { ...policy, costCenterOptional, providerRule }), catalog);
     assertInitialStatus(data.status);
     return { data, key: functionalKey(data) };
   }
@@ -276,7 +286,8 @@ export function createCollaboratorService({
       if (before.status === 'terminated') throw new StateConflictError('terminated-collaborator', TERMINATED_MESSAGE);
       if ((before.salary ?? null) !== null) refuseSalary();
       // 1.1-A10 (revisão): quem entrou pela carga sem centro de custo (DP-5) também recebe o salário da carga.
-      const validated = validate({ ...fieldsOf(before), salary }, await regimeCatalog(), { costCenterOptional: true });
+      // revisão da 1.1-F2: só o salário muda; a prestadora gravada não é conferida de novo contra o nome atual da etiqueta
+      const validated = validate({ ...fieldsOf(before), salary }, await regimeCatalog(), { costCenterOptional: true, providerRule: false });
       const after = { ...before, salary: validated.data.salary, version: before.version + 1 };
       const proposal = {
         label: labelOf(before),
@@ -308,7 +319,11 @@ export function createCollaboratorService({
       }
 
       const data = resolveCostCenter(
-        resolveRegime(buildCollaboratorData({ ...fieldsOf(before), ...changes }, policy), await regimeCatalog(), before),
+        resolveRegime(
+          buildCollaboratorData({ ...fieldsOf(before), ...changes }, { ...policy, providerRule: touchesProvider(before, changes) }),
+          await regimeCatalog(),
+          before,
+        ),
         await costCenterCatalog(),
         before,
       );

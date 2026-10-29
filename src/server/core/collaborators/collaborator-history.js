@@ -61,7 +61,10 @@ export function presentHistoryEntry(entry, who, viewer = {}, raw = null) {
   const changedAfter = raw ? (raw.after ?? {}) : after;
   const changes =
     before === null
-      ? FIELDS.filter(({ field, type }) => type !== 'money' || (after[field] ?? null) !== null).map(({ field, label, type }) => ({
+      ? FIELDS.filter(
+          // salário e (revisão da 1.1-F2) prestadora só aparecem no cadastro quando vieram preenchidos
+          ({ field, type }) => (type !== 'money' && field !== 'provider') || (after[field] ?? null) !== null,
+        ).map(({ field, label, type }) => ({
           campo: label,
           antes: null,
           depois: display(after[field], type, viewer),

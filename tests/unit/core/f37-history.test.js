@@ -58,7 +58,6 @@ test('F37-TC-021 cadastro mostra os valores iniciais com os rótulos e formatos 
       { campo: 'Departamento', antes: null, depois: 'Armazenagem' },
       { campo: 'Turno', antes: null, depois: '1º turno' },
       { campo: 'Unidade', antes: null, depois: '—' },
-      { campo: 'Prestadora', antes: null, depois: '—' }, // 1.1-F2
       { campo: 'Situação', antes: null, depois: 'Ativo' },
     ],
   });

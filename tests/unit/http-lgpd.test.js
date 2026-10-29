@@ -236,7 +236,7 @@ test('F2-TC-001 1.1-F2 (AA-15): com os 4 tratamentos gerais, Planilha do RH e eS
       assert.equal(ai.status, 422);
       assert.equal(
         (await ai.json()).error,
-        'Dados reais só com o registro LGPD completo. Falta: base legal confirmada de "Carga inicial por IA".',
+        'A origem "Relatório do Alterdata convertido por IA" exige também: base legal confirmada de "Carga inicial por IA".',
       );
       assert.equal((await (await ctx.get('/api/esocial/origens', 'dp')).json()).dadoRealAceito, true);
 

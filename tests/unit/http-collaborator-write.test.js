@@ -344,7 +344,13 @@ test('F2-TC-002 1.1-F2 (AA-15): Prestadora opcional, só para PJ e Terceiro (sem
       assert.deepEqual([tooLong.status, (await tooLong.json()).error], [400, 'A prestadora pode ter no máximo 200 caracteres.']);
       // trocar para CLT mantendo a prestadora: recusado; tirar a prestadora junto: aceito
       const toClt = await send('PUT', `/api/colaboradores/${created.id}`, 'rh', { vinculo: 'CLT', versao: created.versao });
-      assert.equal((await toClt.json()).error, 'Prestadora só para PJ e Terceiro.');
+      const refusedBody = await toClt.json();
+      assert.deepEqual([toClt.status, refusedBody.campo, refusedBody.error], [400, 'prestadora', 'Prestadora só para PJ e Terceiro.']);
+      // revisão: trocar para CLT tirando a prestadora junto é aceito (num colaborador à parte, para seguir com este)
+      const other = await (await create(7, { vinculo: 'Terceiro', prestadora: 'Fictícia 7' })).json();
+      const cleared = await send('PUT', `/api/colaboradores/${other.id}`, 'rh', { vinculo: 'CLT', prestadora: '', versao: other.versao });
+      assert.equal(cleared.status, 200, await cleared.clone().text());
+      assert.deepEqual([(await cleared.json()).prestadora, other.prestadora], [null, 'Fictícia 7']);
       const changed = await send('PUT', `/api/colaboradores/${created.id}`, 'rh', { prestadora: 'Nova Fictícia', versao: created.versao });
       assert.equal(changed.status, 200, await changed.clone().text());
       const history = await (await get(`/api/colaboradores/${created.id}/historico`, 'rh')).json();

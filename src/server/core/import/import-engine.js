@@ -447,24 +447,35 @@ export function createImportEngine({
     };
   }
 
+  /**
+   * b7 (D56) + 1.1-F2: origem com dado real só com o registro LGPD completo para ela (a carga por IA exige também o tratamento
+   * dela). Revisão da 1.1-F2: conferido na prévia, no envio para conferência e na aprovação (o registro pode mudar no meio).
+   * @returns {Promise<boolean>} true = origem com dado real e liberada
+   */
+  async function ensureRealDataAllowed(origin) {
+    if (!SOURCE_ORIGINS[origin]?.realData || !realDataGate) return false;
+    const readiness = await realDataGate({ origin });
+    if (!readiness.ready) {
+      // revisão: registro geral completo e só falta o tratamento da origem (carga por IA) — a mensagem diz isso
+      const general = await realDataGate();
+      throw new PendingDecisionError(
+        'real-data-lgpd-pending',
+        general.ready
+          ? `A origem "${SOURCE_ORIGINS[origin].label}" exige também: ${readiness.missing.join('; ')}.`
+          : `Dados reais só com o registro LGPD completo. Falta: ${readiness.missing.join('; ')}.`,
+        'D56',
+      );
+    }
+
+    return true;
+  }
+
   return Object.freeze({
     /** Prévia: lê, normaliza e valida linha a linha. NADA é gravado no destino. */
     async preview(identity, source) {
       await authorizer.ensure(identity, MODULE, 'create');
       // b7 (D56): origem com dado real só com o registro LGPD completo (base legal confirmada em todo tratamento).
-      let allowRealData = false;
-      if (SOURCE_ORIGINS[source?.origin]?.realData && realDataGate) {
-        const readiness = await realDataGate({ origin: source.origin }); // 1.1-F2: a carga por IA exige também o tratamento dela
-        if (!readiness.ready) {
-          throw new PendingDecisionError(
-            'real-data-lgpd-pending',
-            `Dados reais só com o registro LGPD completo. Falta: ${readiness.missing.join('; ')}.`,
-            'D56',
-          );
-        }
-
-        allowRealData = true;
-      }
+      const allowRealData = await ensureRealDataAllowed(source?.origin);
 
       // 1.1-A5 (P-112): dado real fora de produção só entra embaralhado; sem a chave no servidor, é recusado. Revisão da
       // entrega: com a chave configurada, TODA carga é embaralhada, qualquer que seja a origem declarada (a origem vem do
@@ -570,6 +581,7 @@ export function createImportEngine({
 
       const execution = await requirePreviewed(executionId);
       if (execution.createdBy !== identity.userId) throw new NotFoundError(); // a prévia é de quem a gerou (P-69)
+      await ensureRealDataAllowed(execution.origin); // revisão da 1.1-F2: o registro LGPD pode ter mudado depois da prévia
       const { rows, totals } = await reclassify(identity, execution);
       assertCommittable(totals);
       const newRows = rows.filter((row) => WRITES.has(row.status)); // novas e as que só preenchem o salário (P-139)
@@ -755,6 +767,8 @@ export function createImportEngine({
     async commitApproved(request, approval) {
       const identity = { userId: request.requestedBy, login: request.requestedByLogin };
       const executionId = request.replay.args.executionId;
+      // revisão da 1.1-F2: na aprovação, de novo (uma base legal retirada depois do envio impede a gravação)
+      await ensureRealDataAllowed((await requireReview(executionId)).origin);
       return applyChange(
         { gate, audit, transaction },
         { ...batchChange(identity, executionId), correlationId: request.correlationId, batchId: executionId, approval },
