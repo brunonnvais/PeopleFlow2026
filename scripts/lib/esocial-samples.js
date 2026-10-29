@@ -4,6 +4,7 @@
 // FIC-02 ("Empresas do grupo" de dev/teste), valores inventados. Um cenário (pasta) por divergência, um sem divergência e
 // os de recusa. Os valores do S-1200 existem só para o XML ser completo: o sistema os descarta (P-72).
 import { FICTITIOUS_COMPANY_REGISTRY, FICTITIOUS_EMPLOYER_CPF, fictitiousCollaborators } from './fictitious-collaborators.js';
+import { buildZip } from './zip-writer.js';
 
 /** b8: raízes de CNPJ FICTÍCIAS das empresas do seed (cadastradas em "Empresas do grupo" em dev/teste). */
 export const FICTITIOUS_EMPLOYERS = Object.freeze({ 'FIC-01': '99999991', 'FIC-02': '99999992' });
@@ -332,6 +333,44 @@ export function esocialSamples() {
           admissionOf('F-0002', 'ID-FIC-16-A', { regime: '<infoEstatutario><dtExercicio>2024-01-10</dtExercicio></infoEstatutario>' }),
         ),
       ],
+    },
+  ];
+}
+
+/** 1.1-G — evento FICTÍCIO de um tipo que a checagem não compara (ignorado sem erro, contado por tipo). */
+const otherEvent = (element, version, id) =>
+  `<?xml version="1.0" encoding="UTF-8"?>
+<eSocial xmlns="${NS}/${element}/${version}"><${element} Id="${id}">${employerXml(FICTITIOUS_EMPLOYERS['FIC-01'])}</${element}></eSocial>
+`;
+
+/**
+ * 1.1-G (Bruno, 29/10) — pacotes .zip FICTÍCIOS como o download do portal: todos os eventos do período, em pastas. Ficam na raiz
+ * de exemplos-esocial (envie o .zip sozinho).
+ * @returns {{ name: string, description: string, expected: string, bytes: Buffer }[]}
+ */
+export function esocialPackageSamples() {
+  const [first] = esocialSamples(); // 01-sem-divergencia: os três comparados
+  const portal = buildZip([
+    { name: 'eventos/', content: '' },
+    ...first.files.map((item) => ({ name: `eventos/2026-09/${item.name}`, content: Buffer.from(item.bytes) })),
+    { name: 'eventos/2026-09/s1210-F-0002.xml', content: otherEvent('evtPgtos', 'v_S_01_03_00', 'ID-FIC-20-A') },
+    { name: 'eventos/2026-09/s1210-F-0009.xml', content: otherEvent('evtPgtos', 'v_S_01_03_00', 'ID-FIC-20-B') },
+    { name: 'eventos/2026-09/s2205-F-0002.xml', content: otherEvent('evtAltCadastral', 'v_S_01_03_00', 'ID-FIC-20-C') },
+    { name: 'LEIA-ME.txt', content: 'Pacote FICTÍCIO de teste (1.1-G).' },
+  ]);
+  const nested = buildZip([{ name: 'dentro.zip', content: portal, store: true }]);
+  return [
+    {
+      name: '20-pacote-do-portal.zip',
+      description: 'O cenário 01 (S-2200, S-2200 e S-2299) em pastas, mais 2 S-1210, 1 S-2205 e um LEIA-ME.txt.',
+      expected: 'Como o 01 (nenhuma divergência); arquivos enviados 7; ignorados: S-1210: 2, S-2205: 1, não XML: 1.',
+      bytes: portal,
+    },
+    {
+      name: '21-zip-dentro-de-zip.zip',
+      description: 'O pacote 20 dentro de outro .zip.',
+      expected: 'Envio recusado: ".zip dentro de .zip não é aceito".',
+      bytes: nested,
     },
   ];
 }

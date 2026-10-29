@@ -3,7 +3,8 @@
 // sai do servidor, para ninguém (P-72).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { esocialSamples, FICTITIOUS_CPF } from '../../scripts/lib/esocial-samples.js';
+import { esocialPackageSamples, esocialSamples, FICTITIOUS_CPF } from '../../scripts/lib/esocial-samples.js';
+import { buildZip } from '../../scripts/lib/zip-writer.js';
 import { fictitiousCollaborators } from '../../scripts/lib/fictitious-collaborators.js';
 import { isValidCpf } from '../../src/server/core/shared/values.js';
 import { withCollaboratorServer } from './../helpers/collaborator-http.js';
@@ -72,6 +73,7 @@ test('F41-TC-041 cada cenário da v2.1 dá a divergência esperada; nada gravado
         divergencias: 0,
         avisos: 0,
         recusados: 0,
+        ignorados: {},
       });
       assert.deepEqual(results['02-admitido-sem-s2200'].items, [
         ['divergencia', 'F-0003', 'Admitido sem S-2200 nos arquivos enviados.', null],
@@ -135,11 +137,12 @@ test('F41-TC-041 cada cenário da v2.1 dá a divergência esperada; nada gravado
       assert.deepEqual(results['08-recusados-por-arquivo'].items, [
         ['erro', null, 'XML com DOCTYPE ou ENTITY não é aceito.', 'xxe-entidade-externa.xml'],
         ['erro', null, 'XML com DOCTYPE ou ENTITY não é aceito.', 'expansao-de-entidades.xml'],
-        ['erro', null, 'Evento do eSocial não suportado (use S-2200, S-2299 ou S-1200).', 'evento-nao-suportado-s2206.xml'],
         ['erro', null, 'O arquivo não é um XML válido.', 'xml-malformado.xml'],
         ['aviso', null, 'Evento repetido no envio (mesmo Id do arquivo s2200-F-0002.xml); considerado uma vez.', 's2200-F-0002-copia.xml'],
       ]);
-      assert.equal(results['08-recusados-por-arquivo'].body.totais.recusados, 4);
+      // 1.1-G (Bruno, 29/10): outro tipo de evento (S-2206) é ignorado sem erro e contado por tipo
+      assert.equal(results['08-recusados-por-arquivo'].body.totais.recusados, 3);
+      assert.deepEqual(results['08-recusados-por-arquivo'].body.totais.ignorados, { 'S-2206': 1 });
       assert.ok(results['01-sem-divergencia'].body.pendencias.some((item) => item.pergunta === 'P-28'));
 
       assert.equal(JSON.stringify(await server.store.list()), before, 'o cadastro não muda');
@@ -261,6 +264,101 @@ test('F41-TC-046 nome do arquivo não confiável: sem caminho; no CSV, nome que 
         "Divergência;F-0004;Função diferente entre o cadastro e o S-2200 (confira no cadastro e no XML).;'=1+1.xml",
         '',
       ]);
+    },
+    { writable: true, store: await seededStore() },
+  );
+});
+
+const PACKAGE = `${CHECKS}/pacote`;
+
+test('G-TC-040 pacote .zip do portal (1.1-G): comparados como os soltos; outros tipos e "não XML" ignorados por tipo; nada vaza', async () => {
+  await withCollaboratorServer(
+    async (server) => {
+      const [portal, nested] = esocialPackageSamples();
+      const sent = await server.upload(PACKAGE, 'dp', portal.bytes, { fileName: portal.name, type: 'application/zip' });
+      const body = await sent.json();
+      assert.equal(sent.status, 200, JSON.stringify(body));
+      assert.equal(body.arquivo, '20-pacote-do-portal.zip');
+      assert.deepEqual(body.totais, {
+        arquivos: 7,
+        eventos: { s2200: 2, s2299: 1, s1200: 0 },
+        divergencias: 0,
+        avisos: 0,
+        recusados: 0,
+        ignorados: { 'não XML': 1, 'S-1210': 2, 'S-2205': 1 },
+      });
+      const again = await (await server.get(`${CHECKS}/${body.id}`, 'dp')).json();
+      assert.deepEqual(again.totais.ignorados, body.totais.ignorados);
+
+      const refused = async (bytes, options = {}) => {
+        const response = await server.upload(PACKAGE, 'dp', bytes, { fileName: 'p.zip', type: 'application/zip', ...options });
+        return [response.status, (await response.json()).error];
+      };
+      assert.deepEqual(await refused(nested.bytes), [400, '.zip dentro de .zip não é aceito. Envie o pacote do portal como ele vem.']);
+      assert.deepEqual(await refused(buildZip([{ name: 'a.xml', content: '<x/>', encrypted: true }])), [
+        400,
+        '.zip cifrado (com senha) não é aceito. Envie o pacote sem senha.',
+      ]);
+      assert.deepEqual(await refused(Buffer.from('não é zip')), [400, 'O arquivo enviado não é um .zip.']);
+      assert.deepEqual(await refused(portal.bytes, { type: 'text/csv' }), [415, 'Envie o .zip do download do portal.']);
+      const tooMany = buildZip(
+        Array.from({ length: 1001 }, (_, index) => ({ name: `s2200-${index}.xml`, content: samples['01-sem-divergencia'].files[0].bytes })),
+      );
+      assert.equal((await refused(tooMany))[0], 400);
+      // o nome do .zip não confiável: sem caminho
+      const named = await server.upload(PACKAGE, 'dp', portal.bytes, { fileName: '../../x/pacote.zip', type: 'application/zip' });
+      assert.equal((await named.json()).arquivo, 'pacote.zip');
+      assert.deepEqual(leaks(server.lines.join('\n')), [], 'log sem CPF, valores ou nome');
+    },
+    { writable: true, store: await seededStore() },
+  );
+});
+
+test('G-TC-041 pacote: permissão ANTES de ler o corpo (403 para quem não tem "Checagem eSocial × criar"); sem sessão 401', async () => {
+  await withCollaboratorServer(
+    async (server) => {
+      const [portal] = esocialPackageSamples();
+      for (const key of ['admin', 'rh', 'gestor', 'diretoria']) {
+        assert.equal((await server.upload(PACKAGE, key, Buffer.from('x'), { type: 'text/plain' })).status, 403, key);
+      }
+
+      assert.equal((await server.upload(PACKAGE, null, portal.bytes, { type: 'application/zip' })).status, 401);
+    },
+    { writable: true },
+  );
+});
+
+test('G-TC-042 XML soltos: outro tipo de evento (S-1210) ignorado sem erro e contado; os comparados seguem', async () => {
+  await withCollaboratorServer(
+    async (server) => {
+      const other = { name: 's1210.xml', bytes: Buffer.from('<eSocial xmlns="x"><evtPgtos Id="ID-FIC-G-1"/></eSocial>', 'utf8') };
+      const response = await server.send('POST', CHECKS, 'dp', payload([...samples['01-sem-divergencia'].files, other]));
+      const body = await response.json();
+      assert.equal(response.status, 200);
+      assert.deepEqual([body.totais.arquivos, body.totais.recusados, body.totais.ignorados], [4, 0, { 'S-1210': 1 }]);
+    },
+    { writable: true, store: await seededStore() },
+  );
+});
+
+test('G-TC-043 XML soltos: soma acima de 20 MB → 413 antes de ler qualquer XML; 1.000 arquivos pequenos → aceitos', async () => {
+  await withCollaboratorServer(
+    async (server) => {
+      const chunk = Buffer.alloc(100 * 1024, 0x61); // 100 KB fictícios (nem são XML: a soma é conferida antes)
+      const over = Array.from({ length: 205 }, (_, index) => ({ name: `g-${index}.xml`, bytes: chunk }));
+      const response = await server.send('POST', CHECKS, 'dp', payload(over));
+      assert.deepEqual(
+        [response.status, (await response.json()).error],
+        [413, 'O envio passa de 20 MB no total (soma dos arquivos XML). Envie menos arquivos de uma vez.'],
+      );
+      const admission = samples['01-sem-divergencia'].files[0].bytes.toString('utf8');
+      const thousand = Array.from({ length: 1000 }, (_, index) => ({
+        name: `s2200-${index}.xml`,
+        bytes: Buffer.from(admission.replace('ID-FIC-01-A', `ID-FIC-G-${index}`), 'utf8'),
+      }));
+      const accepted = await server.send('POST', CHECKS, 'dp', payload(thousand));
+      assert.equal(accepted.status, 200);
+      assert.equal((await accepted.json()).totais.arquivos, 1000);
     },
     { writable: true, store: await seededStore() },
   );

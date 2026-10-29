@@ -97,7 +97,12 @@ export async function uploadFile(path, file, { origin = 'ficticio' } = {}) {
       headers: {
         accept: 'application/json',
         // b3: a planilha vai como binário; o servidor decide o formato pelos bytes, nunca pelo nome.
-        'content-type': /\.xlsx$/i.test(file.name) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv',
+        // 1.1-G: o .zip do portal do eSocial vai cru, como application/zip
+        'content-type': /\.zip$/i.test(file.name)
+          ? 'application/zip'
+          : /\.xlsx$/i.test(file.name)
+            ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            : 'text/csv',
         'x-nome-arquivo': encodeURIComponent(file.name),
         'x-origem': origin, // b7: dados fictícios ou relatório do Alterdata convertido por IA (só com o registro LGPD completo)
       },

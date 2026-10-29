@@ -1,0 +1,119 @@
+// ADAPTADOR 1.1-G — Leitura de um .zip em memória (o pacote do download do portal do eSocial), sem biblioteca nova: só o zlib do
+// Node. [DECISÃO TÉCNICA DE SEGURANÇA] proteções contra .zip-bomba e arquivo forjado: limites de quantidade e de tamanho
+// DECLARADO conferidos antes de descompactar; descompactação limitada ao tamanho declarado e conferida de novo (tamanho e CRC);
+// só os métodos "guardado" (0) e "deflate" (8); cifrado, ZIP64 e .zip em partes recusados. Nada é gravado em disco: os nomes
+// servem só para o relatório. O chamador decide o que ler (os arquivos são descompactados um a um, sob demanda).
+import { crc32, inflateRawSync } from 'node:zlib';
+import { ValidationError } from '../../core/shared/errors.js';
+
+const EOCD = 0x06054b50;
+const CENTRAL = 0x02014b50;
+const LOCAL = 0x04034b50;
+const MAX_COMMENT = 0xffff;
+
+const invalid = (message) => new ValidationError('zip-invalid', message, { field: 'arquivo' });
+const corrupt = () => invalid('O .zip está corrompido ou incompleto. Baixe o pacote de novo no portal.');
+
+/** Fim do diretório central (procurado de trás para a frente, depois do comentário opcional). */
+function findEnd(buffer) {
+  const stop = Math.max(0, buffer.length - 22 - MAX_COMMENT);
+  for (let offset = buffer.length - 22; offset >= stop; offset -= 1) {
+    if (buffer.readUInt32LE(offset) === EOCD) return offset;
+  }
+
+  return -1;
+}
+
+/**
+ * Lista os arquivos do .zip (sem descompactar). Cada item traz `read()`, que descompacta e confere aquele arquivo.
+ * @param {Buffer} buffer
+ * @param {{ maxEntries: number, maxEntryBytes: number, maxTotalBytes: number }} limits tamanhos descompactados
+ * @returns {{ name: string, directory: boolean, size: number, read: () => Buffer }[]}
+ */
+export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalBytes }) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 22) throw invalid('O arquivo enviado não é um .zip.');
+  const end = findEnd(buffer);
+  if (end < 0) throw invalid('O arquivo enviado não é um .zip.');
+  const disk = buffer.readUInt16LE(end + 4);
+  const centralDisk = buffer.readUInt16LE(end + 6);
+  const count = buffer.readUInt16LE(end + 10);
+  const centralSize = buffer.readUInt32LE(end + 12);
+  const centralOffset = buffer.readUInt32LE(end + 16);
+  if (disk !== 0 || centralDisk !== 0) throw invalid('.zip dividido em partes não é aceito. Envie o pacote inteiro.');
+  if (count === 0xffff || centralOffset === 0xffffffff || centralSize === 0xffffffff) {
+    throw invalid('.zip no formato ZIP64 (muito grande) não é aceito.');
+  }
+
+  if (count > maxEntries) {
+    throw invalid(`O .zip tem mais de ${maxEntries.toLocaleString('pt-BR')} arquivos.`);
+  }
+
+  if (centralOffset + centralSize > end) throw corrupt();
+
+  const entries = [];
+  let total = 0;
+  let offset = centralOffset;
+  for (let index = 0; index < count; index += 1) {
+    if (offset + 46 > end || buffer.readUInt32LE(offset) !== CENTRAL) throw corrupt();
+    const flags = buffer.readUInt16LE(offset + 8);
+    const method = buffer.readUInt16LE(offset + 10);
+    const crc = buffer.readUInt32LE(offset + 16);
+    const compressedSize = buffer.readUInt32LE(offset + 20);
+    const size = buffer.readUInt32LE(offset + 24);
+    const nameLength = buffer.readUInt16LE(offset + 28);
+    const extraLength = buffer.readUInt16LE(offset + 30);
+    const commentLength = buffer.readUInt16LE(offset + 32);
+    const localOffset = buffer.readUInt32LE(offset + 42);
+    const nameBytes = buffer.subarray(offset + 46, offset + 46 + nameLength);
+    // bit 11: nome em UTF-8; senão, CP437 (os nomes do portal são ASCII; latin1 basta para o relatório)
+    const name = nameBytes.toString(flags & 0x800 ? 'utf8' : 'latin1');
+    offset += 46 + nameLength + extraLength + commentLength;
+    if (offset > end) throw corrupt();
+
+    const directory = name.endsWith('/') || name.endsWith('\\');
+    if (directory) {
+      entries.push({ name, directory: true, size: 0, read: () => Buffer.alloc(0) });
+      continue;
+    }
+
+    if (flags & 0x1) throw invalid('.zip cifrado (com senha) não é aceito. Envie o pacote sem senha.');
+    if (method !== 0 && method !== 8) throw invalid('O .zip usa um método de compressão não suportado.');
+    if (compressedSize === 0xffffffff || size === 0xffffffff) throw invalid('.zip no formato ZIP64 (muito grande) não é aceito.');
+    if (size > maxEntryBytes) {
+      throw invalid(`Um arquivo dentro do .zip passa de ${Math.round(maxEntryBytes / 1024).toLocaleString('pt-BR')} KB descompactado.`);
+    }
+
+    total += size;
+    if (total > maxTotalBytes) {
+      throw invalid(`O .zip passa de ${Math.round(maxTotalBytes / 1024 / 1024)} MB descompactado no total.`);
+    }
+
+    entries.push({
+      name,
+      directory: false,
+      size,
+      read() {
+        if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== LOCAL) throw corrupt();
+        const start = localOffset + 30 + buffer.readUInt16LE(localOffset + 26) + buffer.readUInt16LE(localOffset + 28);
+        if (start + compressedSize > buffer.length) throw corrupt();
+        const data = buffer.subarray(start, start + compressedSize);
+        let bytes;
+        if (method === 0) {
+          bytes = data;
+        } else {
+          try {
+            // descompacta só até o tamanho declarado: um .zip que mente o tamanho para no limite (RangeError)
+            bytes = size === 0 ? Buffer.alloc(0) : inflateRawSync(data, { maxOutputLength: size });
+          } catch {
+            throw corrupt();
+          }
+        }
+
+        if (bytes.length !== size || crc32(bytes) !== crc) throw corrupt();
+        return bytes;
+      },
+    });
+  }
+
+  return entries;
+}

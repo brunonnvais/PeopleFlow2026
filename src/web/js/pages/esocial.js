@@ -5,11 +5,13 @@ import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { createGrid } from '../components/grid.js';
-import { requestJson } from '../api.js';
+import { requestJson, uploadFile } from '../api.js';
 import { realDataNotice } from '../components/real-data-notice.js';
 
 const MAX_FILES = 1000; // 1.1-G
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024; // 1.1-G: soma dos arquivos de um envio
+const MAX_ZIP_BYTES = 50 * 1024 * 1024; // 1.1-G: o .zip do portal (limite provisório; o servidor confere de novo)
+const isZip = (file) => /\.zip$/i.test(file.name);
 const MAX_BYTES = 100 * 1024;
 const VIEW_ONLY = 'Enviar XML para checagem exige a permissão "Checagem eSocial — criar". Cada checagem é vista só por quem a enviou.';
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
@@ -20,7 +22,7 @@ function rulesNotice() {
   return realDataNotice('/api/esocial/origens', [
     el('strong', {}, ['Só leitura: ']),
     'nada é gravado no cadastro. ',
-    'Eventos S-2200, S-2299 e S-1200 do portal (soltos ou no pacote do download), em UTF-8; até 1.000 arquivos de 100 KB (20 MB no total) por envio, numa só checagem. ',
+    'Eventos S-2200, S-2299 e S-1200 do portal, em UTF-8: XML soltos ou o .zip do download como ele vem (até 50 MB); até 1.000 desses eventos de 100 KB (20 MB no total) por envio, numa só checagem. Os outros tipos de evento são ignorados sem erro e contados por tipo. ',
     // QA da A14: a regra nova da ligação com a empresa (estabelecimento → raiz → empresa ambígua; S-2299 por CPF + matrícula, P-144).
     'Ligação com o cadastro por CPF + código da empresa ("Empresas do grupo"): o estabelecimento do XML (CNPJ completo ou CAEPF) indica o código; sem estabelecimento, vale a raiz do CNPJ (ou o CPF do empregador); se a raiz tiver mais de um código, aparece "empresa ambígua" e o arquivo não é comparado — no desligamento (S-2299), antes disso o sistema procura o colaborador por CPF + matrícula entre os códigos da raiz (P-144). ',
     'Salário não é comparado na 1.0 (depende de cargos e salários e das faixas, 1.1). A assinatura digital não é verificada (P-29).',
@@ -40,7 +42,12 @@ function toBase64(buffer) {
 
 /** Primeiro problema que a tela já consegue apontar (o servidor confere tudo de novo). */
 async function firstProblem(files) {
-  if (files.length === 0) return 'Escolha os arquivos XML.';
+  if (files.length === 0) return 'Escolha os arquivos XML ou o .zip do portal.';
+  // 1.1-G: o .zip vai sozinho, como veio do portal
+  if (files.some(isZip)) {
+    if (files.length > 1) return 'Envie um .zip sozinho ou arquivos XML soltos.';
+    return files[0].size > MAX_ZIP_BYTES ? 'O .zip passa de 50 MB.' : null;
+  }
   if (files.length > MAX_FILES) return `Envie de 1 a ${MAX_FILES.toLocaleString('pt-BR')} arquivos XML.`;
   if (files.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_BYTES) {
     return 'O envio passa de 20 MB no total (soma dos arquivos XML). Envie menos arquivos de uma vez.';
@@ -72,7 +79,7 @@ export function esocialUploadPage({ user, navigate }) {
     name: 'arquivos',
     type: 'file',
     multiple: '',
-    accept: '.xml,text/xml,application/xml',
+    accept: '.xml,text/xml,application/xml,.zip,application/zip', // 1.1-G: o .zip do download do portal
     'aria-describedby': 'pf-esocial-arquivos-dica',
   });
   // b9: origem dos arquivos (o XML do portal é dado real: o servidor exige o registro LGPD completo).
@@ -91,9 +98,9 @@ export function esocialUploadPage({ user, navigate }) {
   const send = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Checar']);
   const form = el('form', { class: 'pf-form', novalidate: '' }, [
     el('div', { class: 'pf-field' }, [
-      el('label', { for: input.id }, ['Arquivos XML']),
+      el('label', { for: input.id }, ['Arquivos XML ou o .zip do portal']),
       el('p', { id: 'pf-esocial-arquivos-dica', class: 'pf-field-hint' }, [
-        'Gere os XML de exemplo com "npm run esocial:exemplos" (pasta exemplos-esocial; envie juntos os arquivos de uma subpasta).',
+        'Gere os exemplos com "npm run esocial:exemplos" (pasta exemplos-esocial; envie juntos os arquivos de uma subpasta, ou o .zip de exemplo).',
       ]),
       input,
     ]),
@@ -115,9 +122,16 @@ export function esocialUploadPage({ user, navigate }) {
 
     send.disabled = true;
     send.textContent = 'Lendo os arquivos…';
-    const arquivos = await Promise.all(files.map(async (file) => ({ nome: file.name, conteudo: toBase64(await file.arrayBuffer()) })));
     const chosen = origin.querySelector('input:checked')?.value ?? 'ficticio';
-    const { status: code, body } = await requestJson('POST', '/api/esocial/checagens', { arquivos }, { 'x-origem': chosen });
+    let result;
+    if (isZip(files[0])) {
+      result = await uploadFile('/api/esocial/checagens/pacote', files[0], { origin: chosen }); // 1.1-G: o .zip cru
+    } else {
+      const arquivos = await Promise.all(files.map(async (file) => ({ nome: file.name, conteudo: toBase64(await file.arrayBuffer()) })));
+      result = await requestJson('POST', '/api/esocial/checagens', { arquivos }, { 'x-origem': chosen });
+    }
+
+    const { status: code, body } = result;
     send.disabled = false;
     send.textContent = 'Checar';
     if (code === 200) {
@@ -175,6 +189,21 @@ export function esocialResultPage(id, { user }) {
     ]) {
       summary.append(el('dt', {}, [label]), el('dd', {}, [String(value)])); // sempre texto (nome do arquivo)
     }
+
+    // 1.1-G: outros tipos de evento (e, no .zip, arquivos que não são XML), ignorados sem erro
+    // ordem fixa na tela (o banco guarda o JSON com as chaves em outra ordem): códigos S-xxxx primeiro, "não XML" no fim
+    const ignored = Object.entries(totals.ignorados ?? {}).sort(
+      ([a], [b]) => Number(!a.startsWith('S-')) - Number(!b.startsWith('S-')) || a.localeCompare(b, 'pt-BR'),
+    );
+    const ignoredTotal = ignored.reduce((sum, [, count]) => sum + count, 0);
+    summary.append(
+      el('dt', {}, ['Arquivos ignorados (outros tipos)']),
+      el('dd', {}, [
+        ignoredTotal === 0
+          ? '0'
+          : `${ignoredTotal.toLocaleString('pt-BR')} — ${ignored.map(([type, count]) => `${type}: ${count.toLocaleString('pt-BR')}`).join('; ')}`,
+      ]),
+    );
 
     const pending = el(
       'ul',

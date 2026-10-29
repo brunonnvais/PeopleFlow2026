@@ -3,7 +3,7 @@
 // Nada é gravado. UM clique = UM clique; sem retry.
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
-import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
+import { esocialPackageSamples, esocialSamples } from '../../scripts/lib/esocial-samples.js';
 
 const samples = Object.fromEntries(esocialSamples().map((sample) => [sample.folder, sample]));
 const filesOf = (folder) => samples[folder].files.map(({ name, bytes }) => ({ name, mimeType: 'text/xml', buffer: bytes }));
@@ -70,7 +70,9 @@ test.describe('DP checa XML fictícios', () => {
     expect(await page.evaluate(async () => (await (await fetch('/api/colaboradores?tamanho=5')).json()).total)).toBe(before);
   });
 
-  test('salário pendente (P-28) e arquivos recusados (DOCTYPE/XXE, expansão, evento não suportado, malformado)', async ({ page }) => {
+  test('salário pendente (P-28) e arquivos recusados (DOCTYPE/XXE, expansão, malformado) e outro tipo de evento ignorado (1.1-G)', async ({
+    page,
+  }) => {
     await page.goto('/esocial');
     await sendFolder(page, '06-salario-pendente-p28');
     await expect(reportRows(page)).toHaveCount(1);
@@ -79,16 +81,16 @@ test.describe('DP checa XML fictícios', () => {
 
     await page.goto('/esocial');
     await sendFolder(page, '08-recusados-por-arquivo');
-    await expect(page.locator('.pf-details dt:has-text("Arquivos recusados") + dd')).toHaveText('4');
+    await expect(page.locator('.pf-details dt:has-text("Arquivos recusados") + dd')).toHaveText('3');
     await expect(page.locator('main')).toContainText('XML com DOCTYPE ou ENTITY não é aceito.');
-    await expect(page.locator('main')).toContainText('Evento do eSocial não suportado (use S-2200, S-2299 ou S-1200).');
+    await expect(page.locator('.pf-details dt:has-text("Arquivos ignorados (outros tipos)") + dd')).toHaveText('1 — S-2206: 1');
   });
 
   test('recusas do envio: sem arquivo, ISO-8859-1 (tela e servidor), mais de 50 — uma só mensagem', async ({ page }) => {
     expected.get(page).push('status of 400');
     await page.goto('/esocial');
     await page.getByRole('button', { name: 'Checar' }).click();
-    await expect(page.locator('main').getByRole('alert')).toHaveText('Escolha os arquivos XML.');
+    await expect(page.locator('main').getByRole('alert')).toHaveText('Escolha os arquivos XML ou o .zip do portal.');
     await sendFolder(page, '09-codificacao-iso-8859-1');
     await expect(page.locator('main').getByRole('alert')).toHaveText(
       'O arquivo "s2200-iso-8859-1.xml" não está em UTF-8. Salve o XML em UTF-8.',
@@ -108,6 +110,34 @@ test.describe('DP checa XML fictícios', () => {
       return { status: response.status, error: (await response.json()).error };
     }, iso.bytes.toString('base64'));
     expect(server).toEqual({ status: 400, error: 'O arquivo "iso.xml" não está em UTF-8. Salve o XML em UTF-8.' });
+  });
+
+  test('1.1-G: o .zip do portal vai sozinho; comparados e ignorados por tipo; .zip dentro de .zip recusado', async ({ page }) => {
+    expected.get(page).push('status of 400');
+    const [portal, nested] = esocialPackageSamples();
+    const zipFile = (sample) => ({ name: sample.name, mimeType: 'application/zip', buffer: sample.bytes });
+    await page.goto('/esocial');
+    // .zip junto com XML soltos: a tela avisa antes de enviar
+    await page.getByLabel('Arquivos XML').setInputFiles([zipFile(portal), ...filesOf('01-sem-divergencia')]);
+    await page.getByRole('button', { name: 'Checar' }).click();
+    await expect(page.locator('main').getByRole('alert')).toHaveText('Envie um .zip sozinho ou arquivos XML soltos.');
+
+    await page.getByLabel('Arquivos XML').setInputFiles([zipFile(portal)]);
+    await page.getByRole('button', { name: 'Checar' }).click();
+    await expect(page).toHaveURL(/\/esocial\/[A-Za-z0-9-]+$/);
+    await expect(page.locator('.pf-details dt:has-text("Arquivos") + dd').first()).toHaveText('20-pacote-do-portal.zip');
+    await expect(page.locator('.pf-details dt:has-text("Arquivos enviados") + dd')).toHaveText('7');
+    await expect(page.locator('.pf-details dt:has-text("Arquivos ignorados (outros tipos)") + dd')).toHaveText(
+      '4 — S-1210: 2; S-2205: 1; não XML: 1',
+    );
+    await expect(reportRows(page)).toHaveCount(0);
+
+    await page.goto('/esocial');
+    await page.getByLabel('Arquivos XML').setInputFiles([zipFile(nested)]);
+    await page.getByRole('button', { name: 'Checar' }).click();
+    await expect(page.locator('main').getByRole('alert')).toHaveText(
+      '.zip dentro de .zip não é aceito. Envie o pacote do portal como ele vem.',
+    );
   });
 });
 

@@ -197,11 +197,15 @@ export function parseEsocialEvent(xml) {
   const event = findElement(root, (node) => Object.hasOwn(SUPPORTED_EVENTS, node.localName));
   if (!event) {
     const other = findElement(root, (node) => /^evt[A-Z]/.test(node.localName));
-    throw new ValidationError(
-      'event-unsupported',
-      other ? 'Evento do eSocial não suportado (use S-2200, S-2299 ou S-1200).' : 'O arquivo não é um evento do eSocial.',
-      { field: 'evento' },
-    );
+    // 1.1-G: outro evento do eSocial vai com o nome do elemento (o núcleo o ignora e conta por tipo); sem evento, é erro
+    if (other) {
+      throw new ValidationError('event-unsupported', 'Evento do eSocial não comparado nesta checagem.', {
+        field: 'evento',
+        event: other.localName,
+      });
+    }
+
+    throw new ValidationError('event-missing', 'O arquivo não é um evento do eSocial.', { field: 'evento' });
   }
 
   const type = SUPPORTED_EVENTS[event.localName];
@@ -219,6 +223,15 @@ export function parseEsocialEvent(xml) {
     signatureVerified: false,
     ...readers[type](event),
   };
+}
+
+/**
+ * 1.1-G — Nome do elemento do primeiro evento do eSocial no texto (evtRemun, evtPgtos…), sem montar o XML: serve para separar,
+ * dentro do .zip do portal, os eventos comparados dos ignorados. Os comparados passam depois pelo leitor completo (que valida).
+ * @returns {string|null}
+ */
+export function eventElementOf(xml) {
+  return /<(?:[A-Za-z_][\w.-]*:)?(evt[A-Z][A-Za-z0-9]*)[\s/>]/.exec(xml)?.[1] ?? null;
 }
 
 /** Porta "leitor de eventos" para o serviço do núcleo (aprovado para XML real; dados reais exigem o registro LGPD, b7). */

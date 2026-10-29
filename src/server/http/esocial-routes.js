@@ -2,6 +2,8 @@
 // leitura, sigilo (valores descartados, P-72), comparação e permissões ficam no núcleo (esocial-preview-service).
 // - POST /api/esocial/checagens   JSON { arquivos: [{ nome, conteudo (base64 do XML) }] } — 1 a 1.000 arquivos de até 100 KB,
 //                                  20 MB no total (1.1-G)
+// - POST /api/esocial/checagens/pacote   corpo = o .zip do download do portal (application/zip), X-Nome-Arquivo e X-Origem
+//                                  (1.1-G, 29/10): só os XML; outros tipos de evento ignorados e contados por tipo
 // - GET  /api/esocial/checagens/:id                                         resumo da checagem
 // - GET  /api/esocial/checagens/:id/relatorio?(parâmetros do grid F38)      relatório (divergências, avisos, erros)
 // - GET  /api/esocial/checagens/:id/relatorio.csv?(mesmos, sem pagina/tamanho)  exportação (F-07)
@@ -19,12 +21,20 @@ import {
   MAX_FILES_PER_CHECK,
 } from '../core/esocial/esocial-preview-service.js';
 import { MAX_XML_FILE_BYTES, decodeXmlBytes } from '../adapters/esocial-xml/xml-bytes.js';
+import { PACKAGE_LIMITS, readEsocialPackage } from '../adapters/esocial-xml/esocial-package.js';
 import { sendCsv } from './csv-response.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
 /** Corpo (1.1-G): até 20 MB de XML em base64 (+ ~34%) e a estrutura JSON de até 1.000 arquivos. */
 const parseJsonBody = express.json({ inflate: false, limit: '28mb', strict: true, type: 'application/json' });
+/** 1.1-G: o .zip vem cru (sem base64), até o limite do pacote. */
+const parseZipBody = express.raw({
+  inflate: false,
+  limit: PACKAGE_LIMITS.zipBytes,
+  type: ['application/zip', 'application/x-zip-compressed'],
+});
+const PACKAGE_TOO_LARGE = `O .zip passa de ${PACKAGE_LIMITS.zipBytes / 1024 / 1024} MB.`;
 const TOTAL_TOO_LARGE = 'O envio passa de 20 MB no total (soma dos arquivos XML). Envie menos arquivos de uma vez.';
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -58,6 +68,8 @@ const toApiSummary = ({ id, fileName, origin, totals, pending }) => ({
     divergencias: totals.divergences,
     avisos: totals.warnings,
     recusados: totals.rejected,
+    // 1.1-G: arquivos ignorados por tipo (outros eventos do eSocial; "não XML" no .zip); checagens antigas: vazio
+    ignorados: totals.ignored ?? {},
   },
   // 1.1-A5 (P-112): o CPF dos XML reais foi embaralhado (não é o do arquivo).
   embaralhado: totals.scrambled === true,
@@ -75,7 +87,7 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
 
   function handleError(error, response) {
     if (error instanceof UnsupportedMediaError) {
-      sendJson(response, 415, { error: 'Envie os arquivos em JSON.' });
+      sendJson(response, 415, { error: error.message || 'Envie os arquivos em JSON.' });
     } else if (error instanceof TooLargeError) {
       sendJson(response, 413, { error: error.message });
     } else if (error instanceof ExportTooLargeError) {
@@ -132,6 +144,53 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
 
       return { fileName, content: decodeXmlBytes(bytes, fileName) }; // UTF-8 estrito também no servidor
     });
+  }
+
+  /** 1.1-G: o .zip do portal (um só, cru); a separação por tipo e os limites ficam no adaptador do pacote. */
+  async function readPackage(request, response) {
+    if (!request.is(['application/zip', 'application/x-zip-compressed'])) {
+      throw new UnsupportedMediaError('Envie o .zip do download do portal.');
+    }
+
+    try {
+      await new Promise((resolve, reject) => parseZipBody(request, response, (error) => (error ? reject(error) : resolve())));
+    } catch (error) {
+      if (error?.type === 'entity.too.large') throw new TooLargeError(PACKAGE_TOO_LARGE);
+      throw new ValidationError('invalid-body', 'Requisição inválida.', { field: 'arquivo' });
+    }
+
+    if (!Buffer.isBuffer(request.body) || request.body.length === 0) {
+      throw new ValidationError('empty-file', 'O .zip está vazio.', { field: 'arquivo' });
+    }
+
+    let name;
+    try {
+      name = safeFileName(decodeURIComponent(String(request.headers['x-nome-arquivo'] ?? '')));
+    } catch {
+      name = ''; // nome mal codificado: vale o padrão
+    }
+
+    return { packageName: name || 'pacote.zip', ...readEsocialPackage(request.body) };
+  }
+
+  async function checkPackage(request, response, identity) {
+    if (!checkService) {
+      sendJson(response, 503, { error: UNAVAILABLE_MESSAGE });
+      return;
+    }
+
+    const origin = ESOCIAL_ORIGIN_HEADERS[request.headers['x-origem'] ?? 'ficticio'];
+    if (!origin) throw new ValidationError('unknown-origin', 'Origem dos arquivos inválida.', { field: 'origem' });
+    const { packageName, files, ignored } = await readPackage(request, response);
+    const result = await checkService.check(identity, files, { origin, packageName, ignored });
+    logger.info('Checagem eSocial: pacote enviado.', {
+      userId: identity.userId,
+      arquivos: result.totals.files,
+      ignorados: Object.values(result.totals.ignored ?? {}).reduce((sum, n) => sum + n, 0),
+      divergencias: result.totals.divergences,
+      correlationId: response.locals.correlationId,
+    });
+    sendJson(response, 200, toApiSummary(result));
   }
 
   async function check(request, response, identity) {
@@ -217,6 +276,7 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/esocial/checagens') return method === 'POST' ? [check, null, 'create'] : null;
+    if (path === '/api/esocial/checagens/pacote') return method === 'POST' ? [checkPackage, null, 'create'] : null;
     if (path === '/api/esocial/origens') return read ? [origins, null, 'create'] : null;
     const parts = path.split('/'); // ['', 'api', 'esocial', 'checagens', id, sub?]
     if (parts.length < 5 || parts.length > 6 || parts[2] !== 'esocial' || parts[3] !== 'checagens' || !ID_PATTERN.test(parts[4]) || !read) {

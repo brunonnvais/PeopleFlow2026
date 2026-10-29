@@ -4,7 +4,7 @@
 // eventos; não há "marcar como resolvida". A checagem é vista só por quem a enviou (404 para os demais).
 import { createHash, randomUUID } from 'node:crypto';
 import { compareRegistryWithEsocial } from './esocial-comparison.js';
-import { EVENT_TYPES, normalizeEsocialEvent, withoutSalaryValues } from './esocial-event-model.js';
+import { EVENT_TYPES, eventCodeOf, normalizeEsocialEvent, withoutSalaryValues } from './esocial-event-model.js';
 import { safeFileName } from '../import/input-contract.js';
 import { defineGrid } from '../grid/grid.js';
 import { createReportService } from '../grid/report.js';
@@ -168,6 +168,11 @@ export function createEsocialPreviewService({
       const event = withoutSalaryValues(normalizeEsocialEvent(eventReader.read(content)));
       return { event: scrambler ? { ...event, cpf: scrambler.cpf(event.cpf) } : event };
     } catch (error) {
+      // 1.1-G (Bruno, 29/10): outro evento do eSocial (S-1210, S-2205…) é ignorado sem erro e contado por tipo
+      if (error instanceof ValidationError && error.code === 'event-unsupported' && error.details.event) {
+        return { ignored: eventCodeOf(error.details.event) };
+      }
+
       if (error instanceof ValidationError) return { error: error.message };
       throw error;
     }
@@ -187,9 +192,10 @@ export function createEsocialPreviewService({
     /**
      * Checa os arquivos enviados. "Checagem eSocial × criar" + "Cadastro de colaboradores × ver" (a comparação lê o cadastro).
      * @param {{ fileName: string, content: string }[]} files
-     * @param {{ origin?: keyof typeof ESOCIAL_ORIGINS }} [options]
+     * @param {{ origin?: keyof typeof ESOCIAL_ORIGINS, packageName?: string|null, ignored?: Record<string, number> }} [options]
+     *   1.1-G: packageName = nome do .zip do portal; ignored = arquivos do .zip já separados (por tipo; "não XML")
      */
-    async check(identity, files, { origin = 'synthetic' } = {}) {
+    async check(identity, files, { origin = 'synthetic', packageName = null, ignored: ignoredInPackage = {} } = {}) {
       await authorizer.ensure(identity, MODULE, 'create');
       await authorizer.ensure(identity, 'collaborators', 'view');
       if (!Object.hasOwn(ESOCIAL_ORIGINS, origin)) {
@@ -229,6 +235,7 @@ export function createEsocialPreviewService({
       const items = [];
       const events = [];
       const fileOfEvent = new Map();
+      const ignored = { ...ignoredInPackage };
       // P-144 (Bruno, 20/10): o cadastro é lido antes, para o S-2299 sem estabelecimento casar por CPF + matrícula.
       const registry = await collaborators.list(identity);
       for (const file of files) {
@@ -237,9 +244,11 @@ export function createEsocialPreviewService({
           throw new ValidationError('invalid-file', 'Informe o nome e o conteúdo de cada arquivo.', { field: 'arquivos' });
         }
 
-        const { event, error } = readFile(file.content, scrambleNow ? scrambling.scrambler : null);
+        const { event, error, ignored: ignoredType } = readFile(file.content, scrambleNow ? scrambling.scrambler : null);
         const match = event && companies ? bySameCpfAndRegistration(matchCompany(companies, event), event, registry) : null;
-        if (error) {
+        if (ignoredType) {
+          ignored[ignoredType] = (ignored[ignoredType] ?? 0) + 1;
+        } else if (error) {
           items.push({ kind: 'error', registration: null, message: error, file: fileName });
         } else if (match?.problem === 'ambiguous') {
           items.push({ kind: 'warning', registration: null, message: ambiguousMessage(match), file: fileName });
@@ -282,11 +291,14 @@ export function createEsocialPreviewService({
 
       const count = (kind) => items.filter((item) => item.kind === kind).length;
       const totals = {
-        files: files.length,
+        // 1.1-G: no .zip, todos os arquivos do pacote (os ignorados também), como nos XML soltos
+        files: files.length + Object.values(ignoredInPackage).reduce((sum, n) => sum + n, 0),
         events: Object.fromEntries(EVENT_TYPES.map((type) => [type, events.filter((event) => event.type === type).length])),
         divergences: count('divergence'),
         warnings: count('warning'),
         rejected: count('error'),
+        // 1.1-G: arquivos ignorados, por tipo (ordem do código), sem erro
+        ignored: Object.fromEntries(Object.entries(ignored).sort(([a], [b]) => a.localeCompare(b, 'pt-BR'))),
         ...(scrambleNow ? { scrambled: true } : {}),
       };
       const fingerprint = createHash('sha256');
@@ -294,7 +306,11 @@ export function createEsocialPreviewService({
       const check = {
         id: newId(),
         layout: ESOCIAL_CHECK_LAYOUT,
-        fileName: files.length === 1 ? safeFileName(files[0].fileName) : `${files.length} arquivos`,
+        fileName: packageName
+          ? safeFileName(packageName)
+          : files.length === 1
+            ? safeFileName(files[0].fileName)
+            : `${files.length} arquivos`,
         origin,
         fingerprint: fingerprint.digest('hex'),
         createdBy: identity.userId,

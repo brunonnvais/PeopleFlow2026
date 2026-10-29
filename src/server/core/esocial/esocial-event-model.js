@@ -8,6 +8,61 @@ import { parseDate } from '../shared/values.js';
 export const EVENT_TYPES = Object.freeze(['S-2200', 'S-2299', 'S-1200']);
 
 /**
+ * 1.1-G (Bruno, 29/10): o download do portal traz TODOS os eventos do período; os que não são comparados são ignorados sem erro e
+ * contados por tipo. Elemento do evento (leiaute S-1.x) → código, só para o resumo; nome fora da tabela aparece como veio.
+ */
+export const ESOCIAL_EVENT_CODES = Object.freeze({
+  evtInfoEmpregador: 'S-1000',
+  evtTabEstab: 'S-1005',
+  evtTabRubrica: 'S-1010',
+  evtTabLotacao: 'S-1020',
+  evtTabProcesso: 'S-1070',
+  evtRemun: 'S-1200',
+  evtRmnRPPS: 'S-1202',
+  evtBenPrRP: 'S-1207',
+  evtPgtos: 'S-1210',
+  evtComProd: 'S-1260',
+  evtContratAvNP: 'S-1270',
+  evtInfoComplPer: 'S-1280',
+  evtReabreEvPer: 'S-1298',
+  evtFechaEvPer: 'S-1299',
+  evtAdmPrelim: 'S-2190',
+  evtAdmissao: 'S-2200',
+  evtAltCadastral: 'S-2205',
+  evtAltContratual: 'S-2206',
+  evtCAT: 'S-2210',
+  evtMonit: 'S-2220',
+  evtToxic: 'S-2221',
+  evtAfastTemp: 'S-2230',
+  evtCessao: 'S-2231',
+  evtExpRisco: 'S-2240',
+  evtConvInterm: 'S-2260',
+  evtReintegr: 'S-2298',
+  evtDeslig: 'S-2299',
+  evtTSVInicio: 'S-2300',
+  evtTSVAltContr: 'S-2306',
+  evtTSVTermino: 'S-2399',
+  evtCdBenefIn: 'S-2400',
+  evtCdBenefAlt: 'S-2405',
+  evtCdBenIn: 'S-2410',
+  evtCdBenAlt: 'S-2416',
+  evtCdBenTerm: 'S-2420',
+  evtProcTrab: 'S-2500',
+  evtContProc: 'S-2501',
+  evtExclusao: 'S-3000',
+  evtExcProcTrab: 'S-3500',
+  evtBasesTrab: 'S-5001',
+  evtIrrfBenef: 'S-5002',
+  evtBasesFGTS: 'S-5003',
+  evtCS: 'S-5011',
+  evtIrrf: 'S-5012',
+  evtFGTS: 'S-5013',
+});
+
+/** Código do evento pelo nome do elemento (ou o próprio nome, se não estiver na tabela). */
+export const eventCodeOf = (element) => ESOCIAL_EVENT_CODES[element] ?? element;
+
+/**
  * @typedef {{ type: 'S-2200', eventId: string, employer: string|null, signatureVerified: boolean, cpf: string, registration: string,
  *             admissionDate: string, jobTitle: string|null, cbo: string|null, fixedSalary: number|null }} AdmissionEvent
  * @typedef {{ type: 'S-2299', eventId: string, employer: string|null, signatureVerified: boolean, cpf: string, registration: string,
