@@ -127,6 +127,33 @@ h1 {
   height: 32px;
 }
 
+/* 1.1-T: logo do kit para cada fundo; só o do tema atual aparece (o outro sai também da árvore de acessibilidade). */
+:root[data-tema='claro'] .pf-logo-escuro,
+:root:not([data-tema='claro']) .pf-logo-claro {
+  display: none;
+}
+
+/* 1.1-T: botão de tema — quadrado de 44 px com o ícone (sol/lua); o rótulo acessível diz o que o clique faz. */
+button.pf-theme-toggle {
+  /* revisão: "button." vence a regra compartilhada com .pf-header-action (mais abaixo), que daria padding lateral */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--pf-touch);
+  padding: 0;
+}
+
+.pf-theme-toggle svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pf-login-theme {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
 .pf-menu-button {
   flex: none;
   display: inline-flex;
@@ -171,7 +198,7 @@ h1 {
 
 .pf-sidebar[data-open='true'] {
   display: block;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--pf-menu-shadow);
 }
 
 /* Celular, menu aberto: fundo escurecido (preto 50%); tocar nele fecha o menu. Visível sempre que existe (nunca camada
@@ -198,6 +225,23 @@ h1 {
 .pf-sidebar-user:empty {
   display: none;
 }
+/* 1.1-T: botão de tema — no computador, no cabeçalho; no celular, no topo do menu (o cabeçalho de 360 px não comporta). */
+.pf-sidebar-theme {
+  display: none;
+}
+@media (max-width: 48rem) {
+  .pf-user .pf-theme-toggle {
+    display: none;
+  }
+  .pf-sidebar-theme {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 0.5rem;
+    padding: 0 1rem 0.5rem;
+    border-bottom: 1px solid var(--pf-shell-border);
+  }
+}
 
 .pf-nav a {
   display: flex;
@@ -206,7 +250,7 @@ h1 {
   padding: 0.5rem 1rem;
   margin-bottom: 0.25rem;
   border-radius: var(--pf-radius-control);
-  color: #e5e7eb;
+  color: var(--pf-nav-text);
   text-decoration: none;
 }
 
@@ -216,7 +260,7 @@ h1 {
 
 .pf-nav a[aria-current='page'] {
   background: var(--pf-brand-active);
-  color: var(--pf-text-primary);
+  color: var(--pf-text-on-color);
   font-weight: 600;
 }
 
@@ -255,6 +299,10 @@ h1 {
   animation-delay: 0.4s;
 }
 
+/* 1.1-T: corpo do símbolo no tema atual (branco no escuro, Petróleo no claro) */
+.pf-spinner .pf-body {
+  stroke: var(--pf-symbol-body);
+}
 .pf-spinner .pf-head {
   transform-box: fill-box;
   transform-origin: center;
@@ -354,7 +402,7 @@ h1 {
 
 .pf-button--confirm {
   background: var(--pf-success);
-  color: var(--pf-text-primary);
+  color: var(--pf-text-on-color);
 }
 
 .pf-button--confirm:hover:not([disabled]) {
@@ -363,7 +411,7 @@ h1 {
 
 .pf-button--danger {
   background: var(--pf-danger);
-  color: var(--pf-text-primary);
+  color: var(--pf-text-on-color);
 }
 
 .pf-button--danger:hover:not([disabled]) {
@@ -427,7 +475,8 @@ h1 {
   color: var(--pf-text-secondary);
 }
 
-.pf-header-action {
+.pf-header-action,
+.pf-theme-toggle {
   flex: none;
   white-space: nowrap;
   min-height: var(--pf-touch);
@@ -440,7 +489,8 @@ h1 {
   cursor: pointer;
 }
 
-.pf-header-action:hover {
+.pf-header-action:hover,
+.pf-theme-toggle:hover {
   background: var(--pf-hover);
 }
 
@@ -468,11 +518,12 @@ body[data-layout='login'] .pf-main {
 .pf-login-card {
   width: 100%;
   max-width: 400px;
-  padding: 2.5rem 2rem;
+  position: relative; /* 1.1-T: o botão de tema fica no canto */
+  padding: 3.75rem 2rem 2.5rem; /* 1.1-T: espaço para o botão acima do logo */
   border: 1px solid var(--pf-shell-border);
   border-radius: 12px;
-  background: #1e1e1e;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  background: var(--pf-login-card);
+  box-shadow: var(--pf-login-shadow);
 }
 
 .pf-login-brand {
@@ -500,9 +551,9 @@ body[data-layout='login'] .pf-main {
 .pf-login-form input {
   min-height: 56px;
   padding: 0 0.875rem;
-  border: 1px solid var(--pf-border);
+  border: 1px solid var(--pf-login-input-border);
   border-radius: 4px;
-  background: #2a2a2a;
+  background: var(--pf-login-input);
   color: var(--pf-text-primary);
   font: inherit;
 }
@@ -529,7 +580,7 @@ body[data-layout='login'] .pf-main {
   min-height: 52px;
   margin-top: 1rem;
   background: var(--pf-brand-active);
-  color: var(--pf-text-primary);
+  color: var(--pf-text-on-color);
 }
 
 .pf-button--login:hover:not([disabled]) {
@@ -1202,7 +1253,7 @@ body[data-layout='login'] .pf-main {
 }
 
 .pf-matrix-sensitive {
-  color: var(--pf-warning);
+  color: var(--pf-warning-text);
   font-weight: 600;
 }
 
@@ -1667,13 +1718,6 @@ body[data-layout='login'] .pf-main {
 }
 
 /* 1.1-D (01): organograma em cascata — caixas ligadas por linhas, cor por nível (G7), +/− com 44 px. */
-.pf-org-page {
-  --pf-org-1: #f26b4f;
-  --pf-org-2: #2196f3;
-  --pf-org-3: #5ed3c0;
-  --pf-org-4: #f59e0b;
-  --pf-org-5: #7a8a96;
-}
 
 .pf-org-toolbar {
   display: flex;
@@ -1849,7 +1893,7 @@ button.pf-org-box[data-nivel]:hover {
 }
 
 .pf-org-vacant {
-  color: var(--pf-warning);
+  color: var(--pf-warning-text);
 }
 
 .pf-org-role {
@@ -2002,4 +2046,50 @@ button.pf-org-box[data-nivel]:hover {
   z-index: 1;
   padding: 0.5rem 0;
   background: var(--pf-bg-page);
+}
+
+/* 1.1-F1 (AA-15): avisos "Aguardando" (o que falta, de quem e de onde) e a lista na Situação do projeto */
+.pf-awaiting-list:empty {
+  display: none;
+}
+
+.pf-awaiting-list .pf-awaiting {
+  margin: 0.5rem 0;
+}
+
+.pf-awaiting-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pf-awaiting-table th,
+.pf-awaiting-table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--pf-shell-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 48rem) {
+  .pf-awaiting-table thead {
+    display: none;
+  }
+
+  .pf-awaiting-table tr {
+    display: block;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--pf-shell-border);
+  }
+
+  .pf-awaiting-table td {
+    display: block;
+    padding: 0.25rem 0;
+    border: 0;
+  }
+
+  .pf-awaiting-table td::before {
+    content: attr(data-rotulo) ': ';
+    font-weight: 600;
+  }
 }

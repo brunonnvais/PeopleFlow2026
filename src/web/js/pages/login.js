@@ -1,8 +1,9 @@
-// Tela de login (guia da casa, seção 7): card escuro, campos com borda #444, botão "Acessar" vermelho de identidade.
+// Tela de login (guia da casa, seção 7; identidade F-10): cartão no tema da tela (escuro por padrão; claro pelo botão, 1.1-T).
 // JavaScript puro (opção A — F-02). A senha nunca é guardada nem registrada; o erro é sempre genérico (vem do servidor).
 // b5: login pelo e-mail corporativo (L3); "Esqueci a senha" (L5) leva ao pedido do link.
 import { el } from '../dom.js';
 import { login } from '../api.js';
+import { themeToggle } from '../components/theme-toggle.js';
 
 /** @param {{ onSuccess: () => void, notice?: string|null }} options */
 export function loginPage({ onSuccess, notice = null }) {
@@ -68,10 +69,18 @@ export function loginPage({ onSuccess, notice = null }) {
 
   return [
     el('section', { class: 'pf-login-card', 'aria-labelledby': 'pf-login-title' }, [
+      // 1.1-T: logo do kit para cada fundo (escuro: "People" branco; claro: Tinta e Petróleo); o CSS mostra o do tema
       el('p', { class: 'pf-login-brand' }, [
         el('img', {
-          class: 'pf-login-logo',
+          class: 'pf-login-logo pf-logo-escuro',
           src: '/img/peopleflow-logo-horizontal-escuro.svg',
+          alt: 'PeopleFlow · Gestão de Pessoas',
+          width: '300',
+          height: '59',
+        }),
+        el('img', {
+          class: 'pf-login-logo pf-logo-claro',
+          src: '/img/peopleflow-logo-horizontal-claro.svg',
           alt: 'PeopleFlow · Gestão de Pessoas',
           width: '300',
           height: '59',
@@ -81,6 +90,8 @@ export function loginPage({ onSuccess, notice = null }) {
       ...(notice ? [el('p', { class: 'pf-login-info', role: 'status' }, [notice])] : []),
       form,
       el('p', { class: 'pf-login-links' }, [el('a', { href: '/esqueci-senha', 'data-link': '' }, ['Esqueci a senha'])]),
+      // 1.1-T: no fim do DOM (o leitor de tela lê antes o título e o formulário); no canto do cartão pelo CSS
+      themeToggle('pf-login-theme'),
     ]),
   ];
 }

@@ -81,7 +81,7 @@ test('B-TC-010 o RH pede uma etiqueta: nada muda antes; quem pediu não aprova; 
   ]);
 });
 
-test('B-TC-011 permissões (P-125): RH pede; DP e Gestor de área só veem; ADMIN, DIRETORIA e GESTOR nem veem', async () => {
+test('B-TC-011 permissões (P-125): RH pede; DP e Gestor de área só veem; ADMIN, DIRETORIA e GESTOR nem veem (1.1-F1: ADMIN e DIRETORIA veem só a lista "Aguardando")', async () => {
   const { env, service } = await setup();
   const entries = new URLSearchParams();
   for (const who of ['rh', 'dp', 'gestorArea']) {
@@ -102,7 +102,11 @@ test('B-TC-011 permissões (P-125): RH pede; DP e Gestor de área só veem; ADMI
     (await service.registers(env.world.identity('rh'))).map((item) => item.register),
     ['regime-tags', 'holiday-types', 'holidays', 'effect-types', 'cost-center-mappings'], // 1.1-A10: o RH vê o DE → PARA
   );
-  assert.deepEqual(await service.registers(env.world.identity('admin')), []);
+  // 1.1-F1 (AA-15): o ADMIN vê (e mantém) só a lista "Aguardando" entre os cadastros em lista
+  assert.deepEqual(
+    (await service.registers(env.world.identity('admin'))).map((item) => item.register),
+    ['awaiting-items'],
+  );
 });
 
 test('B-TC-012 repetição e "CLT": não há duas etiquetas com o mesmo nome (sem maiúsculas/espaços); "CLT" não é etiqueta', async () => {

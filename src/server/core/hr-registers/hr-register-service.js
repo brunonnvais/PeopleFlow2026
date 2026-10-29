@@ -8,7 +8,14 @@ import { ConcurrencyError, DomainError, NotFoundError, ValidationError } from '.
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
-import { HR_RECORD_ENTITY, HR_REGISTERS, SCOPE_LEVELS, isHrRegister } from './hr-register-definitions.js';
+import {
+  AWAITING_SCREENS,
+  AWAITING_STATUS,
+  HR_RECORD_ENTITY,
+  HR_REGISTERS,
+  SCOPE_LEVELS,
+  isHrRegister,
+} from './hr-register-definitions.js';
 import { caseInsensitiveKey, foldedName, normalizeText } from '../shared/values.js';
 import { headerKey } from '../import/import-engine.js';
 import { safeFileName } from '../import/input-contract.js';
@@ -66,6 +73,26 @@ export const HR_REGISTER_GRIDS = Object.freeze({
     ],
     defaultSort: { key: 'nome' },
   }),
+  // 1.1-F1 (AA-15): a lista "Aguardando"
+  'awaiting-items': defineGrid({
+    id: 'aguardando',
+    columns: [
+      { key: 'nome', label: 'O que falta', type: 'text', field: 'name', filter: true, searchable: true, principal: true },
+      { key: 'dequem', label: 'De quem', type: 'text', field: 'from', filter: true, searchable: true },
+      { key: 'deonde', label: 'De onde', type: 'text', field: 'source', filter: true, searchable: true, secondary: true },
+      { key: 'desde', label: 'Desde', type: 'date', field: 'sinceIso', filter: true, nowrap: true },
+      {
+        key: 'aguardando',
+        label: 'Situação do item',
+        type: 'list',
+        field: 'awaitingKey',
+        filter: true,
+        options: Object.entries(AWAITING_STATUS).map(([value, label]) => ({ value, stored: value, label })),
+      },
+      { ...statusColumn, label: 'Registro' }, // QA da F1 (T2): não confundir com a situação do item
+    ],
+    defaultSort: { key: 'desde' },
+  }),
 });
 
 function requireRegister(register) {
@@ -121,6 +148,8 @@ export function createHrRegisterService({
       id: record.id,
       ...HR_REGISTERS[register].present(record, refs),
       dateIso: record.data.date ?? null,
+      sinceIso: record.data.since ?? null, // 1.1-F1
+      awaitingKey: record.data.status ?? null, // 1.1-F1
       status: record.active ? 'ativo' : 'inativo',
     }));
   }
@@ -144,13 +173,39 @@ export function createHrRegisterService({
         entityId: record.id,
         correlationId,
         approval,
-        proposal: { ...proposal, routing: { steps: [{ kind: 'hr' }] } }, // P-125: outra pessoa do RH aprova (A2)
+        // P-125: outra pessoa do RH aprova (A2); 1.1-F1: a lista "Aguardando" tem a própria etapa (definition.approval)
+        proposal: { ...proposal, routing: { steps: [{ kind: definition.approval ?? 'hr' }] } },
       },
       persist,
     );
   }
 
+  /** 1.1-F1: os itens da lista "Aguardando" em texto de tela (sem dado pessoal; vistos por quem tem sessão). Revisão: a lista
+   *  inteira inclui os inativados (situação "resolvido"); os avisos, só os ativos e "Aguardando". */
+  async function awaitingItems() {
+    return (await store.list('awaiting-items'))
+      .map((record) => ({
+        id: record.id,
+        oQueFalta: record.name,
+        deQuem: record.data.from,
+        deOnde: record.data.source,
+        desde: record.data.since,
+        situacao: record.active ? record.data.status : 'resolvido',
+        ativo: record.active,
+        telas: record.data.screens ?? [],
+      }))
+      .sort((a, b) => String(a.desde).localeCompare(String(b.desde)) || a.oQueFalta.localeCompare(b.oQueFalta, 'pt-BR'));
+  }
+
   return Object.freeze({
+    /** 1.1-F1 (AA-15): a lista inteira (Situação do projeto). */
+    awaitingList: () => awaitingItems(),
+    /** 1.1-F1: os avisos de uma tela — só os itens "Aguardando" ligados a ela. Tela fora do catálogo: nenhum. */
+    async awaitingNotices(screen) {
+      if (!Object.hasOwn(AWAITING_SCREENS, screen)) return [];
+      return (await awaitingItems()).filter((item) => item.ativo && item.situacao === 'aguardando' && item.telas.includes(screen));
+    },
+
     /** Os cadastros que esta identidade vê (para o índice "Cadastros do RH"). */
     async registers(identity) {
       const visible = [];
@@ -522,6 +577,17 @@ export function createHrRegisterService({
 
 /** Valores do formulário de edição (o que a pessoa digita/escolhe). */
 function inputOf(record) {
+  // 1.1-F1 (AA-15): a lista "Aguardando"
+  if (record.register === 'awaiting-items') {
+    return {
+      deQuem: record.data.from,
+      deOnde: record.data.source,
+      desde: record.data.since,
+      situacao: record.data.status,
+      telas: record.data.screens ?? [],
+    };
+  }
+
   if (record.register === 'holidays') {
     return {
       data: record.data.date,

@@ -10,12 +10,18 @@ export const LOGIN_PATH = '/login';
 
 const ID = '([A-Za-z0-9-]{1,64})';
 /** 1.1-B: os cadastros do RH em lista (o servidor confere de novo; aqui só monta a tela). */
-const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|de-para-centros-custo)'; // QA da B: endereços em português
+const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
 
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
   { path: '/sobre', title: 'Situação do projeto', page: 'about' },
-  { path: '/colaboradores', title: 'Colaboradores', page: 'collaborators', permission: 'collaborators:view|collaborators-team:view' },
+  {
+    path: '/colaboradores',
+    title: 'Colaboradores',
+    page: 'collaborators',
+    permission: 'collaborators:view|collaborators-team:view',
+    awaiting: 'colaboradores', // 1.1-F1 (AA-15): avisos da lista "Aguardando"
+  },
   { path: '/colaboradores/novo', title: 'Novo colaborador', page: 'collaboratorNew', section: '/colaboradores' },
   { pattern: new RegExp(`^/colaboradores/${ID}$`), title: 'Colaborador', page: 'collaboratorDetail', section: '/colaboradores' },
   {
@@ -30,12 +36,13 @@ export const ROUTES = Object.freeze([
   // 1.1-C4.1: pedidos com pergunta para esta pessoa responder (antes do endereço do pedido)
   { path: '/aprovacoes/perguntas', title: 'Perguntas para mim', page: 'approvalsQuestions', section: '/aprovacoes' },
   // 1.1-A9: antes do endereço do pedido (/aprovacoes/<id>), que também casaria com "pendencias".
-  { path: '/aprovacoes/pendencias', title: 'Pendências', page: 'approvalsPending', section: '/aprovacoes' },
+  { path: '/aprovacoes/pendencias', title: 'Pendências', page: 'approvalsPending', section: '/aprovacoes', awaiting: 'pendencias' },
   // 1.1-C4.2 (45): os formulários da emenda desta pessoa, na Central (antes do endereço do pedido)
   { path: '/aprovacoes/emenda', title: 'Formulários da emenda', page: 'approvalsBridge', section: '/aprovacoes' },
   { pattern: new RegExp(`^/aprovacoes/${ID}$`), title: 'Pedido de aprovação', page: 'approvalDetail', section: '/aprovacoes' },
   {
     path: '/gestores-centro-custo',
+    awaiting: 'gestores-centro-custo',
     title: 'Gestores de centro de custo',
     page: 'costCenterManagers',
     permission: 'cost-center-managers:view',
@@ -53,6 +60,7 @@ export const ROUTES = Object.freeze([
   { pattern: new RegExp(`^/grupos/${ID}$`), title: 'Grupo de usuários', page: 'profileDetail', section: '/grupos' },
   {
     path: '/importacoes/colaboradores',
+    awaiting: 'importacao',
     title: 'Importar colaboradores',
     page: 'importUpload',
     permission: 'imports:view|imports:create',
@@ -72,7 +80,7 @@ export const ROUTES = Object.freeze([
   },
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
   // b8: empresas do grupo (código × raiz do CNPJ) para a chave do eSocial.
-  { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view' },
+  { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view', awaiting: 'empresas' },
   // 1.1-C4.2 (45): emenda de feriados — campanhas (RH, Diretoria, ADMIN) e o formulário do gestor ("nova" antes do id)
   { path: '/emenda', title: 'Emenda de feriados', page: 'holidayBridge', permission: 'holiday-bridge:view' },
   { path: '/emenda/nova', title: 'Nova campanha da emenda', page: 'holidayBridgeNew', section: '/emenda' },
@@ -103,7 +111,7 @@ export const ROUTES = Object.freeze([
     path: '/cadastros-rh',
     title: 'Cadastros do RH',
     page: 'hrRegisters',
-    permission: 'regime-tags:view|holidays:view|effect-types:view|cost-center-mapping:view',
+    permission: 'regime-tags:view|holidays:view|effect-types:view|cost-center-mapping:view|awaiting-items:view',
   },
   {
     pattern: new RegExp(`^/cadastros-rh/${REGISTER}$`),
@@ -141,16 +149,22 @@ export const ROUTES = Object.freeze([
     section: '/cadastros-rh',
   },
   // 1.1-F8 (02): cargos e salários. "novo" vem antes do id.
-  { path: '/cargos', title: 'Cargos e salários', page: 'jobTitles', permission: 'job-titles:view' },
+  { path: '/cargos', title: 'Cargos e salários', page: 'jobTitles', permission: 'job-titles:view', awaiting: 'cargos' },
   { path: '/cargos/novo', title: 'Novo cargo', page: 'jobTitleNew', section: '/cargos' },
   // 1.1-A13: tabela de funções do Alterdata (antes do id)
   { path: '/cargos/funcoes-alterdata', title: 'Carregar funções do Alterdata', page: 'jobTitleLoad', section: '/cargos' },
   { pattern: new RegExp(`^/cargos/${ID}/editar$`), title: 'Alterar cargo', page: 'jobTitleEdit', section: '/cargos' },
   { pattern: new RegExp(`^/cargos/${ID}$`), title: 'Cargo', page: 'jobTitleDetail', section: '/cargos' },
   // 1.1-D (01; G10): organograma, visível a todos os grupos (o detalhe segue a permissão, no servidor).
-  { path: '/organograma', title: 'Organograma', page: 'orgChart', permission: 'org-chart:view' },
+  { path: '/organograma', title: 'Organograma', page: 'orgChart', permission: 'org-chart:view', awaiting: 'organograma' },
   // 1.1-A: cópia somente leitura dos centros de custo do ERP e o registro das sincronizações (ADMIN, 7.1).
-  { path: '/centros-de-custo', title: 'Centros de custo', page: 'costCenters', permission: 'cost-centers:view' },
+  {
+    path: '/centros-de-custo',
+    title: 'Centros de custo',
+    page: 'costCenters',
+    permission: 'cost-centers:view',
+    awaiting: 'centros-custo',
+  },
   {
     path: '/centros-de-custo/sincronizacoes',
     title: 'Sincronizações dos centros de custo',

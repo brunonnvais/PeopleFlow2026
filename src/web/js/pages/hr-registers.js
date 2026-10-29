@@ -15,7 +15,10 @@ const setTitle = (text) => {
 };
 const capitalize = (text) => text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
 
-const SENT = 'Enviado para aprovação (outra pessoa do RH). A lista só muda depois de aprovada.';
+/** QA da F1 (T1): quem aprova depende do cadastro — a lista "Aguardando" é aprovada pela Diretoria, não pelo RH. */
+const APPROVER = (register) =>
+  register === 'aguardando' ? 'outra pessoa com "Lista Aguardando × aprovar" (no início, a Diretoria)' : 'outra pessoa do RH';
+const SENT = (register) => `Enviado para aprovação (${APPROVER(register)}). A lista só muda depois de aprovada.`;
 const UNCHANGED = 'Nenhuma alteração para enviar.';
 const base = (register) => `/cadastros-rh/${register}`;
 /** Plural de cada cadastro pelo endereço (a lista guarda o último filtro com esse nome). */
@@ -25,9 +28,23 @@ const PLURALS = Object.freeze({
   feriados: 'feriados',
   'tipos-efeito': 'tipos de efeito',
   'de-para-centros-custo': 'correspondências',
+  aguardando: 'itens', // 1.1-F1
 });
 const api = (register) => `/api/cadastros-rh/${register}`;
 const MAPPING_SLUG = 'de-para-centros-custo';
+// 1.1-F1 (AA-15): a lista "Aguardando" e o catálogo de telas (o mesmo do servidor)
+const AWAITING_SLUG = 'aguardando';
+const AWAITING_SCREENS = Object.freeze([
+  ['colaboradores', 'Colaboradores'],
+  ['importacao', 'Importar colaboradores'],
+  ['centros-custo', 'Centros de custo'],
+  ['organograma', 'Organograma'],
+  ['gestores-centro-custo', 'Gestores de centro de custo'],
+  ['de-para', 'DE → PARA'],
+  ['empresas', 'Empresas do grupo'],
+  ['cargos', 'Cargos e salários'],
+  ['pendencias', 'Pendências'],
+]);
 
 function listHref(register) {
   try {
@@ -61,7 +78,7 @@ export function hrRegistersPage() {
 
     body.replaceChildren(
       el('p', { class: 'pf-d10', role: 'note' }, [
-        'Cadastros mantidos pelo RH (parametrização, 36). Toda inclusão, alteração ou inativação vai para aprovação de outra pessoa do RH e fica no histórico. Nada é excluído: inativa-se.',
+        'Cadastros mantidos pelo RH (parametrização, 36). Toda inclusão, alteração ou inativação vai para aprovação de outra pessoa do RH e fica no histórico. Nada é excluído: inativa-se. A lista "Aguardando" é mantida pelo ADMIN e aprovada pela Diretoria.',
       ]),
       el(
         'ul',
@@ -152,10 +169,13 @@ const select = (id, options, value) => {
 
 /** Controles do formulário de cada cadastro. */
 function buildControls(register, values, options) {
+  const awaiting = register === AWAITING_SLUG;
   const controls = { nome: input('pf-cad-nome', { maxlength: '100', value: values.nome ?? '' }) };
-  // 1.1-A10: no DE → PARA, o "nome" é o Departamento do Alterdata, como vem na folha.
-  const nameLabel = register === 'de-para-centros-custo' ? 'Departamento do Alterdata (como vem na folha)' : 'Nome';
-  const nodes = [field('pf-cad-nome', nameLabel, controls.nome)];
+  // 1.1-A10: no DE → PARA, o "nome" é o Departamento do Alterdata, como vem na folha. 1.1-F1: na lista "Aguardando", o que falta.
+  const nameLabel =
+    register === 'de-para-centros-custo' ? 'Departamento do Alterdata (como vem na folha)' : awaiting ? 'O que falta' : 'Nome';
+  const nodes = [field('pf-cad-nome', nameLabel, controls.nome, awaiting ? 'Ex.: CPF dos colaboradores — 762 prontos para carga.' : null)];
+  if (awaiting) buildAwaitingControls(controls, nodes, values);
   if (register === 'de-para-centros-custo') {
     controls.centroCusto = select(
       'pf-cad-centro-custo',
@@ -266,6 +286,47 @@ function buildControls(register, values, options) {
   return { controls, nodes };
 }
 
+/** 1.1-F1 (AA-15): de quem, de onde, desde quando, situação e as telas em que o aviso aparece. */
+function buildAwaitingControls(controls, nodes, values) {
+  controls.deQuem = input('pf-cad-deQuem', { maxlength: '100', value: values.deQuem ?? '' });
+  nodes.push(field('pf-cad-deQuem', 'De quem', controls.deQuem, 'Ex.: Meire.'));
+  controls.deOnde = input('pf-cad-deOnde', { maxlength: '200', value: values.deOnde ?? '' });
+  nodes.push(field('pf-cad-deOnde', 'De onde', controls.deOnde, 'Ex.: relatório do Alterdata.'));
+  // revisão: a data de hoje no horário local (toISOString daria o dia seguinte depois das 21h em Brasília)
+  const today = new Date();
+  const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  controls.desde = input('pf-cad-desde', { type: 'date', value: values.desde ?? localToday });
+  nodes.push(field('pf-cad-desde', 'Desde', controls.desde));
+  controls.situacao = select(
+    'pf-cad-situacao',
+    [
+      { value: 'aguardando', label: 'Aguardando (o aviso aparece nas telas)' },
+      { value: 'resolvido', label: 'Resolvido (o aviso some)' },
+    ],
+    values.situacao ?? 'aguardando',
+  );
+  nodes.push(field('pf-cad-situacao', 'Situação', controls.situacao));
+  const chosen = new Set(values.telas ?? []);
+  const boxes = AWAITING_SCREENS.map(([value, label]) => {
+    const box = el('input', { type: 'checkbox', id: `pf-cad-tela-${value}`, value });
+    box.checked = chosen.has(value);
+    return el('div', { class: 'pf-picker-option' }, [box, el('label', { for: box.id }, [label])]);
+  });
+  // revisão: tabindex -1 para o resumo de erros conseguir levar o foco ao grupo
+  const group = el(
+    'fieldset',
+    { class: 'pf-picker-results', id: 'pf-cad-telas', tabindex: '-1', 'aria-describedby': 'pf-cad-telas-erro' },
+    [
+      el('legend', {}, ['Telas em que o aviso aparece']),
+      ...boxes,
+      el('p', { id: 'pf-cad-telas-erro', class: 'pf-field-error', hidden: '' }),
+    ],
+  );
+  Object.defineProperty(group, 'value', { get: () => [...group.querySelectorAll('input:checked')].map((box) => box.value) });
+  controls.telas = group;
+  nodes.push(group);
+}
+
 export function hrRecordFormPage(register, id, { user, navigate }) {
   const title = el('h1', {}, [id ? 'Alterar item' : 'Novo item']);
   const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando o formulário…')]);
@@ -294,7 +355,7 @@ export function hrRecordFormPage(register, id, { user, navigate }) {
     const { controls, nodes } = buildControls(register, detail.body?.campos ?? {}, opts.body);
     const save = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Enviar para aprovação']);
     const form = el('form', { class: 'pf-form', novalidate: '' }, [
-      d10Notice(user?.d10, 'Quem aprova: outra pessoa do RH (P-125).'),
+      d10Notice(user?.d10, register === AWAITING_SLUG ? `Quem aprova: ${APPROVER(register)}.` : 'Quem aprova: outra pessoa do RH (P-125).'),
       region.node,
       ...nodes,
       el('div', { class: 'pf-form-actions' }, [save, backToList(register)]),
@@ -309,7 +370,7 @@ export function hrRecordFormPage(register, id, { user, navigate }) {
         ? await requestJson('PUT', `${api(register)}/${encodeURIComponent(id)}`, { ...values, versao: detail.body.versao })
         : await requestJson('POST', api(register), values);
       save.disabled = false;
-      if (code === 202) return navigate(base(register), { notice: SENT });
+      if (code === 202) return navigate(base(register), { notice: SENT(register) });
       if (code === 200) return navigate(id ? `${base(register)}/${encodeURIComponent(id)}` : base(register), { notice: UNCHANGED });
       if (code === 400 && result?.erros?.length) {
         region.fieldErrors({
@@ -353,6 +414,7 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
 
     title.textContent = item.campos.nome;
     setTitle(`${capitalize(meta.body.cadastro.singular)}: ${item.campos.nome}`);
+    const awaiting = register === AWAITING_SLUG;
     const region = createStatusRegion();
     const toggle = el('button', { type: 'button', class: item.ativo ? 'pf-button pf-button--danger' : 'pf-button' }, [
       item.ativo ? 'Inativar' : 'Reativar',
@@ -367,8 +429,8 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
       el('h2', { id: 'pf-cad-situacao-titulo' }, [`${item.ativo ? 'Inativar' : 'Reativar'} ${singular} "${item.campos.nome}"?`]),
       el('p', {}, [
         item.ativo
-          ? 'Vai para aprovação de outra pessoa do RH. Aprovado, o item deixa de ser oferecido nas escolhas; nada é excluído e o histórico fica.'
-          : 'Vai para aprovação de outra pessoa do RH. Aprovado, o item volta a ser oferecido nas escolhas.',
+          ? `Vai para aprovação de ${APPROVER(register)}. Aprovado, o item deixa de ser oferecido nas escolhas; nada é excluído e o histórico fica.`
+          : `Vai para aprovação de ${APPROVER(register)}. Aprovado, o item volta a ser oferecido nas escolhas.`,
       ]),
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
@@ -387,7 +449,7 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
         versao: item.versao,
       });
       confirm.disabled = false;
-      if (result === 202) return navigate(base(register), { notice: SENT });
+      if (result === 202) return navigate(base(register), { notice: SENT(register) });
       const link =
         result === 409 && data?.aprovacao
           ? [el('a', { href: `/aprovacoes/${encodeURIComponent(data.aprovacao)}`, 'data-link': '' }, ['Ver o pedido pendente'])]
@@ -400,8 +462,13 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
       region.node,
       el('dl', { class: 'pf-details' }, [
         ...item.exibicao.flatMap((entry) => [el('dt', {}, [entry.rotulo]), el('dd', {}, [entry.valor])]),
-        el('dt', {}, ['Situação']),
-        el('dd', {}, [item.ativo ? 'Ativo' : 'Inativo']),
+        // QA da F1 (T2): na lista "Aguardando" a situação é Aguardando/Resolvido (acima); Ativo/Inativo só se o registro
+        // tiver sido inativado antes, com outro nome
+        ...(!awaiting
+          ? [el('dt', {}, ['Situação']), el('dd', {}, [item.ativo ? 'Ativo' : 'Inativo'])]
+          : item.ativo
+            ? []
+            : [el('dt', {}, ['Registro']), el('dd', {}, ['Inativo'])]),
       ]),
       ...(item.podeEditar
         ? [
@@ -411,8 +478,8 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
                 { href: `${base(register)}/${encodeURIComponent(id)}/editar`, 'data-link': '', class: 'pf-button pf-button--confirm' },
                 ['Alterar'],
               ),
-              toggle,
-              dialog,
+              // QA da F1 (T2): na lista "Aguardando" encerra-se por "Resolvido" (Alterar), não por Inativar
+              ...(awaiting && item.ativo ? [] : [toggle, dialog]),
             ]),
           ]
         : []),

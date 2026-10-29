@@ -90,6 +90,7 @@ import { createHrRecordHistoryService } from './core/hr-registers/hr-register-hi
 import { HR_REGISTER_MODULES } from './core/hr-registers/hr-register-definitions.js';
 import { COLLABORATOR_LAYOUT } from './core/import/collaborator-import.js';
 import { createHrRegisterRoutes } from './http/hr-register-routes.js';
+import { createAwaitingRoutes } from './http/awaiting-routes.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -553,6 +554,7 @@ export function composeApp({ prisma, logger, config }) {
         logger,
       }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
+      createAwaitingRoutes({ hrRegisterService }), // 1.1-F1 (AA-15): avisos "Aguardando" das telas
       createOrgChartRoutes({ orgChartService, logger }),
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)

@@ -4,6 +4,7 @@
 import { el } from '../dom.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { requestJson } from '../api.js';
+import { themeToggle } from '../components/theme-toggle.js';
 
 const RULES = [
   'De 12 a 200 caracteres.',
@@ -152,6 +153,7 @@ export function forgotPasswordPage() {
       form,
       done,
       el('p', {}, [el('a', { href: '/login', 'data-link': '' }, ['Voltar ao login'])]),
+      themeToggle('pf-login-theme'), // 1.1-T (revisão): o mesmo cartão do login; no fim do DOM, no canto pelo CSS
     ]),
   ];
 }
@@ -217,6 +219,7 @@ export function resetPasswordPage({ navigate }) {
     el('section', { class: 'pf-login-card', 'aria-labelledby': 'pf-redefinir-titulo' }, [
       el('h1', { id: 'pf-redefinir-titulo' }, ['Criar uma nova senha']),
       content,
+      themeToggle('pf-login-theme'), // 1.1-T (revisão)
     ]),
   ];
 }

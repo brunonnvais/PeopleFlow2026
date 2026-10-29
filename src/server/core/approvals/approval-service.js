@@ -31,6 +31,8 @@ export const STEP_PERMISSIONS = Object.freeze({
   lgpd: Object.freeze({ module: 'lgpd', action: 'approve' }),
   // 1.1-C4.2 (45, passo 5; Q-C4-1): o "diretor" da emenda é o grupo Diretoria — quem tem "Aprovações (Diretoria) × aprovar"
   board: Object.freeze({ module: 'approvals-board', action: 'approve' }),
+  // 1.1-F1 (AA-15): a lista "Aguardando" — outra pessoa com "Lista Aguardando × aprovar" (no seed, ADMIN e DIRETORIA)
+  awaiting: Object.freeze({ module: 'awaiting-items', action: 'approve' }),
 });
 
 export const STEP_LABELS = Object.freeze({
@@ -40,6 +42,7 @@ export const STEP_LABELS = Object.freeze({
   load: 'Conferência e aprovação da carga',
   lgpd: 'Confirmação do encarregado (LGPD)',
   board: 'Diretoria',
+  awaiting: 'Aprovação da lista "Aguardando"',
 });
 export const STATUS_LABELS = Object.freeze({
   pending: 'Pendente',
@@ -219,7 +222,7 @@ export function createApprovalService({
   /**
    * 1.1-C4 parte 4 (9.1; P-78; ⚠️ 5 a 7): para onde sobe a etapa vencida. Gestor → o gestor do centro de custo em que ele está
    * como colaborador, subindo enquanto o de cima for quem gerou, já tiver decidido outra etapa (D51, E-Q6) ou estiver inativo;
-   * sem ninguém → Diretoria. RH/DP → Diretoria. Diretoria e as etapas fixas (acesso, carga, LGPD) não sobem (null).
+   * sem ninguém → Diretoria. RH/DP → Diretoria. Diretoria e as etapas fixas (acesso, carga, LGPD, lista "Aguardando") não sobem (null).
    */
   async function escalationTarget(request, step) {
     // revisão: se a Diretoria já decidiu uma etapa deste pedido, outra etapa da Diretoria exigiria outra pessoa (E-Q6) e poderia
