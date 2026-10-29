@@ -25,9 +25,14 @@ export function realDataNotice(endpoint, rest) {
       return;
     }
 
-    const origins = (body.origens ?? []).filter((origin) => origin.dadoReal).map((origin) => origin.rotulo);
+    // 1.1-F2: só as origens aceitas agora (a do relatório convertido por IA exige também o tratamento "Carga inicial por IA")
+    const real = (body.origens ?? []).filter((origin) => origin.dadoReal);
+    const origins = real.filter((origin) => origin.aceita !== false).map((origin) => origin.rotulo);
+    const blocked = real.filter((origin) => origin.aceita === false).map((origin) => origin.rotulo);
     strong.textContent = 'Dados reais aceitos: ';
-    lead.textContent = `o registro LGPD está completo. Origens com dados reais: ${origins.join(', ')}. Marque a origem certa do arquivo. `;
+    lead.textContent = `o registro LGPD está completo. Origens com dados reais: ${origins.join(', ')}. ${
+      blocked.length > 0 ? `Ainda não: ${blocked.join(', ')} (falta a base legal do tratamento dela). ` : ''
+    }Marque a origem certa do arquivo. `;
     lead.dataset.dadoReal = 'aceito';
   });
   return node;

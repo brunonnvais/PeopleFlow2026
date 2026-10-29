@@ -60,6 +60,9 @@ const toApiRegistry = (view) => ({
   })),
   prontoParaDadosReais: view.readiness.ready,
   falta: view.readiness.missing,
+  // 1.1-F2 (AA-15): a origem "Relatório do Alterdata convertido por IA" exige também o tratamento "Carga inicial por IA"
+  cargaIaLiberada: view.aiLoadReadiness?.ready === true,
+  faltaCargaIa: view.aiLoadReadiness?.missing ?? [],
   podeEditar: view.canEdit,
 });
 

@@ -204,7 +204,7 @@ export function composeApp({ prisma, logger, config }) {
         audit: createAuditTrail({ store: createPrismaAuditStore(context) }),
         transaction: context.transaction,
         logger,
-        realDataGate: () => lgpdService.readiness(),
+        realDataGate: (options) => lgpdService.readiness(options), // 1.1-F2: pela origem do envio
         scrambling, // 1.1-A5 (P-112)
       })
     : { previewEngine: null, reportService: null };
@@ -223,8 +223,8 @@ export function composeApp({ prisma, logger, config }) {
     : null;
   // 1.1-E (AA-Q2, revisão): o aviso só diz "dados reais aceitos" quando o envio passaria: registro LGPD completo e, se o
   // ambiente ainda exige embaralhar (P-112), a chave configurada.
-  const noticeReadiness = async () => {
-    const readiness = await lgpdService.readiness();
+  const noticeReadiness = async (options) => {
+    const readiness = await lgpdService.readiness(options); // 1.1-F2: por origem (a carga por IA exige mais)
     if (!readiness.ready || !(scrambling.required && !scrambling.scrambler)) return readiness;
     return { ready: false, missing: [...readiness.missing, 'chave de embaralhamento no servidor (P-112)'] };
   };

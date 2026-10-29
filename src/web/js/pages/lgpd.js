@@ -152,9 +152,15 @@ export function lgpdPage({ navigate, takeFlash }) {
       summary.append(el('dt', {}, [label]), el('dd', {}, [value]));
     }
 
+    // 1.1-F2 (AA-15): completo = os tratamentos gerais; a carga por IA, à parte (exige também o tratamento dela)
     const readiness = data.prontoParaDadosReais
-      ? el('p', { class: 'pf-login-info', role: 'status' }, [
-          'Registro completo: a importação aceita a origem com dados reais (só no ambiente de homologação, b10).',
+      ? el('div', { class: 'pf-login-info', role: 'status' }, [
+          el('p', {}, ['Registro completo: a importação aceita as origens com dados reais (só no ambiente de homologação, b10).']),
+          el('p', {}, [
+            data.cargaIaLiberada
+              ? 'Carga por IA (relatório do Alterdata convertido por IA): liberada.'
+              : `Carga por IA (relatório do Alterdata convertido por IA): ainda não — falta ${data.faltaCargaIa.join('; ')}.`,
+          ]),
         ])
       : el('div', { class: 'pf-login-alert', role: 'note' }, [
           el('p', {}, ['Registro incompleto: dados reais ainda não podem entrar. Falta:']),

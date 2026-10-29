@@ -454,7 +454,7 @@ export function createImportEngine({
       // b7 (D56): origem com dado real só com o registro LGPD completo (base legal confirmada em todo tratamento).
       let allowRealData = false;
       if (SOURCE_ORIGINS[source?.origin]?.realData && realDataGate) {
-        const readiness = await realDataGate();
+        const readiness = await realDataGate({ origin: source.origin }); // 1.1-F2: a carga por IA exige também o tratamento dela
         if (!readiness.ready) {
           throw new PendingDecisionError(
             'real-data-lgpd-pending',

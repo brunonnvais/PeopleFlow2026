@@ -52,9 +52,14 @@ export function createLgpdService({ store, authorizer, gate, audit, transaction,
     };
   }
 
-  /** Registro completo para dados reais? Base legal confirmada em todo tratamento (a retenção segue provisória, P-104). */
-  async function readiness() {
-    const treatments = await Promise.all(LGPD_TREATMENTS.map(treatment));
+  /**
+   * Registro completo para dados reais? Base legal confirmada em todo tratamento que vale para a origem (a retenção segue
+   * provisória, P-104). 1.1-F2 (AA-15): "Carga inicial por IA" só conta quando a origem é o relatório convertido por IA.
+   * @param {{ origin?: string }} [options] origem do envio; sem ela, os tratamentos gerais (os que valem para toda origem)
+   */
+  async function readiness({ origin = null } = {}) {
+    const applicable = LGPD_TREATMENTS.filter((definition) => !definition.onlyForOrigins || definition.onlyForOrigins.includes(origin));
+    const treatments = await Promise.all(applicable.map(treatment));
     const missing = treatments
       .filter((item) => item.legalBases.length === 0 || !item.confirmedAt)
       .map((item) => `base legal confirmada de "${item.label}"`);
@@ -103,12 +108,18 @@ export function createLgpdService({ store, authorizer, gate, audit, transaction,
 
     async view(identity) {
       await authorizer.ensure(identity, MODULE, 'view');
-      const [treatments, current, ready] = await Promise.all([Promise.all(LGPD_TREATMENTS.map(treatment)), settings(), readiness()]);
+      const [treatments, current, ready, aiLoad] = await Promise.all([
+        Promise.all(LGPD_TREATMENTS.map(treatment)),
+        settings(),
+        readiness(),
+        readiness({ origin: 'alterdata-ai-conversion' }), // 1.1-F2: a carga por IA, à parte
+      ]);
       return {
         settings: current,
         treatments,
         legalBases: LEGAL_BASES,
         readiness: ready,
+        aiLoadReadiness: aiLoad,
         canEdit: await authorizer.can(identity, MODULE, 'edit'),
       };
     },

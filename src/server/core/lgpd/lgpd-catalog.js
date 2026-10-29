@@ -52,6 +52,8 @@ export const LGPD_TREATMENTS = Object.freeze([
     data: 'Relatórios do Alterdata em PDF convertidos por IA em planilha (os mesmos dados do cadastro e o salário). Nos testes, CPF e salário são embaralhados de forma irreversível na leitura (P-112).',
     purpose: 'Carga inicial dos colaboradores, conferida e aprovada por duas pessoas (40; 6.8).',
     origin: 'v2.4: 6.8 C1, C8, C9',
+    // 1.1-F2 (Bruno, 28/10; AA-15): exigido só na carga com esta origem (as demais origens de dado real não usam IA)
+    onlyForOrigins: Object.freeze(['alterdata-ai-conversion']),
   }),
 ]);
 

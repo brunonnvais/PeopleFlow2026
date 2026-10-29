@@ -232,7 +232,7 @@ export async function withCollaboratorServer(
         audit: world.audit,
         transaction: world.transaction,
         logger,
-        realDataGate: () => lgpdService.readiness(),
+        realDataGate: (options) => lgpdService.readiness(options), // 1.1-F2: pela origem, como na composição
         ...(pickIndex ? { pickIndex } : {}),
       })
     : { previewEngine: null, reportService: null };
@@ -302,7 +302,7 @@ export async function withCollaboratorServer(
         authorizer: world.authorizer,
         logger,
         restrictedAccess,
-        realDataReadiness: () => lgpdService.readiness(), // 1.1-E (AA-Q2)
+        realDataReadiness: (options) => lgpdService.readiness(options), // 1.1-E (AA-Q2); 1.1-F2: por origem
       }),
       createCompanyRoutes({ companyService, authorizer: world.authorizer }),
       createLgpdRoutes({

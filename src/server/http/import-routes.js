@@ -233,14 +233,23 @@ export function createImportRoutes({
   async function origins(_request, response) {
     // revisão: sem a prévia montada neste ambiente (503), dado real nunca aparece como aceito
     const readiness = previewEngine ? await realDataReadiness() : { ready: false, missing: ['importação indisponível neste ambiente'] };
+    // 1.1-F2 (AA-15): cada origem com dado real diz se está aceita agora (a carga por IA exige também o tratamento dela)
+    const origens = await Promise.all(
+      Object.entries(ORIGINS).map(async ([valor, origin]) => {
+        const realData = SOURCE_ORIGINS[origin].realData;
+        const own = realData && readiness.ready === true ? await realDataReadiness({ origin }) : readiness;
+        return {
+          valor,
+          rotulo: SOURCE_ORIGINS[origin].label,
+          dadoReal: realData,
+          ...(realData ? { aceita: own.ready === true, ...(own.ready === true ? {} : { falta: own.missing }) } : {}),
+        };
+      }),
+    );
     sendJson(response, 200, {
       dadoRealAceito: readiness.ready === true,
       ...(readiness.ready === true ? {} : { falta: readiness.missing }),
-      origens: Object.entries(ORIGINS).map(([valor, origin]) => ({
-        valor,
-        rotulo: SOURCE_ORIGINS[origin].label,
-        dadoReal: SOURCE_ORIGINS[origin].realData,
-      })),
+      origens,
     });
   }
 

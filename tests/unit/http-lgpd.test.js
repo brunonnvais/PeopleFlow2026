@@ -43,7 +43,9 @@ test('B7-TC-001 registro: encarregado Antonio Tadeu (D56), IA da carga (C9), bas
         ],
       );
       assert.equal(registry.prontoParaDadosReais, false);
-      assert.equal(registry.falta.length, 5);
+      // 1.1-F2 (AA-15): "Carga inicial por IA" não entra no registro geral; só na carga por IA (os 5)
+      assert.equal(registry.falta.length, 4);
+      assert.deepEqual([registry.cargaIaLiberada, registry.faltaCargaIa.length], [false, 5]);
       assert.equal((await get('/api/lgpd', 'diretoria')).status, 200);
       for (const key of ['rh', 'dp', 'gestor']) assert.equal((await get('/api/lgpd', key)).status, 403, key);
     },
@@ -206,6 +208,41 @@ test('E-DR-TC-006 origens (1.1-E, AA-Q1/AA-Q2): a tela sabe se dado real é acei
       const accepted = await viaRh();
       assert.equal(accepted.status, 200);
       assert.equal((await accepted.json()).origem, 'Planilha do RH'); // rótulo curto, como nas telas e na trilha
+    },
+    { writable: true, queue: true },
+  );
+});
+
+test('F2-TC-001 1.1-F2 (AA-15): com os 4 tratamentos gerais, Planilha do RH e eSocial aceitos; a carga por IA só com "Carga inicial por IA"', async () => {
+  await withCollaboratorServer(
+    async (ctx) => {
+      const via = (origem) => ctx.upload(PREVIEW, 'rh', VALID.bytes, { fileName: VALID.name, headers: { 'x-origem': origem } });
+      for (const chave of ['collaborators', 'access', 'audit', 'salary']) await confirmTreatment(ctx, chave);
+      const registry = await (await ctx.get('/api/lgpd', 'admin')).json();
+      assert.deepEqual(
+        [registry.prontoParaDadosReais, registry.cargaIaLiberada, registry.faltaCargaIa],
+        [true, false, ['base legal confirmada de "Carga inicial por IA"']],
+      );
+      const origins = await (await ctx.get('/api/importacoes/origens', 'rh')).json();
+      assert.deepEqual(
+        origins.origens.filter((item) => item.dadoReal).map((item) => [item.valor, item.aceita]),
+        [
+          ['planilha-rh', true],
+          ['alterdata-ia', false],
+        ],
+      );
+      assert.equal((await via('planilha-rh')).status, 200);
+      const ai = await via('alterdata-ia');
+      assert.equal(ai.status, 422);
+      assert.equal(
+        (await ai.json()).error,
+        'Dados reais só com o registro LGPD completo. Falta: base legal confirmada de "Carga inicial por IA".',
+      );
+      assert.equal((await (await ctx.get('/api/esocial/origens', 'dp')).json()).dadoRealAceito, true);
+
+      await confirmTreatment(ctx, 'initial-load');
+      assert.equal((await (await ctx.get('/api/lgpd', 'admin')).json()).cargaIaLiberada, true);
+      assert.equal((await via('alterdata-ia')).status, 200);
     },
     { writable: true, queue: true },
   );
