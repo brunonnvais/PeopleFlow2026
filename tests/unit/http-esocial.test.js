@@ -394,7 +394,10 @@ test('G-TC-044 revisão: permissão e registro LGPD ANTES de ler o corpo; 413 ac
         fileName: 'p.zip',
         type: 'application/zip',
       });
-      assert.deepEqual([none.status, (await none.json()).error], [400, 'O .zip não tem eventos S-2200, S-2299 nem S-1200 para comparar.']);
+      assert.deepEqual(
+        [none.status, (await none.json()).error],
+        [400, 'O .zip não tem eventos S-2200, S-2299 nem S-1200 para comparar. Ignorados: S-1210: 1.'],
+      );
     },
     { writable: true, queue: true },
   );

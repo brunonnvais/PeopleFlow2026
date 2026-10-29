@@ -95,9 +95,16 @@ export function readEsocialPackage(buffer) {
   }
 
   if (files.length === 0) {
-    throw new ValidationError('package-without-events', 'O .zip não tem eventos S-2200, S-2299 nem S-1200 para comparar.', {
-      field: 'arquivo',
-    });
+    // QA da 1.1-G: diz o que havia no .zip (por tipo, como na tela: códigos S-xxxx primeiro, "não XML" no fim)
+    const found = Object.entries(ignored)
+      .sort(([a], [b]) => Number(!a.startsWith('S-')) - Number(!b.startsWith('S-')) || a.localeCompare(b, 'pt-BR'))
+      .map(([type, total]) => `${type}: ${total.toLocaleString('pt-BR')}`)
+      .join('; ');
+    throw new ValidationError(
+      'package-without-events',
+      `O .zip não tem eventos S-2200, S-2299 nem S-1200 para comparar.${found ? ` Ignorados: ${found}.` : ''}`,
+      { field: 'arquivo' },
+    );
   }
 
   return { files, ignored };
