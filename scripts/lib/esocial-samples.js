@@ -80,7 +80,7 @@ function s2299({ id, registration, terminationDate = '2026-09-30', cpf = FICTITI
 `;
 }
 
-function s1200({
+export function s1200({
   id,
   registration,
   period = '2026-09',
