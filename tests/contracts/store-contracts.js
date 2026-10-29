@@ -133,6 +133,7 @@ export function defineStoreContracts(label, createStores) {
       employmentType: 'CLT (teste)',
       regimeTagId: 'tag-clt-teste', // 1.1-B (46): etiqueta fictícia (TEST_REGIME_TAGS)
       unit: null,
+      provider: 'Prestadora Fictícia', // 1.1-F2: a prestadora vai e volta igual nos dois repositórios
       status: 'active',
       salary: 9070.47, // 1.1-A6: DECIMAL(12,2) volta como número, sem perder centavos
       version: 1,
