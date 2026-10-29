@@ -44,6 +44,7 @@ const EVENT_LABELS = Object.freeze({ 'S-2200': 's2200', 'S-2299': 's2299', 'S-12
 
 class UnsupportedMediaError extends Error {}
 class TooLargeError extends Error {}
+class BusyError extends Error {}
 
 const toApiColumn = (column) => ({
   chave: column.key,
@@ -85,9 +86,13 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
     throw new Error('Rotas da checagem eSocial: autorizador obrigatório.');
   }
 
+  let packageBusy = false;
+
   function handleError(error, response) {
     if (error instanceof UnsupportedMediaError) {
       sendJson(response, 415, { error: error.message || 'Envie os arquivos em JSON.' });
+    } else if (error instanceof BusyError) {
+      sendJson(response, 429, { error: 'Outra checagem de .zip está em andamento. Tente de novo em instantes.' });
     } else if (error instanceof TooLargeError) {
       sendJson(response, 413, { error: error.message });
     } else if (error instanceof ExportTooLargeError) {
@@ -181,8 +186,19 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
 
     const origin = ESOCIAL_ORIGIN_HEADERS[request.headers['x-origem'] ?? 'ficticio'];
     if (!origin) throw new ValidationError('unknown-origin', 'Origem dos arquivos inválida.', { field: 'origem' });
-    const { packageName, files, ignored } = await readPackage(request, response);
-    const result = await checkService.check(identity, files, { origin, packageName, ignored });
+    // revisão: permissões, registro LGPD e chave de embaralhamento ANTES de ler o corpo (nenhum XML real descompactado sem eles)
+    await checkService.ensureCanCheck(identity, { origin });
+    // revisão: um .zip por vez (a descompactação usa CPF e memória; os demais recebem 429 e tentam de novo)
+    if (packageBusy) throw new BusyError();
+    packageBusy = true;
+    let result;
+    try {
+      const { packageName, files, ignored } = await readPackage(request, response);
+      result = await checkService.check(identity, files, { origin, packageName, ignored });
+    } finally {
+      packageBusy = false;
+    }
+
     logger.info('Checagem eSocial: pacote enviado.', {
       userId: identity.userId,
       arquivos: result.totals.files,
@@ -203,6 +219,7 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
     // leitor aprovado e o registro LGPD completo).
     const origin = ESOCIAL_ORIGIN_HEADERS[request.headers['x-origem'] ?? 'ficticio'];
     if (!origin) throw new ValidationError('unknown-origin', 'Origem dos arquivos inválida.', { field: 'origem' });
+    await checkService.ensureCanCheck(identity, { origin }); // revisão da 1.1-G: antes de decodificar qualquer XML
     const result = await checkService.check(identity, await readFiles(request, response), { origin });
     // Log técnico: quem e contagens; nunca o conteúdo, o CPF, valores ou nomes de arquivo.
     logger.info('Checagem eSocial: enviada.', {

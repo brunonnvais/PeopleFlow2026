@@ -4,7 +4,8 @@ import { crc32, deflateRawSync } from 'node:zlib';
 
 /**
  * @param {{ name: string, content: string|Buffer, store?: boolean, encrypted?: boolean, method?: number,
- *           declaredSize?: number, crc?: number }[]} files
+ *           declaredSize?: number, crc?: number, dataDescriptor?: boolean }[]} files
+ *   dataDescriptor: tamanhos e CRC só depois dos dados (bit 3), como fazem os .zip gerados por Java/.NET
  * @param {{ zip64?: boolean }} [options] zip64: marca o fim do diretório como ZIP64 (para testar a recusa)
  * @returns {Buffer}
  */
@@ -20,18 +21,27 @@ export function buildZip(files, { zip64 = false } = {}) {
     const data = method === 8 ? deflateRawSync(raw) : raw;
     const crc = file.crc ?? crc32(raw);
     const size = file.declaredSize ?? raw.length;
-    const flags = 0x800 | (file.encrypted ? 0x1 : 0);
+    const flags = 0x800 | (file.encrypted ? 0x1 : 0) | (file.dataDescriptor ? 0x8 : 0);
 
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(flags, 6);
     local.writeUInt16LE(method, 8);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(size, 22);
+    if (!file.dataDescriptor) {
+      local.writeUInt32LE(crc, 14);
+      local.writeUInt32LE(data.length, 18);
+      local.writeUInt32LE(size, 22);
+    }
     local.writeUInt16LE(name.length, 26);
-    locals.push(local, name, data);
+    const descriptor = Buffer.alloc(file.dataDescriptor ? 16 : 0);
+    if (file.dataDescriptor) {
+      descriptor.writeUInt32LE(0x08074b50, 0);
+      descriptor.writeUInt32LE(crc, 4);
+      descriptor.writeUInt32LE(data.length, 8);
+      descriptor.writeUInt32LE(size, 12);
+    }
+    locals.push(local, name, data, descriptor);
 
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
@@ -45,7 +55,7 @@ export function buildZip(files, { zip64 = false } = {}) {
     central.writeUInt16LE(name.length, 28);
     central.writeUInt32LE(offset, 42);
     centrals.push(central, name);
-    offset += 30 + name.length + data.length;
+    offset += 30 + name.length + data.length + descriptor.length;
   }
 
   const centralBuffer = Buffer.concat(centrals);

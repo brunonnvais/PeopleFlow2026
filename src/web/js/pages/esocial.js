@@ -11,7 +11,12 @@ import { realDataNotice } from '../components/real-data-notice.js';
 const MAX_FILES = 1000; // 1.1-G
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024; // 1.1-G: soma dos arquivos de um envio
 const MAX_ZIP_BYTES = 50 * 1024 * 1024; // 1.1-G: o .zip do portal (limite provisório; o servidor confere de novo)
-const isZip = (file) => /\.zip$/i.test(file.name);
+/** É .zip pelo nome ou pela assinatura do arquivo ("PK\x03\x04"; revisão: download sem extensão também vale). */
+async function isZip(file) {
+  if (/\.zip$/i.test(file.name)) return true;
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  return head.length === 4 && head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
+}
 const MAX_BYTES = 100 * 1024;
 const VIEW_ONLY = 'Enviar XML para checagem exige a permissão "Checagem eSocial — criar". Cada checagem é vista só por quem a enviou.';
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
@@ -44,7 +49,7 @@ function toBase64(buffer) {
 async function firstProblem(files) {
   if (files.length === 0) return 'Escolha os arquivos XML ou o .zip do portal.';
   // 1.1-G: o .zip vai sozinho, como veio do portal
-  if (files.some(isZip)) {
+  if ((await Promise.all(files.map(isZip))).some(Boolean)) {
     if (files.length > 1) return 'Envie um .zip sozinho ou arquivos XML soltos.';
     return files[0].size > MAX_ZIP_BYTES ? 'O .zip passa de 50 MB.' : null;
   }
@@ -124,8 +129,10 @@ export function esocialUploadPage({ user, navigate }) {
     send.textContent = 'Lendo os arquivos…';
     const chosen = origin.querySelector('input:checked')?.value ?? 'ficticio';
     let result;
-    if (isZip(files[0])) {
-      result = await uploadFile('/api/esocial/checagens/pacote', files[0], { origin: chosen }); // 1.1-G: o .zip cru
+    if (await isZip(files[0])) {
+      // 1.1-G: o .zip cru; o nome leva ".zip" para o tipo do envio (download sem extensão)
+      const zip = /\.zip$/i.test(files[0].name) ? files[0] : new File([files[0]], `${files[0].name}.zip`);
+      result = await uploadFile('/api/esocial/checagens/pacote', zip, { origin: chosen });
     } else {
       const arquivos = await Promise.all(files.map(async (file) => ({ nome: file.name, conteudo: toBase64(await file.arrayBuffer()) })));
       result = await requestJson('POST', '/api/esocial/checagens', { arquivos }, { 'x-origem': chosen });
@@ -144,9 +151,12 @@ export function esocialUploadPage({ user, navigate }) {
       return;
     }
 
-    status.error(
-      code === 0 ? 'Não foi possível conectar ao servidor. Nada foi enviado.' : (body.error ?? 'Não foi possível ler os arquivos.'),
-    );
+    // revisão: 413 sem corpo JSON vem de um proxy na frente do servidor (o limite de tamanho é dele)
+    const fallback =
+      code === 413
+        ? 'O envio passa do tamanho aceito pelo servidor. Envie menos arquivos de uma vez.'
+        : 'Não foi possível ler os arquivos.';
+    status.error(code === 0 ? 'Não foi possível conectar ao servidor. Nada foi enviado.' : (body.error ?? fallback));
   });
 
   return [title, rulesNotice(), status.node, form];

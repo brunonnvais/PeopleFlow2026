@@ -188,7 +188,42 @@ export function createEsocialPreviewService({
     return check;
   }
 
+  /**
+   * Revisão da 1.1-G: tudo o que não depende dos arquivos — permissões, origem, leitor aprovado, registro LGPD (dado real) e
+   * chave de embaralhamento. As rotas chamam ANTES de ler o corpo: nenhum XML real é descompactado ou decodificado sem o registro.
+   */
+  async function ensureCanCheck(identity, origin) {
+    await authorizer.ensure(identity, MODULE, 'create');
+    await authorizer.ensure(identity, 'collaborators', 'view');
+    if (!Object.hasOwn(ESOCIAL_ORIGINS, origin)) {
+      throw new ValidationError('unknown-origin', 'Origem dos arquivos inválida.', { field: 'origem' });
+    }
+
+    // b9: XML do portal é dado real — só com o leitor aprovado e o registro LGPD completo (b7).
+    if (ESOCIAL_ORIGINS[origin].realData) {
+      if (eventReader.approvedForRealData !== true) {
+        throw new PendingDecisionError('real-xml-reader-pending', 'O leitor de XML não está aprovado para arquivos reais.', 'P-29');
+      }
+
+      const readiness = realDataGate ? await realDataGate() : { ready: false, missing: ['registro LGPD'] };
+      if (!readiness.ready) {
+        throw new PendingDecisionError(
+          'real-data-lgpd-pending',
+          `Dados reais só com o registro LGPD completo. Falta: ${readiness.missing.join('; ')}.`,
+          'D56',
+        );
+      }
+    }
+
+    // 1.1-A5 (P-112): XML real fora de produção só entra embaralhado; sem a chave no servidor, é recusado. Com a chave,
+    // todo XML é embaralhado, qualquer que seja a origem declarada (a mesma regra da carga).
+    if (ESOCIAL_ORIGINS[origin].realData && scrambling.required === true && !scrambling.scrambler) {
+      throw new PendingDecisionError('scramble-key-missing', SCRAMBLE_KEY_MISSING, 'P-112');
+    }
+  }
+
   const service = Object.freeze({
+    ensureCanCheck: (identity, { origin = 'synthetic' } = {}) => ensureCanCheck(identity, origin),
     /**
      * Checa os arquivos enviados. "Checagem eSocial × criar" + "Cadastro de colaboradores × ver" (a comparação lê o cadastro).
      * @param {{ fileName: string, content: string }[]} files
@@ -196,34 +231,7 @@ export function createEsocialPreviewService({
      *   1.1-G: packageName = nome do .zip do portal; ignored = arquivos do .zip já separados (por tipo; "não XML")
      */
     async check(identity, files, { origin = 'synthetic', packageName = null, ignored: ignoredInPackage = {} } = {}) {
-      await authorizer.ensure(identity, MODULE, 'create');
-      await authorizer.ensure(identity, 'collaborators', 'view');
-      if (!Object.hasOwn(ESOCIAL_ORIGINS, origin)) {
-        throw new ValidationError('unknown-origin', 'Origem dos arquivos inválida.', { field: 'origem' });
-      }
-
-      // b9: XML do portal é dado real — só com o leitor aprovado e o registro LGPD completo (b7).
-      if (ESOCIAL_ORIGINS[origin].realData) {
-        if (eventReader.approvedForRealData !== true) {
-          throw new PendingDecisionError('real-xml-reader-pending', 'O leitor de XML não está aprovado para arquivos reais.', 'P-29');
-        }
-
-        const readiness = realDataGate ? await realDataGate() : { ready: false, missing: ['registro LGPD'] };
-        if (!readiness.ready) {
-          throw new PendingDecisionError(
-            'real-data-lgpd-pending',
-            `Dados reais só com o registro LGPD completo. Falta: ${readiness.missing.join('; ')}.`,
-            'D56',
-          );
-        }
-      }
-
-      // 1.1-A5 (P-112): XML real fora de produção só entra embaralhado; sem a chave no servidor, é recusado. Com a chave,
-      // todo XML é embaralhado, qualquer que seja a origem declarada (a mesma regra da carga).
-      if (ESOCIAL_ORIGINS[origin].realData && scrambling.required === true && !scrambling.scrambler) {
-        throw new PendingDecisionError('scramble-key-missing', SCRAMBLE_KEY_MISSING, 'P-112');
-      }
-
+      await ensureCanCheck(identity, origin);
       const scrambleNow = scrambling.required === true && Boolean(scrambling.scrambler);
 
       const companies = companyRegistry ? await companyRegistry() : null;

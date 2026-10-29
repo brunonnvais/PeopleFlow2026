@@ -231,7 +231,25 @@ export function parseEsocialEvent(xml) {
  * @returns {string|null}
  */
 export function eventElementOf(xml) {
-  return /<(?:[A-Za-z_][\w.-]*:)?(evt[A-Z][A-Za-z0-9]*)[\s/>]/.exec(xml)?.[1] ?? null;
+  // revisão: nome limitado (o resumo só usa os nomes da tabela; o resto vira "outro evento")
+  return /<(?:[A-Za-z_][\w.-]{0,40}:)?(evt[A-Z][A-Za-z0-9]{0,40})[\s/>]/.exec(xml)?.[1] ?? null;
+}
+
+const COMPARED_ELEMENT = new RegExp(`<(?:[A-Za-z_][\\w.-]{0,40}:)?(?:${Object.keys(SUPPORTED_EVENTS).join('|')})[\\s/>]`);
+const MARKUP_THAT_HIDES = /<!--|<!\[CDATA\[|<!DOCTYPE|<!ENTITY/i;
+
+/**
+ * 1.1-G (revisão) — Separação conservadora dos arquivos do .zip, sobre o texto em latin1 (os nomes de elemento são ASCII; o
+ * UTF-8 só é exigido de quem vai para o leitor completo). Fica "ignorado" (sem leitura) só o que CERTAMENTE não tem evento
+ * comparado: cita um evento de outro tipo, não cita evtAdmissao/evtDeslig/evtRemun em lugar nenhum e não tem comentário, CDATA
+ * ou DOCTYPE (que poderiam esconder ou trocar o evento). Todo o resto vai para o leitor completo, que decide como nos soltos.
+ * @param {string} text conteúdo em latin1
+ * @returns {{ ignored: string } | { read: true }} ignored = nome do elemento do evento
+ */
+export function packageTriage(text) {
+  if (COMPARED_ELEMENT.test(text) || MARKUP_THAT_HIDES.test(text)) return { read: true };
+  const element = eventElementOf(text);
+  return element ? { ignored: element } : { read: true };
 }
 
 /** Porta "leitor de eventos" para o serviço do núcleo (aprovado para XML real; dados reais exigem o registro LGPD, b7). */

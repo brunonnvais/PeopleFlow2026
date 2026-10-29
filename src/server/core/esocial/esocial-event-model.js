@@ -59,8 +59,11 @@ export const ESOCIAL_EVENT_CODES = Object.freeze({
   evtFGTS: 'S-5013',
 });
 
-/** Código do evento pelo nome do elemento (ou o próprio nome, se não estiver na tabela). */
-export const eventCodeOf = (element) => ESOCIAL_EVENT_CODES[element] ?? element;
+/** Rótulo dos eventos fora da tabela (revisão: o nome do arquivo nunca vira chave do resumo — tamanho e quantidade sem limite). */
+export const OTHER_EVENT = 'outro evento';
+
+/** Código do evento pelo nome do elemento; fora da tabela, "outro evento". */
+export const eventCodeOf = (element) => (Object.hasOwn(ESOCIAL_EVENT_CODES, element) ? ESOCIAL_EVENT_CODES[element] : OTHER_EVENT);
 
 /**
  * @typedef {{ type: 'S-2200', eventId: string, employer: string|null, signatureVerified: boolean, cpf: string, registration: string,

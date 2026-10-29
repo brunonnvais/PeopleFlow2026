@@ -51,6 +51,7 @@ export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalByte
   if (centralOffset + centralSize > end) throw corrupt();
 
   const entries = [];
+  const ranges = [];
   let total = 0;
   let offset = centralOffset;
   for (let index = 0; index < count; index += 1) {
@@ -70,7 +71,8 @@ export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalByte
     offset += 46 + nameLength + extraLength + commentLength;
     if (offset > end) throw corrupt();
 
-    const directory = name.endsWith('/') || name.endsWith('\\');
+    // revisão: só é pasta se estiver vazia (um "x.xml/" com dados não some em silêncio: vira arquivo e é contado)
+    const directory = (name.endsWith('/') || name.endsWith('\\')) && size === 0 && compressedSize === 0;
     if (directory) {
       entries.push({ name, directory: true, size: 0, read: () => Buffer.alloc(0) });
       continue;
@@ -88,14 +90,17 @@ export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalByte
       throw invalid(`O .zip passa de ${Math.round(maxTotalBytes / 1024 / 1024)} MB descompactado no total.`);
     }
 
+    // onde estão os dados (cabeçalho local), conferido já na listagem: dentro da área de arquivos, antes do diretório central
+    if (localOffset + 30 > centralOffset || buffer.readUInt32LE(localOffset) !== LOCAL) throw corrupt();
+    const start = localOffset + 30 + buffer.readUInt16LE(localOffset + 26) + buffer.readUInt16LE(localOffset + 28);
+    if (start + compressedSize > centralOffset) throw corrupt();
+    ranges.push([localOffset, start + compressedSize]);
+
     entries.push({
       name,
       directory: false,
       size,
       read() {
-        if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== LOCAL) throw corrupt();
-        const start = localOffset + 30 + buffer.readUInt16LE(localOffset + 26) + buffer.readUInt16LE(localOffset + 28);
-        if (start + compressedSize > buffer.length) throw corrupt();
         const data = buffer.subarray(start, start + compressedSize);
         let bytes;
         if (method === 0) {
@@ -113,6 +118,12 @@ export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalByte
         return bytes;
       },
     });
+  }
+
+  // revisão: entradas sobrepostas (várias apontando para os mesmos bytes) são a forma clássica de .zip-bomba sem recursão
+  ranges.sort((a, b) => a[0] - b[0]);
+  for (let index = 1; index < ranges.length; index += 1) {
+    if (ranges[index][0] < ranges[index - 1][1]) throw invalid('O .zip tem arquivos sobrepostos (formato forjado) e não é aceito.');
   }
 
   return entries;

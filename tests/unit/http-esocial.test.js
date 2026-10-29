@@ -363,3 +363,39 @@ test('G-TC-043 XML soltos: soma acima de 20 MB → 413 antes de ler qualquer XML
     { writable: true, store: await seededStore() },
   );
 });
+
+test('G-TC-044 revisão: permissão e registro LGPD ANTES de ler o corpo; 413 acima de 50 MB; .zip sem eventos comparados', async () => {
+  await withCollaboratorServer(
+    async (server) => {
+      const huge = Buffer.alloc(51 * 1024 * 1024); // acima do limite do .zip
+      // sem permissão: 403 (e não 413), mesmo com o corpo grande demais — o corpo não é lido
+      const denied = await server.upload(PACKAGE, 'rh', huge, { fileName: 'p.zip', type: 'application/zip' });
+      assert.equal(denied.status, 403);
+      // dado real sem o registro LGPD: 422 antes de ler (o corpo nem é .zip) — nos dois envios
+      const realPackage = await server.upload(PACKAGE, 'dp', Buffer.from('não é zip'), {
+        fileName: 'p.zip',
+        type: 'application/zip',
+        headers: { 'x-origem': 'portal' },
+      });
+      assert.equal(realPackage.status, 422);
+      assert.match((await realPackage.json()).error, /^Dados reais só com o registro LGPD completo/);
+      const realLoose = await server.send(
+        'POST',
+        CHECKS,
+        'dp',
+        { arquivos: [{ nome: 'a.xml', conteudo: '***' }] },
+        { 'x-origem': 'portal' },
+      );
+      assert.equal(realLoose.status, 422);
+      // com permissão, acima de 50 MB: 413
+      const tooLarge = await server.upload(PACKAGE, 'dp', huge, { fileName: 'p.zip', type: 'application/zip' });
+      assert.deepEqual([tooLarge.status, (await tooLarge.json()).error], [413, 'O .zip passa de 50 MB.']);
+      const none = await server.upload(PACKAGE, 'dp', buildZip([{ name: 's1210.xml', content: '<eSocial><evtPgtos Id="1"/></eSocial>' }]), {
+        fileName: 'p.zip',
+        type: 'application/zip',
+      });
+      assert.deepEqual([none.status, (await none.json()).error], [400, 'O .zip não tem eventos S-2200, S-2299 nem S-1200 para comparar.']);
+    },
+    { writable: true, queue: true },
+  );
+});

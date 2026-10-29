@@ -4,12 +4,12 @@
 // mesmos limites dos XML soltos (1.000 arquivos, 100 KB cada, 20 MB no total); os demais são ignorados e contados por tipo, sem
 // passar pelo leitor completo. Nada é gravado; o conteúdo nunca vai para o log.
 import { ValidationError } from '../../core/shared/errors.js';
-import { EVENT_TYPES, eventCodeOf } from '../../core/esocial/esocial-event-model.js';
+import { eventCodeOf } from '../../core/esocial/esocial-event-model.js';
 import { MAX_CHECK_TOTAL_BYTES, MAX_FILES_PER_CHECK } from '../../core/esocial/esocial-preview-service.js';
 import { safeFileName } from '../../core/import/input-contract.js';
 import { listZipEntries } from '../zip/zip-reader.js';
 import { MAX_XML_FILE_BYTES, decodeXmlBytes } from './xml-bytes.js';
-import { eventElementOf } from './esocial-xml-reader.js';
+import { packageTriage } from './esocial-xml-reader.js';
 
 /**
  * [ASSUNÇÃO TÉCNICA TEMPORÁRIA] limites do .zip inteiro (plano 1.1-G, seção 6), até medir o .zip de um mês real da Meire.
@@ -62,21 +62,21 @@ export function readEsocialPackage(buffer) {
 
     const fileName = reportName(entry.name);
     const bytes = entry.read();
-    const content = decodeXmlBytes(bytes, fileName); // UTF-8 estrito, como os soltos
-    const element = eventElementOf(content);
-    const code = element ? eventCodeOf(element) : null;
-    if (code && !EVENT_TYPES.includes(code)) {
-      count(code); // ignorado sem erro: não passa pelo leitor completo
+    if (bytes.subarray(0, 4).equals(ZIP_SIGNATURE)) throw nested(); // .zip com nome de .xml
+    // revisão: separação nos bytes (latin1) e conservadora — na dúvida, vai para o leitor completo (packageTriage)
+    const triage = packageTriage(bytes.toString('latin1'));
+    if (triage.ignored) {
+      count(eventCodeOf(triage.ignored)); // ignorado sem erro (e sem exigir UTF-8): não passa pelo leitor completo
       continue;
     }
 
-    // comparados (e XML sem evento, que o núcleo aponta como erro): mesmos limites dos soltos
+    // para o leitor completo (comparados, ou o que ele vai apontar como erro/ignorado): mesmos limites e UTF-8 dos soltos
     if (bytes.length > MAX_XML_FILE_BYTES) {
       throw new ValidationError('file-too-large', `O arquivo "${fileName}" do .zip passa de 100 KB.`, { field: 'arquivo' });
     }
 
     comparedBytes += bytes.length;
-    files.push({ fileName, content });
+    files.push({ fileName, content: decodeXmlBytes(bytes, fileName) });
     if (files.length > MAX_FILES_PER_CHECK) {
       throw new ValidationError(
         'file-count',

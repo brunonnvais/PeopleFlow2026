@@ -144,3 +144,71 @@ test('G-TC-006 pacote: limites dos comparados (1.000 e 100 KB cada), sem compara
     /passa de 50 MB/,
   );
 });
+
+/** Revisão: duplica o registro do diretório central (duas entradas sobre os mesmos bytes), corrigindo o fim do diretório. */
+function withOverlappingEntry(zip) {
+  const end = zip.length - 22;
+  const centralOffset = zip.readUInt32LE(end + 16);
+  const centralSize = zip.readUInt32LE(end + 12);
+  const central = zip.subarray(centralOffset, centralOffset + centralSize);
+  const tail = Buffer.from(zip.subarray(end));
+  tail.writeUInt16LE(2, 8);
+  tail.writeUInt16LE(2, 10);
+  tail.writeUInt32LE(centralSize * 2, 12);
+  return Buffer.concat([zip.subarray(0, centralOffset), central, central, tail]);
+}
+
+test('G-TC-007 revisão: .zip-bomba de verdade (20 MB de zeros declarados como 1 KB) para no corte, sem descompactar além', () => {
+  const bomb = listZipEntries(buildZip([{ name: 'a.xml', content: Buffer.alloc(20 * 1024 * 1024), declaredSize: 1000 }]), LIMITS);
+  const before = process.memoryUsage().rss;
+  assert.match(
+    reasonOf(() => bomb[0].read()),
+    /corrompido/,
+  );
+  assert.ok(process.memoryUsage().rss - before < 10 * 1024 * 1024, 'não alocou os 20 MB');
+});
+
+test('G-TC-008 revisão: entradas sobrepostas, dados fora da área de arquivos e "pasta" com dados', () => {
+  const zip = buildZip([{ name: 'a.xml', content: '<x/>' }]);
+  assert.match(
+    reasonOf(() => listZipEntries(withOverlappingEntry(zip), LIMITS)),
+    /sobrepostos/,
+  );
+  const pointingOutside = Buffer.from(zip);
+  pointingOutside.writeUInt32LE(zip.length - 30, zip.readUInt32LE(zip.length - 22 + 16) + 42); // cabeçalho local "no fim"
+  assert.match(
+    reasonOf(() => listZipEntries(pointingOutside, LIMITS)),
+    /corrompido/,
+  );
+  const [folderWithData] = listZipEntries(buildZip([{ name: 'x.xml/', content: '<x/>', store: true }]), LIMITS);
+  assert.equal(folderWithData.directory, false); // não some em silêncio
+});
+
+test('G-TC-009 revisão: data descriptor (bit 3, .zip de Java/.NET) é lido pelos tamanhos do diretório central', () => {
+  const [entry] = listZipEntries(buildZip([{ name: 'a.xml', content: '<eSocial/>', dataDescriptor: true }]), LIMITS);
+  assert.equal(entry.read().toString('utf8'), '<eSocial/>');
+});
+
+test('G-TC-010 revisão: o evento comparado não vira "ignorado" (comentário ou outro evento antes dele); nome longo vira "outro evento"; ignorado fora do UTF-8 não derruba o .zip', () => {
+  const admission = esocialSamples()[0].files[0].bytes.toString('utf8');
+  const hidden = admission.replace('<eSocial', '<!-- <evtPgtos> --><eSocial');
+  const twoEvents = admission.replace('<evtAdmissao', '<evtPgtos/><evtAdmissao');
+  const result = readEsocialPackage(
+    buildZip([
+      { name: 'comentario.xml', content: hidden },
+      { name: 'dois-eventos.xml', content: twoEvents },
+      { name: 'longo.xml', content: `<eSocial><evt${'A'.repeat(5000)} Id="1"/></eSocial>` },
+      { name: 's1210-latin1.xml', content: Buffer.from('<eSocial><evtPgtos Id="1">Ação</evtPgtos></eSocial>', 'latin1') },
+    ]),
+  );
+  assert.deepEqual(
+    result.files.map((file) => file.fileName),
+    ['comentario.xml', 'dois-eventos.xml', 'longo.xml'], // o nome longo vai ao leitor completo (o núcleo conta "outro evento")
+  );
+  assert.deepEqual(result.ignored, { 'S-1210': 1 });
+  // .zip com nome de .xml também é recusado
+  assert.match(
+    reasonOf(() => readEsocialPackage(buildZip([{ name: 'a.xml', content: buildZip([{ name: 'x.xml', content: 'x' }]), store: true }]))),
+    /\.zip dentro de \.zip/,
+  );
+});
