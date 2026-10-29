@@ -332,7 +332,7 @@ pasta de entrada; não copiados). Origem de M-01 a M-06: **"Meire, 19/10"**, com
 | N-2 | **Q-T4 aplicada:** "Salário × ver" (alcance total) para RH, DP, Diretoria e Administrador no seed e no roteiro da homologação (tela Grupos) | Bruno / Tadeu |
 | N-3 | **Erro "dados diferentes" diz quais campos diferem** (só o nome do campo, nunca o valor) | Bruno, 20/10 |
 | M-06 | **Confirmada:** no Alterdata, centro de custo = "Departamento"; o DE → PARA é "nome do departamento → centro de custo do Vértice" | Meire/Tadeu, 19/10 |
-| P-140 | **Transferência entre filiais** (ex.: 00001 → 00002) gera matrícula nova no Alterdata? Hoje o PeopleFlow trata como dois vínculos (chave CPF + código da empresa, D55) | [EM ABERTO] — Meire |
+| P-140 | **Transferência entre filiais** (ex.: 00001 → 00002) gera matrícula nova no Alterdata? Hoje o PeopleFlow trata como dois vínculos (chave CPF + código da empresa, D55) | **Respondida (Meire, 30/10):** o DP cria matrícula nova à mão. Proposta e perguntas na seção AC (P-140a a P-140d); nada implementado antes da resposta |
 | P-143 | **Criar usuário em grupo com salário vai para a Diretoria:** pela regra S5/P-93, pessoa em grupo com "Salário × ver" é acesso sensível, aprovado pela Diretoria. Com a Q-T4, RH, DP, Diretoria e Administrador têm salário (e o Gestor, o alcance de equipe): quase todo cadastro de usuário e troca de pessoas vai à Diretoria (antes, ao RH). Manter, ou o acesso sensível passa a valer só para quem recebe salário fora dos 4 grupos/Gestor? | **Decidida (Bruno, 20/10/2026): fica como está** — entrar em grupo com salário (RH, DP, Diretoria, Administrador, e o Gestor pelo alcance de equipe) é acesso sensível e a Diretoria aprova. Para a homologação não travar, o **comando inicial cria duas pessoas**, já ativas e sem a fila: **Antonio Tadeu (ADMIN, GESTOR_AREA)** e **Antonio Augusto (DIRETORIA, dono da empresa; correção AA-9 — antes estava o Douglas Midena)**; os e-mails ficam na pasta de entrada. Os demais acessos são criados pela tela e o Antonio Augusto aprova (roteiro de subida, seção 4) |
 | P-141 | **"Empresas do grupo" só guarda a raiz do CNPJ, única por empresa:** matriz e filial (00001/00002, 00004/00005) não cabem as duas e o XML do eSocial casa com um só código; o 00006 (CPF) não é aceito. Proposta: item A14, "Empresas do grupo por inscrição completa" (plano 1.1-S1, seção 5) | [DECISÃO NECESSÁRIA] — Bruno (ordem); depende dos CNPJs e do CPF/CAEPF da Meire |
 
@@ -522,3 +522,28 @@ O código usa a proposta de cada item; detalhes em `docs/planos/1.1-c4-4-matriz-
 |---|---|---|
 | AB-1 | **Limites do pacote (medidos com os 2 .zip reais de agosto, só contagens):** até 10 .zip do mesmo mês por envio; 100 MB por .zip; 250 MB por envio; 60.000 arquivos; 700 MB descompactado; 1 MB por arquivo; comparados 10.000 / 150 MB; demais tipos só contados; um envio por vez (429); ZIP64 recusado com explicação | **Aprovados (Bruno, 30/10)**; plano `docs/planos/1.1-g2-esocial-varios-zips.md` |
 | P-147 | **Mês de cada .zip (recusa de meses diferentes):** o `perApur` varia dentro de cada .zip (retificações e S-3000 de meses anteriores) e o mês de recepção difere entre os 2 .zip de agosto; o que coincide é o mês mais frequente dos S-1200 (competência da folha). [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] mês do .zip = mês de apuração mais frequente dos S-1200; .zip sem S-1200 não tem mês e não causa recusa | [EM ABERTO] — confirmar com a Meire |
+
+## AC. P-140 — transferência entre matriz e filial (30/10/2026)
+
+**Resposta da Meire (30/10):** na transferência entre matriz e filial, o DP cria uma **matrícula nova à mão** no Alterdata.
+
+**Hoje no PeopleFlow:** o vínculo é CPF + código da empresa (D55). A transferência vira dois colaboradores sem ligação (código
+antigo com a matrícula antiga; código novo com a matrícula nova). Na checagem do eSocial, aparece como desligamento num código e
+admissão no outro. O leitor já lê o motivo do desligamento do S-2299 (`mtvDeslig`), mas não o usa; não lê o tipo de admissão do
+S-2200.
+
+**[PROPOSTA] — aprovada pelo Bruno (30/10) só como documentação; nada é implementado antes da resposta da Meire:**
+- **Reconhecimento:** mesmo CPF + código da empresa novo **com a mesma raiz de CNPJ** do antigo (matriz e filial em "Empresas do
+  grupo", ex.: 00001 ↔ 00002, 00004 ↔ 00005) + matrícula nova = **transferência**, não admissão nova. Raiz diferente (outra empresa
+  do grupo) fica fora da regra.
+- **Cadastro:** ação do RH "Transferir para filial/matriz", com aprovação (D10): cria o vínculo novo (código e matrícula novos),
+  encerra o antigo e liga os dois ("transferido de / para"), com histórico.
+- **Checagem do eSocial:** para o mesmo CPF, S-2299 num código e S-2200 no outro da mesma raiz → **um aviso "transferência entre
+  matriz e filial"**, em vez de desligamento e admissão separados; com só um dos dois eventos, o aviso diz qual falta.
+
+| # | Pergunta | Situação |
+|---|---|---|
+| P-140a | Na transferência, o eSocial recebe **S-2299 + S-2200** (vínculo novo) ou só um **S-2206** (mantém o vínculo e troca o estabelecimento)? Decide qual regra da checagem vale | [EM ABERTO] — Meire |
+| P-140b | Se há S-2299, qual o **motivo de desligamento** (código da tabela de motivos do eSocial)? O S-2200 vem com **tipo de admissão "transferência"**? | [EM ABERTO] — Meire |
+| P-140c | A **data do desligamento** no código antigo é a mesma da **admissão** no novo? | [EM ABERTO] — Meire |
+| P-140d | **Situação do vínculo antigo:** a F39 só tem ativo, afastado e desligado. Fica **"desligado" com a observação "transferência"** ou é preciso uma **situação nova "transferido"**? (não se cria status sem decisão) | [EM ABERTO] — Meire/RH |
