@@ -45,7 +45,24 @@ const FIELDS = Object.freeze([
     required: false,
     hint: 'Pode ficar em branco enquanto a regra da unidade não é definida (P-34).',
   },
+  // 1.1-F2 (AA-15): só para PJ e Terceiro (o servidor confere); a tela mostra o campo quando o regime é um dos dois
+  {
+    key: 'prestadora',
+    label: 'Prestadora',
+    type: 'text',
+    required: false,
+    providerOnly: true,
+    hint: 'A empresa prestadora (só PJ e Terceiro).',
+  },
 ]);
+/** 1.1-F2: regimes com prestadora, como o servidor reconhece (nome da etiqueta, sem maiúsculas e acentos) — só para mostrar o campo. */
+const plain = (value) =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+const hasProvider = (regime) => ['pj', 'terceiro'].includes(plain(regime));
 const STATUS_LABELS = Object.freeze({ ativo: 'Ativo', afastado: 'Afastado', desligado: 'Desligado' });
 const SAVED = 'Alteração gravada e registrada na auditoria.';
 /** b1 (A2; A3 e P-89 a P-91 provisórios): quem aprova as alterações do cadastro. */
@@ -98,6 +115,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
     title.textContent = `Colaborador ${data.nome ?? data.matricula}`;
     const list = el('dl', { class: 'pf-details' });
     for (const field of FIELDS) {
+      if (field.providerOnly && !data[field.key] && !hasProvider(data.vinculo)) continue; // 1.1-F2: só PJ e Terceiro
       const value =
         field.type === 'date'
           ? formatDate(data[field.key])
@@ -350,6 +368,14 @@ export function collaboratorFormPage(id, { user, navigate }) {
       );
     }
 
+    // 1.1-F2: o campo Prestadora aparece só com o regime PJ ou Terceiro
+    const providerField = inputs.prestadora?.closest('.pf-field') ?? null;
+    const syncProvider = () => {
+      if (providerField) providerField.hidden = !hasProvider(inputs.vinculo?.value);
+    };
+    inputs.vinculo?.addEventListener('change', syncProvider);
+    syncProvider();
+
     // Situação: ativo ou afastado (desligar é ação própria; desligado não chega aqui — QA da A1, d).
     const statusId = 'pf-campo-situacao';
     const statusControl = el('select', { id: statusId, name: 'situacao', 'aria-describedby': `${statusId}-erro` }, [
@@ -400,6 +426,7 @@ export function collaboratorFormPage(id, { user, navigate }) {
       summary.clear();
       const payload = {};
       for (const field of FIELDS) if (inputs[field.key]) payload[field.key] = inputs[field.key].value;
+      if (providerField?.hidden) payload.prestadora = ''; // 1.1-F2: regime sem prestadora: o campo escondido vai vazio
       payload.situacao = inputs.situacao ? inputs.situacao.value : 'desligado';
       if (!isNew) payload.versao = version;
 

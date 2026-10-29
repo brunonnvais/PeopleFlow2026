@@ -27,6 +27,7 @@ const FIELDS = Object.freeze([
   { field: 'department', label: 'Departamento', type: 'text' },
   { field: 'shift', label: 'Turno', type: 'text' },
   { field: 'unit', label: 'Unidade', type: 'text' },
+  { field: 'provider', label: 'Prestadora', type: 'text' }, // 1.1-F2
   { field: 'status', label: 'Situação', type: 'status' },
   { field: 'salary', label: 'Salário', type: 'money' }, // 1.1-A6: só para quem tem "Salário × ver"
 ]);

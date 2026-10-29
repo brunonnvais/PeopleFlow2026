@@ -83,6 +83,7 @@ test('F39-TC-002 RH cadastra (1.1-A1, T-11): identidade técnica própria, campo
       department: 'Armazenagem',
       shift: '1º turno',
       unit: 'Unidade Sintética A',
+      provider: null, // 1.1-F2
       status: 'active',
       salary: null, // 1.1-A6: só a carga traz salário
       regimeTagId: 'tag-clt-teste', // 1.1-B (46): a etiqueta do regime (o nome vem dela)

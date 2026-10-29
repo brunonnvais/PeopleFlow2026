@@ -37,6 +37,7 @@ test('F39-TC-050 detalhe: ADMIN, RH e DP veem (o RH edita, o DP desliga); GESTOR
       departamento: 'Armazenagem',
       turno: '1º turno',
       unidade: 'Unidade A',
+      prestadora: null, // 1.1-F2
       situacao: 'afastado',
       versao: 1,
       podeEditar: false, // 1.1-A1 (T-11): o DP não altera o cadastro (aprova)...
@@ -75,7 +76,7 @@ test('F39-TC-051 RH cadastra (1.1-A1, T-11): 201 com o detalhe; passa pelo port�
       const body = await response.json();
       assert.deepEqual(
         { ...body, id: undefined },
-        { ...NEW, id: undefined, nivel: null, podeVerCpf: true, versao: 1, podeEditar: true, podeDesligar: false }, // 1.1-C2
+        { ...NEW, id: undefined, nivel: null, prestadora: null, podeVerCpf: true, versao: 1, podeEditar: true, podeDesligar: false }, // 1.1-C2; 1.1-F2
       );
       assert.equal(world.gateRequests.at(-1).operation, 'create');
       const list = await (await get('/api/colaboradores?busca=N-0100', 'rh')).json();
@@ -306,6 +307,48 @@ test('C-TC-021 QA da C: opções do centro de custo no formulário = os ativos d
       assert.equal((await get('/api/colaboradores/centros-de-custo', 'gestor')).status, 403);
       const changed = await send('PUT', '/api/colaboradores/c1', 'rh', { centroCusto: 'Texto livre', versao: 1 });
       assert.deepEqual([changed.status, (await changed.json()).campo], [400, 'centroCusto']);
+    },
+    { writable: true },
+  );
+});
+
+test('F2-TC-002 1.1-F2 (AA-15): Prestadora opcional, só para PJ e Terceiro (sem diferenciar maiúsculas e acentos); alteração no histórico', async () => {
+  await withCollaboratorServer(
+    async ({ send, get }) => {
+      const create = (index, fields) =>
+        send('POST', '/api/colaboradores', 'rh', {
+          ...payrollApiFields(200 + index, { cpf: formatCpf(fictitiousCpf(200 + index)), nome: `Pessoa Fictícia F2 ${index}` }),
+          matricula: `F2-${index}`,
+          admissao: '2025-02-03',
+          funcao: 'Conferente',
+          unidade: 'Unidade Norte',
+          situacao: 'ativo',
+          ...fields,
+        });
+      const third = await create(1, { vinculo: 'Terceiro', prestadora: '  Prestadora   Fictícia  ' });
+      assert.equal(third.status, 201);
+      const created = await third.json();
+      assert.equal(created.prestadora, 'Prestadora Fictícia');
+      assert.equal((await create(2, { vinculo: 'pj', prestadora: 'Outra Fictícia' })).status, 201); // grafia diferente
+      assert.equal((await create(3, { vinculo: 'Terceiro' })).status, 201); // opcional
+      for (const [index, vinculo] of [
+        [4, 'CLT'],
+        [5, 'Estágio'],
+      ]) {
+        const refused = await create(index, { vinculo, prestadora: 'Prestadora Fictícia' });
+        const body = await refused.json();
+        assert.deepEqual([refused.status, body.campo, body.error], [400, 'prestadora', 'Prestadora só para PJ e Terceiro.'], vinculo);
+      }
+
+      const tooLong = await create(6, { vinculo: 'PJ', prestadora: 'x'.repeat(201) });
+      assert.deepEqual([tooLong.status, (await tooLong.json()).error], [400, 'A prestadora pode ter no máximo 200 caracteres.']);
+      // trocar para CLT mantendo a prestadora: recusado; tirar a prestadora junto: aceito
+      const toClt = await send('PUT', `/api/colaboradores/${created.id}`, 'rh', { vinculo: 'CLT', versao: created.versao });
+      assert.equal((await toClt.json()).error, 'Prestadora só para PJ e Terceiro.');
+      const changed = await send('PUT', `/api/colaboradores/${created.id}`, 'rh', { prestadora: 'Nova Fictícia', versao: created.versao });
+      assert.equal(changed.status, 200, await changed.clone().text());
+      const history = await (await get(`/api/colaboradores/${created.id}/historico`, 'rh')).json();
+      assert.deepEqual(history.itens[0].mudancas, [{ campo: 'Prestadora', antes: 'Prestadora Fictícia', depois: 'Nova Fictícia' }]);
     },
     { writable: true },
   );

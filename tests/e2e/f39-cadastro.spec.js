@@ -340,7 +340,9 @@ test.describe('celular 390×844', () => {
   const layout = (page, blocks) =>
     page.evaluate((selector) => {
       const targets = [...document.querySelectorAll('main button, main input, main select, main a.pf-button, main .pf-form-errors a')];
-      const lefts = new Set([...document.querySelectorAll(selector)].map((node) => Math.round(node.getBoundingClientRect().left)));
+      // 1.1-F2: campo escondido (Prestadora com regime CLT) não conta como coluna
+      const visible = [...document.querySelectorAll(selector)].filter((node) => node.getBoundingClientRect().width > 0);
+      const lefts = new Set(visible.map((node) => Math.round(node.getBoundingClientRect().left)));
       return {
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
         small: targets.filter((node) => {
@@ -405,5 +407,30 @@ test.describe('lista a 1140 px com texto longo (QA de 09/10/2026; QA da A9)', ()
     expect(new Set(report.actions)).toEqual(new Set([1]));
     expect(report.wrap).toBe('normal');
     expect(report.nextInside).toBe(true);
+  });
+});
+
+test.describe('1.1-F2: Prestadora só para PJ e Terceiro', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await signIn(page);
+  });
+
+  test('o campo aparece só com Terceiro/PJ; o detalhe mostra a prestadora (e não aparece para CLT)', async ({ page }) => {
+    await page.goto('/colaboradores/novo');
+    const provider = page.getByLabel('Prestadora (opcional)');
+    await expect(provider).toBeHidden(); // CLT, o padrão
+    await page.getByLabel('Regime de contratação').selectOption('Terceiro');
+    await expect(provider).toBeVisible();
+    await page.getByLabel('Regime de contratação').selectOption('CLT');
+    await expect(provider).toBeHidden();
+
+    const third = await createViaApi(page, { vinculo: 'Terceiro', prestadora: 'Prestadora Fictícia E2E' });
+    await page.goto(`/colaboradores/${third.id}`);
+    await expect(page.locator('.pf-details dt:has-text("Prestadora") + dd')).toHaveText('Prestadora Fictícia E2E');
+    const clt = await createViaApi(page);
+    await page.goto(`/colaboradores/${clt.id}`);
+    await expect(page.locator('.pf-details')).toContainText('Regime de contratação');
+    await expect(page.locator('.pf-details dt', { hasText: 'Prestadora' })).toHaveCount(0);
   });
 });

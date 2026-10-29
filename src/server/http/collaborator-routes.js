@@ -46,6 +46,7 @@ const API_FIELDS = Object.freeze({
   departamento: 'department',
   turno: 'shift',
   unidade: 'unit',
+  prestadora: 'provider', // 1.1-F2
   situacao: 'status',
 });
 /** Rótulo do campo nas mensagens do núcleo → campo do contrato (para a tela marcar o campo certo). */
@@ -63,6 +64,7 @@ const FIELD_BY_LABEL = Object.freeze({
   vínculo: 'vinculo',
   regime: 'vinculo', // 1.1-B (46): o campo do contrato continua "vinculo"; o rótulo do núcleo agora é "regime"
   unidade: 'unidade',
+  prestadora: 'prestadora', // 1.1-F2
   situação: 'situacao',
   chave: 'cpf', // v2.4, D55: chave = CPF + código da empresa
 });
@@ -98,6 +100,7 @@ const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false, canSeeSal
   departamento: record.department ?? null,
   turno: record.shift ?? null,
   unidade: record.unit ?? null,
+  prestadora: record.provider ?? null, // 1.1-F2
   situacao: COLLABORATOR_STATUS[record.status] ?? null,
   // 1.1-A6: o salário (vindo da carga) só para quem tem "Salário × ver"; para os demais, o campo nem vem.
   ...(canSeeSalary ? { salario: record.salary === null || record.salary === undefined ? null : formatMoney(record.salary) } : {}),

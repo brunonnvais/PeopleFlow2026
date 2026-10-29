@@ -45,6 +45,7 @@ const toRecord = (row, names) => ({
   department: row.department,
   shift: row.shift,
   unit: row.unit,
+  provider: row.provider ?? null, // 1.1-F2
   status: row.status,
   salary: row.salary === null || row.salary === undefined ? null : Number(row.salary), // 1.1-A6 (Decimal → número)
   version: row.version,
@@ -64,6 +65,7 @@ const toData = (record, key) => ({
   department: record.department ?? null,
   shift: record.shift ?? null,
   unit: record.unit,
+  provider: record.provider ?? null, // 1.1-F2
   status: record.status,
   salary: record.salary ?? null,
   version: record.version,

@@ -291,6 +291,7 @@ export function importPreviewPage(id, { user, navigate }) {
       ['Turno', (row) => row.turno ?? '—'],
       ['Unidade', (row) => row.unidade ?? '—'],
       ['Situação', (row) => STATUS_LABELS[row.situacao] ?? '—'],
+      ...(hasProvider(rows) ? [PROVIDER_COLUMN] : []),
       ...(hasSalary(rows) ? [SALARY_COLUMN] : []),
       ['Na importação', (row) => IMPORT_STATUS[row.situacaoNaImportacao] ?? 'Já cadastrada'],
     ];
@@ -342,6 +343,9 @@ const scrambledNote = () =>
 /** 1.1-A6: a coluna "Salário" só aparece quando o arquivo traz salário (o servidor manda o valor ou "valor restrito"). */
 const hasSalary = (rows) => rows.some((row) => row.salario !== null && row.salario !== undefined);
 const SALARY_COLUMN = ['Salário', (row) => row.salario ?? '—'];
+/** 1.1-F2: a coluna "Prestadora" só aparece quando alguma linha a traz (PJ e Terceiro). */
+const hasProvider = (rows) => rows.some((row) => row.prestadora);
+const PROVIDER_COLUMN = ['Prestadora', (row) => row.prestadora ?? '—'];
 
 // ---------------------------------------------------------------- Conferência da carga (b4; 6.8 C5–C8)
 const REVIEW_COLUMNS = [
@@ -476,7 +480,11 @@ export function importReviewPage(id, { navigate, takeFlash }) {
 
     // QA do b3/b4: cada linha é um cartão — em tela larga, os campos em duas linhas e as ações sempre visíveis à direita
     // (sem rolagem lateral em 1366 px); no celular, empilhado. Rótulo e valor separados (nada de cabeçalhos colados).
-    const reviewColumns = [...REVIEW_COLUMNS.slice(1), ...(hasSalary(data.linhas) ? [SALARY_COLUMN] : [])];
+    const reviewColumns = [
+      ...REVIEW_COLUMNS.slice(1),
+      ...(hasProvider(data.linhas) ? [PROVIDER_COLUMN] : []),
+      ...(hasSalary(data.linhas) ? [SALARY_COLUMN] : []),
+    ];
     const items = data.linhas.map((row) => {
       const fields = el('dl', { class: 'pf-review-fields' });
       for (const [label, value] of reviewColumns) {

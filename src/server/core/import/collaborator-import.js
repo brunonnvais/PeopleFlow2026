@@ -47,6 +47,8 @@ export const COLLABORATOR_LAYOUT = Object.freeze({
     { key: 'shift', header: 'turno', required: true, type: 'text' },
     // Unidade: a coluna pode faltar no relatório disponível (P-33); a obrigatoriedade do valor é a política do F39 (P-34).
     { key: 'unit', header: 'unidade', required: false, type: 'text' },
+    // 1.1-F2 (AA-13, AA-15): empresa prestadora, opcional; só com o regime PJ ou Terceiro (erro na linha, pela regra do F39)
+    { key: 'provider', header: 'prestadora', required: false, type: 'text' },
     { key: 'status', header: 'situação', required: false, type: 'text' },
     // 1.1-A6 (Q-T3): salário da folha, opcional; embaralhado com dado real (P-112, variante A).
     { key: 'salary', header: 'salário', aliases: ['salário base'], required: false, type: 'money', scramble: 'salary' },

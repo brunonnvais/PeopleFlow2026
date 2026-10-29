@@ -100,6 +100,7 @@ test('F40-TC-042 prévia do RH (1.1-A1, Q-T1): totais, prévia, aviso de já cad
         centroCustoPeloDePara: false, // 1.1-A10: veio da coluna, não do DE → PARA
         turno: '1º turno',
         unidade: 'Unidade Fictícia',
+        prestadora: null, // 1.1-F2
         situacao: 'ativo',
         salario: null, // 1.1-A6: sem a coluna salário
       });
@@ -314,6 +315,42 @@ test('C-TC-020 QA da C (P-128): centro de custo fora da cópia é AVISO na linha
       assert.deepEqual(
         report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
         [[2, 'aviso', 'centro de custo', 'Centro de custo fora da cópia dos centros de custo: confira (não impede a carga; P-128).']],
+      );
+    },
+    { writable: true },
+  );
+});
+
+test('F2-TC-003 1.1-F2 (AA-15): coluna "prestadora" na carga — Terceiro aceito (aparece na prévia); CLT com prestadora é erro na linha', async () => {
+  await withCollaboratorServer(
+    async ({ upload, get }) => {
+      const header = `${HEADER};prestadora`;
+      const line = (registration, regime, provider) =>
+        `${withPayroll(`${registration};2025-01-02;Conferente;${regime};Unidade Norte;ativo`)};${provider}`;
+      const bytes = Buffer.from(
+        [
+          header,
+          line('F2-001', 'Terceiro', 'Prestadora Fictícia'),
+          line('F2-002', 'CLT', 'Prestadora Fictícia'),
+          line('F2-003', 'PJ', ''),
+        ].join('\r\n'),
+        'utf8',
+      );
+      const response = await upload(PREVIEW, 'rh', bytes, { fileName: 'prestadora.csv' });
+      const body = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(body));
+      assert.deepEqual([body.totais.novas, body.totais.comErro], [2, 1]);
+      assert.deepEqual(
+        body.previa.map((row) => [row.matricula, row.prestadora]),
+        [
+          ['F2-001', 'Prestadora Fictícia'],
+          ['F2-003', null],
+        ],
+      );
+      const report = await (await get(`/api/importacoes/${body.id}/relatorio?filtro.tipo=erro`, 'rh')).json();
+      assert.deepEqual(
+        report.itens.map((item) => [item.coluna, item.motivo]),
+        [['prestadora', 'Prestadora só para PJ e Terceiro.']],
       );
     },
     { writable: true },

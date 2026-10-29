@@ -11,6 +11,19 @@ import { JOB_LEVELS, parseMoney } from '../job-titles/job-title-definitions.js';
 export const CLT = 'CLT';
 export const REGIME_NAME_MAX = 100;
 
+/**
+ * 1.1-F2 (AA-15: "só PJ e Terceiro") — [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] PJ e Terceiro reconhecidos pelo NOME da etiqueta de
+ * regime, sem diferenciar maiúsculas e acentos: as etiquetas não têm outro atributo (plano 1.1-F2, seção 1).
+ */
+export const PROVIDER_REGIMES = Object.freeze(['PJ', 'Terceiro']);
+const plainKey = (value) =>
+  caseInsensitiveKey(
+    String(value ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, ''),
+  );
+export const acceptsProvider = (regime) => PROVIDER_REGIMES.some((name) => plainKey(name) === plainKey(regime));
+
 /** [DECISÃO TÉCNICA] tamanho máximo do código da empresa (formato do Alterdata não informado). */
 export const MAX_COMPANY_CODE_LENGTH = 20;
 
@@ -37,6 +50,8 @@ export const COLLABORATOR_FIELDS = Object.freeze({
   department: 'departamento',
   shift: 'turno',
   unit: 'unidade',
+  // 1.1-F2 (AA-13, AA-15): empresa prestadora — opcional, só para PJ e Terceiro
+  provider: 'prestadora',
   status: 'situação',
   // 1.1-A6 (Q-T3): salário vindo da carga da folha — só pela carga (sem fluxos de mudança até o aceite, D1); visto só com
   // "Salário × ver", cada visualização na trilha (P-105); campo sensível na auditoria.
@@ -60,6 +75,7 @@ const MESSAGES = Object.freeze({
   level: { invalid: 'Nível: escolha Júnior, Pleno, Sênior ou deixe em branco.' },
   employmentType: { required: 'Informe o regime de contratação.', tooLong: 'O regime pode ter no máximo 100 caracteres.' },
   unit: { required: 'Informe a unidade.', tooLong: 'A unidade pode ter no máximo 200 caracteres.' },
+  provider: { tooLong: 'A prestadora pode ter no máximo 200 caracteres.', regime: 'Prestadora só para PJ e Terceiro.' },
   status: { invalid: 'Situação inválida (use ativo, afastado ou desligado).' },
   salary: { invalid: 'O salário não é válido (valor em reais, com até 2 casas decimais, ex.: 4.500,00).' },
 });
@@ -131,6 +147,9 @@ export function buildCollaboratorData(input, { unitRequired, costCenterOptional 
   const department = text('department', { required: true });
   const shift = text('shift', { required: true });
   const unit = text('unit', { required: unitRequired });
+  // 1.1-F2: prestadora opcional; preenchida, só com o regime PJ ou Terceiro
+  const provider = text('provider', { required: false });
+  if (provider && !acceptsProvider(employmentType)) fail('provider', 'provider-regime', MESSAGES.provider.regime);
   // 1.1-A6: salário opcional (vazio = sem salário), como no F8 (1.234,56 ou número). Nunca repete o valor na mensagem.
   const moneyErrors = [];
   const salary = parseMoney(input.salary ?? null, 'salary', 'Salário', moneyErrors);
@@ -158,6 +177,7 @@ export function buildCollaboratorData(input, { unitRequired, costCenterOptional 
     department,
     shift,
     unit,
+    provider,
     status,
     salary,
   };

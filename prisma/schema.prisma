@@ -121,6 +121,8 @@ model Collaborator {
   department    String?  @db.VarChar(200)
   shift         String?  @db.VarChar(200)
   unit          String?  @db.VarChar(200)
+  /// 1.1-F2 (AA-13, AA-15): empresa prestadora — opcional, só para PJ e Terceiro
+  provider      String?  @db.VarChar(200)
   status        String   @db.VarChar(16)
   // 1.1-A6 (Q-T3): salário vindo da carga da folha (embaralhado nos testes, P-112); visto só com "Salário × ver".
   salary        Decimal? @db.Decimal(12, 2)

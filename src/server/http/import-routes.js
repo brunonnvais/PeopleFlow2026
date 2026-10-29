@@ -76,6 +76,7 @@ const toApiData = (data, { showCpf = false, showSalary = false } = {}) => ({
   centroCustoPeloDePara: data.costCenterOrigin === 'department-mapping',
   turno: data.shift ?? null,
   unidade: data.unit ?? null,
+  prestadora: data.provider ?? null, // 1.1-F2
   situacao: COLLABORATOR_STATUS[data.status] ?? null,
   // 1.1-A6: salário só para quem tem "Salário × ver"; para os demais, "valor restrito" (nunca o número).
   salario: data.salary === null || data.salary === undefined ? null : showSalary ? formatMoney(data.salary) : RESTRICTED,

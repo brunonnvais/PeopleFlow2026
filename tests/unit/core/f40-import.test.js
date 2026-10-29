@@ -283,6 +283,7 @@ test('F40-TC-003 arquivo válido: prévia normalizada, colunas ignoradas listada
       department: 'Armazenagem',
       shift: '3º turno',
       unit: 'Unidade Sintética B',
+      provider: null, // 1.1-F2
       status: 'active',
       salary: null, // 1.1-A6: coluna "salário" opcional
       regimeTagId: 'tag-clt-teste', // 1.1-B (46): o regime vira a etiqueta já na prévia

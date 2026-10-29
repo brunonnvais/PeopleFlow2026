@@ -21,7 +21,7 @@ export const LGPD_TREATMENTS = Object.freeze([
   Object.freeze({
     key: 'collaborators',
     label: 'Cadastro do colaborador',
-    data: 'Nome, CPF, código da empresa, matrícula, admissão, função, vínculo, centro de custo, departamento, turno, unidade e situação.',
+    data: 'Nome, CPF, código da empresa, matrícula, admissão, função, vínculo, centro de custo, departamento, turno, unidade, prestadora (PJ e Terceiro; 1.1-F2) e situação.',
     purpose: 'Cadastro central do colaborador (39) e conferência com o eSocial (41).',
     origin: 'v2.4: 39, 41; 6.8 C2',
   }),
