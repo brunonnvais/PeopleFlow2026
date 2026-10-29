@@ -12,6 +12,18 @@ const LOCAL = 0x04034b50;
 const MAX_COMMENT = 0xffff;
 
 const invalid = (message) => new ValidationError('zip-invalid', message, { field: 'arquivo' });
+/** 1.1-G2: números nas mensagens (quantidade e tamanho encontrados x limite), em pt-BR. */
+export const formatCount = (value) => value.toLocaleString('pt-BR');
+// arredondado para cima (1 casa): um envio de 100 MB + 1 byte aparece como "100,1 MB", nunca igual ao limite
+export const formatMegabytes = (bytes) => `${(Math.ceil((bytes / 1024 / 1024) * 10) / 10).toLocaleString('pt-BR')} MB`;
+export const formatKilobytes = (bytes) => `${Math.ceil(bytes / 1024).toLocaleString('pt-BR')} KB`;
+/** 1.1-G2: no envio com vários .zip, o .zip é citado pela posição ("2º .zip"), nunca pelo nome. */
+export const zipLabel = (ordinal) =>
+  ordinal ? { subject: `O ${ordinal}º .zip`, of: `do ${ordinal}º .zip` } : { subject: 'O .zip', of: 'do .zip' };
+const zip64 = (label) =>
+  invalid(
+    `${label.subject} está no formato ZIP64 (usado com mais de 65.535 arquivos ou 4 GB), que não é aceito. Baixe o período em partes menores no portal.`,
+  );
 const corrupt = () => invalid('O .zip está corrompido ou incompleto. Baixe o pacote de novo no portal.');
 
 /** Fim do diretório central (procurado de trás para a frente, depois do comentário opcional). */
@@ -27,10 +39,12 @@ function findEnd(buffer) {
 /**
  * Lista os arquivos do .zip (sem descompactar). Cada item traz `read()`, que descompacta e confere aquele arquivo.
  * @param {Buffer} buffer
- * @param {{ maxEntries: number, maxEntryBytes: number, maxTotalBytes: number }} limits tamanhos descompactados
+ * @param {{ maxEntries: number, maxEntryBytes: number, maxTotalBytes: number, ordinal?: number }} limits tamanhos descompactados;
+ *   ordinal: posição do .zip no envio, para as mensagens (1.1-G2)
  * @returns {{ name: string, directory: boolean, size: number, read: () => Buffer }[]}
  */
-export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalBytes }) {
+export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalBytes, ordinal = null }) {
+  const label = zipLabel(ordinal);
   if (!Buffer.isBuffer(buffer) || buffer.length < 22) throw invalid('O arquivo enviado não é um .zip.');
   const end = findEnd(buffer);
   if (end < 0) throw invalid('O arquivo enviado não é um .zip.');
@@ -41,11 +55,11 @@ export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalByte
   const centralOffset = buffer.readUInt32LE(end + 16);
   if (disk !== 0 || centralDisk !== 0) throw invalid('.zip dividido em partes não é aceito. Envie o pacote inteiro.');
   if (count === 0xffff || centralOffset === 0xffffffff || centralSize === 0xffffffff) {
-    throw invalid('.zip no formato ZIP64 (muito grande) não é aceito.');
+    throw zip64(label);
   }
 
   if (count > maxEntries) {
-    throw invalid(`O .zip tem mais de ${maxEntries.toLocaleString('pt-BR')} arquivos.`);
+    throw invalid(`${label.subject} tem ${formatCount(count)} arquivos; limite ${formatCount(maxEntries)}.`);
   }
 
   if (centralOffset + centralSize > end) throw corrupt();
@@ -80,15 +94,13 @@ export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalByte
 
     if (flags & 0x1) throw invalid('.zip cifrado (com senha) não é aceito. Envie o pacote sem senha.');
     if (method !== 0 && method !== 8) throw invalid('O .zip usa um método de compressão não suportado.');
-    if (compressedSize === 0xffffffff || size === 0xffffffff) throw invalid('.zip no formato ZIP64 (muito grande) não é aceito.');
+    if (compressedSize === 0xffffffff || size === 0xffffffff) throw zip64(label);
     if (size > maxEntryBytes) {
-      throw invalid(`Um arquivo dentro do .zip passa de ${Math.round(maxEntryBytes / 1024).toLocaleString('pt-BR')} KB descompactado.`);
+      throw invalid(`Um arquivo ${label.of} tem ${formatKilobytes(size)} descompactado; limite ${formatKilobytes(maxEntryBytes)}.`);
     }
 
+    // 1.1-G2: o total é conferido depois de ler o índice inteiro (só o índice, nada descompactado), para dizer o valor encontrado
     total += size;
-    if (total > maxTotalBytes) {
-      throw invalid(`O .zip passa de ${Math.round(maxTotalBytes / 1024 / 1024)} MB descompactado no total.`);
-    }
 
     // onde estão os dados (cabeçalho local), conferido já na listagem: dentro da área de arquivos, antes do diretório central
     if (localOffset + 30 > centralOffset || buffer.readUInt32LE(localOffset) !== LOCAL) throw corrupt();
@@ -118,6 +130,10 @@ export function listZipEntries(buffer, { maxEntries, maxEntryBytes, maxTotalByte
         return bytes;
       },
     });
+  }
+
+  if (total > maxTotalBytes) {
+    throw invalid(`${label.subject} tem ${formatMegabytes(total)} descompactados; limite ${formatMegabytes(maxTotalBytes)}.`);
   }
 
   // revisão: entradas sobrepostas (várias apontando para os mesmos bytes) são a forma clássica de .zip-bomba sem recursão

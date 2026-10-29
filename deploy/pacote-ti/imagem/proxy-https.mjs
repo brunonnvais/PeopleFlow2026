@@ -84,10 +84,16 @@ const server = createServer(tls, (incoming, outgoing) => {
     outgoing.end('PeopleFlow: o sistema está subindo ou fora do ar. Tente de novo em instantes.');
   });
   incoming.on('error', () => upstream.destroy());
+  // 1.1-G2: o navegador desistiu no meio do envio (fechou a aba, caiu a rede) → o app também fica sabendo, sem esperar o tempo-limite
+  incoming.on('close', () => {
+    if (!incoming.complete) upstream.destroy();
+  });
   outgoing.on('error', () => upstream.destroy());
   incoming.pipe(upstream);
 });
 server.on('clientError', (_error, socket) => socket.destroy());
+// 1.1-G2: envio de até 250 MB da checagem do eSocial — requisição de até 15 min, como no app (o padrão do Node é 5 min)
+server.requestTimeout = 15 * 60 * 1000;
 
 server.listen(8443, '0.0.0.0', () =>
   console.log(`HTTPS em https://${host}:8443 (${files === OWN ? 'certificado do TI' : 'autoassinado'})`),

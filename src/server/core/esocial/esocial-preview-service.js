@@ -23,6 +23,12 @@ export const ESOCIAL_CHECK_LAYOUT = 'esocial-checagem';
 export const MAX_FILES_PER_CHECK = 1000;
 /** 1.1-G: soma máxima dos arquivos XML de um envio (cada um continua com até 100 KB). */
 export const MAX_CHECK_TOTAL_BYTES = 20 * 1024 * 1024;
+/**
+ * 1.1-G2 (limites aprovados pelo Bruno, 30/10, medidos com o pacote real de agosto: 1.021 comparados, 15,3 MB): eventos
+ * comparados (S-2200, S-2299, S-1200) por envio de pacotes .zip. Os XML soltos continuam com 1.000 / 20 MB.
+ */
+export const MAX_PACKAGE_EVENTS = 10_000;
+export const MAX_PACKAGE_EVENT_BYTES = 150 * 1024 * 1024;
 /** Mensagem da quantidade, com o número como a tela escreve ("1.000"). */
 export const FILE_COUNT_MESSAGE = `Envie de 1 a ${MAX_FILES_PER_CHECK.toLocaleString('pt-BR')} arquivos XML.`;
 
@@ -227,16 +233,20 @@ export function createEsocialPreviewService({
     /**
      * Checa os arquivos enviados. "Checagem eSocial × criar" + "Cadastro de colaboradores × ver" (a comparação lê o cadastro).
      * @param {{ fileName: string, content: string }[]} files
-     * @param {{ origin?: keyof typeof ESOCIAL_ORIGINS, packageName?: string|null, ignored?: Record<string, number> }} [options]
-     *   1.1-G: packageName = nome do .zip do portal; ignored = arquivos do .zip já separados (por tipo; "não XML")
+     * @param {{ origin?: keyof typeof ESOCIAL_ORIGINS, packageName?: string|null, ignored?: Record<string, number>,
+     *   competence?: string|null }} [options]
+     *   1.1-G: packageName = nome do(s) .zip do portal; ignored = arquivos do .zip já separados (por tipo; "não XML");
+     *   1.1-G2: competence = mês predominante dos S-1200 dos .zip (aaaa-mm), só para o resumo
      */
-    async check(identity, files, { origin = 'synthetic', packageName = null, ignored: ignoredInPackage = {} } = {}) {
+    async check(identity, files, { origin = 'synthetic', packageName = null, ignored: ignoredInPackage = {}, competence = null } = {}) {
       await ensureCanCheck(identity, origin);
       const scrambleNow = scrambling.required === true && Boolean(scrambling.scrambler);
 
       const companies = companyRegistry ? await companyRegistry() : null;
       const knownVersions = eventReader.knownVersions ?? null;
-      if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES_PER_CHECK) {
+      // 1.1-G2: no envio de pacotes, o limite dos comparados é o do pacote (o adaptador já conferiu, com o valor encontrado)
+      const maxFiles = packageName ? MAX_PACKAGE_EVENTS : MAX_FILES_PER_CHECK;
+      if (!Array.isArray(files) || files.length === 0 || files.length > maxFiles) {
         throw new ValidationError('file-count', FILE_COUNT_MESSAGE, { field: 'arquivos' });
       }
 
@@ -308,6 +318,7 @@ export function createEsocialPreviewService({
         // 1.1-G: arquivos ignorados, por tipo (ordem do código), sem erro
         ignored: Object.fromEntries(Object.entries(ignored).sort(([a], [b]) => a.localeCompare(b, 'pt-BR'))),
         ...(scrambleNow ? { scrambled: true } : {}),
+        ...(competence ? { competence } : {}),
       };
       const fingerprint = createHash('sha256');
       for (const file of files) fingerprint.update(file.content).update('\u0000');

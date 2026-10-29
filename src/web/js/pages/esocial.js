@@ -5,12 +5,16 @@ import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { createGrid } from '../components/grid.js';
-import { requestJson, uploadFile } from '../api.js';
+import { requestJson, uploadZips } from '../api.js';
 import { realDataNotice } from '../components/real-data-notice.js';
 
 const MAX_FILES = 1000; // 1.1-G
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024; // 1.1-G: soma dos arquivos de um envio
-const MAX_ZIP_BYTES = 50 * 1024 * 1024; // 1.1-G: o .zip do portal (limite provisório; o servidor confere de novo)
+// 1.1-G2 (limites aprovados em 30/10; o servidor confere tudo de novo): até 10 .zip do mesmo mês, 100 MB cada, 250 MB no envio
+const MAX_ZIPS = 10;
+const MAX_ZIP_BYTES = 100 * 1024 * 1024;
+const MAX_PACKAGE_BYTES = 250 * 1024 * 1024;
+const megabytes = (bytes) => `${(Math.ceil((bytes / 1024 / 1024) * 10) / 10).toLocaleString('pt-BR')} MB`; // como no servidor
 /** É .zip pelo nome ou pela assinatura do arquivo ("PK\x03\x04"; revisão: download sem extensão também vale). */
 async function isZip(file) {
   if (/\.zip$/i.test(file.name)) return true;
@@ -27,7 +31,7 @@ function rulesNotice() {
   return realDataNotice('/api/esocial/origens', [
     el('strong', {}, ['Só leitura: ']),
     'nada é gravado no cadastro. ',
-    'Eventos S-2200, S-2299 e S-1200 do portal, em UTF-8: XML soltos ou o .zip do download como ele vem (até 50 MB); até 1.000 desses eventos de 100 KB (20 MB no total) por envio, numa só checagem. Os outros tipos de evento são ignorados sem erro e contados por tipo. ',
+    'Eventos S-2200, S-2299 e S-1200 do portal, em UTF-8: os .zip do download de um mês como eles vêm (até 10 .zip, 100 MB cada, 250 MB no envio, numa só checagem; até 10.000 desses eventos) ou XML soltos (até 1.000 de 100 KB, 20 MB no total). Os outros tipos de evento são ignorados sem erro e contados por tipo. ',
     // QA da A14: a regra nova da ligação com a empresa (estabelecimento → raiz → empresa ambígua; S-2299 por CPF + matrícula, P-144).
     'Ligação com o cadastro por CPF + código da empresa ("Empresas do grupo"): o estabelecimento do XML (CNPJ completo ou CAEPF) indica o código; sem estabelecimento, vale a raiz do CNPJ (ou o CPF do empregador); se a raiz tiver mais de um código, aparece "empresa ambígua" e o arquivo não é comparado — no desligamento (S-2299), antes disso o sistema procura o colaborador por CPF + matrícula entre os códigos da raiz (P-144). ',
     'Salário não é comparado na 1.0 (depende de cargos e salários e das faixas, 1.1). A assinatura digital não é verificada (P-29).',
@@ -47,11 +51,20 @@ function toBase64(buffer) {
 
 /** Primeiro problema que a tela já consegue apontar (o servidor confere tudo de novo). */
 async function firstProblem(files) {
-  if (files.length === 0) return 'Escolha os arquivos XML ou o .zip do portal.';
-  // 1.1-G: o .zip vai sozinho, como veio do portal
-  if ((await Promise.all(files.map(isZip))).some(Boolean)) {
-    if (files.length > 1) return 'Envie um .zip sozinho ou arquivos XML soltos.';
-    return files[0].size > MAX_ZIP_BYTES ? 'O .zip passa de 50 MB.' : null;
+  if (files.length === 0) return 'Escolha os arquivos XML ou os .zip do portal.';
+  // 1.1-G2: os .zip do mês vão juntos, sem XML soltos; mensagens com o limite e o valor encontrado, como no servidor
+  const zips = await Promise.all(files.map(isZip));
+  if (zips.some(Boolean)) {
+    if (!zips.every(Boolean)) return 'Envie só os .zip do portal ou só arquivos XML soltos.';
+    if (files.length > MAX_ZIPS) return `O envio tem ${files.length} arquivos .zip; limite ${MAX_ZIPS}.`;
+    const position = files.findIndex((file) => file.size > MAX_ZIP_BYTES);
+    if (position >= 0) {
+      const subject = files.length > 1 ? `O ${position + 1}º .zip` : 'O .zip';
+      return `${subject} tem ${megabytes(files[position].size)}; limite ${megabytes(MAX_ZIP_BYTES)}.`;
+    }
+
+    const total = files.reduce((sum, file) => sum + file.size, 0);
+    return total > MAX_PACKAGE_BYTES ? `O envio tem ${megabytes(total)}; limite ${megabytes(MAX_PACKAGE_BYTES)}.` : null;
   }
   if (files.length > MAX_FILES) return `Envie de 1 a ${MAX_FILES.toLocaleString('pt-BR')} arquivos XML.`;
   if (files.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_BYTES) {
@@ -103,15 +116,28 @@ export function esocialUploadPage({ user, navigate }) {
   const send = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Checar']);
   const form = el('form', { class: 'pf-form', novalidate: '' }, [
     el('div', { class: 'pf-field' }, [
-      el('label', { for: input.id }, ['Arquivos XML ou o .zip do portal']),
+      el('label', { for: input.id }, ['Arquivos XML ou os .zip do portal']),
       el('p', { id: 'pf-esocial-arquivos-dica', class: 'pf-field-hint' }, [
-        'Gere os exemplos com "npm run esocial:exemplos" (pasta exemplos-esocial; envie juntos os arquivos de uma subpasta, ou o .zip de exemplo).',
+        'Escolha juntos todos os .zip do mês (ou os XML soltos). Gere os exemplos com "npm run esocial:exemplos" (pasta exemplos-esocial).',
       ]),
       input,
     ]),
     origin,
     el('div', { class: 'pf-form-actions' }, [send]),
   ]);
+  // 1.1-G2: progresso do envio dos .zip (até 250 MB); o texto é anunciado de 10 em 10%, para não repetir a cada passo
+  const bar = el('progress', { max: '100', value: '0', 'aria-labelledby': 'pf-esocial-progresso-texto' });
+  const barText = el('p', { id: 'pf-esocial-progresso-texto', role: 'status' }, ['']);
+  const progress = el('div', { class: 'pf-upload-progress', hidden: '' }, [barText, bar]);
+  let announced = -1;
+  const showProgress = (fraction) => {
+    const percent = Math.min(100, Math.floor(fraction * 100));
+    bar.value = percent;
+    const step = fraction >= 1 ? 100 : Math.floor(percent / 10) * 10;
+    if (step === announced) return;
+    announced = step;
+    barText.textContent = fraction >= 1 ? 'Enviado. Comparando com o cadastro…' : `Enviando… ${step}%`;
+  };
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -130,9 +156,13 @@ export function esocialUploadPage({ user, navigate }) {
     const chosen = origin.querySelector('input:checked')?.value ?? 'ficticio';
     let result;
     if (await isZip(files[0])) {
-      // 1.1-G: o .zip cru; o nome leva ".zip" para o tipo do envio (download sem extensão)
-      const zip = /\.zip$/i.test(files[0].name) ? files[0] : new File([files[0]], `${files[0].name}.zip`);
-      result = await uploadFile('/api/esocial/checagens/pacote', zip, { origin: chosen });
+      // 1.1-G2: os .zip crus, num envio só, com progresso
+      announced = -1;
+      showProgress(0);
+      progress.hidden = false;
+      send.textContent = 'Enviando…';
+      result = await uploadZips('/api/esocial/checagens/pacote', files, { origin: chosen, onProgress: showProgress });
+      progress.hidden = true;
     } else {
       const arquivos = await Promise.all(files.map(async (file) => ({ nome: file.name, conteudo: toBase64(await file.arrayBuffer()) })));
       result = await requestJson('POST', '/api/esocial/checagens', { arquivos }, { 'x-origem': chosen });
@@ -156,10 +186,13 @@ export function esocialUploadPage({ user, navigate }) {
       code === 413
         ? 'O envio passa do tamanho aceito pelo servidor. Envie menos arquivos de uma vez.'
         : 'Não foi possível ler os arquivos.';
-    status.error(code === 0 ? 'Não foi possível conectar ao servidor. Nada foi enviado.' : (body.error ?? fallback));
+    const offline = body.interrompido
+      ? 'A conexão caiu durante o envio. Nada foi gravado. Envie de novo.' // 1.1-G2
+      : 'Não foi possível conectar ao servidor. Nada foi enviado.';
+    status.error(code === 0 ? offline : (body.error ?? fallback));
   });
 
-  return [title, rulesNotice(), status.node, form];
+  return [title, rulesNotice(), status.node, form, progress];
 }
 
 // ---------------------------------------------------------------- Resultado
@@ -189,6 +222,8 @@ export function esocialResultPage(id, { user }) {
     for (const [label, value] of [
       ['Arquivos', data.arquivo],
       ['Origem', data.origem ?? '—'],
+      // 1.1-G2 (P-147): mês predominante dos S-1200 dos .zip
+      ...(data.competencia ? [['Competência dos S-1200', `${data.competencia.slice(5, 7)}/${data.competencia.slice(0, 4)}`]] : []),
       ['Arquivos enviados', totals.arquivos],
       ['S-2200 lidos', totals.eventos.s2200],
       ['S-2299 lidos', totals.eventos.s2299],

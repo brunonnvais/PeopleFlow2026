@@ -1053,6 +1053,17 @@ body[data-layout='login'] .pf-main {
   font-size: 0.9rem;
 }
 
+/* 1.1-G2: progresso do envio dos .zip do eSocial */
+.pf-upload-progress {
+  margin-top: 1rem;
+}
+
+.pf-upload-progress progress {
+  width: 100%;
+  height: 1rem;
+  accent-color: var(--pf-brand-active);
+}
+
 .pf-field-error {
   margin: 0;
   color: var(--pf-danger-text);

@@ -23,6 +23,9 @@ const prisma = createPrismaClient(config);
 const app = composeApp({ prisma, logger, config });
 
 const server = createServer(app);
+// 1.1-G2: envio de até 250 MB da checagem do eSocial (cerca de 7 min a 5 Mbit/s) — requisição de até 15 min (o padrão do Node
+// é 5 min); o tempo para receber os cabeçalhos continua o padrão (curto).
+server.requestTimeout = 15 * 60 * 1000;
 server.listen(config.port, config.bindHost, () => {
   logger.info('PeopleFlow iniciado.', { environment: config.environment, port: config.port });
   if (config.environment !== 'production' && config.scrambleRealData === false) {

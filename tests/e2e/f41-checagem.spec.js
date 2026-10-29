@@ -90,7 +90,7 @@ test.describe('DP checa XML fictícios', () => {
     expected.get(page).push('status of 400');
     await page.goto('/esocial');
     await page.getByRole('button', { name: 'Checar' }).click();
-    await expect(page.locator('main').getByRole('alert')).toHaveText('Escolha os arquivos XML ou o .zip do portal.');
+    await expect(page.locator('main').getByRole('alert')).toHaveText('Escolha os arquivos XML ou os .zip do portal.');
     await sendFolder(page, '09-codificacao-iso-8859-1');
     await expect(page.locator('main').getByRole('alert')).toHaveText(
       'O arquivo "s2200-iso-8859-1.xml" não está em UTF-8. Salve o XML em UTF-8.',
@@ -120,7 +120,7 @@ test.describe('DP checa XML fictícios', () => {
     // .zip junto com XML soltos: a tela avisa antes de enviar
     await page.getByLabel('Arquivos XML').setInputFiles([zipFile(portal), ...filesOf('01-sem-divergencia')]);
     await page.getByRole('button', { name: 'Checar' }).click();
-    await expect(page.locator('main').getByRole('alert')).toHaveText('Envie um .zip sozinho ou arquivos XML soltos.');
+    await expect(page.locator('main').getByRole('alert')).toHaveText('Envie só os .zip do portal ou só arquivos XML soltos.');
 
     await page.getByLabel('Arquivos XML').setInputFiles([zipFile(portal)]);
     await page.getByRole('button', { name: 'Checar' }).click();
@@ -138,6 +138,39 @@ test.describe('DP checa XML fictícios', () => {
     await expect(page.locator('main').getByRole('alert')).toHaveText(
       '.zip dentro de .zip não é aceito. Envie o pacote do portal como ele vem.',
     );
+  });
+
+  test('1.1-G2: dois .zip do mesmo mês numa checagem, com progresso e competência; meses diferentes recusados', async ({ page }) => {
+    expected.get(page).push('status of 400');
+    const [, , firstPart, secondPart, otherMonth] = esocialPackageSamples();
+    const zipFile = (sample) => ({ name: sample.name, mimeType: 'application/zip', buffer: sample.bytes });
+    await page.goto('/esocial');
+    // a resposta demora: a tela mostra que o envio terminou e a comparação está em andamento
+    await page.route('**/api/esocial/checagens/pacote', async (route) => {
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await route.fulfill({ response });
+    });
+    await page.getByLabel('Arquivos XML').setInputFiles([zipFile(firstPart), zipFile(secondPart)]);
+    await page.getByRole('button', { name: 'Checar' }).click();
+    await expect(page.locator('#pf-esocial-progresso-texto')).toHaveText(/^(Enviando… \d+%|Enviado\. Comparando com o cadastro…)$/);
+    await expect(page.getByRole('button', { name: 'Enviando…' })).toBeDisabled();
+    await expect(page).toHaveURL(/\/esocial\/[A-Za-z0-9-]+$/);
+    await page.unroute('**/api/esocial/checagens/pacote');
+    await expect(page.locator('.pf-details dt:has-text("Arquivos") + dd').first()).toHaveText(
+      '22-mes-em-dois-zips-parte-1.zip + 22-mes-em-dois-zips-parte-2.zip',
+    );
+    await expect(page.locator('.pf-details dt:has-text("Competência dos S-1200") + dd')).toHaveText('09/2026');
+    await expect(page.locator('.pf-details dt:has-text("Arquivos enviados") + dd')).toHaveText('4');
+    await expect(page.locator('.pf-details dt:has-text("Divergências") + dd')).toHaveText('0');
+
+    await page.goto('/esocial');
+    await page.getByLabel('Arquivos XML').setInputFiles([zipFile(secondPart), zipFile(otherMonth)]);
+    await page.getByRole('button', { name: 'Checar' }).click();
+    await expect(page.locator('main').getByRole('alert')).toHaveText(
+      'Os .zip são de meses diferentes (1º: 09/2026; 2º: 08/2026). Envie só os .zip de um mesmo mês.',
+    );
+    await expect(page.locator('.pf-upload-progress')).toBeHidden();
   });
 });
 

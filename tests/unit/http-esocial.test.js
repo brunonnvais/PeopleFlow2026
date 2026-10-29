@@ -2,6 +2,7 @@
 // FICTÍCIOS (scripts/lib/esocial-samples.js); matrículas do seed fictício. Nada é gravado no cadastro. Nenhum valor salarial
 // sai do servidor, para ninguém (P-72).
 import { test } from 'node:test';
+import { request as httpRequest } from 'node:http';
 import assert from 'node:assert/strict';
 import { esocialPackageSamples, esocialSamples, FICTITIOUS_CPF } from '../../scripts/lib/esocial-samples.js';
 import { buildZip } from '../../scripts/lib/zip-writer.js';
@@ -301,10 +302,14 @@ test('G-TC-040 pacote .zip do portal (1.1-G): comparados como os soltos; outros 
       ]);
       assert.deepEqual(await refused(Buffer.from('não é zip')), [400, 'O arquivo enviado não é um .zip.']);
       assert.deepEqual(await refused(portal.bytes, { type: 'text/csv' }), [415, 'Envie o .zip do download do portal.']);
+      // 1.1-G2: 10.000 comparados por envio de pacotes; acima, 413 com o valor encontrado
       const tooMany = buildZip(
-        Array.from({ length: 1001 }, (_, index) => ({ name: `s2200-${index}.xml`, content: samples['01-sem-divergencia'].files[0].bytes })),
+        Array.from({ length: 10_001 }, (_, index) => ({
+          name: `s2200-${index}.xml`,
+          content: samples['01-sem-divergencia'].files[0].bytes,
+        })),
       );
-      assert.equal((await refused(tooMany))[0], 400);
+      assert.deepEqual(await refused(tooMany), [413, 'O envio tem 10.001 eventos S-2200, S-2299 e S-1200; limite 10.000.']);
       // o nome do .zip não confiável: sem caminho
       const named = await server.upload(PACKAGE, 'dp', portal.bytes, { fileName: '../../x/pacote.zip', type: 'application/zip' });
       assert.equal((await named.json()).arquivo, 'pacote.zip');
@@ -364,10 +369,10 @@ test('G-TC-043 XML soltos: soma acima de 20 MB → 413 antes de ler qualquer XML
   );
 });
 
-test('G-TC-044 revisão: permissão e registro LGPD ANTES de ler o corpo; 413 acima de 50 MB; .zip sem eventos comparados', async () => {
+test('G-TC-044 revisão: permissão e registro LGPD ANTES de ler o corpo; 413 acima de 100 MB (1.1-G2); .zip sem eventos comparados', async () => {
   await withCollaboratorServer(
     async (server) => {
-      const huge = Buffer.alloc(51 * 1024 * 1024); // acima do limite do .zip
+      const huge = Buffer.alloc(101 * 1024 * 1024); // acima do limite do .zip (1.1-G2: 100 MB)
       // sem permissão: 403 (e não 413), mesmo com o corpo grande demais — o corpo não é lido
       const denied = await server.upload(PACKAGE, 'rh', huge, { fileName: 'p.zip', type: 'application/zip' });
       assert.equal(denied.status, 403);
@@ -387,9 +392,9 @@ test('G-TC-044 revisão: permissão e registro LGPD ANTES de ler o corpo; 413 ac
         { 'x-origem': 'portal' },
       );
       assert.equal(realLoose.status, 422);
-      // com permissão, acima de 50 MB: 413
+      // com permissão, acima de 100 MB: 413 com o valor encontrado, antes de receber o corpo (pelo Content-Length)
       const tooLarge = await server.upload(PACKAGE, 'dp', huge, { fileName: 'p.zip', type: 'application/zip' });
-      assert.deepEqual([tooLarge.status, (await tooLarge.json()).error], [413, 'O .zip passa de 50 MB.']);
+      assert.deepEqual([tooLarge.status, (await tooLarge.json()).error], [413, 'O .zip tem 101 MB; limite 100 MB.']);
       const none = await server.upload(PACKAGE, 'dp', buildZip([{ name: 's1210.xml', content: '<eSocial><evtPgtos Id="1"/></eSocial>' }]), {
         fileName: 'p.zip',
         type: 'application/zip',
@@ -400,5 +405,119 @@ test('G-TC-044 revisão: permissão e registro LGPD ANTES de ler o corpo; 413 ac
       );
     },
     { writable: true, queue: true },
+  );
+});
+
+// ---------------------------------------------------------------- 1.1-G2: vários .zip do mesmo mês
+/** Os .zip em sequência no corpo, com X-Tamanhos e X-Nomes-Arquivos, como a tela. */
+const zipsUpload = (server, key, zips, headers = {}) =>
+  server.upload(PACKAGE, key, Buffer.concat(zips.map((zip) => zip.bytes)), {
+    fileName: null,
+    type: 'application/zip',
+    headers: {
+      'x-tamanhos': zips.map((zip) => zip.bytes.length).join(','),
+      'x-nomes-arquivos': encodeURIComponent(JSON.stringify(zips.map((zip) => zip.name))),
+      ...headers,
+    },
+  });
+
+test('G2-TC-040 dois .zip do mesmo mês numa comparação: o S-2200 de um casa com o S-1200 do outro; competência no resumo', async () => {
+  await withCollaboratorServer(
+    async (server) => {
+      const [, , firstPart, secondPart, otherMonth] = esocialPackageSamples();
+      // a parte 2 sozinha: "Admitido sem S-2200" (o S-2200 está na parte 1)
+      const alone = await (await zipsUpload(server, 'dp', [secondPart])).json();
+      assert.equal(alone.totais.divergencias, 1);
+      const response = await zipsUpload(server, 'dp', [firstPart, secondPart]);
+      const body = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(body));
+      assert.equal(body.arquivo, '22-mes-em-dois-zips-parte-1.zip + 22-mes-em-dois-zips-parte-2.zip');
+      assert.equal(body.competencia, '2026-09');
+      assert.deepEqual(body.totais, {
+        arquivos: 4,
+        eventos: { s2200: 1, s2299: 0, s1200: 1 },
+        divergencias: 0,
+        avisos: 1, // salário pendente (P-28)
+        recusados: 0,
+        ignorados: { 'S-1210': 1, 'S-2205': 1 },
+      });
+      assert.equal((await (await server.get(`${CHECKS}/${body.id}`, 'dp')).json()).competencia, '2026-09');
+      // meses diferentes: recusa com o mês de cada .zip, pela posição
+      const months = await zipsUpload(server, 'dp', [secondPart, otherMonth]);
+      assert.deepEqual(
+        [months.status, (await months.json()).error],
+        [400, 'Os .zip são de meses diferentes (1º: 09/2026; 2º: 08/2026). Envie só os .zip de um mesmo mês.'],
+      );
+      assert.deepEqual(leaks(server.lines.join('\n')), [], 'log sem CPF, valores ou nome');
+    },
+    { writable: true, store: await seededStore() },
+  );
+});
+
+test('G2-TC-041 cabeçalhos: limites antes do corpo (quantidade e tamanho, com o valor); X-Tamanhos que não bate; sem Content-Length → 411', async () => {
+  await withCollaboratorServer(
+    async (server) => {
+      const [portal] = esocialPackageSamples();
+      const raw = (headers, body = portal.bytes) =>
+        server.upload(PACKAGE, 'dp', body, { fileName: 'p.zip', type: 'application/zip', headers });
+      const result = async (response) => [response.status, (await response.json()).error];
+      assert.deepEqual(await result(await raw({ 'x-tamanhos': Array.from({ length: 11 }, () => '1').join(',') })), [
+        413,
+        'O envio tem 11 arquivos .zip; limite 10.',
+      ]);
+      assert.deepEqual(await result(await raw({ 'x-tamanhos': `1,${101 * 1024 * 1024}` })), [413, 'O 2º .zip tem 101 MB; limite 100 MB.']);
+      assert.deepEqual(await result(await raw({ 'x-tamanhos': `${portal.bytes.length - 1},2` })), [400, 'Requisição inválida.']);
+      assert.deepEqual(await result(await raw({ 'x-tamanhos': 'abc' })), [400, 'Requisição inválida.']);
+      // corpo sem tamanho declarado (transferência em partes): 411, nada lido
+      const cookie = await server.sessionOf('dp');
+      const chunked = await fetch(`${server.base}${PACKAGE}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/zip', origin: server.base, cookie },
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(portal.bytes);
+            controller.close();
+          },
+        }),
+        duplex: 'half',
+      });
+      assert.equal(chunked.status, 411);
+    },
+    { writable: true, store: await seededStore() },
+  );
+});
+
+test('G2-TC-042 conexão que cai no meio do envio: nada gravado e o próximo envio não recebe 429', async () => {
+  await withCollaboratorServer(
+    async (server) => {
+      const [, , firstPart, secondPart] = esocialPackageSamples();
+      const cookie = await server.sessionOf('dp');
+      const body = Buffer.concat([firstPart.bytes, secondPart.bytes]);
+      const { port } = new URL(server.base);
+      await new Promise((resolve) => {
+        const request = httpRequest({
+          host: '127.0.0.1',
+          port,
+          method: 'POST',
+          path: PACKAGE,
+          headers: {
+            'content-type': 'application/zip',
+            'content-length': body.length,
+            'x-tamanhos': `${firstPart.bytes.length},${secondPart.bytes.length}`,
+            origin: server.base,
+            cookie,
+          },
+        });
+        request.on('error', () => resolve());
+        request.on('close', () => resolve());
+        request.write(body.subarray(0, Math.floor(body.length / 2)), () => setTimeout(() => request.destroy(), 50));
+      });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.equal(server.lines.filter((line) => line.includes('Checagem eSocial: gerada.')).length, 0, 'nada gravado');
+      const next = await zipsUpload(server, 'dp', [firstPart, secondPart]);
+      assert.equal(next.status, 200);
+      assert.equal(server.lines.filter((line) => line.includes('Checagem eSocial: gerada.')).length, 1);
+    },
+    { writable: true, store: await seededStore() },
   );
 });

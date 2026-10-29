@@ -359,6 +359,18 @@ export function esocialPackageSamples() {
     { name: 'LEIA-ME.txt', content: 'Pacote FICTÍCIO de teste (1.1-G).' },
   ]);
   const nested = buildZip([{ name: 'dentro.zip', content: portal, store: true }]);
+  // 1.1-G2: o mês em dois .zip (como agosto no portal) — o S-2200 num, o S-1200 de setembro no outro; e um .zip de outro mês
+  const firstPart = buildZip([
+    { name: 's2200-F-0006.xml', content: admissionOf('F-0006', 'ID-FIC-22-A') },
+    { name: 's1210-F-0006.xml', content: otherEvent('evtPgtos', 'v_S_01_03_00', 'ID-FIC-22-B') },
+  ]);
+  const secondPart = buildZip([
+    { name: 's1200-F-0006.xml', content: s1200({ id: 'ID-FIC-22-C', registration: 'F-0006', period: '2026-09', ...keyOf('F-0006') }) },
+    { name: 's2205-F-0006.xml', content: otherEvent('evtAltCadastral', 'v_S_01_03_00', 'ID-FIC-22-D') },
+  ]);
+  const otherMonth = buildZip([
+    { name: 's1200-F-0006.xml', content: s1200({ id: 'ID-FIC-23-A', registration: 'F-0006', period: '2026-08', ...keyOf('F-0006') }) },
+  ]);
   return [
     {
       name: '20-pacote-do-portal.zip',
@@ -371,6 +383,24 @@ export function esocialPackageSamples() {
       description: 'O pacote 20 dentro de outro .zip.',
       expected: 'Envio recusado: ".zip dentro de .zip não é aceito".',
       bytes: nested,
+    },
+    {
+      name: '22-mes-em-dois-zips-parte-1.zip',
+      description: '1.1-G2: 1ª parte do mês 09/2026 — S-2200 de F-0006 e 1 S-1210 (envie junto com a parte 2).',
+      expected: 'Com a parte 2: nenhuma divergência; aviso de salário pendente; competência 09/2026; ignorados S-1210: 1, S-2205: 1.',
+      bytes: firstPart,
+    },
+    {
+      name: '22-mes-em-dois-zips-parte-2.zip',
+      description: '1.1-G2: 2ª parte do mês 09/2026 — S-1200 de F-0006 (perApur 2026-09) e 1 S-2205.',
+      expected: 'Sozinha: "Admitido sem S-2200" (F-0006), porque o S-2200 está na parte 1. Com a parte 1: como acima.',
+      bytes: secondPart,
+    },
+    {
+      name: '23-outro-mes.zip',
+      description: '1.1-G2: S-1200 de F-0006 de 08/2026.',
+      expected: 'Com a parte 2 do 22: recusado — "Os .zip são de meses diferentes (1º: 09/2026; 2º: 08/2026)…".',
+      bytes: otherMonth,
     },
   ];
 }

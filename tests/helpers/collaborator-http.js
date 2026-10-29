@@ -404,6 +404,7 @@ export async function withCollaboratorServer(
       get,
       send,
       upload,
+      sessionOf, // 1.1-G2: cookie da sessão, para requisições feitas à mão (envio interrompido)
       lines,
       store,
       world,

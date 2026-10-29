@@ -113,3 +113,43 @@ export async function uploadFile(path, file, { origin = 'ficticio' } = {}) {
     return { status: 0, body: {} };
   }
 }
+
+/**
+ * 1.1-G2: os .zip do portal do eSocial (até 10, do mesmo mês) num envio só, em sequência no corpo; X-Tamanhos diz onde cada
+ * um termina. XMLHttpRequest (e não fetch) para acompanhar o progresso do envio. Resolve com { status, body }; a conexão que
+ * cai no meio resolve com status 0 e { interrompido: true } (o servidor não grava nada).
+ * @param {string} path
+ * @param {File[]} files
+ * @param {{ origin?: string, onProgress?: (fraction: number) => void }} [options] fraction de 0 a 1 (1 = enviado, comparando)
+ */
+export function uploadZips(path, files, { origin = 'ficticio', onProgress = () => {} } = {}) {
+  return new Promise((resolve) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', path);
+    request.withCredentials = true;
+    request.setRequestHeader('accept', 'application/json');
+    request.setRequestHeader('content-type', 'application/zip');
+    request.setRequestHeader('x-tamanhos', files.map((file) => file.size).join(','));
+    request.setRequestHeader('x-nomes-arquivos', encodeURIComponent(JSON.stringify(files.map((file) => file.name))));
+    request.setRequestHeader('x-origem', origin);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
+    };
+    request.upload.onload = () => onProgress(1);
+    request.onload = () => {
+      let body;
+      try {
+        body = JSON.parse(request.responseText);
+      } catch {
+        body = {};
+      }
+
+      resolve({ status: request.status, body });
+    };
+    const interrupted = () => resolve({ status: 0, body: { interrompido: true } });
+    request.onerror = interrupted;
+    request.onabort = interrupted;
+    request.ontimeout = interrupted;
+    request.send(new Blob(files));
+  });
+}

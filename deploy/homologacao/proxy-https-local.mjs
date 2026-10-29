@@ -32,7 +32,12 @@ const server = createServer({ cert: readFileSync(certFile), key: readFileSync(ke
     outgoing.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
     outgoing.end('PeopleFlow (homologação local) fora do ar.');
   });
+  incoming.on('close', () => {
+    if (!incoming.complete) upstream.destroy(); // 1.1-G2: envio interrompido também chega ao app
+  });
   incoming.pipe(upstream);
 });
+// 1.1-G2: envio de até 250 MB da checagem do eSocial — requisição de até 15 min, como no app
+server.requestTimeout = 15 * 60 * 1000;
 
 server.listen(8443, '127.0.0.1', () => console.log('Proxy HTTPS local: https://peopleflow-homolog.localhost:8443 → 127.0.0.1:5090'));
