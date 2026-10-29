@@ -127,8 +127,10 @@ export function esocialUploadPage({ user, navigate }) {
   ]);
   // 1.1-G2: progresso do envio dos .zip (até 250 MB); o texto é anunciado de 10 em 10%, para não repetir a cada passo
   const bar = el('progress', { max: '100', value: '0', 'aria-labelledby': 'pf-esocial-progresso-texto' });
+  bar.hidden = true;
+  // revisão: a região anunciada fica sempre na página (vazia fora do envio): região que nasce escondida pode não ser anunciada
   const barText = el('p', { id: 'pf-esocial-progresso-texto', role: 'status' }, ['']);
-  const progress = el('div', { class: 'pf-upload-progress', hidden: '' }, [barText, bar]);
+  const progress = el('div', { class: 'pf-upload-progress' }, [barText, bar]);
   let announced = -1;
   const showProgress = (fraction) => {
     const percent = Math.min(100, Math.floor(fraction * 100));
@@ -158,11 +160,12 @@ export function esocialUploadPage({ user, navigate }) {
     if (await isZip(files[0])) {
       // 1.1-G2: os .zip crus, num envio só, com progresso
       announced = -1;
+      bar.hidden = false;
       showProgress(0);
-      progress.hidden = false;
       send.textContent = 'Enviando…';
       result = await uploadZips('/api/esocial/checagens/pacote', files, { origin: chosen, onProgress: showProgress });
-      progress.hidden = true;
+      bar.hidden = true;
+      barText.textContent = '';
     } else {
       const arquivos = await Promise.all(files.map(async (file) => ({ nome: file.name, conteudo: toBase64(await file.arrayBuffer()) })));
       result = await requestJson('POST', '/api/esocial/checagens', { arquivos }, { 'x-origem': chosen });

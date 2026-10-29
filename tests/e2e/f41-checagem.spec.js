@@ -170,7 +170,9 @@ test.describe('DP checa XML fictícios', () => {
     await expect(page.locator('main').getByRole('alert')).toHaveText(
       'Os .zip são de meses diferentes (1º: 09/2026; 2º: 08/2026). Envie só os .zip de um mesmo mês.',
     );
-    await expect(page.locator('.pf-upload-progress')).toBeHidden();
+    // depois do envio, a barra some e a região anunciada fica vazia (continua na página)
+    await expect(page.locator('.pf-upload-progress progress')).toBeHidden();
+    await expect(page.locator('#pf-esocial-progresso-texto')).toHaveText('');
   });
 });
 

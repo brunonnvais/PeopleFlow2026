@@ -9,7 +9,7 @@ import { ValidationError } from '../../core/shared/errors.js';
 import { eventCodeOf } from '../../core/esocial/esocial-event-model.js';
 import { MAX_PACKAGE_EVENTS, MAX_PACKAGE_EVENT_BYTES } from '../../core/esocial/esocial-preview-service.js';
 import { safeFileName } from '../../core/import/input-contract.js';
-import { formatCount, formatKilobytes, formatMegabytes, listZipEntries, zipLabel } from '../zip/zip-reader.js';
+import { declaredEntryCount, formatCount, formatKilobytes, formatMegabytes, listZipEntries, zipLabel } from '../zip/zip-reader.js';
 import { MAX_XML_FILE_BYTES, decodeXmlBytes } from './xml-bytes.js';
 import { eventElementOf, packageTriage } from './esocial-xml-reader.js';
 
@@ -90,7 +90,14 @@ export function readEsocialPackages(buffers) {
   const several = buffers.length > 1;
   const ordinalOf = (index) => (several ? index + 1 : null);
 
-  // 1º: só os índices (nada descompactado) — quantidade e tamanho declarado de todo o envio
+  // 1º: só os índices (nada descompactado) — quantidade (pelo fim do índice, antes de listar) e tamanho declarado do envio
+  if (several) {
+    const entries = buffers.reduce((sum, buffer) => sum + declaredEntryCount(buffer), 0);
+    if (entries > PACKAGE_LIMITS.entries) {
+      throw tooLarge(`O envio tem ${formatCount(entries)} arquivos; limite ${formatCount(PACKAGE_LIMITS.entries)}.`);
+    }
+  }
+
   const listed = buffers.map((buffer, index) =>
     listZipEntries(buffer, {
       maxEntries: PACKAGE_LIMITS.entries,
@@ -100,11 +107,6 @@ export function readEsocialPackages(buffers) {
     }),
   );
   if (several) {
-    const entries = listed.reduce((sum, list) => sum + list.filter((entry) => !entry.directory).length, 0);
-    if (entries > PACKAGE_LIMITS.entries) {
-      throw tooLarge(`O envio tem ${formatCount(entries)} arquivos; limite ${formatCount(PACKAGE_LIMITS.entries)}.`);
-    }
-
     const total = listed.reduce((sum, list) => sum + list.reduce((size, entry) => size + entry.size, 0), 0);
     if (total > PACKAGE_LIMITS.totalBytes) {
       throw tooLarge(`O envio tem ${formatMegabytes(total)} descompactados; limite ${formatMegabytes(PACKAGE_LIMITS.totalBytes)}.`);

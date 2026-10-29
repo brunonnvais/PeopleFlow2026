@@ -37,6 +37,17 @@ function findEnd(buffer) {
 }
 
 /**
+ * 1.1-G2 (revisão): quantidade de arquivos declarada no fim do índice (pastas incluídas, como no limite de cada .zip), sem listar
+ * nada — o envio com vários .zip é recusado pela soma antes de montar a lista de cada um. Não é .zip: 0 (a listagem recusa).
+ * @param {Buffer} buffer
+ */
+export function declaredEntryCount(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 22) return 0;
+  const end = findEnd(buffer);
+  return end < 0 ? 0 : buffer.readUInt16LE(end + 10);
+}
+
+/**
  * Lista os arquivos do .zip (sem descompactar). Cada item traz `read()`, que descompacta e confere aquele arquivo.
  * @param {Buffer} buffer
  * @param {{ maxEntries: number, maxEntryBytes: number, maxTotalBytes: number, ordinal?: number }} limits tamanhos descompactados;

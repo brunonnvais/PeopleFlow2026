@@ -1058,6 +1058,10 @@ body[data-layout='login'] .pf-main {
   margin-top: 1rem;
 }
 
+.pf-upload-progress p:empty {
+  margin: 0;
+}
+
 .pf-upload-progress progress {
   width: 100%;
   height: 1rem;

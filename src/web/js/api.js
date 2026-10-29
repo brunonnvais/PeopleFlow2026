@@ -132,7 +132,9 @@ export function uploadZips(path, files, { origin = 'ficticio', onProgress = () =
     request.setRequestHeader('x-tamanhos', files.map((file) => file.size).join(','));
     request.setRequestHeader('x-nomes-arquivos', encodeURIComponent(JSON.stringify(files.map((file) => file.name))));
     request.setRequestHeader('x-origem', origin);
+    let started = false; // revisão: sem nenhum byte enviado, é "não conectou", e não "caiu no meio"
     request.upload.onprogress = (event) => {
+      started ||= event.loaded > 0;
       if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
     };
     request.upload.onload = () => onProgress(1);
@@ -146,7 +148,7 @@ export function uploadZips(path, files, { origin = 'ficticio', onProgress = () =
 
       resolve({ status: request.status, body });
     };
-    const interrupted = () => resolve({ status: 0, body: { interrompido: true } });
+    const interrupted = () => resolve({ status: 0, body: started ? { interrompido: true } : {} });
     request.onerror = interrupted;
     request.onabort = interrupted;
     request.ontimeout = interrupted;

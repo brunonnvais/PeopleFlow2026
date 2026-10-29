@@ -26,15 +26,15 @@ import {
 import { MAX_XML_FILE_BYTES, decodeXmlBytes } from '../adapters/esocial-xml/xml-bytes.js';
 import { checkPackageSizes, readEsocialPackages } from '../adapters/esocial-xml/esocial-package.js';
 import { sendCsv } from './csv-response.js';
+import { ABORTED_MESSAGE, connectionLost, readRequestBody } from './request-body.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
 /** Corpo (1.1-G): até 20 MB de XML em base64 (+ ~34%) e a estrutura JSON de até 1.000 arquivos. */
 const parseJsonBody = express.json({ inflate: false, limit: '28mb', strict: true, type: 'application/json' });
-/** 1.1-G: o .zip vem cru (sem base64). 1.1-G2: lido direto no tamanho declarado (readBody). */
+/** 1.1-G: o .zip vem cru (sem base64). 1.1-G2: lido direto no tamanho declarado (request-body.js). */
 const ZIP_TYPES = ['application/zip', 'application/x-zip-compressed'];
 const SIZES_PATTERN = /^\d{1,10}(,\d{1,10}){0,63}$/;
-const ABORTED_MESSAGE = 'A conexão caiu durante o envio. Nada foi gravado. Envie de novo.';
 const TOTAL_TOO_LARGE = 'O envio passa de 20 MB no total (soma dos arquivos XML). Envie menos arquivos de uma vez.';
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -187,47 +187,6 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
     return sizes;
   }
 
-  /**
-   * 1.1-G2: lê o corpo direto num espaço do tamanho declarado (sem a cópia dupla do express.raw com 250 MB). Conexão que cai no
-   * meio, ou corpo maior que o declarado: recusa, e nada é lido nem gravado.
-   */
-  function readBody(request, length) {
-    return new Promise((resolve, reject) => {
-      const body = Buffer.allocUnsafe(length);
-      let offset = 0;
-      let done = false;
-      const fail = (error) => {
-        if (done) return;
-        done = true;
-        request.resume(); // descarta o resto, sem guardar
-        reject(error);
-      };
-      const aborted = () => new ValidationError('upload-aborted', ABORTED_MESSAGE, { field: 'arquivo' });
-      request.on('data', (chunk) => {
-        if (done) return;
-        if (offset + chunk.length > length) {
-          fail(new ValidationError('invalid-body', 'Requisição inválida.', { field: 'arquivo' }));
-          return;
-        }
-
-        chunk.copy(body, offset);
-        offset += chunk.length;
-      });
-      request.on('end', () => {
-        if (offset === length) {
-          done = true;
-          resolve(body);
-        } else {
-          fail(aborted());
-        }
-      });
-      request.on('error', () => fail(aborted()));
-      request.on('close', () => {
-        if (!request.complete) fail(aborted());
-      });
-    });
-  }
-
   /** Nomes dos .zip, só para o nome da checagem (X-Nomes-Arquivos, JSON; ou X-Nome-Arquivo), tratados como texto não confiável. */
   function packageNames(request, total) {
     let names;
@@ -254,6 +213,8 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
     // revisão: permissões, registro LGPD e chave de embaralhamento ANTES de ler o corpo (nenhum XML real descompactado sem eles)
     await checkService.ensureCanCheck(identity, { origin });
     const sizes = packageSizes(request); // 1.1-G2: limites antes de receber o corpo
+    // revisão da 1.1-G2: a conexão caiu enquanto as permissões eram conferidas → nem pega o "um envio por vez"
+    if (connectionLost(request)) throw new ValidationError('upload-aborted', ABORTED_MESSAGE, { field: 'arquivo' });
     // revisão: um envio por vez (a descompactação usa CPF e memória; os demais recebem 429 e tentam de novo)
     if (packageBusy) {
       request.resume(); // 1.1-G2: descarta o corpo (já dentro do limite) para o navegador receber o 429, e não "conexão caiu"
@@ -263,7 +224,8 @@ export function createEsocialRoutes({ checkService, authorizer, logger, realData
     packageBusy = true;
     let result;
     try {
-      const body = await readBody(
+      // revisão da 1.1-G2: conexão já caída, parada por 2 min ou interrompida → recusa e libera o "um envio por vez"
+      const body = await readRequestBody(
         request,
         sizes.reduce((sum, size) => sum + size, 0),
       );
