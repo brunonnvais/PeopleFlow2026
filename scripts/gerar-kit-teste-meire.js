@@ -2,6 +2,8 @@
 // (04/11): empresas do grupo, DE → PARA, planilha de colaboradores pelo Departamento, tabela de funções e os XML do eSocial
 // (S-2200, S-2299, S-1200) que conversam com a planilha, com 3 divergências de propósito. Tudo inventado; nada é carregado
 // (a carga é o teste). Uso: node scripts/gerar-kit-teste-meire.js [--pasta <destino>]
+// Roteiro: docs/homologacao/roteiro-teste-meire-ficticio.md (o teste de 04/11 passou a ser com dados reais no 8443:
+// roteiro-teste-meire-04-11.md; este kit continua para QA no dev).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as XLSX from 'xlsx';
@@ -61,7 +63,7 @@ const save = (name, bytes) => {
   files.push(name);
 };
 
-// 1) empresas do grupo (para cadastrar pela tela, na seção 5 do roteiro)
+// 1) empresas do grupo (para cadastrar pela tela, na seção 5 do roteiro fictício)
 save(
   '01-empresas-do-grupo-ficticias.xlsx',
   workbook(
@@ -151,7 +153,7 @@ const readme = [
   'KIT DO TESTE DA MEIRE (04/11/2026) — DADOS 100% FICTÍCIOS (nenhuma pessoa, CPF, CNPJ ou salário real).',
   'Gerado por: node scripts/gerar-kit-teste-meire.js. Nada foi carregado no sistema: a carga é o próprio teste.',
   '',
-  'ORDEM DE USO (o roteiro diz quem faz cada passo):',
+  'ORDEM DE USO (o roteiro fictício diz quem faz cada passo):',
   `1. 01-empresas-do-grupo-ficticias.xlsx — cadastrar pela tela "Empresas do grupo" (DP pede, RH aprova): ${COMPANIES.map((item) => item.code).join(', ')}. FIC-03 e FIC-04 são matriz e filial com a mesma raiz.`,
   `2. 02-de-para-departamentos.xlsx — Cadastros do RH › DE → PARA › Carregar planilha (DP envia, RH aprova). ${MAPPED.length} Departamentos → centros de custo do simulador.`,
   `3. 03-colaboradores-ficticios.xlsx — Importar colaboradores (RH envia, DP confere e aprova). ${PEOPLE} pessoas em ${company('FIC-01')} e ${company('FIC-02')}, todas CLT. Duas têm o Departamento "${UNMAPPED_DEPARTMENT}" (sem DE → PARA): entram sem centro de custo e aparecem em Pendências. Origem do arquivo: FICTÍCIO.`,
@@ -169,7 +171,7 @@ const answer = [
   `- Pendente de classificação (P-46), não é divergência: S-2299 de KIT-${pad(DIVERGENT.terminationWhileActive)}, que está ativo no cadastro.`,
   '- Os 6 S-1200 (KIT-001, 002, 003, 008, 021, 022) dão o aviso "comparação de salário pendente (P-28)": não é divergência.',
   '- Regra de teste (P-44 em aberto): a checagem só compara quem aparece em algum arquivo do envio. Quem não tem nenhum XML não entra.',
-  '- Se a Meire desligar alguém no passo 3.10 do roteiro e a checagem rodar depois, essa pessoa aparece como "Desligado sem S-2299" (esperado).',
+  '- Se a Meire desligar alguém no passo 3.10 do roteiro fictício e a checagem rodar depois, essa pessoa aparece como "Desligado sem S-2299" (esperado).',
 ];
 writeFileSync(join(out, '99-gabarito-esocial.txt'), `${answer.join('\r\n')}\r\n`, 'utf8');
 console.log(`Kit em ${out}: ${files.length} arquivos + 00-LEIA-ME.txt e 99-gabarito-esocial.txt`);
