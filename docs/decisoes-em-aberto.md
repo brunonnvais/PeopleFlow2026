@@ -547,3 +547,17 @@ S-2200.
 | P-140b | Se há S-2299, qual o **motivo de desligamento** (código da tabela de motivos do eSocial)? O S-2200 vem com **tipo de admissão "transferência"**? | [EM ABERTO] — Meire |
 | P-140c | A **data do desligamento** no código antigo é a mesma da **admissão** no novo? | [EM ABERTO] — Meire |
 | P-140d | **Situação do vínculo antigo:** a F39 só tem ativo, afastado e desligado. Fica **"desligado" com a observação "transferência"** ou é preciso uma **situação nova "transferido"**? (não se cria status sem decisão) | [EM ABERTO] — Meire/RH |
+
+## AD. Registro LGPD do resultado da checagem do eSocial (30/10/2026)
+
+O resultado gravado da checagem (contagens; por diferença, matrícula, tipo e nome do arquivo; sem CPF, valores nem XML) tem
+base legal confirmada no 8443 ("Cadastro do colaborador": art. 7º, II + V, finalidade "conferência com o eSocial (41)";
+"Remuneração": art. 7º, II, com o S-1200 da checagem). No código, só quem gerou a checagem o vê (com "eSocial × ver"), e as
+linhas são apagadas depois do prazo dos relatórios (180 dias, P-133), ficando só os totais. O registro não diz quem vê, e o
+prazo de 180 dias nunca foi confirmado no 8443 (segue provisório).
+
+| # | Registro ou pergunta | Situação |
+|---|---|---|
+| AD-1 | **A — confirmar o prazo:** em Registro LGPD › prazo dos relatórios da checagem do eSocial, o admin.qa pede **180 dias** e a diretoria.qa confirma | **Conteúdo aprovado (Bruno, 30/10); aguarda o OK do Tadeu (encarregado, D56)** — nada é feito no 8443 antes da confirmação do Bruno |
+| AD-2 | **B — campo "Retenção"** de "Cadastro do colaborador" e "Remuneração": "Resultado da checagem do eSocial (matrícula e tipo da diferença; sem CPF, valores nem XML): visível só para quem gerou a checagem; linhas apagadas após o prazo dos relatórios (180 dias), ficam só os totais." Pedido pelo admin.qa, aprovado pela diretoria.qa; depois, conferir que o registro continua "Registro completo" | **Conteúdo aprovado (Bruno, 30/10); aguarda o OK do Tadeu (D56)** — idem |
+| P-148 | **C — "quem vê" no catálogo do registro:** o texto fixo dos tratamentos (`lgpd-catalog.js`) não diz quem vê o resultado da checagem do eSocial (hoje: só quem gerou, com "eSocial × ver"). Incluir no texto do tratamento "Cadastro do colaborador" (ou um campo "quem vê" por tratamento)? Muda código; entrega própria | [EM ABERTO] — Tadeu (encarregado); **entrega depois de 04/11** |
