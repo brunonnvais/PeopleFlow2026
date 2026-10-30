@@ -558,9 +558,9 @@ prazo de 180 dias nunca foi confirmado no 8443 (segue provisório).
 
 | # | Registro ou pergunta | Situação |
 |---|---|---|
-| AD-1 | **A — confirmar o prazo:** em Registro LGPD › prazo dos relatórios da checagem do eSocial, o admin.qa pede **180 dias** e a diretoria.qa confirma | **Aprovado (Tadeu, encarregado, D56, 30/10), com a condição AD-3.** Pedido e aprovação no 8443 feitos pelo Bruno, pela tela |
-| AD-2 | **B — campo "Retenção"** de "Cadastro do colaborador" e "Remuneração": "Resultado da checagem do eSocial (matrícula e tipo da diferença; sem CPF, valores nem XML): visível só para quem gerou a checagem; linhas apagadas após o prazo dos relatórios (180 dias), ficam só os totais." Pedido pelo admin.qa, aprovado pela diretoria.qa; depois, conferir que o registro continua "Registro completo" | **Aprovado (Tadeu, D56, 30/10), com a condição AD-3** — idem |
-| AD-3 | **Condição do Tadeu (30/10):** avisar antes de os dados da checagem do eSocial completarem 180 dias, porque serão descartados. Proposta abaixo; muda código; entrega própria | **Decidido (Tadeu, 30/10): avisar antes do descarte.** Como avisar: [PROPOSTA], aguarda o Bruno; P-149a a P-149c com o Tadeu |
+| AD-1 | **A — confirmar o prazo:** em Registro LGPD › prazo dos relatórios da checagem do eSocial, o admin.qa pede **180 dias** e a diretoria.qa confirma | **Feito (30/10, 13:40):** aprovado pelo Tadeu (encarregado, D56) com a condição AD-3; pedido pelo admin.qa e aprovado pela diretoria.qa no 8443. Conferido: prazo de 180 dias confirmado, registro completo |
+| AD-2 | **B — campo "Retenção"** de "Cadastro do colaborador" e "Remuneração": "Resultado da checagem do eSocial (matrícula e tipo da diferença; sem CPF, valores nem XML): visível só para quem gerou a checagem; linhas apagadas após o prazo dos relatórios (180 dias), ficam só os totais." Pedido pelo admin.qa, aprovado pela diretoria.qa; depois, conferir que o registro continua "Registro completo" | **Feito (30/10, 13:40):** aprovado pelo Tadeu (D56) com a condição AD-3; pedido pelo admin.qa e aprovado pela diretoria.qa no 8443. Conferido: retenção gravada nos dois tratamentos, base legal mantida, registro completo |
+| AD-3 | **Condição do Tadeu (30/10):** avisar antes de os dados da checagem do eSocial completarem 180 dias, porque serão descartados. Proposta abaixo; muda código; entrega própria | **Decidido (Tadeu, 30/10): avisar antes do descarte. Proposta aprovada (Bruno, 30/10):** entrega depois de 04/11, com a P-148, separada da 1.1-SEC2. Nada é implementado antes das respostas P-149a a P-149c (Tadeu) |
 | P-148 | **C — "quem vê" no catálogo do registro:** o texto fixo dos tratamentos (`lgpd-catalog.js`) não diz quem vê o resultado da checagem do eSocial (hoje: só quem gerou, com "eSocial × ver"). Incluir no texto do tratamento "Cadastro do colaborador" (ou um campo "quem vê" por tratamento)? Muda código; entrega própria | [EM ABERTO] — Tadeu (encarregado); **entrega depois de 04/11** |
 
 ### AD-3. Aviso antes do descarte do resultado da checagem do eSocial
@@ -569,7 +569,7 @@ prazo de 180 dias nunca foi confirmado no 8443 (segue provisório).
 avisar ninguém; ficam só os totais. No 8443 ainda não há nenhuma checagem gravada (30/10). A primeira com dado real será a da
 Meire, em 04/11/2026: descarte em **03/05/2027**; o aviso de 30 dias cai em **03/04/2027**.
 
-**[PROPOSTA] — aguarda o Bruno:**
+**Proposta aprovada pelo Bruno (30/10); nada é implementado antes das respostas P-149a a P-149c:**
 - **Quem recebe:** quem gerou a checagem (é o único que vê o resultado), na tela e por e-mail. Na tela Registro LGPD (quem tem
   "LGPD × ver"), só a contagem: "N checagens serão descartadas nos próximos 30 dias", sem matrícula nem nome.
 - **Quantos dias antes:** 30 dias (primeiro aviso) e 7 dias (lembrete). Fixos no código: a especificação não pede que sejam
@@ -587,6 +587,8 @@ Meire, em 04/11/2026: descarte em **03/05/2027**; o aviso de 30 dias cai em **03
 - **Entrega:** separada da 1.1-SEC2, depois de 04/11, junto com a P-148 (mesmo assunto, mesmo registro). Prazo limite: no ar no
   8443 antes de 03/04/2027. A 1.1-SEC2 é só atualização de biblioteca, com prazo fixo (05/11), QA curto e subida no mesmo dia.
   Juntar código novo (limpeza, e-mail, tela) aumentaria a revisão e o QA desse dia e arriscaria o prazo da E-SEC-1.
+- **Dependência (Bruno, 30/10):** o e-mail de aviso depende da conta de e-mail do sistema (Microsoft 365). Até ela ficar
+  pronta, o aviso na tela e no "Aguardando" basta: o e-mail não bloqueia a entrega nem o descarte.
 
 | # | Pergunta | Situação |
 |---|---|---|
