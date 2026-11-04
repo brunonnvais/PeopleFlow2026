@@ -29,9 +29,20 @@ pelos gestores e pela Diretoria (09/11).
 | Transferência entre matriz e filial (P-140) e competência dos S-1200 (P-147) | Aguardam a resposta da Meire | Meire |
 | Comparação de salário na checagem do eSocial e os 3 fluxos de salário | Ficaram para depois do aceite (decisão de 19/10) | Bruno |
 | Aviso antes do descarte e "quem vê" no registro LGPD (AD-3, P-148, AD-4) | Aguardam as respostas P-149a–c | Tadeu |
-| E-mail do sistema (Microsoft 365) | A homologação usa uma caixa de teste | TI |
 | Apontamentos dos testes de 04, 06 e 09/11 | Os que não forem corrigidos em 10 e 11/11 viram reteste depois do aceite (T-04) | Bruno |
-| Carga dos centros de custo do Vértice | A confirmar em 10/11 (depende da credencial) | Alessandra / Bruno |
+
+**Dependências externas atrasadas (como estão no ClickUp em 04/11):**
+
+| Dependência | Responsável | Data | Situação |
+|---|---|---|---|
+| API dos centros de custo do Vértice: endpoint testado e cadastro completo (credencial) | Alessandra | 04/11 | testando |
+| Regra de VA, refeição e VT (D5) | Ivonilda e Meire | 30/10 | em atraso |
+| Valores iniciais dos cadastros do RH: feriados, tipos de efeito (Jurídico valida) e faixas salariais | RH e DP (Ivonilda) | 30/10 | em andamento |
+| Serviço de e-mail do TI (link, senha provisória e "esqueci a senha") | TI | 30/10 | em atraso |
+| VPS (servidor definitivo) | Compras | a confirmar | não encontrada no ClickUp |
+| Definições do Tadeu: membros do grupo que vê salário e aprovador do Gestor de área | Tadeu | 30/10 | a fazer |
+| Definição do Tadeu: data do treinamento dos pilotos (exigida para "100% entregue") | Tadeu | 04/11 | a fazer |
+| Gestor por centro de custo da área piloto (D48) | Ivonilda | 04/11 | em andamento |
 
 **Aceite:** declaro que a Onda 1 foi entregue conforme o escopo acima e que os itens que ficaram para depois estão
 registrados, com motivo e dono.
