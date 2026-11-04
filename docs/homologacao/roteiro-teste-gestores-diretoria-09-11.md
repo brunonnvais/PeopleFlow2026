@@ -16,6 +16,7 @@ escrito. Diferente dos testes do DP e do RH, aqui há **aprovações de verdade*
 | **Endereço do sistema** | https://ntang-07000078.serbom.com.br:8443 — abra no Google Chrome ou no Microsoft Edge, num computador da empresa **ligado à rede por cabo**. Fora da rede da empresa (e no celular) o endereço não abre |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
 | **Menu** | Se não achar uma tela, use o campo Pesquisar no menu |
+| **Aviso do navegador** | Na primeira vez aparece o aviso 'Sua conexão não é particular'. Só neste endereço, clique em Avançado e depois em Continuar para ntang-07000078.serbom.com.br. Em qualquer outro site, não faça isso. |
 | **Seu acesso** | O **Bruno** encaminha para você, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente** |
 | **Dados do teste** | **Os dados são reais**: empresas, funções, os 494 colaboradores da folha e os **centros de custo do Vértice** |
 | **Quem participa** | **Gestor da área piloto** (a definir pela Ivonilda), **Antonio Augusto** (Diretoria), **Antonio Tadeu** (gestor de área e administrador do sistema) e **Ivonilda** (RH, seções 2, 3 e 5). O **Bruno** acompanha e faz o papel de "outra pessoa do RH" quando precisar |
