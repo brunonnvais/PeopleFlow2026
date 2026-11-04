@@ -60,15 +60,17 @@ escrito. Diferente dos testes do DP e do RH, aqui há **aprovações de verdade*
 
 ## 5. Primeira aprovação real, de ponta a ponta (Ivonilda pede; Douglas aprova)
 
-Uma alteração **verdadeira**, combinada antes com a Ivonilda e o Douglas, num colaborador do 0215 (ex.: uma função ou um
-nível que está errado na folha). Se não houver nenhuma correção real a fazer, este passo é feito como nos testes
-anteriores: pedido e **reprovado**.
+Uma alteração **verdadeira** num colaborador do 0215: um dado que **já está certo no Alterdata e errado no PeopleFlow**
+(turno ou função). A Ivonilda traz o caso no teste de 06/11, conferido com a Meire.
+
+**Colaborador e campo:** definido em 06/11 — matrícula: \_\_\_\_\_\_ · campo: ☐ turno ☐ função · de: \_\_\_\_\_\_ para: \_\_\_\_\_\_
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 5.1 [C3] | Ivonilda: abra o colaborador combinado, clique em **Editar**, troque **só a função (ou o nível)** combinada e salve | Mensagem de que foi para aprovação. O dado ainda não mudou | ☐ Sim ☐ Não |
-| 5.2 | Douglas: abra **Aprovações** › **Para eu decidir** | O pedido, com o que muda (de → para), quem pediu e o prazo | ☐ Sim ☐ Não |
-| 5.3 [C4] | Douglas: **aprove** (ou reprove, se não reconhecer a correção) | O pedido sai da lista dele | ☐ Sim ☐ Não |
+| 5.0 [C7] | Antes de pedir: confira que o caso é o combinado em 06/11 e que o Alterdata mostra o valor novo | O valor do Alterdata é o "para" acima. Se não for, **pare**: o passo vira pedido e reprovação | ☐ Sim ☐ Não |
+| 5.1 [C3] | Ivonilda: abra o colaborador combinado, clique em **Editar**, troque **só o campo combinado** e salve | Mensagem de que foi para aprovação. O dado ainda não mudou | ☐ Sim ☐ Não |
+| 5.2 | Quem decide abre **Aprovações** › **Para eu decidir**: se o campo é a **função**, o **Douglas** (gestor do 0215); se é o **turno**, o **DP** | O pedido, com o que muda (de → para), quem pediu e o prazo | ☐ Sim ☐ Não |
+| 5.3 [C4] | Quem decide **aprova** (ou reprova, se não reconhecer a correção) | O pedido sai da lista | ☐ Sim ☐ Não |
 | 5.4 | Ivonilda: abra **Aprovações** › **Minhas solicitações** e depois o colaborador | O pedido aprovado e o dado novo no cadastro; no **Histórico de alterações**, quem pediu, quem aprovou e quando | ☐ Sim ☐ Não |
 
 ## 6. Aprovação pela Diretoria (Tadeu pede; Antonio Augusto aprova)
@@ -82,8 +84,8 @@ anteriores: pedido e **reprovado**.
 ## 7. Onde anotar o que der errado
 
 Anote aqui cada passo que não deu certo, ou qualquer coisa estranha, mesmo que pareça pequena. Mande este documento
-preenchido para o Bruno pelo e-mail da empresa **até 11/11**, para entrar no aceite de 12/11. **Não coloque CPF nem salário
-nas anotações**: use a matrícula.
+preenchido para o Bruno pelo e-mail da empresa **até 10/11, às 12h** (a correção e o reteste são em 10 e 11/11). **Não
+coloque CPF nem salário nas anotações**: use a matrícula.
 
 | Passo (ex.: 5.3) | O que você fez | O que aconteceu | O que esperava | Tem print? |
 |---|---|---|---|---|
@@ -96,8 +98,11 @@ nas anotações**: use a matrícula.
 ---
 
 *Para a equipe (não vai para os participantes): cópia de segurança (`copia-agora`) antes e depois do teste. Pré-requisitos:
-carga do Vértice no 8443 (plano do item 6); usuários do Douglas (GESTOR) e do Antonio Augusto (DIRETORIA) criados e com o
-acesso reenviado no dia; a correção real da seção 5 combinada antes com a Ivonilda e o Douglas (sem ela, pedido e
-reprovação). Pontos de cuidado: [C1] só o 0215; [C2] aprovação real do gestor do 0215 pelo Bruno (rh.qa); [C3] um campo, a
-correção combinada; [C4] aprovação real só se o Douglas reconhecer a correção; [C5] só o item do Vértice, e só depois da carga;
-[C6] aprovação real da Diretoria. O que for apontado vira reteste depois do aceite (T-04).*
+carga do Vértice no 8443 (plano do item 6); usuários criados pelo Bruno pela tela, com aprovação, até 06/11 — Antonio
+Augusto (averucci@serbom.com.br, DIRETORIA) e Douglas Midena (e-mail a confirmar, GESTOR) — com o acesso reenviado no dia;
+o Tadeu de volta a ADMIN + GESTOR_AREA antes de 09/11 (pela tela, com aprovação; a Diretoria do teste é o Antonio
+Augusto); a correção real da seção 5 trazida pela Ivonilda em 06/11, conferida com a Meire. Pontos de cuidado: [C1] só o
+0215; [C2] aprovação real do gestor do 0215 pelo Bruno (rh.qa); [C3] um campo, a correção combinada; [C4] aprovação real só
+se quem decide reconhecer a correção (função → Douglas; turno → DP); [C5] só o item do Vértice, e só depois da carga; [C6]
+aprovação real da Diretoria; [C7] só dado que já está certo no Alterdata e errado no PeopleFlow (turno ou função), definido
+em 06/11 e conferido com a Meire. O que for apontado vira reteste depois do aceite (T-04).*
