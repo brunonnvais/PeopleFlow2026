@@ -18,7 +18,7 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 | **Dados do teste** | **Os dados são reais**: as empresas do grupo, a tabela de funções e os **494 colaboradores da folha** (com o CPF do seu relatório de ativos). Por isso, o que aparece no sistema deve bater com o Alterdata. O que ainda falta aparece num aviso **"Aguardando"** no alto da tela, dizendo o que falta, de quem e de onde |
 | **Cuidado com os dados** | Como os dados são reais, **não altere nem desligue ninguém de verdade** neste teste: as alterações deste roteiro são pedidas e depois **reprovadas** (o dado não muda). Não mande prints nem arquivos com CPF ou salário por chat ou WhatsApp — só pelo e-mail da empresa, para o Bruno |
 | **Arquivos do eSocial** | Os **2 .zip de agosto/2026** que você baixou do portal do eSocial, exatamente como vieram (sem abrir, sem renomear, sem juntar). Eles ficam só no seu computador da empresa: não mande por e-mail nem por chat |
-| **Quem mais participa** | A **Ivonilda (RH)** pede as alterações do RH; **você aprova ou reprova** o que é do DP. Combine com ela um horário em que as duas possam estar no sistema |
+| **Quem mais participa** | O Bruno faz o papel do RH (pede as alterações); você aprova ou reprova o que é do DP. Combine um horário com ele. |
 | **Tempo previsto** | Cerca de 1h45 |
 
 ### O acesso e o e-mail do PeopleFlow
@@ -70,23 +70,23 @@ de ativos, conferidos por amostra e aprovados. Os **PJ e Terceiros** ainda não 
 | 4.3 | Em uma dessas pessoas, desça até **Histórico de alterações** | Aparece **"Carga inicial"**, com o nome do arquivo e quem conferiu e aprovou | ☐ Sim ☐ Não |
 | 4.4 | Clique em **Filtros** e filtre por **Empresa** (ex.: 00005) | A lista mostra só os colaboradores daquela empresa. **Limpar filtros** volta à lista completa | ☐ Sim ☐ Não |
 | 4.5 | *(Opcional)* Clique em **CSV** | Baixa um arquivo com o que está na tela. **O arquivo tem dados reais: guarde só no seu computador da empresa e apague depois de conferir** | ☐ Sim ☐ Não |
-| 4.6 | Peça à Ivonilda para abrir **Aprovações** › **Pendências** | Os colaboradores aparecem **sem centro de custo**: os centros de custo do Vértice ainda não chegaram (lista "Aguardando"). É esperado | ☐ Sim ☐ Não |
+| 4.6 | Peça ao Bruno para abrir **Aprovações** › **Pendências** | Os colaboradores aparecem **sem centro de custo**: os centros de custo do Vértice ainda não chegaram (lista "Aguardando"). É esperado | ☐ Sim ☐ Não |
 
 **Cargos e salários:** a tabela de funções que você mandou já está carregada (142 cargos). As funções sem nível estão na
 lista "Aguardando" (de quem: Ivonilda). Você não precisa fazer nada nessa parte.
 
 ## 5. Pedido de alteração e aprovação (sem mudar dado real)
 
-O **RH pede** as alterações; **você aprova ou reprova** o que é do DP. Neste teste, **todo pedido é reprovado**: assim o
+O RH (neste teste, o Bruno) pede as alterações; **você aprova ou reprova** o que é do DP. Neste teste, **todo pedido é reprovado**: assim o
 fluxo é testado e o dado real não muda.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 5.1 | Peça à Ivonilda para abrir um colaborador, clicar em **Editar**, trocar o **turno** e salvar | Para ela: mensagem de que a alteração foi para aprovação. **Os dados só mudam depois de aprovados** | ☐ Sim ☐ Não |
+| 5.1 | Peça ao Bruno para abrir um colaborador, clicar em **Editar**, trocar o **turno** e salvar | Para ele: mensagem de que a alteração foi para aprovação. **Os dados só mudam depois de aprovados** | ☐ Sim ☐ Não |
 | 5.2 | Você abre **Aprovações** › **Para eu decidir** e abre o pedido | O que muda (de → para) e quem pediu | ☐ Sim ☐ Não |
 | 5.3 | Clique em **Reprovar** e escreva o motivo (ex.: "teste do fluxo — dado real não muda") | O pedido fica reprovado | ☐ Sim ☐ Não |
 | 5.4 | Abra o colaborador de novo | O turno **continua o mesmo** de antes | ☐ Sim ☐ Não |
-| 5.5 | Peça à Ivonilda para abrir **Aprovações** › **Minhas solicitações** | Ela vê o pedido reprovado, com o motivo que você escreveu | ☐ Sim ☐ Não |
+| 5.5 | Peça ao Bruno para abrir **Aprovações** › **Minhas solicitações** | Ele vê o pedido reprovado, com o motivo que você escreveu | ☐ Sim ☐ Não |
 | 5.6 | Abra **Visualizar** num colaborador | Não aparecem os botões **Editar** nem **Novo colaborador** para você (quem cadastra e altera é o RH). Aparece **Desligar** — **não clique** neste teste | ☐ Sim ☐ Não |
 
 ## 6. Checagem do eSocial com os 2 .zip de agosto (dados reais)
@@ -113,7 +113,7 @@ só aparece para quem fez a checagem.
 ## 8. Onde anotar o que der errado
 
 Anote aqui cada passo que não deu certo, ou qualquer coisa estranha, mesmo que pareça pequena. Mande este documento
-preenchido para o Bruno pelo e-mail da empresa **até 07/11** (três dias úteis depois do teste). **Não coloque CPF nem
+preenchido para o Bruno pelo e-mail da empresa **até 09/11** (segunda-feira). **Não coloque CPF nem
 salário nas anotações**: use a matrícula.
 
 | Passo (ex.: 6.4) | O que você fez | O que aconteceu | O que esperava | Tem print? |
