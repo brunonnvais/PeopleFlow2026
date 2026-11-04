@@ -3,6 +3,7 @@
 // voltar/avançar/refresh, "não encontrado" útil, celular sem rolagem horizontal, alvos de toque, sem erro de console.
 import { test, expect } from '@playwright/test';
 import { resolveRoute } from '../../src/web/js/routes.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const consoleErrors = new WeakMap();
 
@@ -188,7 +189,7 @@ test.describe('com sessão', () => {
       await route.continue();
     });
     await page.goto('/');
-    await page.getByRole('link', { name: 'Situação do projeto' }).click();
+    await openFromMenu(page, 'Situação do projeto'); // o menu já existe antes da sessão (lição B10)
     await expect(page).toHaveURL(/\/sobre$/);
     await expect(page.locator('h1')).toHaveText('Situação do projeto');
     await page.waitForTimeout(300);
@@ -197,7 +198,7 @@ test.describe('com sessão', () => {
 
   test('navegação por um clique, URL como estado, voltar/avançar e refresh', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: 'Situação do projeto' }).click();
+    await openFromMenu(page, 'Situação do projeto');
     await expect(page).toHaveURL(/\/sobre$/);
     await expect(page).toHaveTitle('Situação do projeto · PeopleFlow');
     await expect(page.locator('.pf-nav a[aria-current="page"]')).toHaveText('Situação do projeto');
@@ -243,12 +244,13 @@ test.describe('com sessão', () => {
       await expect(page.getByRole('link', { name: 'Situação do projeto' })).toBeHidden();
       await menu.tap();
       await expect(page.getByRole('button', { name: 'Fechar menu' })).toHaveAttribute('aria-expanded', 'true');
+      await page.getByRole('button', { name: 'Sistema' }).tap(); // abre o grupo: os itens dele também são alvo de toque
       const small = await page.$$eval(
-        '.pf-nav a, .pf-brand, .pf-menu-button',
+        '.pf-nav a, .pf-nav button, .pf-menu-search-input, .pf-brand, .pf-menu-button',
         (targets) =>
           targets.filter((target) => {
-            // Itens de menu ocultos por permissão (hidden) não aparecem: não são alvo de toque.
-            if (target.hidden) return false;
+            // Itens dentro de um grupo fechado (hidden) não aparecem: não são alvo de toque.
+            if (target.closest('[hidden]')) return false;
             const box = target.getBoundingClientRect();
             return box.height < 44 || box.width < 44;
           }).length,
@@ -279,7 +281,7 @@ test.describe('com sessão', () => {
       await sessionRead;
       await expect(page.locator('.pf-user-name')).toBeVisible(); // a primeira tela já foi desenhada
       await expect(page.getByRole('button', { name: 'Fechar menu' })).toHaveAttribute('aria-expanded', 'true');
-      await page.getByRole('link', { name: 'Situação do projeto' }).tap();
+      await openFromMenu(page, 'Situação do projeto', { tap: true });
       await expect(page).toHaveURL(/\/sobre$/);
       await expect(page.getByRole('button', { name: 'Abrir menu' })).toHaveAttribute('aria-expanded', 'false'); // navegar fecha
     });

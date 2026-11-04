@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const TEAM_COST_CENTER = '02.01.02.04'; // ativo no simulador; nenhum outro teste o usa como centro de custo com gestor
 const OTHER_COST_CENTER = '01.02.02.04'; // sem gestor
@@ -105,9 +106,9 @@ test('2. o Gestor vê só a sua equipe: lista com o colaborador do seu centro de
   page,
 }) => {
   await signIn(page, 'e2e.gestor');
-  await page.getByRole('link', { name: 'Colaboradores', exact: true }).click();
-  await page.getByRole('searchbox').fill(`E2E-A1-${run}`);
-  await page.getByRole('searchbox').press('Enter');
+  await openFromMenu(page, 'Colaboradores', { exact: true });
+  await page.locator('#conteudo').getByRole('searchbox').fill(`E2E-A1-${run}`);
+  await page.locator('#conteudo').getByRole('searchbox').press('Enter');
   const rows = page.locator('.pf-grid-table tbody tr');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(created.inTeam);

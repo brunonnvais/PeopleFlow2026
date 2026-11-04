@@ -4,6 +4,7 @@
 // DP só vê; o gestor não vê; celular. A aprovação de gestão chegando ao gestor está no b1 (sobre a cópia). Sem retry.
 import { test, expect } from '@playwright/test';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const COST_CENTER = '01.02.01.01'; // ativo no simulador; nenhum outro teste mexe nele
 const errors = new WeakMap();
@@ -78,10 +79,10 @@ test('1. lista: centros de custo ativos da cópia, com "sem gestor"; abrir a lin
 
   await page.setViewportSize({ width: 1366, height: 900 });
   await signIn(page, 'e2e.rh');
-  await page.getByRole('navigation').getByRole('link', { name: 'Gestores de centro de custo' }).click();
+  await openFromMenu(page, 'Gestores de centro de custo');
   await expect(page).toHaveTitle('Gestores de centro de custo · PeopleFlow');
-  await page.getByRole('searchbox').fill(COST_CENTER);
-  await page.getByRole('searchbox').press('Enter');
+  await page.locator('#conteudo').getByRole('searchbox').fill(COST_CENTER);
+  await page.locator('#conteudo').getByRole('searchbox').press('Enter');
   const row = page.locator('.pf-grid-table tbody tr', { hasText: COST_CENTER });
   await expect(row).toContainText('sem gestor');
   await expect(row).toContainText('Sem gestor');
@@ -164,7 +165,7 @@ test('4. retirar pede confirmação (Cancelar não envia); confirmado e aprovado
 
 test('5. DP vê a lista e a tela (com o histórico), sem definir nem retirar; o gestor não vê', async ({ page, browser }, testInfo) => {
   await signIn(page, 'e2e.dp');
-  await page.getByRole('navigation').getByRole('link', { name: 'Gestores de centro de custo' }).click();
+  await openFromMenu(page, 'Gestores de centro de custo');
   await expect(page.locator('.pf-grid-table tbody tr', { hasText: COST_CENTER })).toBeVisible();
   await page.goto(`/gestores-centro-custo/${COST_CENTER}`);
   await expect(details(page)).toContainText(COST_CENTER);

@@ -5,6 +5,7 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const SENT = 'Enviado para aprovação. A mudança só vale depois de aprovada (acompanhe em "Aprovações").';
 let rh;
@@ -86,7 +87,7 @@ test.describe('ADMIN administra grupos', () => {
 
   test('menu, lista e novo grupo: todos os erros de uma vez; depois o grupo criado com a matriz vazia e o histórico', async ({ page }) => {
     expected.get(page).push('status of 400');
-    await page.getByRole('link', { name: 'Grupos de usuários' }).click();
+    await openFromMenu(page, 'Grupos de usuários');
     await expect(page).toHaveTitle('Grupos de usuários · PeopleFlow');
     await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(8); // 6 oficiais (b6: sem COLABORADOR) + o de teste de salário (F8-g) + o RH sem salário (1.1-S1)
     await page.getByRole('link', { name: 'Novo grupo' }).click();
@@ -168,14 +169,14 @@ test.describe('ADMIN administra grupos', () => {
 
   test('o menu acompanha a matriz do próprio grupo assim que a mudança é aprovada', async ({ page }) => {
     const original = await profileByCode(page, 'ADMIN');
-    const menuItem = page.getByRole('link', { name: 'Colaboradores', exact: true });
+    const menuItem = page.locator('#pf-sidebar a[href="/colaboradores"]'); // desenhado = permitido (o grupo pode estar fechado)
     try {
       await page.goto(`/grupos/${original.id}`);
-      await expect(menuItem).toBeVisible();
+      await expect(menuItem).toHaveCount(1);
       await page.getByLabel('Cadastro de colaboradores — ver').uncheck();
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
       await expect(page.locator('.pf-flash')).toHaveText(SENT);
-      await expect(menuItem).toBeVisible(); // ainda não aprovado
+      await expect(menuItem).toHaveCount(1); // ainda não aprovado
       await rh.approveAll();
       await page.reload();
       await expect(menuItem).toHaveCount(0);
@@ -184,7 +185,7 @@ test.describe('ADMIN administra grupos', () => {
       await expect(page.locator('.pf-flash')).toHaveText(SENT);
       await rh.approveAll();
       await page.reload();
-      await expect(menuItem).toBeVisible();
+      await expect(menuItem).toHaveCount(1);
     } finally {
       await restore(page, 'ADMIN', original);
     }

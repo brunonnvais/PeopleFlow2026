@@ -3,6 +3,7 @@
 // 13, 18, 23, 28). UM clique = UM clique; sem retry. Critérios: docs/planos/f38-grid-padrao.md (F38-AC-xx).
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
+import { openFromMenu } from './e2e-menu.js';
 
 const errors = new WeakMap();
 const expected = new WeakMap(); // trechos de erro de console esperados em cada teste (ex.: 503 simulado)
@@ -45,7 +46,7 @@ test.describe('lista de colaboradores (DP)', () => {
   });
 
   test('item de menu, título, 25 por página, resumo e paginação', async ({ page }) => {
-    await page.getByRole('link', { name: 'Colaboradores', exact: true }).click();
+    await openFromMenu(page, 'Colaboradores', { exact: true });
     await expect(page).toHaveURL(/\/colaboradores$/);
     await expect(page).toHaveTitle('Colaboradores · PeopleFlow');
     await expect(rows(page)).toHaveCount(25);
@@ -179,7 +180,7 @@ test.describe('lista de colaboradores (DP)', () => {
 test.describe('permissões da lista (P-51, T-13, Q-T2)', () => {
   test('RH vê a lista e também exporta (T-13, Tadeu 19/10: RH e DP exportam)', async ({ page }) => {
     await signIn(page, 'e2e.rh');
-    await page.getByRole('link', { name: 'Colaboradores', exact: true }).click();
+    await openFromMenu(page, 'Colaboradores', { exact: true });
     await expect(rows(page)).toHaveCount(25);
     await expect(page.getByRole('button', { name: 'CSV' })).toHaveCount(1);
   });
@@ -187,7 +188,7 @@ test.describe('permissões da lista (P-51, T-13, Q-T2)', () => {
   test('GESTOR sem equipe (Q-T2): vê o item de menu e a lista vazia da sua equipe, que diz isso; sem CSV (403)', async ({ page }) => {
     expected.get(page).push('status of 403');
     await signIn(page, 'e2e.gestor');
-    await page.getByRole('link', { name: 'Colaboradores', exact: true }).click();
+    await openFromMenu(page, 'Colaboradores', { exact: true });
     await expect(page.getByText('Nenhum colaborador nos centros de custo de que você é gestor.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'CSV' })).toHaveCount(0);
     const status = await page.evaluate(async () => (await fetch('/api/colaboradores/exportar.csv')).status);

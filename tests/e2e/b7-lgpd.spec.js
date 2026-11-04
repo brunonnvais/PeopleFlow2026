@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import { importSamples } from '../../scripts/lib/import-samples.js';
 import { openSession } from './e2e-approvals.js';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const errors = new WeakMap();
 const expected = new WeakMap();
@@ -44,7 +45,7 @@ test('1. registro: encarregado e IA da carga; incompleto; o ADMIN registra a bas
   browser,
 }, testInfo) => {
   await signIn(page, 'e2e.admin');
-  await page.getByRole('navigation').getByRole('link', { name: 'LGPD' }).click();
+  await openFromMenu(page, 'LGPD');
   await expect(page.locator('.pf-details').first()).toContainText('Encarregado (D56)Antonio Tadeu');
   await expect(page.locator('.pf-details').first()).toContainText('Claude (IA da Anthropic); uso aprovado por Antonio Tadeu');
   await expect(page.getByText('Registro incompleto: dados reais ainda não podem entrar.')).toBeVisible();

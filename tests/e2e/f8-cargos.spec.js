@@ -4,6 +4,7 @@
 // pede confirmação; o DP só vê; o gestor não vê; celular. Dados FICTÍCIOS (nomes com "e2e" e o horário). Sem retry.
 import { test, expect } from '@playwright/test';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const run = Date.now().toString(36);
 const JOB = `Analista e2e ${run}`;
@@ -59,7 +60,7 @@ test('1. o RH (sem "Salário × ver") cadastra o cargo sem salário e não vê a
 }, testInfo) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await signIn(page, 'e2e.rh4'); // 1.1-S1: RH sem "Salário × ver" (o seed dá ao RH, Q-T4)
-  await page.getByRole('navigation').getByRole('link', { name: 'Cargos e salários' }).click();
+  await openFromMenu(page, 'Cargos e salários');
   await expect(page).toHaveTitle('Cargos e salários · PeopleFlow');
   await page.getByRole('link', { name: 'Novo cargo' }).click();
   await expect(page.getByLabel(/Salário praticado/)).toHaveCount(0);

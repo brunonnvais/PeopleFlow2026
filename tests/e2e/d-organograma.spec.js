@@ -4,6 +4,7 @@
 // vê sem abrir; o RH troca o corte e outro RH aprova; celular. Sem retry.
 import { test, expect } from '@playwright/test';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const errors = new WeakMap();
 const expected = new WeakMap();
@@ -38,7 +39,7 @@ const boxNamed = (page, name) => tree(page).locator('.pf-org-box', { hasText: na
 test('1. aberta até o corte (até coordenador): nome e numeração; legenda por nível; abaixo do corte, fechado', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await signIn(page, 'e2e.rh');
-  await page.getByRole('navigation').getByRole('link', { name: 'Organograma' }).click();
+  await openFromMenu(page, 'Organograma');
   await expect(page).toHaveTitle('Organograma · PeopleFlow');
   await expect(page.getByText('Estrutura de demonstração:')).toBeVisible();
   await expect(page.getByText('Até o nível 4, a caixa mostra o nome.')).toBeVisible();
@@ -93,7 +94,7 @@ test('3. "Expandir tudo" abre até o fim (quem tem subordinados abaixo do corte)
 
 test('4. o gestor vê a árvore (nomes até o corte), mas nenhuma caixa abre o cadastro; sem o nível de corte', async ({ page }) => {
   await signIn(page, 'e2e.gestor');
-  await page.getByRole('navigation').getByRole('link', { name: 'Organograma' }).click();
+  await openFromMenu(page, 'Organograma');
   await expect(boxNamed(page, 'Pessoa Fictícia 001')).toBeVisible();
   await page.getByRole('button', { name: 'Expandir tudo' }).click();
   await expect(tree(page).locator('a.pf-org-box, button.pf-org-box')).toHaveCount(0);

@@ -64,8 +64,8 @@ test('1. o ADMIN reenvia o e-mail de acesso pela tela: senha provisória nova na
   const mails = () => page.evaluate(async () => (await (await fetch('/api/dev/caixa-de-saida')).json()).itens);
   const first = provisionalOf(await mails(), 'acesso');
   await page.goto('/usuarios');
-  await page.getByRole('searchbox').first().fill(email);
-  await page.getByRole('searchbox').first().press('Enter');
+  await page.locator('#conteudo').getByRole('searchbox').first().fill(email);
+  await page.locator('#conteudo').getByRole('searchbox').first().press('Enter');
   await page.getByRole('link', { name: new RegExp(`^Visualizar ${email.replace(/[.]/g, '\\.')}`) }).click();
   await expect(page.locator('.pf-details')).toContainText('Provisória (1º acesso pendente)');
 
@@ -110,8 +110,8 @@ test('1. o ADMIN reenvia o e-mail de acesso pela tela: senha provisória nova na
 test('2. sem o botão para usuário com senha própria (quem não é ADMIN nem vê a ação: teste HTTP A8-TC-001)', async ({ page }) => {
   await signIn(page, 'e2e.admin');
   await page.goto('/usuarios');
-  await page.getByRole('searchbox').first().fill('e2e.dp');
-  await page.getByRole('searchbox').first().press('Enter');
+  await page.locator('#conteudo').getByRole('searchbox').first().fill('e2e.dp');
+  await page.locator('#conteudo').getByRole('searchbox').first().press('Enter');
   await page
     .getByRole('link', { name: /^Visualizar e2e\.dp/ })
     .first()

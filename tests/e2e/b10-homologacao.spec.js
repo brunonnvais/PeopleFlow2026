@@ -2,6 +2,7 @@
 // /api/ambiente da homologação é simulada no navegador para conferir a TELA: a faixa aparece no login e em todas as telas,
 // com a versão, não fecha e não cobre o cabeçalho nem o menu. Fora da homologação, não aparece. Sem retry.
 import { test, expect } from '@playwright/test';
+import { openFromMenu } from './e2e-menu.js';
 
 const HOMOLOG = { ambiente: 'homologacao', faixa: 'HOMOLOGAÇÃO', versao: 'checkpoint/m0-b10-homologacao-approved' };
 
@@ -51,7 +52,7 @@ test('2. fora da homologação (este ambiente de teste) a faixa não aparece', a
 const NO_MAIL = { error: 'Envio de e-mail ainda não configurado neste ambiente (D53).', pergunta: null };
 
 async function fillNewUser(page) {
-  await page.getByRole('navigation').getByRole('link', { name: 'Usuários', exact: true }).click();
+  await openFromMenu(page, 'Usuários', { exact: true });
   await page.getByRole('link', { name: 'Novo usuário' }).click();
   await page.getByLabel('E-mail corporativo').fill('e2e.b10.sem-email@empresa.example');
   await page.getByLabel('Departamento Pessoal (DP)').check();
@@ -67,7 +68,7 @@ test('3. criar usuário com 503 (sem e-mail): mostra a mensagem, fica na tela e 
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
   await expect(page.getByText(NO_MAIL.error)).toBeVisible();
   await expect(page).toHaveURL(/\/usuarios\/novo$/);
-  await page.getByRole('navigation').getByRole('link', { name: 'Usuários', exact: true }).click();
+  await openFromMenu(page, 'Usuários', { exact: true });
   await expect(page).toHaveURL(/\/usuarios$/);
   await expect(page.locator('.pf-login-card')).toHaveCount(0);
 });

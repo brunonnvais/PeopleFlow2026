@@ -103,7 +103,7 @@ test('celular (360 px): o gestor pede, o RH aprova; o desligamento passa ao proc
 
     // a tela "Procurações": o item de menu aparece para o gestor; nova procuração para a Diretoria, só hoje
     // no celular o menu lateral fica fechado: confere que o item não está escondido pela permissão
-    await expect(page.locator('#pf-sidebar a[href="/procuracoes"]')).not.toHaveAttribute('hidden', /.*/);
+    await expect(page.locator('#pf-sidebar a[href="/procuracoes"]')).toHaveCount(1); // desenhado = permitido
     await page.goto('/procuracoes');
     await page.getByRole('link', { name: 'Nova procuração' }).click();
     await expect(page.getByLabel('Gestor')).toHaveValue(/.+/); // o próprio gestor já vem escolhido

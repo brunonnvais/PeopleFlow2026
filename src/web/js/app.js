@@ -27,6 +27,7 @@ import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
 import { awaitingNotice, awaitingTable } from './components/awaiting-notice.js';
 import { themeToggle } from './components/theme-toggle.js';
+import { createSideMenu } from './components/side-menu.js';
 import { approvalMatrixDetailPage, approvalMatrixNewPage, approvalMatrixPage } from './pages/approval-matrix.js';
 import {
   hrMappingSpreadsheetPage,
@@ -128,20 +129,42 @@ document
   .querySelector('.pf-sidebar-theme')
   .append(el('span', { class: 'pf-muted', 'aria-hidden': 'true' }, ['Tema']), themeToggle('pf-theme-toggle--menu'));
 
-function renderUser() {
-  sidebarUser.textContent = currentUser ? currentUser.login : '';
-  // Itens de menu por permissão (F35, P-51): só para a interface; a API protege de verdade (403).
-  const permissions = new Set(currentUser?.permissions ?? []);
-  for (const link of document.querySelectorAll('.pf-nav a[data-permission]')) {
-    link.hidden = !link.dataset.permission.split('|').some((permission) => permissions.has(permission));
+// Menu agrupado (pedido do Tadeu, 04/11): pesquisa, grupos e telas conforme as permissões.
+const sideMenu = createSideMenu(document.querySelector('.pf-menu-area'));
+// Antes da sessão ser verificada, o menu já mostra as telas sem permissão (como o HTML fixo de antes): um clique feito
+// nesse intervalo vale (lição B10).
+sideMenu.update({ permissions: new Set(), locked: false, route: resolveRoute(window.location.pathname) });
+
+/** Contador de "Aprovações" = total de "Para eu decidir" (a API conta só o que esta pessoa decide). Erro: sem número. */
+let badgeRequest = 0;
+async function refreshApprovalsBadge() {
+  const ticket = ++badgeRequest;
+  if (!currentUser || currentUser.trocaDeSenha) {
+    sideMenu.setBadge('aprovacoes', 0);
+    return;
   }
 
-  // b5: troca de senha obrigatória (provisória ou 90 dias): o servidor recusa o resto (403); o menu some.
-  const locked = Boolean(currentUser?.trocaDeSenha);
-  for (const link of document.querySelectorAll('.pf-nav a')) {
-    if (locked) link.hidden = true;
-    else if (!link.dataset.permission) link.hidden = false;
+  try {
+    const response = await fetch('/api/aprovacoes/decidir?tamanho=5', {
+      credentials: 'same-origin',
+      headers: { accept: 'application/json' },
+    });
+    const body = response.ok ? await response.json() : null;
+    if (ticket === badgeRequest) sideMenu.setBadge('aprovacoes', Number.isInteger(body?.total) ? body.total : 0);
+  } catch {
+    // Sem resposta: o menu fica como está; a tela de Aprovações mostra a lista de verdade.
   }
+}
+
+function renderUser(route) {
+  sidebarUser.textContent = currentUser ? currentUser.login : '';
+  // Itens de menu por permissão (F35, P-51): só para a interface; a API protege de verdade (403).
+  // b5: troca de senha obrigatória (provisória ou 90 dias): o servidor recusa o resto (403); o menu some.
+  sideMenu.update({
+    permissions: new Set(currentUser?.permissions ?? []),
+    locked: Boolean(currentUser?.trocaDeSenha),
+    route,
+  });
 
   if (!currentUser) {
     userArea.replaceChildren();
@@ -229,34 +252,66 @@ function render() {
     else main.prepend(notice);
   }
   document.title = documentTitle(route);
-  renderUser();
-  for (const link of document.querySelectorAll('.pf-nav a')) {
-    // Telas internas de uma seção (ex.: detalhe do colaborador) marcam o item da seção.
-    if (link.getAttribute('href') === route.path || link.getAttribute('href') === route.section) {
-      link.setAttribute('aria-current', 'page');
-    } else {
-      link.removeAttribute('aria-current');
-    }
-  }
+  // Telas internas de uma seção (ex.: detalhe do colaborador) marcam o item da seção (menu.js).
+  renderUser(route);
+  void refreshApprovalsBadge(); // a cada tela: um pedido decidido some do número; sem sessão, zera (quem sai não deixa o seu)
 
   if (route.page === 'login') {
     document.getElementById('pf-login')?.focus();
   }
 }
 
-// Menu lateral (padrão da casa): no celular recolhe e abre pelo botão do Header; em telas largas fica sempre visível.
+// Menu lateral, botão ☰ do Header (pedido do Tadeu, 04/11):
+// - tela larga (≥ 1024 px): recolhe e mostra o menu; recolhido, a tela ocupa a largura toda. A escolha fica no navegador
+//   (localStorage "pf-menu"; aplicada antes da pintura por /js/tema.js). Sem armazenamento, o menu começa aberto;
+// - tela estreita (< 1024 px): começa fechado e abre por cima da tela (fundo escurecido); fecha ao escolher um item, com
+//   Esc ou tocando no fundo — o comportamento do celular, agora até 1024 px.
 const menuButton = document.querySelector('.pf-menu-button');
 const sidebar = document.getElementById('pf-sidebar');
-const backdrop = document.querySelector('.pf-backdrop'); // só aparece no celular (CSS)
+const backdrop = document.querySelector('.pf-backdrop'); // só no menu por cima (tela estreita)
+const narrow = window.matchMedia('(max-width: 63.9375rem)');
+const MENU_KEY = 'pf-menu';
+
+function storedCollapsed() {
+  try {
+    return window.localStorage.getItem(MENU_KEY) === 'recolhido';
+  } catch {
+    return false;
+  }
+}
+
+function rememberCollapsed(collapsed) {
+  try {
+    window.localStorage.setItem(MENU_KEY, collapsed ? 'recolhido' : 'aberto');
+  } catch {
+    // armazenamento bloqueado: a escolha vale só nesta página
+  }
+}
+
+const menuOpen = () => sidebar.dataset.open === 'true';
 
 function setMenuOpen(open) {
   sidebar.dataset.open = String(open);
-  backdrop.hidden = !open;
+  backdrop.hidden = !(open && narrow.matches);
+  if (!narrow.matches) {
+    if (open) delete document.documentElement.dataset.menu;
+    else document.documentElement.dataset.menu = 'recolhido';
+  }
+
   menuButton.setAttribute('aria-expanded', String(open));
   menuButton.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
 }
 
-menuButton.addEventListener('click', () => setMenuOpen(sidebar.dataset.open !== 'true'));
+/** Estado inicial de cada largura: estreita começa fechado; larga, como a pessoa deixou. */
+const applyMenuLayout = () => setMenuOpen(narrow.matches ? false : !storedCollapsed());
+applyMenuLayout();
+narrow.addEventListener('change', applyMenuLayout);
+
+menuButton.addEventListener('click', () => {
+  const open = !menuOpen();
+  setMenuOpen(open);
+  if (!narrow.matches) rememberCollapsed(!open);
+});
 
 // Tocar no fundo escurecido fecha o menu e devolve o foco ao botão (como o Esc). O pointerdown/mousedown no fundo não
 // pode levar o foco para o body (ação padrão do navegador), seja qual for a ordem dos eventos de toque do aparelho.
@@ -271,7 +326,7 @@ backdrop.addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && sidebar.dataset.open === 'true') {
+  if (event.key === 'Escape' && narrow.matches && menuOpen()) {
     setMenuOpen(false);
     menuButton.focus();
   }
@@ -279,8 +334,8 @@ document.addEventListener('keydown', (event) => {
 
 /**
  * focus: move o foco para o conteúdo (navegação dentro do app); na abertura da página o foco fica no início do documento.
- * closeMenu: navegar fecha o menu do celular; a primeira tela (start) não fecha — quem tocou em "Abrir menu" enquanto a
- * sessão era verificada não vê o menu fechar sozinho.
+ * closeMenu: navegar fecha o menu por cima (tela estreita); a primeira tela (start) não fecha — quem tocou em "Abrir menu"
+ * enquanto a sessão era verificada não vê o menu fechar sozinho. Na tela larga, navegar não mexe no menu.
  */
 function navigate(href, { replace = false, focus = true, closeMenu = true } = {}) {
   if (href !== window.location.pathname + window.location.search) {
@@ -291,7 +346,7 @@ function navigate(href, { replace = false, focus = true, closeMenu = true } = {}
     return; // start() desenha a tela do endereço atual quando a sessão for conhecida
   }
 
-  if (closeMenu) setMenuOpen(false);
+  if (closeMenu && narrow.matches) setMenuOpen(false);
   render();
   if (focus && document.body.dataset.layout === 'app') {
     main.focus();

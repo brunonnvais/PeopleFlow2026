@@ -3,6 +3,7 @@
 // o item é marcado como Resolvido no fim (o banco do E2E é compartilhado com os outros testes).
 import { test, expect } from '@playwright/test';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const errors = new WeakMap();
 const run = Date.now().toString(36);
@@ -53,7 +54,7 @@ test('1. o ADMIN cadastra o item pela tela; a Diretoria aprova; o aviso aparece 
   browser,
 }, testInfo) => {
   await signIn(page, 'e2e.admin');
-  await page.getByRole('navigation').getByRole('link', { name: 'Cadastros do RH' }).click();
+  await openFromMenu(page, 'Cadastros do RH');
   await page.getByRole('link', { name: 'Aguardando (o que falta no sistema)' }).click();
   await page.getByRole('link', { name: 'Novo item' }).click();
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
@@ -96,8 +97,8 @@ test.describe('celular 390×844', () => {
 test('3. marcado como Resolvido (aprovado), o aviso some da tela e a lista mostra "Resolvido"', async ({ page, browser }, testInfo) => {
   await signIn(page, 'e2e.admin');
   await page.goto('/cadastros-rh/aguardando');
-  await page.getByRole('searchbox').first().fill(ITEM);
-  await page.getByRole('searchbox').first().press('Enter');
+  await page.locator('#conteudo').getByRole('searchbox').first().fill(ITEM);
+  await page.locator('#conteudo').getByRole('searchbox').first().press('Enter');
   await page.getByRole('link', { name: new RegExp(`Visualizar ${ITEM}`) }).click();
   // QA da F1 (T2): uma só "Situação" (Aguardando/Resolvido) e nenhum "Inativar": encerra-se por Resolvido
   await expect(page.getByRole('heading', { name: ITEM, level: 1 })).toBeVisible();

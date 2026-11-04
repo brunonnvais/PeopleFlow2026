@@ -6,6 +6,7 @@ import { cnpjCheckDigits, formatCnpj } from '../../src/server/core/companies/ins
 import { test, expect } from '@playwright/test';
 import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 /** 1.1-A14: filial FICTÍCIA da FIC-01 (mesma raiz, outro estabelecimento). */
 const BRANCH_OF_FIC_01 = formatCnpj(`999999910002${cnpjCheckDigits('999999910002')}`);
@@ -52,7 +53,7 @@ test('1. Empresas do grupo: o DP vê FIC-01 e FIC-02, inclui a FIC-03 (vira pedi
   browser,
 }, testInfo) => {
   await signIn(page, 'e2e.dp');
-  await page.getByRole('navigation').getByRole('link', { name: 'Empresas do grupo' }).click();
+  await openFromMenu(page, 'Empresas do grupo');
   await expect(page.locator('tbody')).toContainText('FIC-01');
   await expect(page.locator('tbody')).toContainText('CNPJ 99.999.992'); // 1.1-A14: empregador (raiz) e estabelecimento
   await expect(page.locator('tbody tr', { hasText: 'FIC-07' })).toContainText(/CPF \*{3}\.\d{3}\.\d{3}-\*{2}/); // CPF mascarado

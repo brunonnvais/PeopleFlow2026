@@ -5,6 +5,7 @@
 // E-mails e senhas FICTÍCIOS; a senha provisória é lida da caixa de saída de teste. Sem retry.
 import { test, expect } from '@playwright/test';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const errors = new WeakMap();
 const expected = new WeakMap();
@@ -58,7 +59,7 @@ test('1. criar usuário: tela do ADMIN → pedido; quem criou não aprova; a Dir
   try {
     await signIn(page, 'e2e.admin');
     await expect(page).toHaveURL(/\/$/);
-    await page.getByRole('navigation').getByRole('link', { name: 'Usuários', exact: true }).click();
+    await openFromMenu(page, 'Usuários', { exact: true });
     await page.getByRole('link', { name: 'Novo usuário' }).click();
     await page.getByLabel('E-mail corporativo').fill(email);
     await page.getByLabel('Departamento Pessoal (DP)').check();
@@ -201,7 +202,7 @@ test('4. 90 dias com data simulada (ADMIN, só dev/teste): no meio do uso leva �
     await admin.page.getByRole('button', { name: 'Aplicar' }).click();
     await expect(admin.page.getByText(/91 dias à frente/)).toBeVisible();
 
-    await page.getByRole('navigation').getByRole('link', { name: 'Aprovações' }).click();
+    await openFromMenu(page, 'Aprovações');
     await expect(page).toHaveURL(/\/trocar-senha$/);
     await expect(page.getByText('A sua senha passou de 90 dias')).toBeVisible();
     await page.getByLabel('Senha atual').fill(SECOND);
@@ -258,7 +259,7 @@ test('6. inativar o usuário: vira pedido; aprovado, a sessão dele cai na próx
     await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação');
     await rh.approveAll();
 
-    await user.page.getByRole('navigation').getByRole('link', { name: 'Aprovações' }).click();
+    await openFromMenu(user.page, 'Aprovações');
     await expect(user.page).toHaveURL(/\/login$/);
     await signIn(user.page, email, THIRD);
     await expect(user.page.locator('.pf-login-alert')).toBeVisible();

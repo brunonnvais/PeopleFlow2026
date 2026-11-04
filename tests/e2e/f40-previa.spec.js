@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { importSamples } from '../../scripts/lib/import-samples.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const samples = Object.fromEntries(importSamples().map((sample) => [sample.name, sample]));
 const asFile = (name) => ({ name, mimeType: 'text/csv', buffer: samples[name].bytes });
@@ -49,7 +50,7 @@ test.describe('RH envia arquivos fictícios (Q-T1)', () => {
     page,
   }) => {
     const before = await totalCollaborators(page);
-    await page.getByRole('link', { name: 'Importar colaboradores' }).click();
+    await openFromMenu(page, 'Importar colaboradores');
     await expect(page).toHaveTitle('Importar colaboradores · PeopleFlow');
     await expect(page.getByText('Somente arquivos fictícios:')).toBeVisible();
     await sendFile(page, '01-valido-50-linhas.csv');

@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const COST_CENTER = '02.01.01.03'; // centro de custo ativo da cópia (simulador fictício), o mesmo das outras entregas
 const errors = new WeakMap();
@@ -94,7 +95,7 @@ test('o RH abre a campanha, o gestor preenche no celular, RH e Diretoria aprovam
     await created('/api/cadastros-rh/tipos-efeito', { nome: `Compensa E2E-C42-${run}`, exigeCompensacao: 'sim', prazoCompensacao: '30' });
 
     // 1. o RH abre a campanha pela tela: a data a emendar vem sugerida (segunda, 16/11)
-    await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('link', { name: 'Emenda de feriados' }).click();
+    await openFromMenu(page, 'Emenda de feriados');
     await page.getByRole('link', { name: 'Nova campanha' }).click();
     const holidaySelect = page.getByLabel('Feriado (do calendário)');
     const holidayValue = await holidaySelect.locator('option', { hasText: `Feriado E2E-C42-${run}` }).getAttribute('value');

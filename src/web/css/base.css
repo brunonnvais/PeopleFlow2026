@@ -243,25 +243,112 @@ button.pf-theme-toggle {
   }
 }
 
-.pf-nav a {
+/* Menu agrupado (pedido do Tadeu, 04/11): pesquisa, grupos recolhíveis (até 3 níveis) e telas. Alvos de 44 px. */
+.pf-menu-search {
+  margin: 0 0 0.5rem;
+}
+
+.pf-menu-search[hidden] {
+  display: none;
+}
+
+.pf-menu-search-input {
+  width: 100%;
+  min-height: var(--pf-touch);
+  padding: 0 0.75rem;
+  border: 1px solid var(--pf-field-border);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-page);
+  color: var(--pf-text-primary);
+  font: inherit;
+}
+
+.pf-menu-search-input::placeholder {
+  color: var(--pf-text-secondary);
+  opacity: 1;
+}
+
+.pf-menu-empty {
+  margin: 0.25rem 1rem 0.5rem;
+}
+
+.pf-menu,
+.pf-menu-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pf-menu-children[hidden] {
+  display: none;
+}
+
+/* Cada nível entra um pouco mais (o 3º nível também cabe nos 256 px). */
+.pf-menu-children[data-depth='2'] {
+  padding-left: 0.75rem;
+}
+
+.pf-menu-children[data-depth='3'] {
+  padding-left: 1.5rem;
+}
+
+.pf-menu-link,
+.pf-menu-group-toggle {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
+  width: 100%;
   min-height: var(--pf-touch);
   padding: 0.5rem 1rem;
   margin-bottom: 0.25rem;
+  border: 0;
   border-radius: var(--pf-radius-control);
+  background: transparent;
   color: var(--pf-nav-text);
+  font: inherit;
+  text-align: left;
   text-decoration: none;
+  cursor: pointer;
 }
 
-.pf-nav a:hover {
+.pf-menu-group-toggle {
+  font-weight: 600;
+}
+
+.pf-menu-link:hover,
+.pf-menu-group-toggle:hover {
   background: var(--pf-hover);
 }
 
-.pf-nav a[aria-current='page'] {
+.pf-menu-link[aria-current='page'] {
   background: var(--pf-brand-active);
   color: var(--pf-text-on-color);
   font-weight: 600;
+}
+
+.pf-menu-arrow {
+  flex: none;
+  width: 1em;
+  text-align: center;
+}
+
+.pf-menu-label {
+  min-width: 0;
+}
+
+/* Contador de "Para eu decidir": azul com texto Tinta (5,30:1, F-08), igual nos dois temas. */
+.pf-menu-badge {
+  flex: none;
+  margin-left: auto;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--pf-primary);
+  color: var(--pf-text-on-light);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+  text-align: center;
 }
 
 .pf-main {
@@ -433,12 +520,21 @@ button.pf-theme-toggle {
   cursor: not-allowed;
 }
 
-/* Telas largas (> 768 px, breakpoint da casa): Sidebar fixa à esquerda; botão de menu desnecessário. */
+/* A partir de 768 px (breakpoint da casa): nome do usuário no Header (não no menu) e o respiro de conteúdo do guia. */
 @media (min-width: 48.0625rem) {
-  .pf-menu-button {
+  .pf-sidebar-user {
     display: none;
   }
 
+  .pf-main {
+    padding: calc(var(--pf-header-height) + var(--pf-env-banner) + var(--pf-content-padding)) var(--pf-content-padding)
+      var(--pf-content-padding);
+  }
+}
+
+/* Telas largas (≥ 1024 px): menu fixo à esquerda; o ☰ recolhe e mostra (recolhido, a tela ocupa a largura toda).
+   Abaixo de 1024 px o menu abre por cima da tela, como no celular. */
+@media (min-width: 64rem) {
   .pf-sidebar {
     display: block;
   }
@@ -447,15 +543,20 @@ button.pf-theme-toggle {
     box-shadow: none;
   }
 
-  .pf-backdrop,
-  .pf-sidebar-user {
+  .pf-backdrop {
     display: none;
   }
 
   .pf-main {
     margin-left: var(--pf-sidebar-width);
-    padding: calc(var(--pf-header-height) + var(--pf-env-banner) + var(--pf-content-padding)) var(--pf-content-padding)
-      var(--pf-content-padding);
+  }
+
+  :root[data-menu='recolhido'] .pf-sidebar {
+    display: none;
+  }
+
+  :root[data-menu='recolhido'] .pf-main {
+    margin-left: 0;
   }
 }
 

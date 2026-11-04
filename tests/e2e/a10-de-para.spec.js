@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import { fictitiousCpf } from '../helpers/collaborator-fixtures.js';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const errors = new WeakMap();
 const run = Date.now().toString(36);
@@ -48,7 +49,7 @@ test('1. o DP carrega a planilha: linha com erro bloqueia o envio; corrigida, vi
   browser,
 }, testInfo) => {
   await signIn(page, 'e2e.dp');
-  await page.getByRole('navigation').getByRole('link', { name: 'Cadastros do RH' }).click();
+  await openFromMenu(page, 'Cadastros do RH');
   await page.getByRole('link', { name: 'DE → PARA de centros de custo' }).click();
   await expect(page.getByRole('heading', { name: 'DE → PARA de centros de custo', level: 1 })).toBeVisible();
   await page.getByRole('link', { name: 'Carregar planilha' }).click();
@@ -86,7 +87,7 @@ test('1. o DP carrega a planilha: linha com erro bloqueia o envio; corrigida, vi
   }
 
   await page.reload();
-  await page.getByRole('searchbox').first().fill(run);
+  await page.locator('#conteudo').getByRole('searchbox').first().fill(run);
   await expect(page.locator('main')).toContainText(DEPARTMENT);
   await expect(page.locator('main')).toContainText(CODE);
 });
@@ -131,7 +132,7 @@ test('2. carga de colaboradores sem "centro de custo": convertido pelo DE → PA
   }
 
   await page.goto('/aprovacoes/pendencias');
-  await page.getByRole('searchbox').first().fill('E2E-A10-2');
+  await page.locator('#conteudo').getByRole('searchbox').first().fill('E2E-A10-2');
   await expect(page.locator('main')).toContainText('E2E-A10-2');
   await expect(page.locator('main')).not.toContainText('E2E-A10-1');
 });

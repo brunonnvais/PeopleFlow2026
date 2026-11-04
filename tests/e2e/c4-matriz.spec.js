@@ -49,7 +49,7 @@ test('celular (360 px): o RH define a sequência do desligamento, outro RH aprov
   const rh2 = await openSession(browser, 'e2e.rh2', testInfo.project.use.baseURL);
   try {
     await signIn(page, 'e2e.rh');
-    await expect(page.locator('#pf-sidebar a[href="/matriz-aprovadores"]')).not.toHaveAttribute('hidden', /.*/);
+    await expect(page.locator('#pf-sidebar a[href="/matriz-aprovadores"]')).toHaveCount(1); // desenhado = permitido
     await page.goto('/matriz-aprovadores');
     const card = (text) => page.locator('.pf-grid tr', { hasText: text });
     await expect(card('Desligamento').first()).toContainText('Gestor do centro de custo (aprovador padrão) → RH');

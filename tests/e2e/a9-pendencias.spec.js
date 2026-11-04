@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 import mysql from 'mysql2/promise';
 import { assertDatabaseMatchesEnvironment } from '../../src/server/db-guard.js';
 import { E2E_DATABASE, e2eDatabase } from './e2e-database.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const REGISTRATION = 'F-0005';
 let original = null;
@@ -68,7 +69,7 @@ async function signIn(page, login) {
 
 test('1. o RH vê a aba "Pendências" com o número; a pendência "Sem centro de custo" abre o colaborador', async ({ page }) => {
   await signIn(page, 'e2e.rh');
-  await page.getByRole('navigation').getByRole('link', { name: 'Aprovações' }).click();
+  await openFromMenu(page, 'Aprovações');
   const tab = page.getByRole('link', { name: /^Pendências \(\d+\)$/ });
   await expect(tab).toBeVisible();
   await tab.click();

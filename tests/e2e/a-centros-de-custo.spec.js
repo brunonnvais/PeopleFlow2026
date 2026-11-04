@@ -3,6 +3,7 @@
 // exporta, sem o registro; o simulador inativa → some na próxima sincronização; item fora do contrato e origem fora do ar
 // ficam no registro; celular em cartões; o gestor não vê. Sem retry.
 import { test, expect } from '@playwright/test';
+import { openFromMenu } from './e2e-menu.js';
 
 const errors = new WeakMap();
 const expected = new WeakMap();
@@ -40,7 +41,7 @@ async function syncNow(page, button) {
 
 test('1. ADMIN: registro das sincronizações a partir da lista; conciliação completa; a lista mostra só os 10 ativos', async ({ page }) => {
   await signIn(page, 'e2e.admin');
-  await page.getByRole('navigation').getByRole('link', { name: 'Centros de custo' }).click();
+  await openFromMenu(page, 'Centros de custo');
   await expect(page.getByRole('heading', { name: 'Centros de custo', level: 1 })).toBeVisible();
   await expect(page.getByText('Cópia somente leitura do cadastro de centros de custo do ERP')).toBeVisible();
   await page.getByRole('link', { name: 'Ver o registro das sincronizações' }).click();

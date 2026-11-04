@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const COST_CENTER = '02.01.01.03'; // 1.1-C: o gestor só vale para centro de custo ativo da cópia
 const errors = new WeakMap();
@@ -92,7 +93,7 @@ test('roteiro: RH altera → pendente; RH não aprova (nem pela API); DP reprova
     await expect(page.locator('.pf-grid-table tbody tr').first()).toContainText(created.name);
 
     // 3. O DP reprova pela tela: sem motivo, erro no campo; com motivo, reprovada e nada muda.
-    await dp.page.getByRole('link', { name: 'Aprovações' }).click();
+    await openFromMenu(dp.page, 'Aprovações');
     await expect(dp.page.locator('.pf-grid-table tbody tr', { hasText: created.name })).toHaveCount(1);
     await dp.page.locator('.pf-grid-table tbody tr', { hasText: created.name }).getByRole('link', { name: /Abrir/ }).click();
     await expect(dp.page.locator('.pf-history-changes')).toContainText('Turno');

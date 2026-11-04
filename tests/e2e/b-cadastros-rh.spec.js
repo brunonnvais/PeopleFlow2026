@@ -4,6 +4,7 @@
 // não vê. Dados FICTÍCIOS (nomes com "e2e" e o horário da execução). Sem retry.
 import { test, expect } from '@playwright/test';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const errors = new WeakMap();
 const expected = new WeakMap();
@@ -53,7 +54,7 @@ async function approveAs(browser, testInfo, name) {
 }
 
 async function openRegister(page, label) {
-  await page.getByRole('navigation').getByRole('link', { name: 'Cadastros do RH' }).click();
+  await openFromMenu(page, 'Cadastros do RH');
   await expect(page.getByRole('heading', { name: 'Cadastros do RH', level: 1 })).toBeVisible();
   await page.getByRole('link', { name: label }).click();
   await expect(page.getByRole('heading', { name: label, level: 1 })).toBeVisible();

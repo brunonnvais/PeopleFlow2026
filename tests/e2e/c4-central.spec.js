@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openSession, submitViaApi } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const COST_CENTER = '02.01.01.03'; // o mesmo centro de custo ativo da cópia do b1 (simulador fictício)
 const errors = new WeakMap();
@@ -47,7 +48,7 @@ test('parâmetro do prazo → Vista, Perguntar/Responder pela tela e Revisar; "D
   const diretoria = await openSession(browser, 'e2e.diretoria', baseURL);
   try {
     await signIn(page, 'e2e.rh');
-    await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('link', { name: 'Parâmetros' }).click();
+    await openFromMenu(page, 'Parâmetros');
     const block = page.locator('section', {
       has: page.getByRole('heading', { name: 'Central — prazo de decisão por etapa (dias úteis)' }),
     });

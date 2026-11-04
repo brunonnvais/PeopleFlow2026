@@ -5,6 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { functionSamples } from '../../scripts/lib/function-samples.js';
 import { openSession } from './e2e-approvals.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const errors = new WeakMap();
 const sample = functionSamples().find((item) => item.name === 'funcoes-alterdata-ficticia.xlsx');
@@ -40,7 +41,7 @@ test('1. o RH confere a tabela, revisa os níveis marcados e envia UM pedido; ou
   browser,
 }, testInfo) => {
   await signIn(page, 'e2e.rh');
-  await page.getByRole('navigation').getByRole('link', { name: 'Cargos e salários' }).click();
+  await openFromMenu(page, 'Cargos e salários');
   await page.getByRole('link', { name: 'Carregar funções do Alterdata' }).click();
   await expect(page.getByRole('heading', { name: 'Carregar funções do Alterdata', level: 1 })).toBeVisible();
   await page.getByLabel('Planilha (.xlsx) ou arquivo CSV').setInputFiles(file);
@@ -83,7 +84,7 @@ test('1. o RH confere a tabela, revisa os níveis marcados e envia UM pedido; ou
   }
 
   await page.reload();
-  await page.getByRole('searchbox').first().fill('ANALISTA DE SISTEMAS');
+  await page.locator('#conteudo').getByRole('searchbox').first().fill('ANALISTA DE SISTEMAS');
   await expect(page.locator('main')).toContainText('Sem departamento');
   await page
     .getByRole('link', { name: /^Visualizar ANALISTA DE SISTEMAS/ })

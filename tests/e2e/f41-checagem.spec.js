@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import { esocialPackageSamples, esocialSamples } from '../../scripts/lib/esocial-samples.js';
+import { openFromMenu } from './e2e-menu.js';
 
 const samples = Object.fromEntries(esocialSamples().map((sample) => [sample.folder, sample]));
 const filesOf = (folder) => samples[folder].files.map(({ name, bytes }) => ({ name, mimeType: 'text/xml', buffer: bytes }));
@@ -47,7 +48,7 @@ test.describe('DP checa XML fictícios', () => {
 
   test('função diferente: resultado com endereço próprio, só leitura, sem valores; CSV; nada gravado', async ({ page }) => {
     const before = await page.evaluate(async () => (await (await fetch('/api/colaboradores?tamanho=5')).json()).total);
-    await page.getByRole('link', { name: 'Checagem eSocial' }).click();
+    await openFromMenu(page, 'Checagem eSocial');
     await expect(page).toHaveTitle('Checagem eSocial · PeopleFlow');
     await expect(page.getByText('Só leitura:')).toBeVisible();
     await sendFolder(page, '04-funcao-diferente');
