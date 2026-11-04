@@ -14,7 +14,7 @@ Fonte: Especificação **v2.4** (Seção 10; vigente desde 14/10/2026, com as re
 | D24 | De-para da folha | Adiado; carga traz o dado como está | F40 |
 | D26 | API de centros de custo | **Respondida (Alessandra, 22/10/2026; registrada pelo Bruno):** API do Vértice em homologação `https://corp-hmg-api.serbom.com.br/api/cost-centers/leitura`, token Bearer (POST /api/generate-token, usuário de leitura; o token não expira), `?alteradoDesde=` (horário local, sem fuso), lista completa com inativos, sem paginação, envelope {code, message, data}. Plano e horas da B2 entregues em 22/10; o plano entra no primeiro commit da branch da B2 | F03 (M1) |
 | D27 | API do P2P | Contrato | F06/F07 (M3) |
-| D28 | Sistema de ponto | ControlID em implantação; layout não avaliado | F05 (M2) |
+| D28 | Sistema de ponto | **Recomendação (Bruno, 04/11) para a decisão do Tadeu em 06/11:** ControlID/RHiD como fonte do ponto, sem contratar a API do FLIT. Análise dos arquivos de exemplo e perguntas na seção AE (P-150, P-151) | F05 (M2) |
 | D29 | Matriz de aprovadores | Validar Seção 9.1 | F32 (M1) |
 | D30 | Back-end | **Node.js a confirmar** (tarefa 0.1) | Toda a stack |
 | D32 | NR-1 | Responsável a definir | F27 |
@@ -596,3 +596,31 @@ Meire, em 04/11/2026: descarte em **03/05/2027**; o aviso de 30 dias cai em **03
 | P-149a | O **encarregado** também recebe o aviso (por e-mail, só com a contagem e a data), além de quem gerou a checagem? | [EM ABERTO] — Tadeu |
 | P-149b | A **garantia** acima pode deixar uma checagem passar de 180 dias quando o aviso atrasa. Aceita, ou o descarte acontece nos 180 dias mesmo sem aviso? | [EM ABERTO] — Tadeu |
 | P-149c | A **exportação em CSV** do relatório (F-07) cria uma cópia fora do prazo. Continua liberada até o descarte? O aviso deve dizer que a cópia exportada segue as regras da empresa? | [EM ABERTO] — Tadeu |
+
+## AE. Ponto na Onda 2 — D28: arquivo do RHiD (ControlID) × FLIT (04/11/2026; decisão do Tadeu em 06/11)
+
+**Arquivos de exemplo do Fabiano (03/11), lidos só em memória; ficam na pasta de dados reais e nunca entram no repositório,
+em log, teste ou fixture (para teste, só AFD fictício).** Contagem agregada:
+
+| Arquivo | Layout | Registros | Período | Trabalhadores |
+|---|---|---|---|---|
+| .zip (AFD + assinatura .p7s) | AFD da Portaria 671, REP-P | 78 marcações (tipo 7) | 16/09 a 15/10/2026 | 1 |
+| .txt | AFD da Portaria 671, REP-A | 890 marcações (tipo 3) | 16/10 a 31/10/2026 | 31 |
+
+- Os dois têm cabeçalho, trailer conferido e linha de assinatura digital; ASCII, fim de linha CRLF. Não há tipos 2, 4, 5
+  nem 6. As marcações trazem **CPF** (não PIS) e **não trazem nome**. No tipo 7, o campo do CPF parece vir com 11 dígitos e
+  um espaço (a norma diz 12): o importador terá de aceitar.
+- Os períodos são seguidos, sem sobreposição, e vêm de REPs diferentes.
+
+**[PROPOSTA] — recomendação para a D28 (Bruno, 04/11; decide o Tadeu em 06/11):**
+- O **ControlID/RHiD** passa a ser a fonte do ponto na Onda 2: o importador lê o arquivo do RHiD, com prévia, validação e
+  conferência da assinatura.
+- **Não contratar a API do FLIT.** Quem ainda não migrou continua pela ponte do FLIT já prevista (PDF → IA → CSV), até o fim
+  da implantação do ControlID.
+- Sem decisão até 06/11, vale a v2.4: a Onda 2 fica só com o FLIT.
+
+| # | Pergunta | Situação |
+|---|---|---|
+| P-150 | **AFD × AEJ:** a v2.4 (05, D28) mira o **AEJ** (Arquivo Eletrônico de Jornada), mas os exemplos são **AFD** (só as batidas, sem jornada contratual nem ausências). Sem o AEJ, apontar falta exigiria regra que o sistema não tem. (a) O RHiD exporta o AEJ? (Fabiano) (b) Até o AEJ chegar, a Onda 2 aceita entregar só **batidas e batidas inconsistentes** pelo AFD, com as faltas depois? (Tadeu) | [EM ABERTO] — Fabiano (a), Tadeu (b) |
+| P-151 | **Registro LGPD "Ponto"** (CPF e horários de marcação; com o AEJ, também jornada e ausências): (a) **base legal** (art. 7º: obrigação legal da jornada?); (b) **retenção** do arquivo importado e das marcações; (c) **quem vê** (RH, DP, o gestor da equipe, o próprio colaborador?). Nenhum arquivo real é carregado antes do registro completo | [EM ABERTO] — Tadeu (encarregado, D56) |
+| P-152 | **Fim da implantação do ControlID:** até quando o FLIT convive (hoje o exemplo cobre 31 pessoas de 493)? | [EM ABERTO] — Tadeu / Fabiano |
