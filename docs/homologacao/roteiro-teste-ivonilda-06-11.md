@@ -20,7 +20,7 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 | **Seu acesso** | O **Bruno** encaminha para você, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente** (veja logo abaixo) |
 | **Dados do teste** | **Os dados são reais**: as empresas do grupo, a tabela de funções e os **494 colaboradores da folha**. Por isso, o que aparece no sistema deve bater com o Alterdata. O que ainda falta aparece num aviso **"Aguardando"** no alto da tela, dizendo o que falta, de quem e de onde |
 | **Cuidado com os dados** | Como os dados são reais, **não altere ninguém de verdade** neste teste: as alterações deste roteiro são **pedidas e depois reprovadas** (o dado não muda). **Não cadastre colaborador novo.** Não mande prints nem arquivos com CPF ou salário por chat ou WhatsApp — só pelo e-mail da empresa, para o Bruno |
-| **Quem mais participa** | **Você pede** as alterações. Quem decide: o **DP** para os dados do colaborador e **outra pessoa do RH** (um usuário de teste, com o Bruno) para os cargos. Combine o horário com o Bruno |
+| **Quem mais participa** | **Você pede** as alterações. Quem decide: o **DP** para os dados do colaborador e **outra pessoa do RH** para os cargos — nos dois casos, o Bruno, com usuários de teste. Combine o horário com o Bruno |
 | **Fica para 09/11** | **Centros de custo, organograma e gestores de centro de custo**: vão para o teste de 09/11 |
 | **Tempo previsto** | Cerca de 1h15 |
 
@@ -93,8 +93,8 @@ A tabela de funções que a Meire mandou do Alterdata já está carregada (**142
 ## 6. Onde anotar o que der errado
 
 Anote aqui cada passo que não deu certo, ou qualquer coisa estranha, mesmo que pareça pequena. Mande este documento
-preenchido para o Bruno pelo e-mail da empresa **até 11/11** (três dias úteis depois do teste). **Não coloque CPF nem
-salário nas anotações**: use a matrícula.
+preenchido para o Bruno pelo e-mail da empresa **até 09/11 (segunda-feira)**. **Não coloque CPF nem salário nas
+anotações**: use a matrícula.
 
 | Passo (ex.: 4.6) | O que você fez | O que aconteceu | O que esperava | Tem print? |
 |---|---|---|---|---|
@@ -108,8 +108,8 @@ salário nas anotações**: use a matrícula.
 ---
 
 *Para a equipe (não vai para a Ivonilda): cópia de segurança (`copia-agora`) antes e depois do teste. Quem decide no dia:
-DP = Meire (combinar o horário) ou o dp.qa com o Bruno; "outra pessoa do RH" = rh.qa com o Bruno (D51: quem pediu não
-decide). Todo pedido é reprovado; ninguém aprova. Pontos de cuidado: [C1] só o nível do cargo, sem salário nem média de mercado; [C2] o pedido do cargo é reprovado por outra
+DP = o Bruno, pelo dp.qa (também abre a tela de Desligar no [C6] e clica em Cancelar); "outra pessoa do RH" = o Bruno,
+pelo rh.qa (D51: quem pediu não decide). A aprovação pela Diretoria fica para o roteiro de 09/11. Todo pedido é reprovado; ninguém aprova. Pontos de cuidado: [C1] só o nível do cargo, sem salário nem média de mercado; [C2] o pedido do cargo é reprovado por outra
 pessoa do RH; [C3] só o turno; [C4] só a função, em outro colaborador (um campo por pedido); [C7] o DP reprova os dois;
 [C5] o formulário de colaborador novo é só aberto, sem enviar; [C6] o desligamento vai só até a tela, e quem abre é o
 DP (o RH não tem o botão); ninguém confirma; [C8] a Ivonilda não decide nada neste teste. Centros de custo, organograma e
