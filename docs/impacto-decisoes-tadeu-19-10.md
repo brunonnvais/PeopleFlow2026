@@ -1,7 +1,7 @@
 # Plano de impacto — decisões do Tadeu de 19/10/2026
 
-> **Correção posterior (Bruno, 28/10, AA-9):** a Diretoria é o **Antonio Augusto** (dono da empresa); o Douglas Midena é
-> gestor (centro de custo 0215 CONDO MOBILIDADE) e, se testar em 09/11, entra no grupo GESTOR. O texto abaixo é de 19/10.
+> **Correções posteriores (Bruno, AA-9 em 28/10 e AF-1 em 04/11):** a Diretoria é o **Antonio Augusto** (dono da empresa);
+> o gestor da área piloto é definido pela Ivonilda (D48). O texto abaixo é de 19/10.
 
 *19/10/2026 · do Bruno (com o Claude) · para aprovação do Bruno antes de qualquer código.* Origem: "Tadeu, documento de
 decisões 19/10" (registro em `decisoes-em-aberto.md`, seção I, T-01 a T-15). Horas no cenário principal da estimativa
@@ -32,7 +32,7 @@ decisões 19/10" (registro em `decisoes-em-aberto.md`, seção I, T-01 a T-15). 
 | **Segregação P-87:** quem administra grupos não vê salário | O **Administrador vê salário** (P-132): a regra precisa sair ou mudar (Q-T4). Só depois da confirmação da P-132 | T-03 |
 | **Plano do DE → PARA:** entrega depois da P-118; pendência "para o RH" | A pendência vai para a **Central** (a fila "Aprovações", que é a Central provisória, D40), na mesma lista do aviso da P-118. O DE → PARA sobe para antes de 04/11 | T-08 |
 | **Plano da P-112** (descrição, sem código) | Passa a ser entrega: **CPF e salário** embaralhados na carga, e o XML do eSocial embaralhado com a mesma chave | T-01 |
-| **Roteiro de subida da homologação (b10):** primeiro administrador = Bruno | O primeiro administrador passa a ser o **Tadeu**. Os acessos de Douglas Midena e Tadeu entram para 09/11 | T-02 |
+| **Roteiro de subida da homologação (b10):** primeiro administrador = Bruno | O primeiro administrador passa a ser o **Tadeu**. Os acessos do gestor da área piloto e do Tadeu entram para 09/11 | T-02 |
 
 O que **não muda**: P-115 (nível separado do cargo, como já está), P-122, P-113 a P-116 (fora da 1.1), P-78 (fonte
 fictícia do organograma), P-86 e P-111 (provisório mantido).
@@ -67,13 +67,13 @@ fictícia do organograma), P-86 e P-111 (provisório mantido).
 | B3 | *Condicional:* faixas salariais (48), já estava na estimativa (r7) | 1,5 – 2,9 | D55 e campos [PROPOSTA] |
 | | **Subtotal** | **1,7 – 3,4 h** (com B3: 3,2 – 6,3 h) | |
 
-### Teste dos gestores e da Diretoria — 09/11 (Douglas Midena e Antonio Tadeu)
+### Teste dos gestores e da Diretoria — 09/11 (gestor da área piloto, Antonio Augusto e Antonio Tadeu)
 
 | # | Item | Horas | Depende de |
 |---|---|---|---|
 | C1 | **Organograma: filtro "Posição ocupada" / "Quadro aprovado"** sobre a fonte fictícia (quadro = ocupadas + vagas) | 0,7 – 1,5 | Q-T6 |
 | C2 | **Organograma: "cargo/função-nível"** abaixo do corte | 1,5 – 2,9 | **Q-T5** |
-| C3 | Acessos do Douglas e do Tadeu pelo e-mail; o Tadeu também administrador (e Gestor de área, S7) | 0,3 – 0,7 | A7 (e-mail do TI) |
+| C3 | Acessos do gestor da área piloto e do Tadeu pelo e-mail; o Tadeu também administrador (e Gestor de área, S7) | 0,3 – 0,7 | A7 (e-mail do TI) |
 | C4 | Central e matriz de aprovadores, emenda de feriados e procuração (já estavam na estimativa: r8, r9, r10). A emenda fica mais simples sem o Jurídico (T-09); a hierarquia real sai (P-78 mantida) | 14,7 – 26,3 | D40, D49, D50 |
 | | **Subtotal** | **17,2 – 31,4 h** | |
 

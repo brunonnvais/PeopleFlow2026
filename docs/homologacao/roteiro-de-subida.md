@@ -127,8 +127,8 @@ node --env-file=.env scripts/criar-primeiro-admin.js ^
 
 - **Decisões:** T-02 (Tadeu, 19/10) — o administrador do sistema é o **Antonio Tadeu**, também titular do Gestor de área
   (S7); P-143 (Bruno, 20/10) — o **Antonio Augusto** (Diretoria, dono da empresa) é criado junto e **aprova os demais acessos**, criados pela
-  tela Usuários com o e-mail. **Correção AA-9 (Bruno, 28/10):** antes estava o Douglas Midena, que é gestor (centro de
-  custo 0215 CONDO MOBILIDADE) e, se testar em 09/11, é criado pela tela no grupo **GESTOR**.
+  tela Usuários com o e-mail. **Correção AA-9 (Bruno, 28/10).** O gestor da área piloto (a definir pela Ivonilda, D48) é
+  criado pela tela no grupo **GESTOR**.
 - Cria os grupos oficiais, se ainda não existirem.
 - Cada pessoa tem o **próprio arquivo** de senha provisória; uma das duas precisa estar no grupo ADMIN.
 - Os arquivos são criados **antes** de gravar no banco: se um já existir ou a pasta não aceitar, nada é criado. No Windows, a proteção do arquivo é a **permissão da pasta `segredos`** (seção 2), não o modo do arquivo.
@@ -218,7 +218,7 @@ sistema.
 |---|---|---|---|---|---|
 | Antonio Tadeu | Administrador e Gestor de área | ADMIN, GESTOR_AREA | Seção 4 (comando inicial) | __/__ | |
 | Antonio Augusto | Diretoria, dono da empresa (aprova os acessos e o registro LGPD) | DIRETORIA | Seção 4 (comando inicial) | __/__ | |
-| Douglas Midena | Gestor do centro de custo 0215 CONDO MOBILIDADE (se testar em 09/11) | GESTOR | Tela Usuários; o Antonio Augusto aprova | __/__ | |
+| Gestor da área piloto (a definir pela Ivonilda, D48) | Gestor do CC da área piloto (a definir) | GESTOR | Tela Usuários; o Antonio Augusto aprova | __/__ | |
 | Bruno | Responsável | | Tela Usuários; o Antonio Augusto aprova | __/__ | |
 | Meire | Piloto DP | | | | |
 | Ivonilda | Piloto RH | | | | |
