@@ -613,6 +613,30 @@ em log, teste ou fixture (para teste, só AFD fictício).** Contagem agregada:
   um espaço (a norma diz 12): o importador terá de aceitar.
 - Os períodos são seguidos, sem sobreposição, e vêm de REPs diferentes.
 
+**Arquivos do Fabiano de 04/11 (e-mail das 12:08), mesmas regras: lidos só em memória, só totais.** A amostra é de
+**1 pessoa** (quem exportou as próprias marcações): serve para conferir o formato, não o volume nem as regras.
+
+| Arquivo | Origem | Layout | Registros | Período | Trabalhadores |
+|---|---|---|---|---|---|
+| AEJ (+ .p7s) | FLIT | AEJ da Portaria 671, leiaute 001 | 20 marcações (tipo 05: 10 entradas, 10 saídas, todas originais); 1 horário contratual (tipo 04, duração e 2 pares de entrada e saída); sem tipo 06 e sem tipo 07 | 19 a 24/10/2026 (marcações em 5 dias, 19 a 23/10) | 1 |
+| "relatorio" (+ .p7s) | RHiD | **é um AEJ** da Portaria 671, leiaute 002 (não CSV, PDF nem XLSX) | 5 marcações (tipo 05: 2 entradas, 2 saídas, 1 desconsiderada com motivo); 1 horário contratual (tipo 04); 1 ausência ou banco de horas (tipo 07, sem minutos); sem tipo 02 e sem tipo 06 | 16 a 31/10/2026 (marcações em 2 dias) | 1 |
+| AFD (+ .p7s) | FLIT | AFD da Portaria 671, REP-P | 20 marcações (tipo 7) | 19 a 23/10/2026 | 1 |
+
+- **Leiaute:** os dois AEJ têm campos separados por "|", os tipos 01 a 08 e 99 previstos e o trailer 99 confere com o
+  contado. O AFD do FLIT tem **o mesmo leiaute do AFD REP-P do RHiD de 03/11** (cabeçalho de 302, marcação de 137 com hash
+  de 64, trailer de 81, linha de assinatura): um importador serve aos dois.
+- **Mesma pessoa** nos três arquivos de 04/11 (comparação em memória, só sim/não); ela não está nos AFD do RHiD de 03/11 e
+  tem marcação **nos dois sistemas** em 2 dias.
+- **O que o AEJ resolve:** jornada contratual, tipo de cada marcação (entrada, saída, desconsiderada), origem e motivo,
+  ausências. **O que não traz:** escala por dia (um único horário por pessoa, sem folga, DSR nem revezamento), matrícula do
+  eSocial (tipo 06 ausente: o vínculo com o colaborador será pelo CPF) e, no FLIT, ausências e banco de horas.
+- **Conclusão para a D28:** com AFD + AEJ por arquivo, o PeopleFlow monta a base da jornada contratada × realizada **sem a
+  API do FLIT**. Ainda faltam: a amostra completa (P-153), as regras de cálculo (tolerância, hora extra, adicional noturno e
+  banco de horas da convenção coletiva), quem exporta e com que frequência (a exportação é manual), a convivência
+  (P-152) e a confirmação da ControlID (P-154).
+- **mov_dp** (arquivo do FLIT para o Alterdata): manter o pedido **só como referência para validar o cálculo**, sem
+  integração com o Alterdata (D2). Se o PeopleFlow vai gerar a entrada da folha é decisão da D28 (Tadeu).
+
 **[PROPOSTA] — recomendação para a D28 (Bruno, 04/11; decide o Tadeu em 06/11):**
 - O **ControlID/RHiD** passa a ser a fonte do ponto na Onda 2: o importador lê o arquivo do RHiD, com prévia, validação e
   conferência da assinatura.
@@ -622,9 +646,11 @@ em log, teste ou fixture (para teste, só AFD fictício).** Contagem agregada:
 
 | # | Pergunta | Situação |
 |---|---|---|
-| P-150 | **AFD × AEJ:** a v2.4 (05, D28) mira o **AEJ** (Arquivo Eletrônico de Jornada), mas os exemplos são **AFD** (só as batidas, sem jornada contratual nem ausências). Sem o AEJ, apontar falta exigiria regra que o sistema não tem. (a) O RHiD exporta o AEJ? (Fabiano) (b) Até o AEJ chegar, a Onda 2 aceita entregar só **batidas e batidas inconsistentes** pelo AFD, com as faltas depois? (Tadeu) | [EM ABERTO] — (a) perguntada ao Fabiano pelo Bruno, por e-mail, em 04/11 (prazo 05/11); (b) Tadeu |
+| P-150 | **AFD × AEJ:** a v2.4 (05, D28) mira o **AEJ** (Arquivo Eletrônico de Jornada), mas os exemplos são **AFD** (só as batidas, sem jornada contratual nem ausências). Sem o AEJ, apontar falta exigiria regra que o sistema não tem. (a) O RHiD exporta o AEJ? (Fabiano) (b) Até o AEJ chegar, a Onda 2 aceita entregar só **batidas e batidas inconsistentes** pelo AFD, com as faltas depois? (Tadeu) | [EM ABERTO] — (a) **respondida em 04/11: sim**, o RHiD exporta o AEJ (o "relatorio" do Fabiano é um AEJ da Portaria 671); o FLIT também exporta AFD e AEJ; (b) Tadeu |
 | P-151 | **Registro LGPD "Ponto"** (CPF e horários de marcação; com o AEJ, também jornada e ausências): (a) **base legal** (art. 7º: obrigação legal da jornada?); (b) **retenção** do arquivo importado e das marcações; (c) **quem vê** (RH, DP, o gestor da equipe, o próprio colaborador?). Nenhum arquivo real é carregado antes do registro completo | [EM ABERTO] — Tadeu (encarregado, D56) |
-| P-152 | **Fim da implantação do ControlID:** até quando o FLIT convive (hoje o exemplo cobre 31 pessoas de 493)? | [EM ABERTO] — Tadeu / Fabiano |
+| P-152 | **Fim da implantação do ControlID:** até quando o FLIT convive (hoje o exemplo cobre 31 pessoas de 493)? **04/11:** a amostra mostra a mesma pessoa com marcação no FLIT e no RHiD em 2 dias; enquanto os dois convivem, é preciso uma regra de qual sistema vale por pessoa e período, para não contar a jornada duas vezes | [EM ABERTO] — Tadeu / Fabiano |
+| P-153 | **AEJ completo do RHiD:** o AEJ de 16 a 31/10 da Anhanguera, com o mesmo período e os mesmos 31 trabalhadores do AFD REP-A de 03/11, com ausências e banco de horas preenchidos, se houver | [EM ABERTO] — pedir ao Fabiano (Bruno) |
+| P-154 | **Campo "motivo" no AEJ do FLIT:** vem preenchido nas 20 marcações originais; pela Portaria 671, só em marcação incluída ou desconsiderada. O FLIT segue a norma nesse ponto? | [EM ABERTO] — confirmar com a ControlID (Bruno / Fabiano) |
 
 ## AF. Área piloto do teste de 09/11 (04/11/2026)
 
