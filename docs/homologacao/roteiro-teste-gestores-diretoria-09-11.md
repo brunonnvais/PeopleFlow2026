@@ -15,6 +15,7 @@ escrito. Diferente dos testes do DP e do RH, aqui há **aprovações de verdade*
 |---|---|
 | **Endereço do sistema** | https://ntang-07000078.serbom.com.br:8443 — abra no Google Chrome ou no Microsoft Edge, num computador da empresa **ligado à rede por cabo**. Fora da rede da empresa (e no celular) o endereço não abre |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
+| **Menu** | Se não achar uma tela, use o campo Pesquisar no menu |
 | **Seu acesso** | O **Bruno** encaminha para você, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente** |
 | **Dados do teste** | **Os dados são reais**: empresas, funções, os 494 colaboradores da folha e os **centros de custo do Vértice** |
 | **Quem participa** | **Gestor da área piloto** (a definir pela Ivonilda), **Antonio Augusto** (Diretoria), **Antonio Tadeu** (gestor de área e administrador do sistema) e **Ivonilda** (RH, seções 2, 3 e 5). O **Bruno** acompanha e faz o papel de "outra pessoa do RH" quando precisar |
@@ -36,7 +37,7 @@ escrito. Diferente dos testes do DP e do RH, aqui há **aprovações de verdade*
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 2.1 | No menu, abra **Centros de custo** | A lista dos centros de custo do Vértice (só leitura: o Vértice é o dono), com o total embaixo | ☐ Sim ☐ Não |
+| 2.1 | No menu, abra **Estrutura › Centros de custo** | A lista dos centros de custo do Vértice (só leitura: o Vértice é o dono), com o total embaixo | ☐ Sim ☐ Não |
 | 2.2 | Procure **5 centros de custo** que você conhece, entre eles o **CC da área piloto (a definir)** | Código, nome, empresa, filial e situação batem com o Vértice | ☐ Sim ☐ Não |
 | 2.3 | Filtre por **situação** (Inativo) | Só os inativos. **Limpar filtros** volta à lista completa | ☐ Sim ☐ Não |
 | 2.4 | Abra **Aprovações** › **Pendências** | Os colaboradores cujo centro de custo da folha ainda não tem correspondência no Vértice (se houver). Anote quantos | ☐ Sim ☐ Não |
@@ -45,17 +46,17 @@ escrito. Diferente dos testes do DP e do RH, aqui há **aprovações de verdade*
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 3.1 [C1] | Ivonilda: abra **Gestores de centro de custo**, escolha o **CC da área piloto (a definir)**, informe o **gestor da área piloto (a definir pela Ivonilda)** e envie | Mensagem de que foi para aprovação. **Só este centro de custo** neste teste | ☐ Sim ☐ Não |
+| 3.1 [C1] | Ivonilda: abra **Estrutura › Gestores de centro de custo**, escolha o **CC da área piloto (a definir)**, informe o **gestor da área piloto (a definir pela Ivonilda)** e envie | Mensagem de que foi para aprovação. **Só este centro de custo** neste teste | ☐ Sim ☐ Não |
 | 3.2 [C2] | O Bruno (outra pessoa do RH) **aprova** o pedido | O CC da área piloto passa a mostrar o gestor | ☐ Sim ☐ Não |
-| 3.3 | Gestor da área piloto: abra **Colaboradores** | Só os colaboradores do CC da área piloto (a equipe dele) | ☐ Sim ☐ Não |
+| 3.3 | Gestor da área piloto: abra **Pessoas › Colaboradores** | Só os colaboradores do CC da área piloto (a equipe dele) | ☐ Sim ☐ Não |
 
 ## 4. Organograma (Antonio Augusto e Tadeu)
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 4.1 | Antonio Augusto: abra **Organograma** | O quadro em cascata, com os centros de custo e os gestores (o CC da área piloto com o gestor do passo 3) | ☐ Sim ☐ Não |
+| 4.1 | Antonio Augusto: abra **Estrutura › Organograma** | O quadro em cascata, com os centros de custo e os gestores (o CC da área piloto com o gestor do passo 3) | ☐ Sim ☐ Não |
 | 4.2 | Antonio Augusto: clique no CC da área piloto | As pessoas do centro de custo, com função e nível | ☐ Sim ☐ Não |
-| 4.3 | Tadeu: abra **Organograma** | O quadro completo (gestor de área vê todos os centros de custo) | ☐ Sim ☐ Não |
+| 4.3 | Tadeu: abra **Estrutura › Organograma** | O quadro completo (gestor de área vê todos os centros de custo) | ☐ Sim ☐ Não |
 | 4.4 | Tadeu: confira 3 centros de custo que você conhece | A hierarquia e os gestores fazem sentido (os sem gestor aparecem como tal) | ☐ Sim ☐ Não |
 
 ## 5. Primeira aprovação real, de ponta a ponta (Ivonilda pede; o gestor da área piloto aprova)
@@ -79,7 +80,7 @@ Uma alteração **verdadeira** num colaborador do CC da área piloto: um dado qu
 |---|---|---|---|
 | 6.1 [C5] | Tadeu: em **Cadastros do RH** › **Aguardando**, marque como **Resolvido** o item "Centros de custo do Vértice" e envie | Mensagem de que foi para aprovação | ☐ Sim ☐ Não |
 | 6.2 [C6] | Antonio Augusto: abra **Aprovações** › **Para eu decidir** e **aprove** | O aviso "Aguardando: Centros de custo do Vértice" some das telas e da Situação do projeto | ☐ Sim ☐ Não |
-| 6.3 | Antonio Augusto: abra **Colaboradores** | A lista com o CPF mascarado e sem o botão **Editar** | ☐ Sim ☐ Não |
+| 6.3 | Antonio Augusto: abra **Pessoas › Colaboradores** | A lista com o CPF mascarado e sem o botão **Editar** | ☐ Sim ☐ Não |
 
 ## 7. Onde anotar o que der errado
 

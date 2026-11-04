@@ -17,6 +17,7 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 |---|---|
 | **Endereço do sistema** | https://ntang-07000078.serbom.com.br:8443 — abra no Google Chrome ou no Microsoft Edge, num computador da empresa **ligado à rede por cabo**. Fora da rede da empresa (e no celular) o endereço não abre |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
+| **Menu** | Se não achar uma tela, use o campo Pesquisar no menu |
 | **Seu acesso** | O **Bruno** encaminha para você, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente** (veja logo abaixo) |
 | **Dados do teste** | **Os dados são reais**: as empresas do grupo, a tabela de funções e os **494 colaboradores da folha**. Por isso, o que aparece no sistema deve bater com o Alterdata. O que ainda falta aparece num aviso **"Aguardando"** no alto da tela, dizendo o que falta, de quem e de onde |
 | **Cuidado com os dados** | Como os dados são reais, **não altere ninguém de verdade** neste teste: as alterações deste roteiro são **pedidas e depois reprovadas** (o dado não muda). **Não cadastre colaborador novo.** Não mande prints nem arquivos com CPF ou salário por chat ou WhatsApp — só pelo e-mail da empresa, para o Bruno |
@@ -48,9 +49,9 @@ de teste, e o **Bruno repassa para você pelo e-mail da empresa**. Nos passos 1.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 2.1 | No menu, abra **Situação do projeto** | A lista **"Aguardando"**: o que falta, de quem, de onde e desde quando (ex.: centros de custo do Vértice; funções sem nível; dados do funcionário da 00006; CPF dos PJ e Terceiros) | ☐ Sim ☐ Não |
+| 2.1 | No menu, abra **Sistema › Situação do projeto** | A lista **"Aguardando"**: o que falta, de quem, de onde e desde quando (ex.: centros de custo do Vértice; funções sem nível; dados do funcionário da 00006; CPF dos PJ e Terceiros) | ☐ Sim ☐ Não |
 | 2.2 | Confira os itens que dependem de você (de quem: **Ivonilda**) | Estão certos? Se faltar algum ou se algum já foi resolvido, anote na seção 6 | ☐ Sim ☐ Não |
-| 2.3 | Abra **Cargos e salários** | No alto da tela, o aviso **"Aguardando"** das funções sem nível, ligado a esta tela | ☐ Sim ☐ Não |
+| 2.3 | Abra **Estrutura › Cargos e salários** | No alto da tela, o aviso **"Aguardando"** das funções sem nível, ligado a esta tela | ☐ Sim ☐ Não |
 
 ## 3. Cargos e funções
 
@@ -59,7 +60,7 @@ A tabela de funções que a Meire mandou do Alterdata já está carregada (**142
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 3.1 | No menu, abra **Cargos e salários** | A lista com **142** cargos no total (o número aparece embaixo da lista) | ☐ Sim ☐ Não |
+| 3.1 | No menu, abra **Estrutura › Cargos e salários** | A lista com **142** cargos no total (o número aparece embaixo da lista) | ☐ Sim ☐ Não |
 | 3.2 | Procure **5 funções** que você conhece (busca + Enter) | O nome e o **código no Alterdata** batem; o nível (**Júnior, Pleno, Sênior** ou **Sem nível**) está certo | ☐ Sim ☐ Não |
 | 3.3 | Clique em **Filtros** e filtre por **nível** (ex.: Sem nível) | A lista mostra só os cargos daquele nível. **Limpar filtros** volta à lista completa | ☐ Sim ☐ Não |
 | 3.4 [C1] | Abra um cargo **Sem nível**, clique em **Editar**, escolha um nível e clique em **Enviar para aprovação**. **Não mexa no salário nem na média de mercado** | Mensagem de que o pedido foi para aprovação. O cargo **continua igual** até alguém decidir | ☐ Sim ☐ Não |
@@ -71,7 +72,7 @@ A tabela de funções que a Meire mandou do Alterdata já está carregada (**142
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 4.1 | No menu, abra **Colaboradores** | A lista, com **494** colaboradores no total | ☐ Sim ☐ Não |
+| 4.1 | No menu, abra **Pessoas › Colaboradores** | A lista, com **494** colaboradores no total | ☐ Sim ☐ Não |
 | 4.2 | Escolha **5 pessoas** que você conhece e procure cada uma pelo nome ou pela matrícula; clique em **Visualizar** | Os dados de cada uma — **empresa, matrícula, admissão, função, departamento, turno** — batem com o Alterdata | ☐ Sim ☐ Não |
 | 4.3 | Em uma dessas pessoas, desça até **Histórico de alterações** | Aparece **"Carga inicial"**, com o nome do arquivo e quem conferiu e aprovou | ☐ Sim ☐ Não |
 | 4.4 | Clique em **Filtros** e filtre por **Empresa** (ex.: 00005) | A lista mostra só os colaboradores daquela empresa. **Limpar filtros** volta à lista completa | ☐ Sim ☐ Não |
