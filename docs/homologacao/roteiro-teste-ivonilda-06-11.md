@@ -6,7 +6,8 @@ Este roteiro mostra, passo a passo, o que testar no PeopleFlow. Em cada passo h�
 - **O que deve aparecer:** o resultado esperado.
 - **Deu certo?:** marque **Sim** ou **Não**. Se for **Não**, anote o que aconteceu no quadro do fim (seção 6).
 
-Os passos marcados com **⚠** pedem cuidado especial porque os dados são reais: siga exatamente o que está escrito.
+Os passos marcados com **[C1]**, **[C2]**… são **pontos de cuidado**: os dados são reais, então siga exatamente o que está
+escrito (as alterações são pedidas e reprovadas; nada é confirmado).
 
 Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em que parou.
 
@@ -19,8 +20,8 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 | **Seu acesso** | O **Bruno** encaminha para você, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente** (veja logo abaixo) |
 | **Dados do teste** | **Os dados são reais**: as empresas do grupo, a tabela de funções e os **494 colaboradores da folha**. Por isso, o que aparece no sistema deve bater com o Alterdata. O que ainda falta aparece num aviso **"Aguardando"** no alto da tela, dizendo o que falta, de quem e de onde |
 | **Cuidado com os dados** | Como os dados são reais, **não altere ninguém de verdade** neste teste: as alterações deste roteiro são **pedidas e depois reprovadas** (o dado não muda). **Não cadastre colaborador novo.** Não mande prints nem arquivos com CPF ou salário por chat ou WhatsApp — só pelo e-mail da empresa, para o Bruno |
-| **Quem mais participa** | **Você pede** as alterações. Quem decide: o **DP** (a Meire) para os dados do colaborador e **outra pessoa do RH** (um usuário de teste, com o Bruno) para os cargos. Combine o horário com o Bruno |
-| **Fica para 09/11** | **Centros de custo, organograma e gestores de centro de custo** não fazem parte deste teste |
+| **Quem mais participa** | **Você pede** as alterações. Quem decide: o **DP** para os dados do colaborador e **outra pessoa do RH** (um usuário de teste, com o Bruno) para os cargos. Combine o horário com o Bruno |
+| **Fica para 09/11** | **Centros de custo, organograma e gestores de centro de custo**: vão para o teste de 09/11 |
 | **Tempo previsto** | Cerca de 1h15 |
 
 ### O acesso e o e-mail do PeopleFlow
@@ -61,8 +62,8 @@ A tabela de funções que a Meire mandou do Alterdata já está carregada (**142
 | 3.1 | No menu, abra **Cargos e salários** | A lista com **142** cargos no total (o número aparece embaixo da lista) | ☐ Sim ☐ Não |
 | 3.2 | Procure **5 funções** que você conhece (busca + Enter) | O nome e o **código no Alterdata** batem; o nível (**Júnior, Pleno, Sênior** ou **Sem nível**) está certo | ☐ Sim ☐ Não |
 | 3.3 | Clique em **Filtros** e filtre por **nível** (ex.: Sem nível) | A lista mostra só os cargos daquele nível. **Limpar filtros** volta à lista completa | ☐ Sim ☐ Não |
-| 3.4 ⚠ | Abra um cargo **Sem nível**, clique em **Editar**, escolha um nível e clique em **Enviar para aprovação**. **Não mexa no salário nem na média de mercado** | Mensagem de que o pedido foi para aprovação. O cargo **continua igual** até alguém decidir | ☐ Sim ☐ Não |
-| 3.5 ⚠ | Avise o Bruno: **outra pessoa do RH** abre o pedido e **reprova** (motivo: "teste do fluxo — dado real não muda") | Em **Aprovações** › **Minhas solicitações**, o pedido aparece reprovado, com o motivo | ☐ Sim ☐ Não |
+| 3.4 [C1] | Abra um cargo **Sem nível**, clique em **Editar**, escolha um nível e clique em **Enviar para aprovação**. **Não mexa no salário nem na média de mercado** | Mensagem de que o pedido foi para aprovação. O cargo **continua igual** até alguém decidir | ☐ Sim ☐ Não |
+| 3.5 [C2] | Avise o Bruno: **outra pessoa do RH** abre o pedido e **reprova** (motivo: "teste do fluxo — dado real não muda") | Em **Aprovações** › **Minhas solicitações**, o pedido aparece reprovado, com o motivo | ☐ Sim ☐ Não |
 | 3.6 | Abra o cargo de novo | O nível **continua "Sem nível"** | ☐ Sim ☐ Não |
 | 3.7 | *(Opcional)* Clique em **CSV** | Baixa um arquivo com o que está na tela. Guarde só no seu computador da empresa e apague depois de conferir | ☐ Sim ☐ Não |
 
@@ -74,19 +75,20 @@ A tabela de funções que a Meire mandou do Alterdata já está carregada (**142
 | 4.2 | Escolha **5 pessoas** que você conhece e procure cada uma pelo nome ou pela matrícula; clique em **Visualizar** | Os dados de cada uma — **empresa, matrícula, admissão, função, departamento, turno** — batem com o Alterdata | ☐ Sim ☐ Não |
 | 4.3 | Em uma dessas pessoas, desça até **Histórico de alterações** | Aparece **"Carga inicial"**, com o nome do arquivo e quem conferiu e aprovou | ☐ Sim ☐ Não |
 | 4.4 | Clique em **Filtros** e filtre por **Empresa** (ex.: 00005) | A lista mostra só os colaboradores daquela empresa. **Limpar filtros** volta à lista completa | ☐ Sim ☐ Não |
-| 4.5 ⚠ | Abra um colaborador, clique em **Editar**, troque **só o turno** e salve | Mensagem de que a alteração foi para aprovação. **Os dados só mudam depois de aprovados** | ☐ Sim ☐ Não |
-| 4.6 ⚠ | Em **outro** colaborador, clique em **Editar**, troque **só a função** e salve | Mensagem de que foi para aprovação. Como os centros de custo ainda não chegaram (lista "Aguardando"), o pedido vai para o **DP** no lugar do gestor | ☐ Sim ☐ Não |
-| 4.7 | Clique em **Novo colaborador** e veja o formulário. **Não preencha e não envie:** saia pelo menu | O formulário abre. Nada é enviado | ☐ Sim ☐ Não |
+| 4.5 [C3] | Abra um colaborador, clique em **Editar**, troque **só o turno** e salve | Mensagem de que a alteração foi para aprovação. **Os dados só mudam depois de aprovados** | ☐ Sim ☐ Não |
+| 4.6 [C4] | Em **outro** colaborador, clique em **Editar**, troque **só a função** e salve | Mensagem de que foi para aprovação. Como os centros de custo ainda não chegaram (lista "Aguardando"), o pedido vai para o **DP** no lugar do gestor | ☐ Sim ☐ Não |
+| 4.7 [C5] | Clique em **Novo colaborador** e veja o formulário. **Não preencha e não envie:** saia pelo menu | O formulário abre. Nada é enviado | ☐ Sim ☐ Não |
 | 4.8 | Abra **Visualizar** num colaborador | **Não** aparece o botão **Desligar** para você (quem pede o desligamento é o DP) | ☐ Sim ☐ Não |
+| 4.9 [C6] | **Desligamento só até a tela.** Com o Bruno ao lado (usuário de teste do DP), ele abre um colaborador e clica em **Desligar**. Vocês leem a tela de confirmação e ele clica em **Cancelar**. **Ninguém confirma** | A tela pergunta "Desligar … (matrícula …)?", diz que a situação passaria a "Desligado" e que o gestor do centro de custo e o RH aprovam (sem gestor, só o RH). Depois de **Cancelar**, o colaborador **continua ativo** e nada aparece em Aprovações | ☐ Sim ☐ Não |
 
 ## 5. Aprovações
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
 | 5.1 | Abra **Aprovações** › **Minhas solicitações** | Os pedidos dos passos 3.4, 4.5 e 4.6, cada um com **quem decide** (DP ou RH) e a situação | ☐ Sim ☐ Não |
-| 5.2 ⚠ | Avise o Bruno: o **DP** reprova os pedidos 4.5 e 4.6 (motivo: "teste do fluxo — dado real não muda") | Os dois aparecem reprovados, com o motivo | ☐ Sim ☐ Não |
+| 5.2 [C7] | Avise o Bruno: o **DP** reprova os pedidos 4.5 e 4.6 (motivo: "teste do fluxo — dado real não muda") | Os dois aparecem reprovados, com o motivo | ☐ Sim ☐ Não |
 | 5.3 | Abra os dois colaboradores de novo | O turno e a função **continuam os mesmos** de antes | ☐ Sim ☐ Não |
-| 5.4 | Abra **Aprovações** › **Para eu decidir** | Só aparece o que é do RH decidir. Se aparecer algo, **não decida**: anote na seção 6 e avise o Bruno | ☐ Sim ☐ Não |
+| 5.4 [C8] | Abra **Aprovações** › **Para eu decidir** | Só aparece o que é do RH decidir. Se aparecer algo, **não decida**: anote na seção 6 e avise o Bruno | ☐ Sim ☐ Não |
 
 ## 6. Onde anotar o que der errado
 
@@ -107,6 +109,8 @@ salário nas anotações**: use a matrícula.
 
 *Para a equipe (não vai para a Ivonilda): cópia de segurança (`copia-agora`) antes e depois do teste. Quem decide no dia:
 DP = Meire (combinar o horário) ou o dp.qa com o Bruno; "outra pessoa do RH" = rh.qa com o Bruno (D51: quem pediu não
-decide). Todo pedido é reprovado; ninguém aprova. Pontos conservadores (⚠): só nível do cargo, sem salário (3.4); só
-turno (4.5) e só função (4.6), um por pedido; nenhum cadastro novo (4.7); Desligar não aparece para o RH (4.8); nada decidido
-pela Ivonilda (5.4). Centros de custo, organograma, gestores e Pendências ficam para 09/11.*
+decide). Todo pedido é reprovado; ninguém aprova. Pontos de cuidado: [C1] só o nível do cargo, sem salário nem média de mercado; [C2] o pedido do cargo é reprovado por outra
+pessoa do RH; [C3] só o turno; [C4] só a função, em outro colaborador (um campo por pedido); [C7] o DP reprova os dois;
+[C5] o formulário de colaborador novo é só aberto, sem enviar; [C6] o desligamento vai só até a tela, e quem abre é o
+DP (o RH não tem o botão); ninguém confirma; [C8] a Ivonilda não decide nada neste teste. Centros de custo, organograma e
+gestores ficam para 09/11.*
