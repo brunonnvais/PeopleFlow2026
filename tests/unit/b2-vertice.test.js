@@ -287,3 +287,116 @@ test('B2-TC-012 resposta no formato do exemplo da Alessandra (22/10): envelope c
     await vertice.close();
   }
 });
+
+// 1.1 chave (06/11): a versão nova da API troca o login por uma chave fixa no header X-Api-Key (PF_VERTICE_CHAVE).
+const KEY = `chave-ficticia-${randomBytes(12).toString('base64url')}`;
+
+/** Vértice FICTÍCIO da versão nova: só a chave no header; sem ela (ou errada), 401 com WWW-Authenticate: X-Api-Key. */
+async function fakeVerticeWithKey(behavior = {}) {
+  const calls = [];
+  const server = createServer((request, response) => {
+    calls.push({
+      method: request.method,
+      url: request.url,
+      key: request.headers['x-api-key'] ?? null,
+      auth: request.headers.authorization ?? null,
+    });
+    const reply = (status, json, headers = {}) =>
+      response.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(json));
+    if (!request.url.startsWith(`${behavior.prefix ?? ''}/api/cost-centers/leitura`) || request.method !== 'GET') {
+      return reply(404, {});
+    }
+
+    if (request.headers['x-api-key'] !== KEY) return reply(401, { message: 'chave inválida' }, { 'www-authenticate': 'X-Api-Key' });
+    return reply(200, { code: 200, message: '', data: [realItem()] });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}${behavior.prefix ?? ''}`;
+  return { baseUrl, calls, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+test('VK-TC-001 com a chave: header X-Api-Key em toda leitura, sem Authorization e sem pedir token; incremental igual ao de antes', async () => {
+  const vertice = await fakeVerticeWithKey();
+  try {
+    const source = createVerticeCostCenterSource({ baseUrl: vertice.baseUrl, apiKey: KEY });
+    assert.equal((await source.list({ since: null, page: 1 })).total, 1);
+    await source.list({ since: '2026-10-22T12:30:00.000Z', page: 1 });
+    assert.deepEqual(
+      vertice.calls.map((call) => [call.method, call.url, call.key === KEY, call.auth]),
+      [
+        ['GET', '/api/cost-centers/leitura', true, null],
+        ['GET', '/api/cost-centers/leitura?alteradoDesde=2026-10-22T09:30:00', true, null],
+      ],
+    );
+  } finally {
+    await vertice.close();
+  }
+});
+
+test('VK-TC-002 chave recusada (401 com WWW-Authenticate: X-Api-Key) → origem indisponível, sem nova tentativa e sem a chave na mensagem', async () => {
+  const vertice = await fakeVerticeWithKey();
+  try {
+    const wrong = `${KEY}x`;
+    const source = createVerticeCostCenterSource({ baseUrl: vertice.baseUrl, apiKey: wrong });
+    await assert.rejects(source.list({ since: null, page: 1 }), (error) => {
+      assert.ok(error instanceof SourceUnavailableError);
+      assert.match(error.message, /chave foi recusada \(HTTP 401\)/);
+      assert.ok(!error.message.includes(wrong));
+      return true;
+    });
+    assert.equal(vertice.calls.length, 1); // a chave é fixa: tentar de novo não muda nada
+    assert.ok(vertice.calls.every((call) => call.url !== '/api/generate-token'));
+  } finally {
+    await vertice.close();
+  }
+});
+
+test('VK-TC-003 URL configurável: servidor com prefixo de caminho e endereço do desenvolvimento do Vértice, com ou sem o caminho da leitura', async () => {
+  const vertice = await fakeVerticeWithKey({ prefix: '/corp' });
+  try {
+    const source = createVerticeCostCenterSource({ baseUrl: vertice.baseUrl, apiKey: KEY });
+    assert.equal((await source.list({ since: null, page: 1 })).total, 1);
+    assert.equal(vertice.calls[0].url, '/corp/api/cost-centers/leitura');
+  } finally {
+    await vertice.close();
+  }
+
+  const homolog = (extra) => ({
+    PF_ENV: 'homologacao',
+    PF_DB_NAME: 'pf_homolog',
+    PF_PUBLIC_ORIGIN: 'https://homolog.exemplo:8443',
+    ...extra,
+  });
+  for (const url of ['https://vertice-dev.exemplo', 'https://vertice-dev.exemplo/api/cost-centers/leitura']) {
+    const config = loadConfig(homolog({ PF_VERTICE_URL: url, PF_VERTICE_CHAVE: KEY }));
+    assert.equal(config.costCenterSource, 'vertice');
+    assert.deepEqual(
+      [config.vertice.baseUrl, config.vertice.apiKey === KEY, config.vertice.user, config.vertice.password],
+      ['https://vertice-dev.exemplo', true, null, null],
+    );
+  }
+});
+
+test('VK-TC-004 configuração da chave: sem espaço nem controle, até 4.096; chave e usuário/senha juntos = erro; nenhuma mensagem leva o valor', () => {
+  const homolog = (extra) => ({
+    PF_ENV: 'homologacao',
+    PF_DB_NAME: 'pf_homolog',
+    PF_PUBLIC_ORIGIN: 'https://homolog.exemplo:8443',
+    PF_VERTICE_URL: 'https://vertice-dev.exemplo',
+    ...extra,
+  });
+  assert.equal(loadConfig(homolog({ PF_VERTICE_CHAVE: `  ${KEY}  ` })).vertice.apiKey, KEY); // espaços nas pontas são aparados
+  for (const [extra, pattern, secret] of [
+    [{ PF_VERTICE_CHAVE: `${KEY} parte`, PF_VERTICE_USUARIO: '' }, /PF_VERTICE_CHAVE inválida/, KEY],
+    [{ PF_VERTICE_CHAVE: `${KEY}\r\nX-Outro: 1` }, /PF_VERTICE_CHAVE inválida/, KEY],
+    [{ PF_VERTICE_CHAVE: 'a'.repeat(4097) }, /PF_VERTICE_CHAVE inválida/, 'a'.repeat(32)],
+    [{ PF_VERTICE_CHAVE: KEY, PF_VERTICE_USUARIO: USER, PF_VERTICE_SENHA: SECRET }, /não os dois/, KEY],
+    [{ PF_VERTICE_CHAVE: KEY, PF_VERTICE_SENHA: SECRET }, /não os dois/, SECRET],
+    [{}, /PF_VERTICE_CHAVE/, KEY],
+  ]) {
+    assert.throws(
+      () => loadConfig(homolog(extra)),
+      (error) => pattern.test(error.message) && !error.message.includes(secret),
+    );
+  }
+});

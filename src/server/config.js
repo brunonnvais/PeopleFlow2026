@@ -164,8 +164,9 @@ function parseCostCenterSource(environment, value, env = {}) {
 }
 
 /**
- * 1.1-B2 (D26): acesso à API do Vértice. Endereço do servidor (com ou sem "/api/cost-centers/leitura"), usuário e senha de leitura
- * (a senha nunca aparece em mensagem nem log) e, se a autoridade do certificado for interna (B2-Q2), o arquivo dela.
+ * 1.1-B2 (D26): acesso à API do Vértice. Endereço do servidor (com ou sem "/api/cost-centers/leitura"; desenvolvimento ou
+ * homologação), a chave fixa (PF_VERTICE_CHAVE, versão nova) ou o usuário e a senha de leitura (versão antiga) — nenhum deles
+ * aparece em mensagem nem log — e, se a autoridade do certificado for interna (B2-Q2), o arquivo dela.
  * [DECISÃO TÉCNICA DE SEGURANÇA] fora de desenvolvimento e teste, só https.
  */
 function parseVertice(environment, env) {
@@ -179,16 +180,30 @@ function parseVertice(environment, env) {
 
   const local = environment === 'development' || environment === 'test';
   if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('PF_VERTICE_URL precisa ser https://.');
+  const apiKey = (env.PF_VERTICE_CHAVE ?? '').trim();
   const user = (env.PF_VERTICE_USUARIO ?? '').trim();
   const password = env.PF_VERTICE_SENHA ?? '';
-  if (user === '' || password === '') throw new Error('PF_VERTICE_USUARIO e PF_VERTICE_SENHA são obrigatórios com o Vértice.');
   const path = url.pathname.replace(/\/api\/cost-centers\/leitura\/?$/, '').replace(/\/$/, '');
-  return Object.freeze({
-    baseUrl: `${url.origin}${path}`,
-    user,
-    password,
-    caFile: (env.PF_VERTICE_CA ?? '').trim() || null,
-  });
+  const common = { baseUrl: `${url.origin}${path}`, caFile: (env.PF_VERTICE_CA ?? '').trim() || null };
+  // 1.1 chave (06/11): com PF_VERTICE_CHAVE, o acesso é a chave fixa (header X-Api-Key); sem ela, o login de antes (B2).
+  // Os dois preenchidos = erro ao subir (não escolhe em silêncio). A mensagem diz a variável, nunca o valor.
+  if (apiKey !== '') {
+    if (user !== '' || password !== '') {
+      throw new Error('Preencha PF_VERTICE_CHAVE ou PF_VERTICE_USUARIO e PF_VERTICE_SENHA, não os dois.');
+    }
+
+    if (!/^[\x21-\x7e]{1,4096}$/.test(apiKey)) {
+      throw new Error('PF_VERTICE_CHAVE inválida: sem espaços nem caracteres especiais de controle, até 4.096 caracteres.');
+    }
+
+    return Object.freeze({ ...common, apiKey, user: null, password: null });
+  }
+
+  if (user === '' || password === '') {
+    throw new Error('Com o Vértice, preencha PF_VERTICE_CHAVE (ou PF_VERTICE_USUARIO e PF_VERTICE_SENHA, acesso antigo).');
+  }
+
+  return Object.freeze({ ...common, apiKey: null, user, password });
 }
 
 /**

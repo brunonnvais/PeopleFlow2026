@@ -53,8 +53,9 @@ services:
       PF_SMTP_USER: ${PF_SMTP_USER:-}
       PF_SMTP_PASSWORD: ${PF_SMTP_PASSWORD:-}
       PF_SMTP_FROM: ${PF_SMTP_FROM:-}
-      # B2 (D26): Vértice — usados quando a integração entrar; o token gerado nunca vai para o log
+      # B2 (D26): Vértice — a chave (PF_VERTICE_CHAVE, versão nova) ou usuário e senha (versão antiga); nunca vão para o log
       PF_VERTICE_URL: ${PF_VERTICE_URL:-}
+      PF_VERTICE_CHAVE: ${PF_VERTICE_CHAVE:-}
       PF_VERTICE_USUARIO: ${PF_VERTICE_USUARIO:-}
       PF_VERTICE_SENHA: ${PF_VERTICE_SENHA:-}
       # 1.1-E (AA-2): sim = embaralha CPF e salário de dado real (padrão); nao = CPF e salário reais (decisão do Tadeu)

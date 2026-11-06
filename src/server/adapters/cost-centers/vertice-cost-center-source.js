@@ -6,6 +6,9 @@
 // erro (a mensagem diz o que houve, sem valores). Recusado (401/403) → um novo login e uma nova tentativa; de novo recusado →
 // origem indisponível. Qualquer falha (rede, tempo, HTTP, envelope com code ≠ 200, sem "data") = origem indisponível: a
 // sincronização registra a falha e nada muda (a próxima tenta de novo).
+// 1.1 chave (06/11): a versão nova da API troca o login por uma chave fixa no header X-Api-Key (PF_VERTICE_CHAVE). Com a chave
+// não há login nem token; recusada (401/403) = origem indisponível, sem nova tentativa (a chave é fixa). Mesma regra de sigilo do
+// token: a chave nunca vai para log, banco, tela ou mensagem. Sem a chave, vale o login de antes (B2).
 import { readFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -18,11 +21,20 @@ const MAX_BYTES = 20 * 1024 * 1024;
 class Refused extends Error {}
 
 /**
- * @param {{ baseUrl: string, user: string, password: string, caFile?: string|null, timeoutMs?: number,
- *           transport?: (options: object, body: string|null) => Promise<{ status: number, text: string }> }} config
+ * @param {{ baseUrl: string, apiKey?: string|null, user?: string|null, password?: string|null, caFile?: string|null,
+ *           timeoutMs?: number, transport?: (options: object, body: string|null) => Promise<{ status: number, text: string }> }} config
  */
-export function createVerticeCostCenterSource({ baseUrl, user, password, caFile = null, timeoutMs = 20_000, transport = null }) {
+export function createVerticeCostCenterSource({
+  baseUrl,
+  apiKey = null,
+  user = null,
+  password = null,
+  caFile = null,
+  timeoutMs = 20_000,
+  transport = null,
+}) {
   const base = new URL(baseUrl);
+  const withKey = typeof apiKey === 'string' && apiKey !== '';
   const ca = caFile ? readFileSync(caFile) : undefined;
   let token = null;
 
@@ -101,15 +113,19 @@ export function createVerticeCostCenterSource({ baseUrl, user, password, caFile 
   }
 
   async function read(path) {
-    if (!token) await login();
+    if (!withKey && !token) await login();
     let response;
     try {
-      response = await send(optionsFor(path, 'GET', { authorization: `Bearer ${token}` }), null);
+      response = await send(optionsFor(path, 'GET', withKey ? { 'x-api-key': apiKey } : { authorization: `Bearer ${token}` }), null);
     } catch (error) {
       throw new SourceUnavailableError(`Vértice: não respondeu à leitura dos centros de custo (${describe(error)}).`);
     }
 
-    if (response.status === 401 || response.status === 403) throw new Refused();
+    if (response.status === 401 || response.status === 403) {
+      if (withKey) throw new SourceUnavailableError(`Vértice: a chave foi recusada (HTTP ${response.status}). Confira PF_VERTICE_CHAVE.`);
+      throw new Refused();
+    }
+
     if (response.status !== 200) throw new SourceUnavailableError(`Vértice: a leitura respondeu HTTP ${response.status}.`);
     const json = parse(response.text);
     if (json === null || typeof json !== 'object') throw new SourceUnavailableError('Vértice: a resposta não é JSON.');
