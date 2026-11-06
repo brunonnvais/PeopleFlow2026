@@ -19,7 +19,7 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
 | **Menu** | Se não achar uma tela, use o campo Pesquisar no menu |
 | **Aviso do navegador** | Na primeira vez aparece o aviso 'Sua conexão não é particular'. Só neste endereço, clique em Avançado e depois em Continuar para 10.100.2.47. Em qualquer outro site, não faça isso. |
-| **Seu acesso** | O **Bruno** encaminha para você, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente** (veja logo abaixo) |
+| **Seu acesso** | O Bruno envia para você, pelo e-mail da empresa, o link de acesso e a senha provisória. A senha provisória vale 24 horas e o sistema obriga a trocá-la no primeiro acesso. |
 | **Dados do teste** | **Os dados são reais**: as empresas do grupo, a tabela de funções e os **494 colaboradores da folha**. Por isso, o que aparece no sistema deve bater com o Alterdata. O que ainda falta aparece num aviso **"Aguardando"** no alto da tela, dizendo o que falta, de quem e de onde |
 | **Cuidado com os dados** | Como os dados são reais, **não altere ninguém de verdade** neste teste: as alterações deste roteiro são **pedidas e depois reprovadas** (o dado não muda). **Não cadastre colaborador novo.** Não mande prints nem arquivos com CPF ou salário por chat ou WhatsApp — só pelo e-mail da empresa, para o Bruno |
 | **Quem mais participa** | **Você pede** as alterações. Quem decide: o **DP** para os dados do colaborador e **outra pessoa do RH** para os cargos — nos dois casos, o Bruno, com usuários de teste. Combine o horário com o Bruno |
@@ -31,8 +31,8 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 Neste teste, os e-mails do PeopleFlow (acesso e "Esqueci a senha") **não vão direto para a sua caixa**: caem numa caixa
 de teste, e o **Bruno repassa para você pelo e-mail da empresa**. Nos passos 1.1 e 1.4, avise o Bruno e aguarde.
 
-- **Acesso (passo 1.1):** o Bruno encaminha **só o link**, só para você. A **senha provisória** ele entrega
-  **pessoalmente**: senha nunca vai por e-mail nem por chat.
+- **Acesso (passo 1.1):** o Bruno envia o link e a senha provisória só para você, pelo e-mail da empresa. Faça o primeiro
+  acesso no mesmo dia, porque a senha vence em 24 horas.
 - **Esqueci a senha (passo 1.4):** o Bruno encaminha o link do e-mail só para você.
 - A senha provisória vale por 24 horas. Se passar do prazo, avise o Bruno: o administrador do sistema reenvia o acesso.
 - No primeiro acesso, o sistema obriga a trocar a senha provisória por uma senha sua.
@@ -41,7 +41,7 @@ de teste, e o **Bruno repassa para você pelo e-mail da empresa**. Nos passos 1.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 1.1 | Abra o link que o Bruno encaminhou e entre com o seu e-mail e a senha provisória que ele entregou pessoalmente | O sistema pede uma senha nova | ☐ Sim ☐ Não |
+| 1.1 | Abra o link do e-mail do Bruno e entre com o seu e-mail e a senha provisória que veio no e-mail | O sistema pede uma senha nova | ☐ Sim ☐ Não |
 | 1.2 | Crie a senha nova (o sistema mostra as regras: de 12 a 200 caracteres, com letra maiúscula, letra minúscula, número e caractere especial, sem a parte do seu e-mail antes do "@") | A tela inicial abre, com o menu à esquerda | ☐ Sim ☐ Não |
 | 1.3 | Saia (botão **Sair**, no alto à direita) e entre de novo com a senha nova | Entra normalmente | ☐ Sim ☐ Não |
 | 1.4 | Na tela de entrada, clique em **Esqueci a senha** e informe o seu e-mail. Avise o Bruno | O Bruno encaminha o link para criar outra senha assim que ele chegar. **O link vale 30 minutos e só pode ser usado uma vez.** Use o link e crie a senha | ☐ Sim ☐ Não |
