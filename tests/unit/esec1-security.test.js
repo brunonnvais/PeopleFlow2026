@@ -98,7 +98,19 @@ test('E-SEC1-TC-004 SMTP: destinatário fora da regra é recusado antes de chega
 
 test('E-SEC1-TC-005 npm audit com exceção: passa só antes do vencimento (05/11); aviso novo high sem exceção derruba; moderado fora da lista só avisa', async () => {
   const { advisoriesOf, evaluateAudit } = await import('../../scripts/lib/audit-exceptions.js');
-  const exceptions = JSON.parse(readFileSync(new URL('../../security/audit-exceptions.json', import.meta.url), 'utf8'));
+  // 1.1-SEC2 (06/11): a E-SEC-1 saiu do arquivo (bibliotecas atualizadas); a regra do vencimento segue testada com a mesma forma.
+  const exceptions = {
+    'E-SEC-1': {
+      expires: '2026-11-05',
+      reason: 'teste',
+      advisories: [
+        { package: 'body-parser', id: 'GHSA-27r3-jxmh-p828' },
+        { package: 'nodemailer', id: 'GHSA-8c8m-p3m8-cjg8' },
+      ],
+    },
+  };
+  const registered = JSON.parse(readFileSync(new URL('../../security/audit-exceptions.json', import.meta.url), 'utf8'));
+  assert.equal(registered['E-SEC-1'], undefined); // vencida em 05/11 e resolvida pela 1.1-SEC2: não volta
   const audit = {
     vulnerabilities: {
       'body-parser': { via: [{ url: 'https://github.com/advisories/GHSA-27r3-jxmh-p828', severity: 'high', title: 'DoS' }] },
@@ -111,7 +123,6 @@ test('E-SEC1-TC-005 npm audit com exceção: passa só antes do vencimento (05/1
     found.map((item) => item.id),
     ['GHSA-27r3-jxmh-p828', 'GHSA-8c8m-p3m8-cjg8'],
   );
-  assert.equal(exceptions['E-SEC-1'].expires, '2026-11-05');
   assert.deepEqual(evaluateAudit(found, exceptions, '2026-11-04').failures, []);
   assert.equal(evaluateAudit(found, exceptions, '2026-11-05').failures.length, 2); // venceu: atualizar
   const other = [{ package: 'qualquer', id: 'GHSA-xxxx-yyyy-zzzz', severity: 'critical', title: 'novo' }];
