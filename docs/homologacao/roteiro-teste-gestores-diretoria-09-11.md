@@ -15,9 +15,9 @@ escrito. Diferente dos testes do DP e do RH, aqui há **aprovações de verdade*
 |---|---|
 | **Endereço do sistema** | https://10.100.2.47:8443 — abra no Google Chrome ou no Microsoft Edge, num computador da empresa **ligado à rede por cabo**. Fora da rede da empresa (e no celular) o endereço não abre |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
-| **Menu** | Se não achar uma tela, use o campo Pesquisar no menu |
+| **Menu** | O menu fica à esquerda, em grupos (Pessoas, Estrutura, Aprovações…): clique no grupo para abrir as telas dele. O botão ☰, no alto à esquerda, esconde ou mostra o menu. Se não achar uma tela, use o campo Pesquisar no menu |
 | **Aviso do navegador** | Na primeira vez aparece o aviso 'Sua conexão não é particular'. Só neste endereço, clique em Avançado e depois em Continuar para 10.100.2.47. Em qualquer outro site, não faça isso. |
-| **Seu acesso** | O **Bruno** encaminha para você, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente** |
+| **Seu acesso** | O **Bruno** envia para você, pelo e-mail da empresa, o link de acesso e a senha provisória. A senha provisória vale **24 horas** e o sistema obriga a trocá-la no primeiro acesso: faça o primeiro acesso no mesmo dia. Se passar do prazo, avise o Bruno: o administrador do sistema reenvia o acesso |
 | **Dados do teste** | **Os dados são reais**: empresas, funções, os 494 colaboradores da folha e os **centros de custo do Vértice** |
 | **Quem participa** | **Gestor da área piloto** (a definir pela Ivonilda), **Antonio Augusto** (Diretoria), **Antonio Tadeu** (gestor de área e administrador do sistema) e **Ivonilda** (RH, seções 2, 3 e 5). O **Bruno** acompanha e faz o papel de "outra pessoa do RH" quando precisar |
 | **Cuidado com os dados** | Não altere nada fora do que o roteiro manda. Não mande prints nem arquivos com CPF ou salário por chat ou WhatsApp — só pelo e-mail da empresa, para o Bruno |
@@ -30,7 +30,7 @@ escrito. Diferente dos testes do DP e do RH, aqui há **aprovações de verdade*
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 1.1 | Abra o link que o Bruno encaminhou e entre com o seu e-mail e a senha provisória que ele entregou pessoalmente | O sistema pede uma senha nova | ☐ Sim ☐ Não |
+| 1.1 | Abra o link do e-mail do Bruno e entre com o seu e-mail e a senha provisória que veio no e-mail | O sistema pede uma senha nova | ☐ Sim ☐ Não |
 | 1.2 | Crie a senha nova (de 12 a 200 caracteres, com letra maiúscula, letra minúscula, número e caractere especial, sem a parte do seu e-mail antes do "@") | A tela inicial abre, com o menu à esquerda | ☐ Sim ☐ Não |
 | 1.3 | Confira o seu nome no alto à direita e o menu | Cada um vê só as telas do seu papel (ex.: o gestor não vê **Usuários** nem **Grupos de usuários**) | ☐ Sim ☐ Não |
 
