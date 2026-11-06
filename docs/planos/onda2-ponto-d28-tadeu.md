@@ -31,7 +31,7 @@ sem ele, a Onda 2 entrega batidas e batidas inconsistentes, e as faltas esperam.
 | 4 | Onda 2 só com as batidas (AFD) enquanto o AEJ não chega; faltas depois | ☐ Aceito ☐ Não aceito |
 | 5 | LGPD "Ponto" (CPF e horários): base legal, retenção e quem vê, antes de qualquer arquivo real | Base: \_\_\_\_ Retenção: \_\_\_\_ Quem vê: \_\_\_\_ |
 
-**Riscos:** a amostra de 04/11 é de 1 pessoa (o AEJ completo ainda não chegou); o campo do CPF de um dos arquivos foge um pouco da norma
+**Riscos:** o AEJ completo do RHiD foi comprovado em 06/11 (27 vínculos), mas só com 2 dias de batidas; falta o período inteiro; o campo do CPF de um dos arquivos foge um pouco da norma
 (o importador aceita); a ponte do FLIT vira ponto único de falha se a implantação atrasar.
 
 Decisão: \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ Antonio Tadeu · Data: \_\_\_\_/\_\_\_\_/2026
