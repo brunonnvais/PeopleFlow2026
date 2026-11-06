@@ -400,3 +400,42 @@ test('VK-TC-004 configuração da chave: sem espaço nem controle, até 4.096; c
     );
   }
 });
+
+test('VK-TC-005 com a chave: HTTP 500, envelope com code ≠ 200, sem "data" ou fora do ar → origem indisponível (mesma regra do login)', async () => {
+  for (const [reply, pattern] of [
+    [{ status: 500, text: '{}' }, /HTTP 500/],
+    [{ status: 200, text: JSON.stringify({ code: 500, message: 'erro interno do Vértice', data: null }) }, /code 500/],
+    [{ status: 200, text: JSON.stringify({ code: 200, message: 'ok' }) }, /"data"/],
+    [{ status: 200, text: '<html>' }, /não é JSON/],
+  ]) {
+    const seen = [];
+    const transport = async (options) => {
+      seen.push(options);
+      return reply;
+    };
+    const source = createVerticeCostCenterSource({ baseUrl: 'https://vertice.exemplo', apiKey: KEY, transport });
+    await assert.rejects(source.list({ since: null, page: 1 }), (error) => {
+      assert.ok(error instanceof SourceUnavailableError && pattern.test(error.message));
+      assert.ok(!error.message.includes(KEY));
+      return true;
+    });
+    assert.deepEqual(
+      seen.map((options) => [options.path, options.headers['x-api-key'] === KEY, options.headers.authorization]),
+      [['/api/cost-centers/leitura', true, undefined]],
+    );
+  }
+
+  const offline = createVerticeCostCenterSource({ baseUrl: 'http://127.0.0.1:9', apiKey: KEY, timeoutMs: 2000 });
+  await assert.rejects(
+    offline.list({ since: null, page: 1 }),
+    (error) => error instanceof SourceUnavailableError && !error.message.includes(KEY),
+  );
+});
+
+test('VK-TC-006 simulador: em desenvolvimento continua o padrão mesmo com URL e chave preenchidas; o Vértice só com PF_CC_SOURCE=vertice', () => {
+  const dev = { PF_ENV: 'development', PF_DB_NAME: 'peopleflow_dev', PF_VERTICE_URL: 'https://vertice-dev.exemplo', PF_VERTICE_CHAVE: KEY };
+  const simulated = loadConfig(dev);
+  assert.deepEqual([simulated.costCenterSource, simulated.vertice], ['simulador', null]);
+  const real = loadConfig({ ...dev, PF_CC_SOURCE: 'vertice' });
+  assert.deepEqual([real.costCenterSource, real.vertice.apiKey === KEY], ['vertice', true]);
+});
