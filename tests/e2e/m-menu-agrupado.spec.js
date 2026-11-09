@@ -24,7 +24,7 @@ test.afterEach(async ({ page }) => {
 async function signIn(page, login = 'e2e.admin') {
   await page.goto('/login');
   await page.getByLabel('Usuário').fill(login);
-  await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
+  await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
   await page.getByRole('button', { name: 'Acessar' }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('.pf-user-name')).toHaveText(login);

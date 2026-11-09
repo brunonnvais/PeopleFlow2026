@@ -2209,3 +2209,60 @@ button.pf-org-box[data-nivel]:hover {
     font-weight: 600;
   }
 }
+
+/* 1.1-olho-senha: botão de mostrar/ocultar a senha (components/password-toggle.js), no canto direito do campo, em todos os
+   campos de senha (login, trocar e redefinir). Área de toque de 44 px; o botão nativo do Edge fica escondido para não
+   aparecerem dois olhinhos. */
+.pf-password {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pf-password input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding-right: calc(var(--pf-touch) + 0.25rem);
+}
+
+.pf-password input::-ms-reveal,
+.pf-password input::-ms-clear {
+  display: none;
+}
+
+.pf-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--pf-touch);
+  height: var(--pf-touch);
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--pf-text-secondary);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.pf-password-toggle:hover {
+  color: var(--pf-text-primary);
+}
+
+.pf-password-toggle:focus-visible {
+  outline: 2px solid var(--pf-focus);
+  outline-offset: -2px;
+  color: var(--pf-text-primary);
+}
+
+.pf-password-toggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

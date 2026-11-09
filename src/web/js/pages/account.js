@@ -5,6 +5,7 @@ import { el } from '../dom.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { requestJson } from '../api.js';
 import { themeToggle } from '../components/theme-toggle.js';
+import { withPasswordToggle } from '../components/password-toggle.js';
 
 const RULES = [
   'De 12 a 200 caracteres.',
@@ -31,7 +32,7 @@ function passwordField(id, label, autocomplete, describedBy = []) {
     'aria-describedby': [...describedBy, `${id}-erro`].join(' '),
   });
   const error = el('p', { id: `${id}-erro`, class: 'pf-field-error', hidden: '' });
-  return { input, node: el('div', { class: 'pf-field' }, [el('label', { for: id }, [label]), input, error]) };
+  return { input, node: el('div', { class: 'pf-field' }, [el('label', { for: id }, [label]), withPasswordToggle(input), error]) };
 }
 
 /** Erros do servidor por campo (novaSenha, senhaAtual, token) + resumo. */

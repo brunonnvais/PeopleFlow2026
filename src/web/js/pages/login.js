@@ -4,6 +4,7 @@
 import { el } from '../dom.js';
 import { login } from '../api.js';
 import { themeToggle } from '../components/theme-toggle.js';
+import { withPasswordToggle } from '../components/password-toggle.js';
 
 /** @param {{ onSuccess: () => void, notice?: string|null }} options */
 export function loginPage({ onSuccess, notice = null }) {
@@ -23,7 +24,7 @@ export function loginPage({ onSuccess, notice = null }) {
     el('label', { for: 'pf-login' }, ['Usuário (e-mail corporativo)']),
     loginInput,
     el('label', { for: 'pf-password' }, ['Senha']),
-    passwordInput,
+    withPasswordToggle(passwordInput),
     message,
     submit,
   ]);

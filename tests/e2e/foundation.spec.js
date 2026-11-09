@@ -51,7 +51,7 @@ test.afterEach(async ({ page }) => {
 async function signIn(page) {
   await page.goto('/login');
   await page.getByLabel('Usuário').fill(process.env.PF_E2E_LOGIN);
-  await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
+  await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
   await page.getByRole('button', { name: 'Acessar' }).click();
   await expect(page).toHaveURL(/\/$/);
 }
@@ -83,7 +83,7 @@ test.describe('login próprio (F-01/F-03)', () => {
     await page.route('**/api/login', (route) => route.fulfill({ status: 503, body: 'Service Unavailable' }));
     await page.goto('/login');
     await page.getByLabel('Usuário').fill(process.env.PF_E2E_LOGIN);
-    await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
+    await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
     await page.getByRole('button', { name: 'Acessar' }).click();
     await expect(page.getByRole('alert')).toHaveText('Não foi possível entrar. Tente novamente.');
     await expect(page).toHaveURL(/\/login$/);
@@ -96,7 +96,7 @@ test.describe('login próprio (F-01/F-03)', () => {
     await expect(page).toHaveTitle('Entrar · PeopleFlow');
     await expect(page.locator('.pf-header')).toBeHidden();
     await page.getByLabel('Usuário').fill(process.env.PF_E2E_LOGIN);
-    await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
+    await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
     await page.getByRole('button', { name: 'Acessar' }).click();
     await expect(page).toHaveURL(/\/sobre$/);
     await expect(page.locator('.pf-user-name')).toHaveText(process.env.PF_E2E_LOGIN);
@@ -105,11 +105,11 @@ test.describe('login próprio (F-01/F-03)', () => {
   test('senha errada: mensagem genérica, senha apagada e foco no campo de senha; nenhum cookie de sessão', async ({ page, context }) => {
     await page.goto('/login');
     await page.getByLabel('Usuário').fill(process.env.PF_E2E_LOGIN);
-    await page.getByLabel('Senha').fill(`${process.env.PF_E2E_PASSWORD}x`);
+    await page.getByLabel('Senha', { exact: true }).fill(`${process.env.PF_E2E_PASSWORD}x`);
     await page.getByRole('button', { name: 'Acessar' }).click();
     await expect(page.getByRole('alert')).toHaveText('Usuário ou senha inválidos.');
-    await expect(page.getByLabel('Senha')).toHaveValue('');
-    await expect(page.getByLabel('Senha')).toBeFocused();
+    await expect(page.getByLabel('Senha', { exact: true })).toHaveValue('');
+    await expect(page.getByLabel('Senha', { exact: true })).toBeFocused();
     expect((await context.cookies()).some((cookie) => cookie.name === '__Host-pf_session')).toBe(false);
   });
 

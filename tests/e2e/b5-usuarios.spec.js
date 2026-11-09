@@ -170,6 +170,17 @@ test('3. esqueci a senha: mesma mensagem exista ou não o e-mail; link de uso ú
     await page.goto(link);
     await page.getByLabel('Nova senha', { exact: true }).fill(SECOND);
     await page.getByLabel('Repita a nova senha').fill(SECOND);
+    // 1.1-olho-senha: na redefinição, os dois campos têm o olhinho e cada um alterna sozinho.
+    const eye = (id) => page.locator(`button.pf-password-toggle[aria-controls="${id}"]`);
+    await eye('pf-senha-nova').click();
+    await expect(page.locator('#pf-senha-nova')).toHaveAttribute('type', 'text');
+    await expect(eye('pf-senha-nova')).toHaveAttribute('aria-label', 'Ocultar senha');
+    await expect(page.locator('#pf-senha-confirmacao')).toHaveAttribute('type', 'password');
+    await eye('pf-senha-confirmacao').click();
+    await expect(page.locator('#pf-senha-confirmacao')).toHaveAttribute('type', 'text');
+    await eye('pf-senha-nova').click();
+    await expect(page.locator('#pf-senha-nova')).toHaveAttribute('type', 'password');
+    await expect(page.locator('#pf-senha-confirmacao')).toHaveAttribute('type', 'text');
     await page.getByRole('button', { name: 'Criar a senha' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.locator('.pf-login-info')).toHaveText('Senha criada. Entre com a nova senha.');

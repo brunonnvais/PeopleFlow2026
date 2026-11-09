@@ -38,7 +38,7 @@ const newRegistration = () => `E2E-H-${Date.now().toString(36)}-${(sequence += 1
 async function signIn(page, login = 'e2e.rh') {
   await page.goto('/login');
   await page.getByLabel('Usuário').fill(login);
-  await page.getByLabel('Senha').fill(process.env.PF_E2E_PASSWORD);
+  await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
   await page.getByRole('button', { name: 'Acessar' }).click();
   await expect(page).toHaveURL(/\/$/);
 }
