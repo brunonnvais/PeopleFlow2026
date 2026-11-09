@@ -7,8 +7,9 @@ FLIT entra só como ponte (PDF → IA → CSV), porque será trocado pelo Contro
 com o FLIT.
 
 **O que chegou:**
-- **Fabiano, 03/11:** AFD do RHiD: REP-A de 16 a 31/10, com 31 pessoas; aplicativo de 16/09 a 15/10, com 1 pessoa.
-- **Fabiano, 04/11:** AFD e AEJ do FLIT, 1 pessoa, de 19 a 23/10.
+- **Fabiano, 03/11:** AFD do RHiD (REP-A), 16 a 31/10, 31 pessoas; e AFD do REP-P do FLIT, 16/09 a 15/10, 1 pessoa.
+- **Fabiano, 04/11:** AFD e AEJ do FLIT, 1 pessoa, de 19 a 23/10; e AEJ do RHiD, 1 pessoa, que declara 16 a 31/10, mas
+  traz batidas e ausência só de 21 e 22/10.
 - **Maria Clara, 04/11:** AFD do REP-A de 16/10 a 03/11; AEJ só com o cadastro; mov_dp de outubro.
 - **Maria Clara, 06/11:** AFD do REP-P no leiaute 671, 2.267 batidas de 138 pessoas, de 16 a 31/10; AEJ com 27 vínculos no cadastro.
 
@@ -48,11 +49,11 @@ regras de cálculo.*
 
 | Arquivo | Formato | O que traz (só totais) |
 |---|---|---|
-| AEJ do RHiD (manhã) | Portaria 671 | 1 pessoa, 16 a 31/10: 5 batidas, jornada contratual e 1 ausência (sem minutos) |
+| AEJ do RHiD (manhã) | Portaria 671 | 1 pessoa; declara 16 a 31/10, mas traz 5 batidas e 1 ausência (sem minutos) **só de 21 e 22/10**; jornada contratual |
 | AEJ do FLIT | Portaria 671 | 1 pessoa, 19 a 23/10: 20 batidas e jornada contratual; sem ausências nem banco de horas |
-| AFD do FLIT | Portaria 671 (REP-P) | 1 pessoa, 19 a 23/10: 20 batidas; mesmo leiaute do AFD do RHiD de 03/11 |
+| AFD do FLIT | Portaria 671 (REP-P) | 1 pessoa, 19 a 23/10: 20 batidas; mesmo leiaute do AFD do REP-P do FLIT de 03/11 |
 | AEJ do RHiD (Maria Clara, 04/11) | Portaria 671 | 29 vínculos, 16/10 a 03/11: **só o cadastro**; sem jornada, batidas, matrícula nem ausências |
-| AFD do REP-A (Maria Clara, 04/11) | **Portaria 1510** (leiaute antigo, com PIS) | 31 pessoas, 16/10 a 03/11: 968 batidas; de 16 a 31/10, 890 batidas de 31 pessoas, os mesmos totais do AFD de 03/11 |
+| AFD do REP-A (Maria Clara, 04/11) | **Portaria 1510** (leiaute antigo, com PIS) | 31 pessoas, 16/10 a 03/11: 968 batidas; de 16 a 31/10, 890 batidas de 31 pessoas, os mesmos totais do AFD do REP-A de 03/11 |
 | AFD do REP-P (Maria Clara, 06/11) | Portaria 671 | 138 pessoas, 16 a 31/10: 2.267 batidas e 72 registros de cadastro de empregado; 29 das 31 pessoas do REP-A estão nele |
 | AEJ do RHiD (Maria Clara, 06/11) | Portaria 671 | 27 vínculos no cadastro e 8 horários contratuais; declara 16 a 31/10, mas traz 87 batidas (21 vínculos) e 32 ausências (25 vínculos), **só de 21 e 22/10** (as batidas do período completo estão nos AFD); ausências sem minutos; sem banco de horas nem matrícula |
 | Arquivo do FLIT para o Alterdata (mov_dp) | Leiaute do Alterdata (movimento por funcionário), 86 caracteres | 414 linhas, 1 empresa, 169 funcionários, competência 01 a 31/10; 5 eventos (067, 100, 397, 398, 401); a quantidade vem só no campo de valor (faltas, horas e dias úteis zerados); PIS em 3 pessoas |
@@ -65,7 +66,8 @@ regras de cálculo.*
 - **O RHiD exporta o AFD nos dois leiautes**: 671 (com CPF) e 1510 (com PIS), com os mesmos totais de 16 a 31/10.
 - **O FLIT também exporta AFD e AEJ** no padrão da Portaria 671: quem ainda está no FLIT pode entrar por arquivo, sem
   comprar a API.
-- O AFD do FLIT e o do RHiD (671) têm o **mesmo leiaute**: um único importador serve aos dois.
+- **Mesmo leiaute**: os dois AFD do FLIT (03/11 e 04/11) e o REP-P do RHiD de 06/11 têm batidas de 137 caracteres; um
+  único importador serve aos dois sistemas.
 - Os arquivos vêm assinados e os totais declarados no fim de cada AEJ conferem com o conteúdo.
 
 **O que falta:**
