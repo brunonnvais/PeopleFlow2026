@@ -16,14 +16,14 @@ FLIT.
 | | A. Arquivo do RHiD (ControlID) | B. API do FLIT |
 |---|---|---|
 | Custo | Nenhum (o arquivo já sai do RHiD) | Comprar a API (valor e prazo desconhecidos) |
-| Prazo para a Onda 2 (11/11) | Possível: layout de norma e exemplos em mãos | Incerto: contrato e documentação |
+| Prazo para a Onda 2 | Viável: leiaute de norma e exemplos em mãos; o importador ainda será construído, prazo a combinar após a decisão | Incerto: contrato e documentação |
 | Futuro | É o sistema que fica | Investimento num sistema que sai |
-| Conformidade | Arquivo legal, assinado, com conferência de integridade | Formato do fornecedor |
+| Conformidade | Arquivo legal e assinado (permite conferir a integridade) | Formato do fornecedor |
 | Limite | O AFD traz só as batidas; falta e jornada vêm no AEJ | Depende do que a API entregar |
 
-**Recomendação: A, sem comprar a API do FLIT.** O importador lê o arquivo do RHiD, com prévia, validação e conferência da
-assinatura. Quem ainda não migrou segue pela ponte do FLIT até o fim da implantação. Falta o **AEJ** do RHiD com todos os
-dias de 16 a 31/10 (estamos confirmando com a Maria Clara): sem ele, a Onda 2 entrega batidas e batidas inconsistentes, e as faltas esperam.
+**Recomendação: A, sem comprar a API do FLIT.** O importador (a construir) vai ler o arquivo do RHiD, com prévia, validação e
+conferência da assinatura. Quem ainda não migrou seguirá pela ponte do FLIT (também a construir) até o fim da implantação. Falta o **AEJ** do RHiD com todos os
+dias de 16 a 31/10 (estamos confirmando com a Maria Clara): sem ele, a Onda 2 entregará batidas e batidas inconsistentes, e as faltas esperam.
 
 **As 5 decisões do Tadeu:**
 
@@ -37,7 +37,7 @@ dias de 16 a 31/10 (estamos confirmando com a Maria Clara): sem ele, a Onda 2 en
 
 **Riscos:** as batidas do período completo estão nos AFD (16 a 31/10). O AEJ de 06/11 traz jornada, ausências e batidas só de
 21 e 22/10, embora declare 16 a 31/10; estamos confirmando com a Maria Clara a opção de exportação do RHiD. O campo do CPF de um dos arquivos foge um pouco da norma
-(o importador aceita); a ponte do FLIT vira ponto único de falha se a implantação atrasar.
+(o importador terá de aceitar); a ponte do FLIT vira ponto único de falha se a implantação atrasar.
 
 Decisão: \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ Antonio Tadeu · Data: \_\_\_\_/\_\_\_\_/2026
 
@@ -63,7 +63,7 @@ regras de cálculo.*
 - **O RHiD exporta o AEJ com jornada contratual, batidas** (entrada, saída, desconsiderada, com motivo) **e ausências**:
   comprovado em 06/11 (27 vínculos no cadastro; batidas de 21 e ausências de 25 deles), por enquanto só de 21 e 22/10.
 - **O RHiD exporta o AFD nos dois leiautes**: 671 (com CPF) e 1510 (com PIS), com os mesmos totais de 16 a 31/10.
-- **O FLIT também exporta AFD e AEJ** no padrão da Portaria 671: quem ainda está no FLIT pode entrar por arquivo, sem
+- **O FLIT também exporta AFD e AEJ** no padrão da Portaria 671: quem ainda está no FLIT poderá entrar por arquivo (com o importador), sem
   comprar a API.
 - **Mesmo leiaute**: os dois AFD do FLIT (03/11 e 04/11) e o REP-P do RHiD de 06/11 têm batidas de 137 caracteres
   (leiaute 671; cabeçalho do FLIT versão 003, do RHiD versão 004).
