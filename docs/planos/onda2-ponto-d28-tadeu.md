@@ -23,7 +23,7 @@ FLIT.
 
 **Recomendação: A, sem comprar a API do FLIT.** O importador (a construir) vai ler o arquivo do RHiD, com prévia, validação e
 conferência da assinatura. Quem ainda não migrou seguirá pela ponte do FLIT (também a construir) até o fim da implantação. Falta o **AEJ** do RHiD com todos os
-dias de 16 a 31/10 (estamos confirmando com a Maria Clara): sem ele, a Onda 2 entregará batidas e batidas inconsistentes, e as faltas esperam.
+dias de 16 a 31/10 (estamos confirmando com a Maria Clara): sem ele, a Onda 2 entregará as batidas e as inconsistências de batida, e as faltas esperam.
 
 **As 5 decisões do Tadeu:**
 
@@ -82,7 +82,7 @@ regras de cálculo.*
 - As **regras de cálculo**: tolerância, hora extra, adicional noturno e banco de horas da convenção coletiva.
 - **Quem exporta e com que frequência** (hoje a exportação é manual).
 - A **convivência FLIT × RHiD**: a mesma pessoa tem batidas nos dois sistemas em 2 dias; é preciso dizer qual vale.
-- A confirmação da ControlID sobre o campo "motivo" do AEJ do FLIT (vem em batidas originais).
+- A confirmação do fornecedor do FLIT sobre o campo "motivo" do AEJ do FLIT (vem em batidas originais).
 - A **tabela dos 5 códigos de evento** do mov_dp e a unidade do campo de valor (horas ou dinheiro), **só como
   referência** para validar o cálculo, sem integração com o Alterdata.
 
