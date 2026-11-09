@@ -6,8 +6,11 @@
 FLIT entra só como ponte (PDF → IA → CSV), porque será trocado pelo ControlID. Sem decisão até 06/11, a Onda 2 fica só
 com o FLIT.
 
-**O que chegou (Fabiano, 03/11):** dois arquivos **AFD** do RHiD no padrão da Portaria 671, assinados digitalmente: 31
-pessoas de 16 a 31/10 e 1 pessoa (aplicativo) de 16/09 a 15/10. Trazem CPF e horários das batidas; não trazem nome.
+**O que chegou:**
+- **Fabiano, 03/11:** AFD do RHiD: REP-A de 16 a 31/10, com 31 pessoas; aplicativo de 16/09 a 15/10, com 1 pessoa.
+- **Fabiano, 04/11:** AFD e AEJ do FLIT, 1 pessoa, de 19 a 23/10.
+- **Maria Clara, 04/11:** AFD do REP-A de 16/10 a 03/11; AEJ só com o cadastro; mov_dp de outubro.
+- **Maria Clara, 06/11:** AFD do REP-P no leiaute 671, 2.267 batidas de 138 pessoas, de 16 a 31/10; AEJ com 27 vínculos.
 
 | | A. Arquivo do RHiD (ControlID) | B. API do FLIT |
 |---|---|---|
@@ -31,7 +34,8 @@ sem ele, a Onda 2 entrega batidas e batidas inconsistentes, e as faltas esperam.
 | 4 | Onda 2 só com as batidas (AFD) enquanto o AEJ não chega; faltas depois | ☐ Aceito ☐ Não aceito |
 | 5 | LGPD "Ponto" (CPF e horários): base legal, retenção e quem vê, antes de qualquer arquivo real | Base: \_\_\_\_ Retenção: \_\_\_\_ Quem vê: \_\_\_\_ |
 
-**Riscos:** o AEJ completo do RHiD foi comprovado em 06/11 (27 vínculos), mas só com 2 dias de batidas; falta o período inteiro; o campo do CPF de um dos arquivos foge um pouco da norma
+**Riscos:** as batidas do período completo estão nos AFD (16 a 31/10). O AEJ de 06/11 traz jornada, ausências e batidas só de
+21 e 22/10, embora declare 16 a 31/10; estamos confirmando com a Maria Clara a opção de exportação do RHiD. O campo do CPF de um dos arquivos foge um pouco da norma
 (o importador aceita); a ponte do FLIT vira ponto único de falha se a implantação atrasar.
 
 Decisão: \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ Antonio Tadeu · Data: \_\_\_\_/\_\_\_\_/2026
@@ -50,12 +54,14 @@ regras de cálculo.*
 | AEJ do RHiD (Maria Clara, 04/11) | Portaria 671 | 29 vínculos, 16/10 a 03/11: **só o cadastro**; sem jornada, batidas, matrícula nem ausências |
 | AFD do REP-A (Maria Clara, 04/11) | **Portaria 1510** (leiaute antigo, com PIS) | 31 pessoas, 16/10 a 03/11: 968 batidas; de 16 a 31/10, 890 batidas de 31 pessoas, os mesmos totais do AFD de 03/11 |
 | AFD do REP-P (Maria Clara, 06/11) | Portaria 671 | 138 pessoas, 16 a 31/10: 2.267 batidas e 72 registros de cadastro de empregado; 29 das 31 pessoas do REP-A estão nele |
-| AEJ do RHiD (Maria Clara, 06/11) | Portaria 671 | 27 vínculos e 8 horários contratuais; 87 batidas e 32 ausências (25 vínculos), **só de 21 e 22/10**; ausências sem minutos; sem banco de horas nem matrícula |
+| AEJ do RHiD (Maria Clara, 06/11) | Portaria 671 | 27 vínculos e 8 horários contratuais; declara 16 a 31/10, mas traz 87 batidas e 32 ausências (25 vínculos) **só de 21 e 22/10** (as batidas do período completo estão nos AFD); ausências sem minutos; sem banco de horas nem matrícula |
 | Arquivo do FLIT para o Alterdata (mov_dp) | Leiaute do Alterdata (movimento por funcionário), 86 caracteres | 414 linhas, 1 empresa, 169 funcionários, competência 01 a 31/10; 5 eventos (067, 100, 397, 398, 401); a quantidade vem só no campo de valor (faltas, horas e dias úteis zerados); PIS em 3 pessoas |
 
 **Já comprovado:**
-- **O RHiD exporta o AEJ completo**, com jornada contratual, batidas (entrada, saída, desconsiderada, com motivo) e
-  ausências: comprovado com 27 vínculos em 06/11.
+- **As batidas do período completo (16 a 31/10) vieram nos AFD**: 890 batidas de 31 pessoas no REP-A e 2.267 batidas de
+  138 pessoas no REP-P.
+- **O RHiD exporta o AEJ com jornada contratual, batidas** (entrada, saída, desconsiderada, com motivo) **e ausências**:
+  comprovado com 27 vínculos em 06/11, por enquanto só de 21 e 22/10.
 - **O RHiD exporta o AFD nos dois leiautes**: 671 (com CPF) e 1510 (com PIS), com os mesmos totais de 16 a 31/10.
 - **O FLIT também exporta AFD e AEJ** no padrão da Portaria 671: quem ainda está no FLIT pode entrar por arquivo, sem
   comprar a API.
@@ -63,8 +69,10 @@ regras de cálculo.*
 - Os arquivos vêm assinados e os totais declarados no fim de cada AEJ conferem com o conteúdo.
 
 **O que falta:**
-- O **AEJ do período inteiro** (16 a 31/10): o de 06/11 traz batidas e ausências só de 21 e 22/10. Faltam também os
-  minutos das ausências, o banco de horas e a matrícula (registro 06).
+- O **AEJ de 16 a 31/10 com todos os dias**, para a jornada e as ausências: o de 06/11 declara 16 a 31/10, mas traz
+  batidas e ausências só de 21 e 22/10 (as batidas do período completo já vieram nos AFD). Estamos confirmando com a
+  Maria Clara a opção de exportação do RHiD. Faltam também os minutos das ausências, o banco de horas e a matrícula
+  (registro 06).
 - Que o AFD seja exportado **sempre no leiaute 671**, combinado com o Fabiano e a Maria Clara.
 - Uma **chave comum por pessoa**: o AFD 671 e o AEJ usam CPF e cruzam (23 dos 27 vínculos do AEJ estão no REP-P); o
   mov_dp usa o código do funcionário e só 3 PIS, e não cruza com nenhum dos dois (0). O cadastro do PeopleFlow precisa
