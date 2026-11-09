@@ -1,7 +1,8 @@
 # Roteiro de teste do PeopleFlow — Gestores, Diretoria e Tadeu (com a parte de centros de custo da Ivonilda) — 09/11/2026 — dados reais — plano B
 
-**Plano B:** as seções **2 (Centros de custo)**, **3 (Gestor por centro de custo)** e **4 (Organograma)** passam para
-**11/11**. Aguardando a chave da API do Vértice. Em 09/11, faça as seções 1, 5 e 6.
+**Plano B:** as seções **2 (Centros de custo)**, **3 (Gestor por centro de custo)**, **4 (Organograma)** e
+**5 (Primeira aprovação real)** e os passos **6.1 e 6.2** passam para **11/11**. Aguardando a chave da API do Vértice.
+Em 09/11, faça só a seção **1** e o passo **6.3**: hoje não há nenhuma aprovação.
 
 Este roteiro mostra, passo a passo, o que testar no PeopleFlow. Em cada passo há três partes:
 
@@ -16,15 +17,15 @@ escrito. Diferente dos testes do DP e do RH, aqui há **aprovações de verdade*
 
 | | |
 |---|---|
-| **Endereço do sistema** | https://10.100.2.47:8443 — abra no Google Chrome ou no Microsoft Edge, num computador da empresa **ligado à rede por cabo**. Fora da rede da empresa (e no celular) o endereço não abre |
+| **Endereço do sistema** | https://10.100.2.52:8443 — abra no Google Chrome ou no Microsoft Edge, num computador da empresa **ligado à rede por cabo**. Fora da rede da empresa (e no celular) o endereço não abre |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
 | **Menu** | O menu fica à esquerda, em grupos (Pessoas, Estrutura, Aprovações…): clique no grupo para abrir as telas dele. O botão ☰, no alto à esquerda, esconde ou mostra o menu. Se não achar uma tela, use o campo Pesquisar no menu |
-| **Aviso do navegador** | Na primeira vez aparece o aviso 'Sua conexão não é particular'. Só neste endereço, clique em Avançado e depois em Continuar para 10.100.2.47. Em qualquer outro site, não faça isso. |
+| **Aviso do navegador** | Na primeira vez aparece o aviso 'Sua conexão não é particular'. Só neste endereço, clique em Avançado e depois em Continuar para 10.100.2.52. Em qualquer outro site, não faça isso. |
 | **Seu acesso** | O **Bruno** envia para você, pelo e-mail da empresa, o link de acesso e a senha provisória. A senha provisória vale **24 horas** e o sistema obriga a trocá-la no primeiro acesso: faça o primeiro acesso no mesmo dia. Se passar do prazo, avise o Bruno: o administrador do sistema reenvia o acesso |
 | **Dados do teste** | **Os dados são reais**: empresas, funções, os 494 colaboradores da folha e os **centros de custo do Vértice** |
 | **Quem participa** | **Gestor da área piloto** (a definir pela Ivonilda), **Antonio Augusto** (Diretoria), **Antonio Tadeu** (gestor de área e administrador do sistema) e **Ivonilda** (RH, seções 2, 3 e 5). O **Bruno** acompanha e faz o papel de "outra pessoa do RH" quando precisar |
 | **Cuidado com os dados** | Não altere nada fora do que o roteiro manda. Não mande prints nem arquivos com CPF ou salário por chat ou WhatsApp — só pelo e-mail da empresa, para o Bruno |
-| **Tempo previsto** | Cerca de 1h30 |
+| **Tempo previsto** | Em 09/11, cerca de 20 minutos (o restante em 11/11) |
 
 **Antes do teste (equipe):** os centros de custo do Vértice carregados no 8443. Sem eles, as seções 2 a 5 mostram o aviso
 "Aguardando: Centros de custo do Vértice" e ficam para outra data.
@@ -69,7 +70,9 @@ escrito. Diferente dos testes do DP e do RH, aqui há **aprovações de verdade*
 | 4.3 | Tadeu: abra **Estrutura › Organograma** | O quadro completo (gestor de área vê todos os centros de custo) | ☐ Sim ☐ Não |
 | 4.4 | Tadeu: confira 3 centros de custo que você conhece | A hierarquia e os gestores fazem sentido (os sem gestor aparecem como tal) | ☐ Sim ☐ Não |
 
-## 5. Primeira aprovação real, de ponta a ponta (Ivonilda pede; o gestor da área piloto aprova)
+## 5. Primeira aprovação real, de ponta a ponta (Ivonilda pede; o gestor da área piloto aprova) — passa para 11/11
+
+*Aguardando a chave da API do Vértice.*
 
 Uma alteração **verdadeira** num colaborador do CC da área piloto: um dado que **já está certo no Alterdata e errado no PeopleFlow**
 (turno ou função). A Ivonilda traz o caso no teste de 06/11, conferido com a Meire.
@@ -84,12 +87,14 @@ Uma alteração **verdadeira** num colaborador do CC da área piloto: um dado qu
 | 5.3 [C4] | Quem decide **aprova** (ou reprova, se não reconhecer a correção) | O pedido sai da lista | ☐ Sim ☐ Não |
 | 5.4 | Ivonilda: abra **Aprovações** › **Minhas solicitações** e depois o colaborador | O pedido aprovado e o dado novo no cadastro; no **Histórico de alterações**, quem pediu, quem aprovou e quando | ☐ Sim ☐ Não |
 
-## 6. Aprovação pela Diretoria (Tadeu pede; Antonio Augusto aprova)
+## 6. Aprovação pela Diretoria (Tadeu pede; Antonio Augusto aprova) — 6.1 e 6.2 passam para 11/11
+
+*6.1 e 6.2: aguardando a chave da API do Vértice (o 6.2 aprova o pedido do 6.1). Em 09/11, só o 6.3.*
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 6.1 [C5] | Tadeu: em **Cadastros do RH** › **Aguardando**, marque como **Resolvido** o item "Centros de custo do Vértice" e envie | Mensagem de que foi para aprovação | ☐ Sim ☐ Não |
-| 6.2 [C6] | Antonio Augusto: abra **Aprovações** › **Para eu decidir** e **aprove** | O aviso "Aguardando: Centros de custo do Vértice" some das telas e da Situação do projeto | ☐ Sim ☐ Não |
+| 6.1 [C5] | **11/11.** Tadeu: em **Cadastros do RH** › **Aguardando**, marque como **Resolvido** o item "Centros de custo do Vértice" e envie | Mensagem de que foi para aprovação | ☐ Sim ☐ Não |
+| 6.2 [C6] | **11/11.** Antonio Augusto: abra **Aprovações** › **Para eu decidir** e **aprove** | O aviso "Aguardando: Centros de custo do Vértice" some das telas e da Situação do projeto | ☐ Sim ☐ Não |
 | 6.3 | Antonio Augusto: abra **Pessoas › Colaboradores** | A lista com o CPF mascarado e sem o botão **Editar** | ☐ Sim ☐ Não |
 
 ## 7. Onde anotar o que der errado

@@ -15,10 +15,10 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 
 | | |
 |---|---|
-| **Endereço do sistema** | https://10.100.2.47:8443 — abra no Google Chrome ou no Microsoft Edge, num computador da empresa **ligado à rede por cabo**. Fora da rede da empresa (e no celular) o endereço não abre |
+| **Endereço do sistema** | https://10.100.2.52:8443 — abra no Google Chrome ou no Microsoft Edge, num computador da empresa **ligado à rede por cabo**. Fora da rede da empresa (e no celular) o endereço não abre |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
 | **Menu** | Se não achar uma tela, use o campo Pesquisar no menu |
-| **Aviso do navegador** | Na primeira vez aparece o aviso 'Sua conexão não é particular'. Só neste endereço, clique em Avançado e depois em Continuar para 10.100.2.47. Em qualquer outro site, não faça isso. |
+| **Aviso do navegador** | Na primeira vez aparece o aviso 'Sua conexão não é particular'. Só neste endereço, clique em Avançado e depois em Continuar para 10.100.2.52. Em qualquer outro site, não faça isso. |
 | **Seu acesso** | O Bruno envia para você, pelo e-mail da empresa, o link de acesso e a senha provisória. A senha provisória vale 24 horas e o sistema obriga a trocá-la no primeiro acesso. |
 | **Dados do teste** | **Os dados são reais**: as empresas do grupo, a tabela de funções e os **494 colaboradores da folha**. Por isso, o que aparece no sistema deve bater com o Alterdata. O que ainda falta aparece num aviso **"Aguardando"** no alto da tela, dizendo o que falta, de quem e de onde |
 | **Cuidado com os dados** | Como os dados são reais, **não altere ninguém de verdade** neste teste: as alterações deste roteiro são **pedidas e depois reprovadas** (o dado não muda). **Não cadastre colaborador novo.** Não mande prints nem arquivos com CPF ou salário por chat ou WhatsApp — só pelo e-mail da empresa, para o Bruno |

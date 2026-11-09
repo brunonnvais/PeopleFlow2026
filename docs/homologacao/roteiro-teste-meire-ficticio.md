@@ -12,7 +12,7 @@ Não precisa fazer tudo de uma vez. Pode parar e continuar depois do ponto em qu
 
 | | |
 |---|---|
-| **Endereço do sistema** | https://10.100.2.47:8443 — abra no Google Chrome ou no Microsoft Edge, num computador **ligado à rede da empresa**. Fora da rede da empresa o endereço não abre |
+| **Endereço do sistema** | https://10.100.2.52:8443 — abra no Google Chrome ou no Microsoft Edge, num computador **ligado à rede da empresa**. Fora da rede da empresa o endereço não abre |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
 | **Seu acesso** | O **Bruno** repassa para você, pelo e-mail da empresa, o e-mail de acesso do PeopleFlow, com um link e uma senha provisória (veja logo abaixo) |
 | **Dados do teste** | **Todos os dados são inventados**: pessoas, CPFs, CNPJs, empresas (FIC-01 a FIC-04) e centros de custo. Nenhum dado da folha entra neste teste. Por isso nada do que aparece no sistema bate com os documentos do DP: é esperado |
