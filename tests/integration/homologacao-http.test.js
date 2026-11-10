@@ -152,7 +152,10 @@ async function startApp(environment) {
 }
 
 const query = (sql, ...params) => database.prisma.$queryRawUnsafe(sql, ...params);
-const trailCount = async () => Number((await query('SELECT COUNT(*) AS n FROM `audit_entries`'))[0].n);
+// 1.1-login-trilha: os logins também vão para a trilha (entidade "session"); aqui contam só as alterações de dado.
+const trailCount = async () => Number((await query("SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_type` <> 'session'"))[0].n);
+const loginCount = async () =>
+  Number((await query("SELECT COUNT(*) AS n FROM `audit_entries` WHERE `entity_type` = 'session' AND `operation` = 'login'"))[0].n);
 const asJson = (value) => (typeof value === 'string' ? JSON.parse(value) : value);
 
 test('B10-TC-060 trilha (F37): troca de senha e redefinição pelo link ficam na trilha, sem a senha nem o hash; recusas, 503 e limpeza sem nada a apagar não', async () => {
@@ -179,6 +182,7 @@ test('B10-TC-060 trilha (F37): troca de senha e redefinição pelo link ficam na
 
     // Não alteram dado: não vão para a trilha.
     const quiet = await trailCount();
+    const loginsBefore = await loginCount();
     const admin = await homolog.login('admin.ficticio');
     const groups = await (await homolog.call(admin, 'GET', '/api/usuarios/grupos')).json();
     assert.equal(
@@ -200,6 +204,7 @@ test('B10-TC-060 trilha (F37): troca de senha e redefinição pelo link ficam na
     assert.equal(refused.status, 422);
     assert.equal((await homolog.app.locals.retentionJob.run()).purged, 0);
     assert.equal(await trailCount(), quiet);
+    assert.equal(await loginCount(), loginsBefore + 2); // admin e rh entraram: os dois logins ficam na trilha
   } finally {
     await homolog.close();
   }
