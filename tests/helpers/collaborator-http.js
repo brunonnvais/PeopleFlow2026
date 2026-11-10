@@ -86,7 +86,9 @@ export async function withCollaboratorServer(
         ...payrollFields(n, { name: `Pessoa Fictícia 00${n}` }),
         registration: `T-00${n}`,
         admissionDate: '2024-03-01',
-        jobFunction: 'Função',
+        // 1.1-ajustes-rh: c3 com outra função e outro turno — na edição, função e turno só vêm do que já está no cadastro
+        jobFunction: n === 3 ? 'Operador' : 'Função',
+        ...(n === 3 ? { shift: '3º turno' } : {}),
         employmentType: 'CLT',
         unit: 'Unidade A',
         status,

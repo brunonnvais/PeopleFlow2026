@@ -35,3 +35,28 @@ export const IMPORT_PAYROLL_HEADER = 'cpf;código da empresa;nome;centro de cust
 /** Valores das colunas da folha para a linha do colaborador fictício "n" (mesma ordem de IMPORT_PAYROLL_HEADER). */
 export const importPayroll = (n = 1, { companyCode = 'FIC-01', cpf = fictitiousCpf(n) } = {}) =>
   [cpf, companyCode, `Pessoa Fictícia ${String(n).padStart(3, '0')}`, '01.02.02.04', 'Armazenagem', '1º turno'].join(';');
+
+/**
+ * 1.1-ajustes-rh: na edição, função e turno só aceitam o que já está no cadastro. Estes colaboradores FICTÍCIOS (desligados,
+ * CPFs da faixa 900+) só existem para pôr no cadastro os valores que um teste usa na alteração.
+ * @param {{ insert(record: object, key: string): Promise<unknown> }} store
+ * @param {(record: object) => string} keyOf
+ */
+export async function insertChoiceReferences(store, keyOf, { jobFunctions = [], shifts = [] } = {}) {
+  const count = Math.max(jobFunctions.length, shifts.length);
+  for (let index = 0; index < count; index += 1) {
+    const n = 900 + index;
+    const record = {
+      id: `ref-${n}`,
+      ...payrollFields(n, { shift: shifts[index] ?? '1º turno' }),
+      registration: `REF-${n}`,
+      admissionDate: '2020-01-01',
+      jobFunction: jobFunctions[index] ?? 'Conferente',
+      employmentType: 'CLT',
+      unit: 'Unidade A',
+      status: 'terminated',
+      version: 1,
+    };
+    await store.insert(record, keyOf(record));
+  }
+}

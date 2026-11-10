@@ -120,13 +120,14 @@ test('"Carregar mais": 20 por vez, o botão some na última página e o foco vai
   await signIn(page);
   const created = await createCollaborator(page);
   for (let version = 1; version <= 21; version += 1) {
-    await changeApproved(page, created.id, { funcao: `Função ${version}`, versao: version });
+    // 1.1-ajustes-rh: na edição a função vem do cadastro — alterna entre duas funções dos colaboradores fictícios
+    await changeApproved(page, created.id, { funcao: version % 2 ? 'Porteiro' : 'Motorista', versao: version });
   }
 
   await page.goto(`/colaboradores/${created.id}`);
   const items = page.locator('.pf-history-item');
   await expect(items).toHaveCount(20);
-  await expect(items.first().locator('dd')).toHaveText('de Função 20 → para Função 21');
+  await expect(items.first().locator('dd')).toHaveText('de Motorista → para Porteiro');
   const more = page.getByRole('button', { name: 'Carregar mais' });
   await expect(more).toBeVisible();
   expect((await more.boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -142,7 +143,8 @@ test('salvar sem mudar nada: "Nenhuma alteração para salvar." e nenhum item no
   await signIn(page);
   const created = await createCollaborator(page);
   await page.goto(`/colaboradores/${created.id}/editar`);
-  await page.getByLabel('Função').fill('  Conferente  '); // só espaços extras: normaliza para o mesmo valor
+  // 1.1-ajustes-rh: na edição a função vem da lista; escolher o mesmo valor não muda nada (espaços extras: teste de unidade F39-TC-020)
+  await page.getByLabel('Função').selectOption('Conferente');
   await page.getByRole('button', { name: 'Salvar alterações' }).click();
   await expect(page.locator('.pf-flash')).toHaveText('Nenhuma alteração para salvar.');
   await expect(page.locator('.pf-history-item')).toHaveCount(1);

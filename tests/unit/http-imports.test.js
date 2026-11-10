@@ -291,12 +291,12 @@ test('F40-TC-047 mensagens de repetição no arquivo (QA de 13/10/2026; b2): cha
 test('F40-TC-048 já cadastrado com dados diferentes: o erro aponta a coluna "cpf", como a chave repetida (QA do b2)', async () => {
   await withCollaboratorServer(
     async ({ upload, get }) => {
-      // T-003 = c3 do servidor de teste (mesma chave CPF + empresa), com outra função.
+      // T-003 = c3 do servidor de teste (mesma chave CPF + empresa), com outra função (e, desde a 1.1-ajustes-rh, outro turno).
       const sent = await (await upload(PREVIEW, 'rh', file('T-003;01/03/2024;Outra função;CLT;Unidade A;ativo'))).json();
       const report = await (await get(`/api/importacoes/${sent.id}/relatorio`, 'rh')).json();
       assert.deepEqual(
         report.itens.map((item) => [item.linha, item.tipo, item.coluna, item.motivo]),
-        [[2, 'erro', 'cpf', 'Já existe cadastro com a mesma chave e dados diferentes em: Função.']], // 1.1-S1 (N-3): diz quais campos, nunca os valores
+        [[2, 'erro', 'cpf', 'Já existe cadastro com a mesma chave e dados diferentes em: Função, Turno.']], // 1.1-S1 (N-3): diz quais campos, nunca os valores
       );
     },
     { writable: true },

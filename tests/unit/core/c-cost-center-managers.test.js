@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApprovalWorld } from '../../helpers/approval-world.js';
-import { payrollFields } from '../../helpers/collaborator-fixtures.js';
+import { insertChoiceReferences, payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 import { AccessDeniedError, PendingApprovalError } from '../../../src/server/core/shared/errors.js';
 
@@ -194,6 +194,7 @@ test('C-TC-008 QA da C: cadastro e troca do centro de custo do colaborador só c
   // Cadastro antigo com código fora da cópia: alterar outro campo continua possível; trocar exige um código da cópia.
   const legacy = { ...input, id: 'c-antigo', costCenter: 'Centro antigo', registration: 'T-0006', version: 1 };
   await env.collaboratorStore.insert(legacy, collaboratorKey(legacy));
+  await insertChoiceReferences(env.collaboratorStore, collaboratorKey, { shifts: ['2º turno'] }); // 1.1-ajustes-rh
   await submit(() => env.collaborators.update(env.as('rh'), 'c-antigo', { shift: '2º turno' }, 1, 'c'));
   const fresh = await createApprovalWorld();
   await fresh.collaboratorStore.insert(legacy, collaboratorKey(legacy));

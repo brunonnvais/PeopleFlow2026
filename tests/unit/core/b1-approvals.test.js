@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApprovalWorld } from '../../helpers/approval-world.js';
-import { payrollFields } from '../../helpers/collaborator-fixtures.js';
+import { insertChoiceReferences, payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 import {
   AccessDeniedError,
@@ -26,6 +26,11 @@ const RECORD = {
 async function setup() {
   const env = await createApprovalWorld();
   await env.collaboratorStore.insert(RECORD, collaboratorKey(RECORD));
+  // 1.1-ajustes-rh: as funções e os turnos que os testes usam na alteração já estão no cadastro
+  await insertChoiceReferences(env.collaboratorStore, collaboratorKey, {
+    jobFunctions: ['Supervisor', 'Líder'],
+    shifts: ['2º turno', '3º turno'],
+  });
   return env;
 }
 
@@ -174,10 +179,10 @@ test('B1-TC-004 alteração mista (cargo + nome) e cadastro novo precisam das du
     created.steps.map((step) => step.kind),
     ['manager', 'dp'],
   );
-  assert.equal((await env.collaboratorStore.list()).length, 1);
+  assert.equal((await env.collaboratorStore.list()).length, 1 + 2); // + as 2 referências desligadas (1.1-ajustes-rh)
   await decide(env, 'gestor', newId, 'approve');
   const approved = await decide(env, 'dp', newId, 'approve');
-  assert.equal((await env.collaboratorStore.list()).length, 2);
+  assert.equal((await env.collaboratorStore.list()).length, 2 + 2);
   assert.ok(approved.result.entityId);
 });
 

@@ -4,6 +4,7 @@
 // - GET  /api/colaboradores?pagina=&tamanho=&ordem=&direcao=&busca=&filtro.<coluna>=...   lista (F38)
 // - GET  /api/colaboradores/exportar.csv?(mesmos parâmetros, sem pagina/tamanho)             exportação (F-07)
 // - GET  /api/colaboradores/:id                                                              detalhe (F39)
+// - GET  /api/colaboradores/funcoes-e-turnos                                                 funções e turnos já cadastrados (lista fechada da edição)
 // - POST /api/colaboradores                                                                  cadastrar (F39)
 // - PUT  /api/colaboradores/:id            { ...campos, versao }                             editar (F39)
 // - POST /api/colaboradores/:id/desligar   { versao }                                        desligar (F39)
@@ -264,6 +265,13 @@ export function createCollaboratorRoutes({
     sendJson(response, 200, { regimes: ['CLT', ...names] });
   }
 
+  /** 1.1-ajustes-rh: opções da função e do turno na edição — os valores que já estão no cadastro (sem dado pessoal). */
+  async function choiceOptions(_request, response, identity) {
+    await authorizer.ensure(identity, 'collaborators', 'view');
+    const options = writeService ? await writeService.choiceOptions() : { jobFunctions: [], shifts: [] };
+    sendJson(response, 200, { funcoes: options.jobFunctions, turnos: options.shifts });
+  }
+
   /** QA da C: opções do centro de custo no formulário — os ativos da cópia dos centros de custo. */
   async function costCenterOptions(_request, response, identity) {
     await authorizer.ensure(identity, 'collaborators', 'view');
@@ -370,6 +378,7 @@ export function createCollaboratorRoutes({
     if (path === '/api/colaboradores/exportar.csv') return read ? [exportCsv] : null;
     if (path === '/api/colaboradores/regimes') return read ? [regimes] : null;
     if (path === '/api/colaboradores/centros-de-custo') return read ? [costCenterOptions] : null;
+    if (path === '/api/colaboradores/funcoes-e-turnos') return read ? [choiceOptions] : null;
     const parts = path.split('/'); // ['', 'api', 'colaboradores', id, 'desligar'?]
     if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'colaboradores' || !ID_PATTERN.test(parts[3])) {
       return null;

@@ -69,7 +69,7 @@ test('roteiro: RH altera → pendente; RH não aprova (nem pela API); DP reprova
 
     // 1. O RH altera o turno: fica pendente e o cadastro não muda.
     await page.goto(`/colaboradores/${created.id}/editar`);
-    await page.getByLabel('Turno').fill('3º turno');
+    await page.getByLabel('Turno').selectOption('3º turno'); // 1.1-ajustes-rh: na edição, escolhido da lista
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.locator('.pf-flash')).toHaveText('Enviado para aprovação. O cadastro só muda depois de aprovado.');
     await expect(page.locator('.pf-details')).toContainText('1º turno');
@@ -108,7 +108,7 @@ test('roteiro: RH altera → pendente; RH não aprova (nem pela API); DP reprova
 
     // 4. O RH envia de novo; o DP aprova pela tela; o cadastro muda e o histórico mostra quem gerou e quem aprovou.
     await page.goto(`/colaboradores/${created.id}/editar`);
-    await page.getByLabel('Turno').fill('2º turno');
+    await page.getByLabel('Turno').selectOption('2º turno');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.locator('.pf-flash')).toHaveText('Enviado para aprovação. O cadastro só muda depois de aprovado.');
     const second = (await dp.pendingIds())[0];

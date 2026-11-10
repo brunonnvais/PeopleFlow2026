@@ -187,7 +187,7 @@ test('F39-TC-056 portão D10 que recusa (fora de dev/teste): 409 explicando a D1
       const body = await create.json();
       assert.equal(body.codigo, 'd10');
       assert.match(body.error, /dupla checagem e aprovação.*P-23.*Nada foi gravado/);
-      assert.equal((await send('PUT', '/api/colaboradores/c1', 'rh', { funcao: 'X', versao: 1 })).status, 409);
+      assert.equal((await send('PUT', '/api/colaboradores/c1', 'rh', { funcao: 'Operador', versao: 1 })).status, 409);
       assert.equal((await send('POST', '/api/colaboradores/c1/desligar', 'dp', { versao: 1 })).status, 409);
       assert.equal((await (await get('/api/colaboradores', 'dp')).json()).total, 3);
       const c1 = await (await get('/api/colaboradores/c1', 'dp')).json();
@@ -355,6 +355,57 @@ test('F2-TC-002 1.1-F2 (AA-15): Prestadora opcional, só para PJ e Terceiro (sem
       assert.equal(changed.status, 200, await changed.clone().text());
       const history = await (await get(`/api/colaboradores/${created.id}/historico`, 'rh')).json();
       assert.deepEqual(history.itens[0].mudancas, [{ campo: 'Prestadora', antes: 'Prestadora Fictícia', depois: 'Nova Fictícia' }]);
+    },
+    { writable: true },
+  );
+});
+
+test('RH-AJ-TC-001 1.1-ajustes-rh (Ivonilda, 10/11): opções da edição = as funções e os turnos que já estão no cadastro, sem repetir, em ordem', async () => {
+  await withCollaboratorServer(
+    async ({ get }) => {
+      const response = await get('/api/colaboradores/funcoes-e-turnos', 'rh');
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { funcoes: ['Função', 'Operador'], turnos: ['1º turno', '3º turno'] });
+      assert.equal((await get('/api/colaboradores/funcoes-e-turnos', 'gestor')).status, 403);
+    },
+    { writable: true },
+  );
+});
+
+test('RH-AJ-TC-002 na edição, função e turno fora do cadastro são recusados no servidor; o que já existe (sem diferenciar maiúsculas) e o valor atual valem', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const refused = await send('PUT', '/api/colaboradores/c1', 'rh', { funcao: 'Função inventada', turno: 'Turno inventado', versao: 1 });
+      assert.equal(refused.status, 400);
+      const body = await refused.json();
+      assert.equal(body.campo, 'funcao');
+      assert.deepEqual(
+        body.erros.map((error) => error.campo),
+        ['funcao', 'turno'],
+      );
+      assert.equal((await (await get('/api/colaboradores/c1', 'rh')).json()).versao, 1); // nada gravado
+
+      const changed = await send('PUT', '/api/colaboradores/c1', 'rh', { funcao: 'OPERADOR', turno: '3º TURNO', versao: 1 });
+      assert.equal(changed.status, 200);
+      assert.deepEqual((({ funcao, turno, versao }) => ({ funcao, turno, versao }))(await changed.json()), {
+        funcao: 'Operador', // grava como está no cadastro
+        turno: '3º turno',
+        versao: 2,
+      });
+      // o valor atual continua valendo (outro campo muda; função e turno ficam)
+      assert.equal((await send('PUT', '/api/colaboradores/c1', 'rh', { departamento: 'Expedição', versao: 2 })).status, 200);
+    },
+    { writable: true },
+  );
+});
+
+test('RH-AJ-TC-003 o cadastro novo continua aceitando função e turno novos (a lista fechada é só da edição)', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      const created = await send('POST', '/api/colaboradores', 'rh', { ...NEW, funcao: 'Função nova', turno: 'Turno novo' });
+      assert.equal(created.status, 201);
+      const { funcoes, turnos } = await (await get('/api/colaboradores/funcoes-e-turnos', 'rh')).json();
+      assert.ok(funcoes.includes('Função nova') && turnos.includes('Turno novo'));
     },
     { writable: true },
   );

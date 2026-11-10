@@ -196,6 +196,48 @@ export function createCollaboratorService({
     return { ...data, costCenter: code };
   }
 
+  /**
+   * 1.1-ajustes-rh (teste do RH, Ivonilda, 10/11): função e turno em lista fechada — só os valores que já estão no cadastro
+   * de colaboradores (pela chave sem diferenciar maiúsculas; grava o valor como está no cadastro). [ASSUNÇÃO FUNCIONAL
+   * TEMPORÁRIA] "o que já está cadastrado" = os valores do próprio cadastro (a lista de Cargos e salários não bate com a
+   * função da folha). Só na ALTERAÇÃO (o pedido é da edição): o cadastro manual e a carga da folha gravam o que vem.
+   */
+  async function choiceCatalog() {
+    const people = await store.list();
+    const valuesOf = (field) => {
+      const map = new Map();
+      for (const person of people) {
+        const value = normalizeText(String(person[field] ?? ''));
+        if (value && !map.has(caseInsensitiveKey(value))) map.set(caseInsensitiveKey(value), value);
+      }
+      return map;
+    };
+    return { jobFunction: valuesOf('jobFunction'), shift: valuesOf('shift') };
+  }
+
+  const CHOICES = Object.freeze([
+    ['jobFunction', 'funcao', 'function-not-registered', 'Escolha uma função da lista (as que já estão no cadastro).'],
+    ['shift', 'turno', 'shift-not-registered', 'Escolha um turno da lista (os que já estão no cadastro).'],
+  ]);
+
+  /** keep: o valor que o colaborador já tem continua valendo sem troca. Confere todos e recusa com a lista dos erros. */
+  function resolveChoices(data, catalog, keep = null) {
+    const resolved = { ...data };
+    const errors = [];
+    for (const [key, field, code, message] of CHOICES) {
+      const wanted = caseInsensitiveKey(data[key]);
+      if (keep && wanted === caseInsensitiveKey(keep[key] ?? '')) {
+        resolved[key] = keep[key];
+        continue;
+      }
+      const found = catalog[key].get(wanted);
+      if (found) resolved[key] = found;
+      else errors.push({ field, code, message });
+    }
+    if (errors.length > 0) throw new ValidationError(errors[0].code, errors[0].message, { field: errors[0].field, errors });
+    return resolved;
+  }
+
   /** Valida sem gravar (também usado pela prévia do importador, com o catálogo de regimes carregado antes). */
   function validate(input, catalog = new Map(), { costCenterOptional = false, providerRule = true } = {}) {
     const data = resolveRegime(buildCollaboratorData(input, { ...policy, costCenterOptional, providerRule }), catalog);
@@ -209,6 +251,13 @@ export function createCollaboratorService({
     validate,
     regimeCatalog,
     costCenterCatalog,
+
+    /** 1.1-ajustes-rh: opções do formulário — as funções e os turnos que já estão no cadastro, em ordem alfabética. */
+    async choiceOptions() {
+      const catalog = await choiceCatalog();
+      const sorted = (map) => [...map.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      return { jobFunctions: sorted(catalog.jobFunction), shifts: sorted(catalog.shift) };
+    },
 
     /** QA da C: opções do formulário — os centros de custo ATIVOS da cópia, com a descrição (filial · local · atividade). */
     async costCenterOptions() {
@@ -318,13 +367,17 @@ export function createCollaboratorService({
         throw new ConcurrencyError();
       }
 
-      const data = resolveCostCenter(
-        resolveRegime(
-          buildCollaboratorData({ ...fieldsOf(before), ...changes }, { ...policy, providerRule: touchesProvider(before, changes) }),
-          await regimeCatalog(),
+      const data = resolveChoices(
+        resolveCostCenter(
+          resolveRegime(
+            buildCollaboratorData({ ...fieldsOf(before), ...changes }, { ...policy, providerRule: touchesProvider(before, changes) }),
+            await regimeCatalog(),
+            before,
+          ),
+          await costCenterCatalog(),
           before,
         ),
-        await costCenterCatalog(),
+        await choiceCatalog(),
         before,
       );
       assertEditTransition(before.status, data.status);

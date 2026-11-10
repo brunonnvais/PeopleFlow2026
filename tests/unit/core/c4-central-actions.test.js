@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApprovalWorld } from '../../helpers/approval-world.js';
-import { payrollFields } from '../../helpers/collaborator-fixtures.js';
+import { insertChoiceReferences, payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 import { AccessDeniedError, NotFoundError, PendingApprovalError } from '../../../src/server/core/shared/errors.js';
 import { dueDate, isOverdue } from '../../../src/server/core/approvals/business-days.js';
@@ -32,6 +32,8 @@ async function setup({ days = 2, start = '2026-10-21T13:00:00.000Z' } = {}) {
   const time = movableClock(start);
   const env = await createApprovalWorld({ approvalClock: time.clock, deadlineDays: async () => days });
   await env.collaboratorStore.insert(RECORD, collaboratorKey(RECORD));
+  // 1.1-ajustes-rh: os turnos que os testes usam na alteração já estão no cadastro
+  await insertChoiceReferences(env.collaboratorStore, collaboratorKey, { shifts: ['2º turno', '3º turno'] });
   // gestor do centro de custo: o desligamento vai ao gestor e depois ao RH (Q-T1)
   await env.managerStore.save({ costCenter: 'FIC.01.001', userId: 'u-gestor', version: 1 }, 0);
   return { env, time };

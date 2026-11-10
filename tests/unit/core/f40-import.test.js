@@ -19,7 +19,7 @@ import { createApprovalWorld } from '../../helpers/approval-world.js';
 import { createApprovalQueueGate } from '../../../src/server/core/approvals/approval-queue-gate.js';
 import { historyItemBase } from '../../../src/server/core/audit/entity-history.js';
 import { fixedClock, sequentialIds, testRegimeTags, testCostCenters } from '../../helpers/synthetic.js';
-import { fictitiousCpf } from '../../helpers/collaborator-fixtures.js';
+import { fictitiousCpf, insertChoiceReferences } from '../../helpers/collaborator-fixtures.js';
 import { createScrambler, SCRAMBLE_KEY_MISSING, SCRAMBLED_SALARY_RANGE } from '../../../src/server/core/lgpd/scrambler.js';
 import { presentChanges } from '../../../src/server/core/approvals/approval-presenter.js';
 import { foldedName } from '../../../src/server/core/shared/values.js';
@@ -180,6 +180,7 @@ test('F40-TC-021 o envio revalida também as linhas "sem mudança" da prévia', 
   assert.equal(again.totals.unchanged, 1);
 
   const [stored] = await ctx.store.list();
+  await insertChoiceReferences(ctx.store, ctx.collaborators.keyOf, { jobFunctions: ['Supervisor'] }); // 1.1-ajustes-rh
   await assert.rejects(
     ctx.collaborators.update(ctx.rh, stored.id, { jobFunction: 'Supervisor' }, stored.version, 'c2'),
     PendingApprovalError,
@@ -187,7 +188,7 @@ test('F40-TC-021 o envio revalida também as linhas "sem mudança" da prévia', 
   const [pending] = await ctx.approvals.listForDecision(ctx.dp);
   await decide(ctx, pending.id);
   await assert.rejects(submit(ctx, again.executionId), { code: 'batch-has-errors' });
-  assert.equal((await ctx.store.list())[0].jobFunction, 'Supervisor');
+  assert.equal((await ctx.store.findById(stored.id)).jobFunction, 'Supervisor');
 });
 
 test('F40-TC-001 contrato de entrada: CSV (texto) ou Excel .xlsx (bytes, b3), só sintético; dados reais pendentes', () => {

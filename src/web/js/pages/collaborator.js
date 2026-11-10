@@ -17,7 +17,16 @@ const FIELDS = Object.freeze([
   { key: 'nome', label: 'Nome', type: 'text', required: true },
   { key: 'matricula', label: 'Matrícula', type: 'text', required: true },
   { key: 'admissao', label: 'Admissão', type: 'date', required: true },
-  { key: 'funcao', label: 'Função', type: 'text', required: true },
+  // 1.1-ajustes-rh (Ivonilda, 10/11): na edição, função e turno são escolhidos da lista (o que já está no cadastro); o
+  // servidor confere. No cadastro novo, continuam digitados.
+  {
+    key: 'funcao',
+    label: 'Função',
+    type: 'text',
+    required: true,
+    closedOnEdit: 'funcoes',
+    closedHint: 'Escolha da lista: as funções que já estão no cadastro.',
+  },
   // 1.1-C2 (Q-T5): nível separado da função (P-115); alterar vai ao gestor do centro de custo, como a função (C2-a).
   { key: 'nivel', label: 'Nível', type: 'level', required: false, hint: 'Júnior, Pleno ou Sênior. Em branco = sem nível.' },
   // 1.1-B (46): escolhido da lista (CLT e as etiquetas ativas do RH) — sem segunda fonte.
@@ -37,7 +46,14 @@ const FIELDS = Object.freeze([
     hint: 'Escolha da lista: digite o código ou o nome para buscar. Só centros de custo ativos da cópia.',
   },
   { key: 'departamento', label: 'Departamento', type: 'text', required: true },
-  { key: 'turno', label: 'Turno', type: 'text', required: true },
+  {
+    key: 'turno',
+    label: 'Turno',
+    type: 'text',
+    required: true,
+    closedOnEdit: 'turnos',
+    closedHint: 'Escolha da lista: os turnos que já estão no cadastro.',
+  },
   {
     key: 'unidade',
     label: 'Unidade',
@@ -226,12 +242,18 @@ export function collaboratorFormPage(id, { user, navigate }) {
 
   let regimeOptions = ['CLT'];
   let costCenterOptions = [];
+  let choiceOptions = { funcoes: [], turnos: [] };
 
   async function start() {
     const options = await requestJson('GET', '/api/colaboradores/regimes');
     if (options.status === 200) regimeOptions = options.body.regimes;
     const costCenters = await requestJson('GET', '/api/colaboradores/centros-de-custo');
     if (costCenters.status === 200) costCenterOptions = costCenters.body.centrosDeCusto;
+    if (!isNew) {
+      const choices = await requestJson('GET', '/api/colaboradores/funcoes-e-turnos');
+      if (choices.status === 200) choiceOptions = choices.body;
+    }
+
     if (isNew) {
       render({ situacao: 'ativo', vinculo: 'CLT' }, null);
       return;
@@ -272,6 +294,29 @@ export function collaboratorFormPage(id, { user, navigate }) {
           el('div', { class: 'pf-field' }, [
             el('span', { class: 'pf-field-label' }, [field.label]),
             el('p', { id: inputId, class: 'pf-field-static' }, [values.cpf ?? '—']),
+          ]),
+        );
+        continue;
+      }
+
+      if (field.closedOnEdit && !isNew) {
+        // O valor atual entra sempre (continua valendo para quem já tem, mesmo que a lista não carregue).
+        const current = values[field.key] ?? '';
+        const list = choiceOptions[field.closedOnEdit] ?? [];
+        const choices = current === '' || list.includes(current) ? list : [current, ...list];
+        const select = el(
+          'select',
+          { id: inputId, name: field.key, 'aria-describedby': [hintId, errorId].join(' '), 'aria-required': 'true' },
+          [el('option', { value: '' }, ['Escolha da lista']), ...choices.map((name) => el('option', { value: name }, [name]))],
+        );
+        select.value = current;
+        inputs[field.key] = select;
+        form.append(
+          el('div', { class: 'pf-field' }, [
+            el('label', { for: inputId }, [field.label]),
+            el('p', { id: hintId, class: 'pf-field-hint' }, [field.closedHint]),
+            select,
+            el('p', { id: errorId, class: 'pf-field-error', hidden: '' }),
           ]),
         );
         continue;

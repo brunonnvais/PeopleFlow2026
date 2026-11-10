@@ -13,7 +13,7 @@ import {
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
 import { createAccessWorld } from '../../helpers/access-world.js';
 import { sequentialIds, testRegimeTags, testCostCenters } from '../../helpers/synthetic.js';
-import { fictitiousCpf, payrollFields } from '../../helpers/collaborator-fixtures.js';
+import { fictitiousCpf, insertChoiceReferences, payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 
 // Políticas de TESTE. A chave da v2.4 é CPF + empresa (D55; F39-TC-021); a unidade obrigatória segue em aberto (P-34).
@@ -28,6 +28,13 @@ const SYNTHETIC = Object.freeze({
   employmentType: 'CLT (teste)',
   unit: 'Unidade Sintética A',
 });
+
+/** 1.1-ajustes-rh: põe no cadastro (por outro colaborador sintético) as funções que o teste usa na alteração. */
+async function addFunctions(service, identity, functions) {
+  for (const [index, jobFunction] of functions.entries()) {
+    await service.register(identity, { ...SYNTHETIC, cpf: fictitiousCpf(900 + index), registration: `REF-${index}`, jobFunction }, 'ref');
+  }
+}
 
 async function setup({ keyOf = KEY_BY_REGISTRATION, unitRequired = true, gate } = {}) {
   const world = await createAccessWorld();
@@ -199,6 +206,7 @@ test('F39-TC-022 trocar o CPF exige "CPF do colaborador × ver" (P-83); os demai
   });
   const rh = world.identity('rh'); // 1.1-A1 (T-11): o RH cadastra e altera
   const created = await service.register(rh, SYNTHETIC, 'c1');
+  await insertChoiceReferences(store, collaboratorKey, { jobFunctions: ['Conferente'] }); // 1.1-ajustes-rh
   await assert.rejects(service.update(rh, created.id, { cpf: fictitiousCpf(2) }, 1, 'c2'), AccessDeniedError);
   const same = await service.update(rh, created.id, { cpf: '000.000.001-91', jobFunction: 'Conferente' }, 1, 'c3');
   assert.deepEqual([same.cpf, same.jobFunction, same.version], ['00000000191', 'Conferente', 2]);
@@ -264,6 +272,7 @@ test('F39-TC-009 autorização no servidor: só o RH cadastra/altera e só o DP 
 test('F39-TC-010 concorrência: edição com versão desatualizada é recusada', async () => {
   const { service, rh, dp } = await setup();
   const created = await service.register(rh, SYNTHETIC, 'c1');
+  await addFunctions(service, rh, ['Conferente', 'Ajudante']);
   await service.update(rh, created.id, { jobFunction: 'Conferente' }, 1, 'c2');
   await assert.rejects(service.update(rh, created.id, { jobFunction: 'Ajudante' }, 1, 'c3'), ConcurrencyError);
   assert.equal((await service.get(dp, created.id)).jobFunction, 'Conferente');
@@ -295,6 +304,7 @@ test('F39-TC-012 portão D10 recusando: nada é gravado nem auditado', async () 
 test('F39-TC-020 salvar sem mudança (inclusive só espaços extras): não grava, não passa pelo portão, sem trilha, mesma versão', async () => {
   const { world, service, rh } = await setup();
   const created = await service.register(rh, SYNTHETIC, 'c1');
+  await addFunctions(service, rh, ['Outra função']);
   const gateCalls = world.gateRequests.length;
   const auditCount = (await world.audit.list()).length;
 

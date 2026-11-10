@@ -69,13 +69,16 @@ test('F37-TC-032 20 por página no servidor; "temMais" até a última; página e
     async ({ get, send }) => {
       const { id } = await (await send('POST', '/api/colaboradores', 'rh', NEW)).json();
       for (let version = 1; version <= 24; version += 1) {
-        const response = await send('PUT', `/api/colaboradores/${id}`, 'rh', { funcao: `Função ${version}`, versao: version });
+        const response = await send('PUT', `/api/colaboradores/${id}`, 'rh', {
+          funcao: version % 2 ? 'Operador' : 'Função',
+          versao: version,
+        });
         assert.equal(response.status, 200);
       }
 
       const first = await (await get(`/api/colaboradores/${id}/historico`, 'dp')).json();
       assert.deepEqual([first.total, first.itens.length, first.temMais], [25, 20, true]);
-      assert.deepEqual(first.itens[0].mudancas, [{ campo: 'Função', antes: 'Função 23', depois: 'Função 24' }]);
+      assert.deepEqual(first.itens[0].mudancas, [{ campo: 'Função', antes: 'Operador', depois: 'Função' }]);
       const second = await (await get(`/api/colaboradores/${id}/historico?pagina=2`, 'dp')).json();
       assert.deepEqual([second.itens.length, second.temMais, second.itens.at(-1).operacao], [5, false, 'Cadastro']);
 
@@ -113,7 +116,7 @@ test('F37-TC-034 salvar sem mudança: 200 com semMudanca, mesma versão e nenhum
       const body = await same.json();
       assert.deepEqual([body.semMudanca, body.versao], [true, 1]);
       assert.equal((await (await get(`/api/colaboradores/${id}/historico`, 'dp')).json()).total, 1); // só o cadastro
-      const changed = await (await send('PUT', `/api/colaboradores/${id}`, 'rh', { funcao: 'Outra', versao: 1 })).json();
+      const changed = await (await send('PUT', `/api/colaboradores/${id}`, 'rh', { funcao: 'Operador', versao: 1 })).json();
       assert.deepEqual([changed.semMudanca, changed.versao], [false, 2]);
     },
     { writable: true },
@@ -126,7 +129,7 @@ test('P-111 (T-15, Tadeu 19/10): o RH lê o histórico do colaborador (e, desde 
       const id = (await (await get('/api/colaboradores?tamanho=5', 'rh')).json()).itens[0].id;
       assert.equal((await get(`/api/colaboradores/${id}/historico`, 'rh')).status, 200);
       // 1.1-A1 (T-11): o RH passou a alterar o cadastro; a alteração aparece no histórico que ele lê.
-      assert.equal((await send('PUT', `/api/colaboradores/${id}`, 'rh', { turno: 'outro', versao: 1 })).status, 200);
+      assert.equal((await send('PUT', `/api/colaboradores/${id}`, 'rh', { funcao: 'Operador', versao: 1 })).status, 200);
       assert.equal((await (await get(`/api/colaboradores/${id}/historico`, 'rh')).json()).itens[0].quem, 'rh.ficticio');
     },
     { writable: true },

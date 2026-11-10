@@ -164,7 +164,7 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await page.getByRole('link', { name: 'Editar' }).click();
     await expect(page).toHaveTitle('Editar colaborador · PeopleFlow');
     await page.getByLabel('Situação').selectOption('afastado');
-    await page.getByLabel('Função').fill('Operador');
+    await page.getByLabel('Função').selectOption('Porteiro'); // 1.1-ajustes-rh: na edição, escolhida da lista
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.locator('.pf-flash')).toHaveText(SENT);
     await expect(page.getByText('Alteração esperando aprovação.')).toBeVisible();
@@ -173,7 +173,7 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await dp.approveAll();
     await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Afastado');
-    await expect(page.locator('.pf-details')).toContainText('Operador');
+    await expect(page.locator('.pf-details')).toContainText('Porteiro');
   });
 
   test('1.1-C2 (Q-T5): o Nível no cadastro — escolhido no formulário, vai para aprovação como a função e aparece no detalhe', async ({
@@ -259,18 +259,18 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await page.goto(`/colaboradores/${created.id}/editar`);
     await other.goto(`/colaboradores/${created.id}/editar`);
     await expect(other.getByLabel('Função')).toHaveValue('Conferente');
-    await page.getByLabel('Função').fill('Primeira aba');
+    await page.getByLabel('Função').selectOption('Porteiro');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.locator('.pf-flash')).toHaveText(SENT);
 
     // A segunda aba não tem o verificador de console (o 409 dela é o comportamento esperado).
-    await other.getByLabel('Função').fill('Segunda aba');
+    await other.getByLabel('Função').selectOption('Motorista');
     await other.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(
       other.getByText('Já existe uma alteração deste registro esperando aprovação. Aguarde a decisão antes de enviar outra.'),
     ).toBeVisible();
     await other.getByRole('link', { name: 'Ver o pedido pendente' }).click();
-    await expect(other.locator('main')).toContainText('Primeira aba');
+    await expect(other.locator('main')).toContainText('Porteiro');
     await other.close();
     await dp.approveAll();
   });
