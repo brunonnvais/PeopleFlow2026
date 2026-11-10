@@ -29,6 +29,19 @@ export class TooManyAttemptsError extends DomainError {
   }
 }
 
+/**
+ * 1.1-login-trilha (achado da subida de 10/11: o log do container some quando ele é recriado): todo login, aceito ou
+ * recusado, vai para a trilha de auditoria (banco, append-only, na cópia cifrada).
+ * - Aceito: ator = a própria pessoa; entidade "session" = o id dela.
+ * - Recusado: ator = LOGIN_SYSTEM_ACTOR; entidade = o id da pessoa SÓ quando o login existe, senão UNKNOWN_LOGIN. Nunca o
+ *   texto digitado (pode ser a senha colada no campo errado), nunca a senha, nunca o IP.
+ * - Motivo (context.motivo): senha, inativo, provisoria-vencida ou tentativas (o limite barra antes de procurar o login).
+ * A resposta ao navegador continua a mesma ("Usuário ou senha inválidos."): a trilha não é vista por quem tenta entrar.
+ */
+export const LOGIN_ENTITY = 'session';
+export const LOGIN_SYSTEM_ACTOR = 'sistema-login';
+export const UNKNOWN_LOGIN = 'login-inexistente';
+
 /** Login normalizado: Unicode NFC, sem espaços nas pontas, minúsculas. */
 export function normalizeLogin(login) {
   return typeof login === 'string' ? login.normalize('NFC').trim().toLowerCase() : '';
@@ -49,22 +62,51 @@ const getDummyHash = () => (dummyHash ??= hashPassword(randomBytes(32).toString(
  *           accountLimiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter>,
  *           originLimiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter> }} deps
  */
-export function createAuthenticationService({ credentials, accountLimiter, originLimiter, clock = () => new Date() }) {
+export function createAuthenticationService({
+  credentials,
+  accountLimiter,
+  originLimiter,
+  clock = () => new Date(),
+  audit = null,
+  logger = { error() {} },
+}) {
+  /**
+   * [DECISÃO TÉCNICA] Falha ao gravar a trilha do login não impede o login nem muda a resposta (o motivo fica no log):
+   * a trilha não pode virar um jeito de derrubar o acesso de todos.
+   */
+  async function trail(operation, userId, motivo, correlationId) {
+    if (!audit) return;
+    try {
+      await audit.record({
+        actorUserId: operation === 'login' ? userId : LOGIN_SYSTEM_ACTOR,
+        operation,
+        entityType: LOGIN_ENTITY,
+        entityId: userId ?? UNKNOWN_LOGIN,
+        correlationId: correlationId || 'sem-correlation-id',
+        context: motivo ? { motivo } : {},
+      });
+    } catch (error) {
+      logger.error('Login: falha ao gravar na trilha.', { error, operation, correlationId });
+    }
+  }
+
   return Object.freeze({
     /**
      * @param {{ login: unknown, password: unknown, clientKey: string }} input clientKey = origem da requisição (IP do cliente)
      * @returns {Promise<{ userId: string, sessionVersion: number }>}
      */
-    async login({ login, password, clientKey }) {
+    async login({ login, password, clientKey, correlationId = '' }) {
       const normalized = normalizeLogin(login);
       const tooLong = normalized.length > LOGIN_MAX_LENGTH;
       // Login longo demais nunca vira chave (memória); conta só para a origem.
       const accountKey = `${clientKey}|${tooLong ? '' : normalized}`;
       if (!originLimiter.tryAcquire(clientKey)) {
+        await trail('login-failed', null, 'tentativas', correlationId);
         throw new TooManyAttemptsError(originLimiter.retryAfterSeconds(clientKey));
       }
 
       if (!accountLimiter.tryAcquire(accountKey)) {
+        await trail('login-failed', null, 'tentativas', correlationId);
         throw new TooManyAttemptsError(accountLimiter.retryAfterSeconds(accountKey));
       }
 
@@ -76,6 +118,8 @@ export function createAuthenticationService({ credentials, accountLimiter, origi
       );
 
       if (!record || !passwordMatches || record.active !== true) {
+        // a pessoa só quando o login existe; senha errada vem antes de inativo (não revela, na trilha, a senha de um inativo)
+        await trail('login-failed', record?.userId ?? null, !record || !passwordMatches ? 'senha' : 'inativo', correlationId);
         throw new AuthenticationError(); // as tentativas já foram contadas
       }
 
@@ -83,9 +127,11 @@ export function createAuthenticationService({ credentials, accountLimiter, origi
       originLimiter.release(clientKey); // login certo não consome o limite da origem
       // b5: provisória vencida não entra (a troca no 1º acesso exige uma provisória válida).
       if (record.mustChangePassword && record.temporaryPasswordExpiresAt && new Date(record.temporaryPasswordExpiresAt) < clock()) {
+        await trail('login-failed', record.userId, 'provisoria-vencida', correlationId);
         throw new ProvisionalPasswordExpiredError();
       }
 
+      await trail('login', record.userId, null, correlationId);
       return { userId: record.userId, sessionVersion: record.sessionVersion ?? 0 };
     },
   });

@@ -22,6 +22,8 @@ export const AUDIT_OPERATIONS = Object.freeze([
   'remove-member',
   'view', // b7: acesso a dado restrito (CPF sem máscara, salário) — Seção 11; P-105
   'purge', // b7: limpeza por retenção (LGPD, P-104)
+  'login', // 1.1-login-trilha: login aceito (o ator é a própria pessoa)
+  'login-failed', // 1.1-login-trilha: login recusado (a pessoa só quando o login existe; nunca o texto digitado)
 ]);
 
 /** Copia o retrato mascarando os campos sensíveis. Não altera o original. */
