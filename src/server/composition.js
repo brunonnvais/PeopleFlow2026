@@ -620,6 +620,8 @@ export function composeApp({ prisma, logger, config }) {
         accountLimiter: createAttemptLimiter({ maxAttempts: 5 }), // por origem + login
         originLimiter: createAttemptLimiter({ maxAttempts: 30 }), // por origem, qualquer login
         clock: passwordClock,
+        audit, // 1.1-login-trilha: logins aceitos e recusados na trilha
+        logger,
       }),
       sessions: createJwtSessions({
         secret: config.auth.jwtSecret,

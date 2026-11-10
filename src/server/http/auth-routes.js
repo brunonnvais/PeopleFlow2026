@@ -126,7 +126,12 @@ export function createAuthMiddleware({
     const { login: userLogin, password } = request.body ?? {};
     try {
       // request.ip: IP do cliente; atrás do proxy reverso, vem do X-Forwarded-For só se o proxy for confiável (trust proxy).
-      const { userId, sessionVersion } = await service.login({ login: userLogin, password, clientKey: request.ip ?? 'desconhecido' });
+      const { userId, sessionVersion } = await service.login({
+        login: userLogin,
+        password,
+        clientKey: request.ip ?? 'desconhecido',
+        correlationId: response.locals.correlationId,
+      });
       setSession(response, { userId, sessionVersion });
       logger.info('Login realizado.', { userId, correlationId: response.locals.correlationId });
       response.status(204).end();
