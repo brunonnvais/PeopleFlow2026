@@ -19,6 +19,25 @@ import { seedFictitiousRegimeTags } from '../../scripts/lib/fictitious-hr-regist
 import { seedFictitiousCostCenterCopy } from '../../scripts/lib/fictitious-collaborators.js';
 import { approveSent, loginCookie } from '../helpers/approval-http.js';
 
+/**
+ * 1.1-ajustes-rh: na edição, função e turno só aceitam o que já está no cadastro. Põe direto no banco de TESTE um colaborador
+ * FICTÍCIO desligado com o valor que o teste usa (sem pedido nem trilha, para não mexer nas contagens).
+ */
+async function insertReference(prisma, n, { jobFunction = 'Conferente', shift = '1º turno' } = {}) {
+  await prisma.collaborator.create({
+    data: {
+      id: `ref-${n}`,
+      functionalKey: `ref-${n}`,
+      registration: `REF-${n}`,
+      admissionDate: new Date('2020-01-01T00:00:00.000Z'),
+      jobFunction,
+      shift,
+      status: 'terminated',
+      version: 1,
+    },
+  });
+}
+
 let database;
 const password = `Senha-${randomBytes(12).toString('base64url')}`;
 
@@ -98,6 +117,7 @@ test('F39-TC-060 MySQL: cadastrar, editar e desligar viram pedidos; aprovados (D
     const before = await count('collaborators');
     const id = (await approve(created)).registro;
     assert.equal(await count('collaborators'), before + 1);
+    await insertReference(database.prisma, 9501, { jobFunction: 'Operador' });
     const update = await send('PUT', `/api/colaboradores/${id}`, { funcao: 'Operador', versao: 1 });
     assert.equal(await count('collaborators', `WHERE id = '${id}' AND version = 1`), 1); // ainda não mudou
     await approve(update);
@@ -166,6 +186,8 @@ test('B1-TC-060 MySQL: dois envios simultâneos para o mesmo colaborador → um 
     const base = { admissao: '2025-01-15', funcao: 'Conferente', vinculo: 'CLT', situacao: 'ativo' };
     const id = (await approve(await send('POST', '/api/colaboradores', { ...base, ...payrollApiFields(521), matricula: 'RACE-01' })))
       .registro;
+    await insertReference(database.prisma, 9521, { shift: '2º turno' });
+    await insertReference(database.prisma, 9522, { shift: '3º turno' });
     const [a, b] = await Promise.all([
       send('PUT', `/api/colaboradores/${id}`, { turno: '2º turno', versao: 1 }),
       send('PUT', `/api/colaboradores/${id}`, { turno: '3º turno', versao: 1 }),
