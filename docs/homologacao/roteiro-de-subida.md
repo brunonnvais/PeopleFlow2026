@@ -386,6 +386,12 @@ só no log técnico (`logs/`), sem dado pessoal.
 |---|---|---|---|
 | | | | |
 
+**Origens externas conectadas (trilha e LGPD):**
+
+| Data | Origem | Ambiente da origem | O que entra | Decisão | Observação |
+|---|---|---|---|---|---|
+| 10/11/2026 | Vértice, centros de custo (`checkpoint/1.1-vertice-chave`, chave fixa `X-Api-Key` só no `.env` do servidor) | `corp-dev-api`: base de desenvolvimento do Vértice, sistema sem produção | Centros de custo **provisórios**, quando a leitura funcionar (dado da empresa, sem dado pessoal) | Bruno, 10/11 | Na subida, a leitura respondeu HTTP 500 (corpo vazio): sincronização "falhou", nada gravado, 0 centros de custo; aguardando a correção do Vértice/FKL. Cópias antes e depois: `pf_homolog-20261110-124038` e `pf_homolog-20261110-124837` |
+
 ## Riscos
 | Risco | Mitigação |
 |---|---|
