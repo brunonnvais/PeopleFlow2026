@@ -20,6 +20,7 @@ import { createMemoryAccessStore } from '../../../src/server/adapters/memory/mem
 import { createMemoryCredentialStore } from '../../../src/server/adapters/memory/memory-credential-store.js';
 
 const newPassword = () => `Senha-${randomBytes(9).toString('base64url')}`;
+const WRONG = newPassword(); // senha errada, gerada no teste (nenhuma senha fixa no código)
 
 async function setup({ audit, accountLimiter = createAttemptLimiter({ maxAttempts: 5 }), logger } = {}) {
   const accessStore = createMemoryAccessStore();
@@ -71,10 +72,10 @@ test('LT-TC-001 login aceito: na trilha, ator e entidade = a própria pessoa, co
 test('LT-TC-002 recusas: a pessoa só quando o login existe; motivo senha, inativo ou provisória vencida', async () => {
   const { service, password, trail } = await setup();
   const attempts = [
-    [{ login: 'dp.ficticio', password: 'errada' }, AuthenticationError],
+    [{ login: 'dp.ficticio', password: WRONG }, AuthenticationError],
     [{ login: 'nao.existe', password }, AuthenticationError],
     [{ login: 'inativo.ficticio', password }, AuthenticationError],
-    [{ login: 'inativo.ficticio', password: 'errada' }, AuthenticationError],
+    [{ login: 'inativo.ficticio', password: WRONG }, AuthenticationError],
     [{ login: 'provisoria.ficticio', password }, ProvisionalPasswordExpiredError],
   ];
   for (const [index, [input, error]] of attempts.entries()) {
@@ -95,7 +96,7 @@ test('LT-TC-002 recusas: a pessoa só quando o login existe; motivo senha, inati
 test('LT-TC-003 nunca o texto digitado, a senha nem o IP na trilha (nem quando o login não existe)', async () => {
   const { service, password, trail } = await setup();
   const typed = 'senha-colada-no-campo-errado@exemplo';
-  await assert.rejects(service.login({ login: typed, password: 'x', clientKey: '10.9.8.7', correlationId: 'c' }), AuthenticationError);
+  await assert.rejects(service.login({ login: typed, password: WRONG, clientKey: '10.9.8.7', correlationId: 'c' }), AuthenticationError);
   await assert.rejects(service.login({ login: 'dp.ficticio', password: typed, clientKey: '10.9.8.7', correlationId: 'c' }));
   await service.login({ login: 'dp.ficticio', password, clientKey: '10.9.8.7', correlationId: 'c' });
   const text = JSON.stringify(await trail.list());
@@ -106,8 +107,8 @@ test('LT-TC-003 nunca o texto digitado, a senha nem o IP na trilha (nem quando o
 
 test('LT-TC-004 tentativas demais: recusa na trilha (motivo tentativas), sem procurar o login', async () => {
   const { service, trail } = await setup({ accountLimiter: createAttemptLimiter({ maxAttempts: 1 }) });
-  await assert.rejects(service.login({ login: 'dp.ficticio', password: 'x', clientKey: 'ip', correlationId: 'a' }), AuthenticationError);
-  await assert.rejects(service.login({ login: 'dp.ficticio', password: 'x', clientKey: 'ip', correlationId: 'b' }), TooManyAttemptsError);
+  await assert.rejects(service.login({ login: 'dp.ficticio', password: WRONG, clientKey: 'ip', correlationId: 'a' }), AuthenticationError);
+  await assert.rejects(service.login({ login: 'dp.ficticio', password: WRONG, clientKey: 'ip', correlationId: 'b' }), TooManyAttemptsError);
   const last = (await entries(trail)).at(-1);
   assert.deepEqual([last.operation, last.entityId, last.context.motivo], ['login-failed', UNKNOWN_LOGIN, 'tentativas']);
 });
@@ -120,7 +121,7 @@ test('LT-TC-005 falha ao gravar a trilha não muda o login (entra e recusa como 
     logger: { error: (message, fields) => logged.push([message, fields]) },
   });
   assert.equal((await service.login({ login: 'dp.ficticio', password, clientKey: 'ip', correlationId: 'c' })).userId, 'u1');
-  await assert.rejects(service.login({ login: 'dp.ficticio', password: 'x', clientKey: 'ip2', correlationId: 'c' }), AuthenticationError);
+  await assert.rejects(service.login({ login: 'dp.ficticio', password: WRONG, clientKey: 'ip2', correlationId: 'c' }), AuthenticationError);
   assert.equal(logged.length, 2);
   assert.ok(!JSON.stringify(logged).includes(password));
 });
