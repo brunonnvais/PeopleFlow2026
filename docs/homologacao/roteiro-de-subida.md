@@ -69,7 +69,7 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
      `segredos` (arquivo `scramble_key`) e uma cópia vai para o cofre de senhas da empresa, fora da máquina. Na AA-17 ela
      só calcula o salário mascarado a partir do CPF, e o salário real não sai dela. Com a cópia, um volume perdido é
      recriado com a mesma chave e os mesmos valores mascarados. Quem copia lê o arquivo na própria máquina
-     (`docker compose exec app cat /segredos/scramble_key`) e o leva direto para o cofre, sem chat, e-mail, print ou arquivo.
+     (`docker compose run --rm gerar-chave cat /segredos/scramble_key`) e o leva direto para o cofre, sem chat, e-mail, print ou arquivo.
      No 8443 a chave já existia em 11/11. Plano `docs/planos/1.1-mascara-salario.md`.
    - Gerar cada valor com o comando do próprio modelo. Não existe `PF_DEV_USERS_PASSWORD` na homologação.
    - **E-mail do TI (1.1-A7, T7, em 29/10):** `PF_SMTP_HOST`, `PF_SMTP_PORT`, `PF_SMTP_SECURITY` (`tls` ou `starttls`;
