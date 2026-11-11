@@ -9,8 +9,6 @@
 # a pasta indicada pelo TI no .env. Uma cópia que falha NUNCA ganha o nome final nem apaga as antigas.
 set -euo pipefail
 export TZ=America/Sao_Paulo
-export MYSQL_PWD
-MYSQL_PWD="$(cat /segredos/backup_db_password)"
 DB=pf_homolog
 TEMP_DB=pf_homolog_restauracao
 DIR=/copias
@@ -30,6 +28,47 @@ if ! [[ "${DAYS}" =~ ^[1-9][0-9]{0,2}$ ]]; then
   sleep 3600
   exit 1
 fi
+
+load_password() { # a senha da conta da cópia, do volume interno (só quando vai falar com o banco)
+  export MYSQL_PWD
+  MYSQL_PWD="$(cat /segredos/backup_db_password)"
+}
+
+clock() { date +%s; }
+pause() { sleep "$1"; }
+
+# 1.1-backup-duplicado: o PF_BACKUP_HORA estritamente DEPOIS do instante dado (epoch). O dia seguinte sai de +86400 s sobre o
+# instante, nunca de "+1 day" junto do horário (o date leria "+1" como fuso).
+next_after() {
+  local day candidate
+  day=$(date -d "@$1" +%F)
+  candidate=$(date -d "${day} ${HOUR}" +%s)
+  if [ "${candidate}" -le "$1" ]; then
+    day=$(date -d "@$(($1 + 86400))" +%F)
+    candidate=$(date -d "${day} ${HOUR}" +%s)
+  fi
+
+  echo "${candidate}"
+}
+
+# Uma cópia por dia. O sleep pode acordar uns segundos ANTES da hora (o relógio do container é ajustado enquanto ele dorme):
+# antes, o laço copiava às 01:59:5x, via 02:00 ainda no futuro e copiava de novo às 02:00:00 (duas cópias por noite desde
+# 05/11). Agora, quem acorda cedo dorme o resto; e o próximo horário é calculado depois do que acabou de rodar.
+schedule_loop() {
+  local now next
+  next=$(next_after "$(clock)")
+  while true; do
+    now=$(clock)
+    if [ "${now}" -lt "${next}" ]; then
+      pause $((next - now))
+      continue
+    fi
+
+    copy_now || true # a falha já foi registrada; tenta de novo no dia seguinte
+    now=$(clock)
+    next=$(next_after "$((now > next ? now : next))")
+  done
+}
 
 copy_now() {
   local name partial
@@ -104,18 +143,18 @@ restore_test() {
   echo "RESTAURAÇÃO OK: $(echo "${restored}" | wc -l) tabelas restauradas, ${rows} linhas (o banco em uso tem ${live_rows} agora)."
 }
 
+# Teste (tests/unit/backup-agendador.test.js): carrega só as funções, sem tocar no banco nem nos segredos.
+if [ "${PF_BACKUP_SO_FUNCOES:-}" = sim ]; then
+  return 0 2>/dev/null || exit 0
+fi
+
+load_password
 case "${1:-agendar}" in
   agora) copy_now ;;
   testar-restauracao) restore_test ;;
   agendar)
     echo "Cópia de segurança diária às ${HOUR} (horário de São Paulo), guardando ${DAYS} dias, em ${DIR}."
-    while true; do
-      now=$(date +%s)
-      next=$(date -d "today ${HOUR}" +%s)
-      [ "${next}" -le "${now}" ] && next=$(date -d "tomorrow ${HOUR}" +%s)
-      sleep $((next - now))
-      copy_now || true # a falha já foi registrada; tenta de novo no dia seguinte
-    done
+    schedule_loop
     ;;
   *)
     echo 'Uso: agendar | agora | testar-restauracao'
