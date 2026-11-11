@@ -171,6 +171,7 @@ export function importPreviewPage(id, { user, navigate }) {
       ['Linhas de dados', totals.linhas],
       ['Novas', totals.novas],
       ...(totals.salarioAPreencher ? [['Salário a preencher em já cadastrados (aviso)', totals.salarioAPreencher]] : []),
+      ...(totals.centroCustoAPreencher ? [['Centro de custo a preencher em já cadastrados (aviso)', totals.centroCustoAPreencher]] : []),
       ['Já cadastradas, iguais (aviso)', totals.jaCadastradas],
       ['Com erro', totals.comErro],
       ['Linhas em branco', totals.linhasEmBranco],
@@ -264,7 +265,7 @@ export function importPreviewPage(id, { user, navigate }) {
     return el('section', { class: 'pf-block', 'aria-labelledby': 'pf-carga-titulo' }, [
       el('h2', { id: 'pf-carga-titulo' }, ['Carga']),
       el('p', { class: 'pf-d10', role: 'note' }, [
-        `Sem erros: ${data.totais.novas} colaboradores novos${toFillText(data.totais.salarioAPreencher)}. Ao enviar, o sistema sorteia 20% das linhas novas de cada empresa para a conferência contra o arquivo de origem. `,
+        `Sem erros: ${data.totais.novas} colaboradores novos${toFillText(data.totais.salarioAPreencher)}${costCenterFillText(data.totais.centroCustoAPreencher)}. Ao enviar, o sistema sorteia 20% das linhas novas de cada empresa para a conferência contra o arquivo de origem. `,
         'Quem confere e aprova é outra pessoa com "Importador — aprovar" (o RH envia; o DP confere a amostra e aprova a carga). Só depois da aprovação a carga é gravada, inteira.',
       ]),
       status.node,
@@ -331,9 +332,18 @@ export function importPreviewPage(id, { user, navigate }) {
 
 /** QA da S1: "e 1 salário a preencher em já cadastrados" (só quando houver). */
 const toFillText = (count) => (count ? ` e ${count} ${count === 1 ? 'salário' : 'salários'} a preencher em já cadastrados` : '');
+/** 1.1-carga-cc: "e 3 centros de custo a preencher em já cadastrados" (só quando houver). */
+const costCenterFillText = (count) =>
+  count ? ` e ${count} ${count === 1 ? 'centro de custo' : 'centros de custo'} a preencher em já cadastrados` : '';
 
 /** Situação da linha na importação (1.1-S1, P-139: o salário de quem já está cadastrado é preenchido). */
-const IMPORT_STATUS = Object.freeze({ nova: 'Nova', 'ja-cadastrada': 'Já cadastrada', 'salario-a-preencher': 'Salário a preencher' });
+const IMPORT_STATUS = Object.freeze({
+  nova: 'Nova',
+  'ja-cadastrada': 'Já cadastrada',
+  'salario-a-preencher': 'Salário a preencher',
+  'centro-de-custo-a-preencher': 'Centro de custo a preencher', // 1.1-carga-cc
+  'salario-e-centro-de-custo-a-preencher': 'Salário e centro de custo a preencher',
+});
 
 /** 1.1-A5 (P-112): carga com dado real fora de produção — CPF e salário embaralhados. */
 const SCRAMBLED_NOTICE =
@@ -428,6 +438,9 @@ export function importReviewPage(id, { navigate, takeFlash }) {
       ['Enviada em', formatDateTime(data.enviadaEm)],
       ['Linhas novas', String(data.totais.novas)],
       ...(data.totais.salarioAPreencher ? [['Salário a preencher (já cadastrados)', String(data.totais.salarioAPreencher)]] : []),
+      ...(data.totais.centroCustoAPreencher
+        ? [['Centro de custo a preencher (já cadastrados)', String(data.totais.centroCustoAPreencher)]]
+        : []),
       ['Amostra por empresa', data.empresas.map((item) => `${item.empresa}: ${item.amostra} de ${item.linhasNovas}`).join(' · ')],
       [
         'Conferidas',

@@ -33,5 +33,5 @@ test('F2-TC-005 linha sem prestadora × cadastro com prestadora: igual (não tra
 });
 
 test('F2-TC-006 "salário a preencher" (P-139) de um Terceiro com prestadora, numa linha sem a coluna: continua preenchendo', () => {
-  assert.equal(target.fillsOnly(existing, { ...line, salary: 3000 }), true);
+  assert.deepEqual(target.fillsOnly(existing, { ...line, salary: 3000 }), ['salary']); // 1.1-carga-cc: devolve os campos a preencher
 });

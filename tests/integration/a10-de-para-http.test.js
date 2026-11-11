@@ -163,3 +163,49 @@ test('A10-TC-051 MySQL: carga de colaboradores sem a coluna "centro de custo": c
   const pending = pendencias.itens.find((item) => JSON.stringify(item).includes('FIC-DP-2'));
   assert.equal(pending.desde, new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()));
 });
+
+test('CC-TC-050 MySQL (1.1-carga-cc): depois do DE → PARA aprovado, a mesma folha preenche só o centro de custo VAZIO, num pedido; o já preenchido não muda', async () => {
+  // a correspondência que faltava no A10-TC-051 ("Setor Sem Par"), pela planilha do DP e aprovada pelo RH
+  const sheet = 'Departamento;Centro de custo\nSetor Sem Par;01.01.01.02\nArmazenagem;01.01.01.02\n';
+  const mapping = await (await upload('dp.ficticio', `${SHEET}?enviar=1`, sheet, 'de-para-2.csv')).json();
+  assert.equal((await decide('rh.ficticio', mapping.aprovacao)).status, 200);
+
+  const header = 'cpf;empresa;matrícula;nome;admissão;função;departamento;turno';
+  const row = (n, department) => `${fictitiousCpf(73_000 + n)};FIC-01;FIC-DP-${n};Pessoa ${n};01/04/2024;Conferente;${department};1º turno`;
+  const preview = await (
+    await upload(
+      'rh.ficticio',
+      '/api/importacoes/colaboradores/previa',
+      [header, row(1, 'ARMAZÉNAGEM'), row(2, 'Setor Sem Par')].join('\n'),
+    )
+  ).json();
+  assert.equal(preview.totais.centroCustoAPreencher, 1);
+  assert.equal(preview.totais.salarioAPreencher, undefined);
+  assert.deepEqual(
+    preview.previa.map((line) => line.situacaoNaImportacao),
+    ['ja-cadastrada', 'centro-de-custo-a-preencher'], // FIC-DP-1 já tem centro de custo: nunca é substituído
+  );
+  const sent = await call('rh.ficticio', 'POST', `/api/importacoes/${preview.id}/enviar`);
+  assert.equal(sent.status, 202);
+  const { aprovacao } = await sent.json();
+  const pending = await (await call('dp.ficticio', 'GET', `/api/aprovacoes/${aprovacao}`)).json();
+  assert.ok(JSON.stringify(pending).includes('Centro de custo preenchido pelo DE → PARA (já cadastrados)'));
+  const review = await (await call('dp.ficticio', 'GET', `/api/importacoes/${preview.id}/conferencia`)).json();
+  for (const { linha } of review.linhas) {
+    assert.equal((await call('dp.ficticio', 'PUT', `/api/importacoes/${preview.id}/conferencia/${linha}`, { correta: true })).status, 200);
+  }
+  assert.equal((await decide('dp.ficticio', aprovacao)).status, 200);
+
+  const saved = await query(
+    "SELECT `registration`, `cost_center` AS cc FROM `collaborators` WHERE `registration` LIKE 'FIC-DP-%' ORDER BY `registration`",
+  );
+  assert.deepEqual(
+    saved.map((person) => [person.registration, person.cc]),
+    [
+      ['FIC-DP-1', '01.02.02.04'], // continua o de antes, mesmo com o DE → PARA apontando para outro código
+      ['FIC-DP-2', '01.01.01.02'],
+    ],
+  );
+  const pendencias = await (await call('rh.ficticio', 'GET', '/api/pendencias?tamanho=25')).json();
+  assert.ok(!pendencias.itens.some((item) => JSON.stringify(item).includes('FIC-DP-2'))); // a pendência some
+});

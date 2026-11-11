@@ -85,9 +85,24 @@ const toApiData = (data, { showCpf = false, showSalary = false } = {}) => ({
 const salaryCount = (rows) => rows.filter((row) => row.data && row.data.salary !== null && row.data.salary !== undefined).length;
 
 /** Linha da prévia com os nomes do contrato (pt-BR); CPF sempre mascarado na prévia (a conferência é outra tela). */
-const toApiPreviewRow = ({ line, status, data }, showSalary = false) => ({
+/** 1.1-carga-cc: o que a linha "preencher" preenche (sem a lista = só o salário, como antes). */
+const fillStatus = (fields = ['salary']) =>
+  fields.includes('salary') && fields.includes('costCenter')
+    ? 'salario-e-centro-de-custo-a-preencher'
+    : fields.includes('costCenter')
+      ? 'centro-de-custo-a-preencher'
+      : 'salario-a-preencher';
+/** Totais do preenchimento: salário e centro de custo, cada um só quando houver (sem a divisão = tudo é salário). */
+const fillTotals = (totals) => ({
+  ...((totals.toFillSalary ?? (totals.toFillCostCenter ? 0 : totals.toFill))
+    ? { salarioAPreencher: totals.toFillSalary ?? totals.toFill }
+    : {}),
+  ...(totals.toFillCostCenter ? { centroCustoAPreencher: totals.toFillCostCenter } : {}),
+});
+
+const toApiPreviewRow = ({ line, status, data, fillFields }, showSalary = false) => ({
   linha: line,
-  situacaoNaImportacao: status === 'new' ? 'nova' : status === 'fill' ? 'salario-a-preencher' : 'ja-cadastrada', // P-139
+  situacaoNaImportacao: status === 'new' ? 'nova' : status === 'fill' ? fillStatus(fillFields) : 'ja-cadastrada', // P-139
   ...toApiData(data, { showSalary }),
 });
 
@@ -107,7 +122,7 @@ const toApiReview = (view, { showCpf, showSalary = false }) => ({
   conferirTodas: view.full,
   totais: {
     novas: view.totals.toCreate,
-    ...(view.totals.toFill ? { salarioAPreencher: view.totals.toFill } : {}), // P-139
+    ...fillTotals(view.totals), // P-139 e 1.1-carga-cc
     exigidas: view.totals.required,
     conferidas: view.totals.checked,
     erradas: view.totals.wrong,
@@ -137,7 +152,7 @@ const toApiSummary = (id, result, { showSalary = false } = {}) => ({
     linhasEmBranco: result.totals.blankLines,
     colunasIgnoradas: result.ignoredColumns.length,
     // 1.1-S1 (P-139): só quando há linha que preenche o salário de quem já está cadastrado.
-    ...(result.totals.toFill ? { salarioAPreencher: result.totals.toFill } : {}),
+    ...fillTotals(result.totals), // 1.1-carga-cc: e o centro de custo
   },
   colunasIgnoradas: result.ignoredColumns,
   // b7 (P-104): as linhas lidas foram apagadas pela retenção (fica o resumo).

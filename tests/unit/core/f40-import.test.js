@@ -1116,3 +1116,115 @@ test('C2-TC-011 (revisão) coluna "nível" com a grafia da folha: JUNIOR, JR, SE
     ['Júnior', 'Júnior', 'Sênior', 'Sênior'],
   );
 });
+
+// ---------------------------------------------------------------- 1.1-carga-cc (Bruno, 11/11)
+// A carga da folha preenche o centro de custo VAZIO pelo DE → PARA aprovado, num único pedido (como a P-139 com o salário).
+// Nunca substitui um centro de custo já preenchido. Dados FICTÍCIOS.
+
+test('CC-TC-001 cadastrado sem centro de custo + correspondência aprovada: a mesma planilha vira "preencher", um pedido, e grava o código da cópia', async () => {
+  let mappings = new Map();
+  const ctx = await setup({ departmentMappings: async () => mappings });
+  const content = [MAPPED_HEADER, mappedRow('K-1', 'Setor Fictício'), mappedRow('K-2', 'Outro Setor')].join('\n');
+  await commitLoad(ctx, (await ctx.engine.preview(ctx.rh, source(content))).executionId);
+  assert.deepEqual(
+    (await ctx.store.list()).map((person) => person.costCenter),
+    [null, null],
+  );
+
+  mappings = new Map([['SETOR FICTICIO', 'FIC.02.001']]); // o DE → PARA aprovado depois da primeira carga
+  const fill = await ctx.engine.preview(ctx.rh, source(content));
+  assert.deepEqual([fill.totals.toFill, fill.totals.unchanged, fill.totals.invalid], [1, 1, 0]);
+  assert.deepEqual(
+    fill.report.filter((item) => item.code === 'cost-center-fill').map((item) => [item.line, item.column, item.message]),
+    [[2, 'departamento', 'Centro de custo vazio será preenchido pelo DE → PARA.']],
+  );
+  assert.equal(fill.report.filter((item) => item.code === 'salary-fill').length, 0); // não fala de salário
+  const requestId = await submit(ctx, fill.executionId);
+  const { request } = await ctx.approvals.get(ctx.rh, requestId);
+  assert.match(request.label, /0 colaboradores novos, 1 com centro de custo a preencher\)$/);
+  assert.equal((await ctx.store.list()).find((person) => person.registration === 'K-1').costCenter, null); // nada antes de aprovar
+  await checkAll(ctx, fill.executionId);
+  await decide(ctx, requestId);
+  const saved = Object.fromEntries((await ctx.store.list()).map((person) => [person.registration, person.costCenter]));
+  assert.deepEqual(saved, { 'K-1': 'FIC.02.001', 'K-2': null });
+  const [entry] = (await ctx.world.audit.list({ entityType: 'collaborator' })).filter(
+    (item) => item.operation === 'update' && item.after?.costCenter === 'FIC.02.001',
+  );
+  assert.deepEqual([entry.before.costCenter, entry.after.costCenter], [null, 'FIC.02.001']);
+  assert.ok(entry.context.approvalRef); // dentro do pedido da carga, aprovado
+  // reenviar depois de preenchido: "já cadastrado, igual"
+  const again = await ctx.engine.preview(ctx.rh, source(content));
+  assert.deepEqual([again.totals.toFill ?? 0, again.totals.unchanged], [0, 2]);
+});
+
+test('CC-TC-002 nunca substitui: centro de custo já preenchido (outro código) continua; a linha fica "já cadastrado, igual"', async () => {
+  let mappings = new Map();
+  const ctx = await setup({ departmentMappings: async () => mappings });
+  const content = [MAPPED_HEADER, mappedRow('K-3', 'Setor Fictício')].join('\n');
+  await commitLoad(ctx, (await ctx.engine.preview(ctx.rh, source(content))).executionId);
+  const [person] = await ctx.store.list();
+  await ctx.store.update(
+    { ...person, costCenter: 'FIC.01.001', version: person.version + 1 },
+    ctx.collaborators.keyOf(person),
+    person.version,
+  );
+  mappings = new Map([['SETOR FICTICIO', 'FIC.02.001']]);
+  const again = await ctx.engine.preview(ctx.rh, source(content));
+  assert.deepEqual([again.totals.toFill ?? 0, again.totals.unchanged, again.totals.invalid], [0, 1, 0]);
+  assert.equal((await ctx.store.list())[0].costCenter, 'FIC.01.001');
+});
+
+test('CC-TC-003 salário e centro de custo vazios na mesma linha: os dois são preenchidos no mesmo pedido; o rótulo conta os dois', async () => {
+  let mappings = new Map();
+  const ctx = await setup({ departmentMappings: async () => mappings });
+  await commitLoad(
+    ctx,
+    (await ctx.engine.preview(ctx.rh, source([MAPPED_HEADER, mappedRow('K-4', 'Setor Fictício')].join('\n')))).executionId,
+  );
+  mappings = new Map([['SETOR FICTICIO', 'FIC.02.001']]);
+  const withPay = [`${MAPPED_HEADER};salário`, `${mappedRow('K-4', 'Setor Fictício')};3.200,00`].join('\n');
+  const fill = await ctx.engine.preview(ctx.rh, source(withPay));
+  assert.equal(fill.totals.toFill, 1);
+  assert.deepEqual(
+    fill.report.filter((item) => item.code.endsWith('-fill')).map((item) => item.code),
+    ['salary-fill', 'cost-center-fill'],
+  );
+  const requestId = await submit(ctx, fill.executionId);
+  const { request } = await ctx.approvals.get(ctx.rh, requestId);
+  assert.match(request.label, /1 com salário a preencher, 1 com centro de custo a preencher\)$/);
+  await checkAll(ctx, fill.executionId);
+  await decide(ctx, requestId);
+  const [saved] = await ctx.store.list();
+  assert.deepEqual([saved.costCenter, saved.salary], ['FIC.02.001', 3200]);
+});
+
+test('CC-TC-004 o caso de uso recusa: sem pedido aprovado; centro de custo já preenchido; código fora da cópia ou inativo; desligado', async () => {
+  const ctx = await setup();
+  await commitLoad(ctx, (await ctx.engine.preview(ctx.rh, source([MAPPED_HEADER, mappedRow('K-5', 'Setor')].join('\n')))).executionId);
+  const [person] = await ctx.store.list();
+  const load = { origin: { kind: 'initial-load' }, approval: { requestId: 'pedido', approvedBy: 'u-dp' } };
+  await assert.rejects(ctx.collaborators.fillFromLoad(ctx.rh, person.id, { costCenter: 'FIC.02.001' }, 'c', {}), TypeError);
+  for (const code of ['FIC.09.999', 'NAO.EXISTE']) {
+    await assert.rejects(ctx.collaborators.fillFromLoad(ctx.rh, person.id, { costCenter: code }, 'c', load), {
+      code: 'cost-center-not-in-copy',
+    });
+  }
+  await ctx.store.update(
+    { ...person, costCenter: 'FIC.01.001', version: person.version + 1 },
+    ctx.collaborators.keyOf(person),
+    person.version,
+  );
+  await assert.rejects(ctx.collaborators.fillFromLoad(ctx.rh, person.id, { costCenter: 'FIC.02.001' }, 'c', load), {
+    code: 'cost-center-filled',
+  });
+  const filled = (await ctx.store.list())[0];
+  await ctx.store.update(
+    { ...filled, costCenter: null, status: 'terminated', version: filled.version + 1 },
+    ctx.collaborators.keyOf(filled),
+    filled.version,
+  );
+  await assert.rejects(ctx.collaborators.fillFromLoad(ctx.rh, person.id, { costCenter: 'FIC.02.001' }, 'c', load), {
+    code: 'terminated-collaborator',
+  });
+  assert.equal((await ctx.store.list())[0].costCenter, null);
+});

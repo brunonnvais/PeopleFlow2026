@@ -80,6 +80,19 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
   // a pendência ser resolvida (ou de a tabela mudar) continua "já cadastrado, igual"; o cadastro é corrigido pela fila.
   const compared = (field, data) =>
     (field !== 'costCenter' || data.costCenterOrigin === undefined) && (field !== 'level' || data.levelOrigin === undefined);
+  const blank = (value) => String(value ?? '').trim() === '';
+  /**
+   * 1.1-carga-cc (Bruno, 11/11): o centro de custo do DE → PARA preenche o cadastro que está SEM centro de custo (como a P-139
+   * faz com o salário). Já preenchido — igual ou diferente — nunca é substituído (continua "já cadastrado, igual").
+   */
+  const fillsCostCenter = (existing, data) =>
+    existing.status !== 'terminated' &&
+    data.costCenterOrigin === 'department-mapping' &&
+    !blank(data.costCenter) &&
+    blank(existing.costCenter);
+  /** P-139: cadastrado sem salário × arquivo com salário. */
+  const fillsSalary = (existing, data) =>
+    existing.status !== 'terminated' && (existing.salary ?? null) === null && (data.salary ?? null) !== null;
   return Object.freeze({
     module: 'collaborators',
     keyLabel,
@@ -152,25 +165,41 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
         )
         .map(([field, label]) => (field === 'cpf' ? 'CPF' : label.charAt(0).toLocaleUpperCase('pt-BR') + label.slice(1))),
 
-    /** P-139: a única diferença é o salário vazio no cadastro e preenchido na carga. */
-    fillsOnly: (existing, data) =>
-      existing.status !== 'terminated' && // desligado não é alterado (L-1)
-      (existing.salary ?? null) === null &&
-      (data.salary ?? null) !== null &&
-      Object.keys(COLLABORATOR_FIELDS).every(
+    /**
+     * P-139 e 1.1-carga-cc: as únicas diferenças são campos VAZIOS no cadastro que a carga preenche — o salário (vindo no
+     * arquivo) e o centro de custo (convertido pelo DE → PARA). Devolve os campos a preencher (["salary", "costCenter"]) ou
+     * false. Desligado não é alterado (L-1).
+     */
+    fillsOnly: (existing, data) => {
+      const fields = [...(fillsSalary(existing, data) ? ['salary'] : []), ...(fillsCostCenter(existing, data) ? ['costCenter'] : [])];
+      if (fields.length === 0) return false;
+      const rest = Object.keys(COLLABORATOR_FIELDS).every(
         (field) =>
-          field === 'salary' ||
+          fields.includes(field) ||
+          (field === 'salary' && (data.salary ?? null) === null) || // linha sem salário não conta (1.1-A6)
           (field === 'provider' && (data.provider ?? null) === null) || // revisão 1.1-F2: linha sem prestadora não conta
           !compared(field, data) ||
           (existing[field] ?? null) === (data[field] ?? null),
-      ),
+      );
+      return rest ? fields : false;
+    },
 
-    fill: (identity, id, data, correlationId, { batchId, approval, origin }) =>
-      collaborators.fillSalaryFromLoad(identity, id, data.salary, correlationId, { batchId, approval, origin }),
+    fill: (identity, id, data, correlationId, { batchId, approval, origin }, fields = ['salary']) =>
+      collaborators.fillFromLoad(
+        identity,
+        id,
+        {
+          ...(fields.includes('salary') ? { salary: data.salary } : {}),
+          ...(fields.includes('costCenter') ? { costCenter: data.costCenter } : {}),
+        },
+        correlationId,
+        { batchId, approval, origin },
+      ),
 
     // 1.1-A6: o salário só conta quando a linha traz salário — reenviar um arquivo sem a coluna não bloqueia a carga. Já
     // cadastrado sem salário × arquivo com salário continua "dados diferentes" (P-139).
     isSame: (existing, data) =>
+      !fillsCostCenter(existing, data) && // 1.1-carga-cc: centro de custo vazio com correspondência = "preencher", não "igual"
       Object.keys(COLLABORATOR_FIELDS).every(
         (field) =>
           (OPTIONAL_IN_FILE.includes(field) && (data[field] ?? null) === null) ||

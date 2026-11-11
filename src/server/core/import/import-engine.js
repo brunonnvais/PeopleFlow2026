@@ -55,6 +55,10 @@ export const ALREADY_REGISTERED_WARNING = 'Já cadastrado, igual: não será imp
 export const IGNORED_COLUMN_WARNING = 'Coluna fora do cadastro: foi ignorada.';
 /** 1.1-S1 (P-139): já cadastrado sem salário e a carga traz salário — entra no lote e preenche o salário. */
 export const SALARY_FILL_WARNING = 'Salário será preenchido pela carga.';
+/** 1.1-carga-cc: já cadastrado sem centro de custo e o DE → PARA aprovado tem a correspondência — a carga preenche. */
+export const COST_CENTER_FILL_WARNING = 'Centro de custo vazio será preenchido pelo DE → PARA.';
+/** Campos que a linha "preencher" preenche (o alvo diz quais; um alvo antigo que devolve true = só o salário). */
+const fillFieldsOf = (row) => row.fillFields ?? ['salary'];
 /** 1.1-S1 (N-3): quais campos diferem — só os nomes, nunca os valores. */
 export const differentDataMessage = (fields) =>
   fields.length > 0
@@ -68,6 +72,20 @@ const LOAD_SALARY_STEP = Object.freeze({
 });
 /** Linhas que a carga grava: novas e as que só preenchem o salário (P-139). */
 const WRITES = new Set(['new', 'fill']);
+
+/** 1.1-carga-cc: quantas linhas preenchem o salário e quantas o centro de custo (só os que existem). */
+function fillCounts(rows) {
+  const fills = rows.filter((row) => row.status === 'fill');
+  const salary = fills.filter((row) => fillFieldsOf(row).includes('salary')).length;
+  const costCenter = fills.filter((row) => fillFieldsOf(row).includes('costCenter')).length;
+  return { ...(salary > 0 ? { toFillSalary: salary } : {}), ...(costCenter > 0 ? { toFillCostCenter: costCenter } : {}) };
+}
+
+/** Rótulo do pedido: quantos preenchem o salário e quantos o centro de custo (1.1-carga-cc). */
+function fillSummary(rows) {
+  const { toFillSalary: salary = 0, toFillCostCenter: costCenter = 0 } = fillCounts(rows);
+  return `${salary > 0 ? `, ${salary} com salário a preencher` : ''}${costCenter > 0 ? `, ${costCenter} com centro de custo a preencher` : ''}`;
+}
 
 /** Aviso (não bloqueia) — b10, P-110: admissão depois de hoje. */
 export const FUTURE_ADMISSION_WARNING = 'Admissão em data futura: confira (não impede a carga; P-110).';
@@ -424,8 +442,10 @@ export function createImportEngine({
       } else if (target.isSame(existing, row.data)) {
         row.status = 'unchanged';
       } else if (typeof target.fillsOnly === 'function' && target.fillsOnly(existing, row.data)) {
+        const fills = target.fillsOnly(existing, row.data);
         row.status = 'fill';
         row.existingId = existing.id;
+        row.fillFields = Array.isArray(fills) ? fills : ['salary']; // 1.1-carga-cc: salário e/ou centro de custo
       } else {
         row.status = 'invalid';
         const fields = typeof target.differences === 'function' ? target.differences(existing, row.data) : [];
@@ -444,6 +464,8 @@ export function createImportEngine({
       blankLines: blankLines.length,
       // P-139: só aparece quando há linha que preenche o salário de quem já está cadastrado.
       ...(count('fill') > 0 ? { toFill: count('fill') } : {}),
+      // 1.1-carga-cc: quantas preenchem o salário e quantas o centro de custo (a mesma linha pode preencher os dois)
+      ...fillCounts(rows),
     };
   }
 
@@ -596,7 +618,7 @@ export function createImportEngine({
 
       const { companies, sampleLines } = drawSample(newRows);
       const proposal = {
-        label: `Carga inicial: ${execution.fileName} (${newRows.length - fillCount} colaboradores novos${fillCount > 0 ? `, ${fillCount} com salário a preencher` : ''})`,
+        label: `Carga inicial: ${execution.fileName} (${newRows.length - fillCount} colaboradores novos${fillSummary(newRows)})`,
         lockKey: `import-file:${execution.fingerprint}`, // o mesmo arquivo não tem dois pedidos pendentes
         before: null,
         after: {
@@ -605,6 +627,7 @@ export function createImportEngine({
           lines: execution.totals.lines,
           toCreate: newRows.length - fillCount,
           ...(fillCount > 0 ? { toFill: fillCount } : {}),
+          ...fillCounts(newRows), // 1.1-carga-cc
           sample: sampleLines.length,
           ...(execution.totals.scrambled ? { scrambled: true } : {}), // 1.1-A5: o pedido diz que CPF e salário são embaralhados
           ...(withSalary ? { withSalary: true } : {}),
@@ -822,8 +845,18 @@ export function createImportEngine({
         items.push({ line: row.line, column: null, kind: 'warning', code: 'already-registered', message: ALREADY_REGISTERED_WARNING });
       }
 
-      if (row.status === 'fill') {
+      if (row.status === 'fill' && fillFieldsOf(row).includes('salary')) {
         items.push({ line: row.line, column: 'salário', kind: 'warning', code: 'salary-fill', message: SALARY_FILL_WARNING });
+      }
+
+      if (row.status === 'fill' && fillFieldsOf(row).includes('costCenter')) {
+        items.push({
+          line: row.line,
+          column: 'departamento',
+          kind: 'warning',
+          code: 'cost-center-fill',
+          message: COST_CENTER_FILL_WARNING,
+        });
       }
 
       if (row.status !== 'invalid') {
@@ -840,10 +873,18 @@ export function createImportEngine({
 
   /** Primeiras linhas válidas (novas ou já cadastradas iguais) para a prévia na tela. */
   function previewRowsOf(execution) {
-    return execution.rows
-      .filter((row) => WRITES.has(row.status) || row.status === 'unchanged')
-      .slice(0, previewSize)
-      .map(({ line, status, data }) => ({ line, status, data }));
+    return (
+      execution.rows
+        .filter((row) => WRITES.has(row.status) || row.status === 'unchanged')
+        .slice(0, previewSize)
+        // 1.1-carga-cc: a linha "preencher" leva o que preenche (salário e/ou centro de custo)
+        .map(({ line, status, data, fillFields }) => ({
+          line,
+          status,
+          data,
+          ...(status === 'fill' ? { fillFields: fillFieldsOf({ fillFields }) } : {}),
+        }))
+    );
   }
 
   async function requirePreviewed(executionId) {
@@ -948,7 +989,7 @@ export function createImportEngine({
     // Tudo ou nada (6.8 C3): qualquer recusa numa linha interrompe o lote e a transação desfaz o que já foi gravado.
     for (const row of rows.filter((candidate) => WRITES.has(candidate.status))) {
       if (row.status === 'fill') {
-        await target.fill(identity, row.existingId, row.data, correlationId, { batchId: executionId, approval, origin }); // P-139
+        await target.fill(identity, row.existingId, row.data, correlationId, { batchId: executionId, approval, origin }, fillFieldsOf(row)); // P-139
         filled += 1;
       } else {
         await target.create(identity, row.data, correlationId, { batchId: executionId, approval, origin });

@@ -113,7 +113,13 @@ export function presentChanges(request, viewer = {}) {
       { campo: 'Linhas do arquivo', antes: null, depois: text(after?.lines) },
       { campo: 'Colaboradores novos', antes: null, depois: text(after?.toCreate) },
       // 1.1-S1 (P-139): colaboradores já cadastrados sem salário que a carga preenche.
-      ...(after?.toFill ? [{ campo: 'Salário preenchido pela carga (já cadastrados)', antes: null, depois: text(after.toFill) }] : []),
+      ...((after?.toFillSalary ?? (after?.toFillCostCenter ? 0 : after?.toFill))
+        ? [{ campo: 'Salário preenchido pela carga (já cadastrados)', antes: null, depois: text(after.toFillSalary ?? after.toFill) }]
+        : []),
+      // 1.1-carga-cc: já cadastrados sem centro de custo que a carga preenche pelo DE → PARA aprovado
+      ...(after?.toFillCostCenter
+        ? [{ campo: 'Centro de custo preenchido pelo DE → PARA (já cadastrados)', antes: null, depois: text(after.toFillCostCenter) }]
+        : []),
       // N-1: com salário, só quem vê salário aprova.
       ...(after?.withSalary ? [{ campo: 'Salário', antes: null, depois: 'Com salário: aprova quem tem "Salário × ver"' }] : []),
       { campo: 'Amostra para conferir (20% por empresa)', antes: null, depois: text(after?.sample) },

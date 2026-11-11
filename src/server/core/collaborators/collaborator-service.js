@@ -328,16 +328,46 @@ export function createCollaboratorService({
      * linha). Só pela carga (o mesmo "Importador × criar" de quem gerou e o pedido aprovado); salário já preenchido ou
      * colaborador desligado: recusado. Trilha: "Carga inicial", arquivo e quem aprovou, com o salário mascarável.
      */
-    async fillSalaryFromLoad(identity, id, salary, correlationId, { batchId, approval, origin } = {}) {
-      if (origin?.kind !== 'initial-load' || !approval) throw new TypeError('O salário só é preenchido pela carga aprovada.');
+    async fillSalaryFromLoad(identity, id, salary, correlationId, options = {}) {
+      return this.fillFromLoad(identity, id, { salary }, correlationId, options);
+    },
+
+    /**
+     * 1.1-carga-cc (Bruno, 11/11): a mesma regra da P-139 para o CENTRO DE CUSTO vazio — a carga aprovada preenche o centro
+     * de custo convertido pelo DE → PARA aprovado (A10) de quem já está cadastrado sem ele. NUNCA sobrescreve: salário ou
+     * centro de custo já preenchido = recusa (a carga inteira é desfeita, tudo ou nada). O código precisa ser ativo na cópia.
+     * @param {{ salary?: number|null, costCenter?: string|null }} fill os campos a preencher (só os presentes contam)
+     */
+    async fillFromLoad(identity, id, fill, correlationId, { batchId, approval, origin } = {}) {
+      if (origin?.kind !== 'initial-load' || !approval) throw new TypeError('A carga só preenche campos vazios com o pedido aprovado.');
       await authorizer.ensure(identity, 'imports', 'create');
       const before = await requireCollaborator(id);
       if (before.status === 'terminated') throw new StateConflictError('terminated-collaborator', TERMINATED_MESSAGE);
-      if ((before.salary ?? null) !== null) refuseSalary();
+      const fillsSalary = (fill?.salary ?? null) !== null;
+      const fillsCostCenter = normalizeText(String(fill?.costCenter ?? '')) !== '';
+      if (!fillsSalary && !fillsCostCenter) throw new TypeError('Nada a preencher.');
+      if (fillsSalary && (before.salary ?? null) !== null) refuseSalary();
+      if (fillsCostCenter && normalizeText(String(before.costCenter ?? '')) !== '') {
+        throw new StateConflictError('cost-center-filled', 'O centro de custo já está preenchido: a carga não o substitui.');
+      }
       // 1.1-A10 (revisão): quem entrou pela carga sem centro de custo (DP-5) também recebe o salário da carga.
-      // revisão da 1.1-F2: só o salário muda; a prestadora gravada não é conferida de novo contra o nome atual da etiqueta
-      const validated = validate({ ...fieldsOf(before), salary }, await regimeCatalog(), { costCenterOptional: true, providerRule: false });
-      const after = { ...before, salary: validated.data.salary, version: before.version + 1 };
+      // revisão da 1.1-F2: só esses campos mudam; a prestadora gravada não é conferida de novo contra o nome atual da etiqueta
+      const validated = validate(
+        {
+          ...fieldsOf(before),
+          ...(fillsSalary ? { salary: fill.salary } : {}),
+          ...(fillsCostCenter ? { costCenter: fill.costCenter } : {}),
+        },
+        await regimeCatalog(),
+        { costCenterOptional: true, providerRule: false },
+      );
+      const costCenter = fillsCostCenter ? resolveCostCenter(validated.data, await costCenterCatalog()).costCenter : before.costCenter;
+      const after = {
+        ...before,
+        ...(fillsSalary ? { salary: validated.data.salary } : {}),
+        ...(fillsCostCenter ? { costCenter } : {}),
+        version: before.version + 1,
+      };
       const proposal = {
         label: labelOf(before),
         lockKey: `collaborator:${id}`,
