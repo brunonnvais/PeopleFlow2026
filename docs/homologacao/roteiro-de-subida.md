@@ -53,8 +53,9 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
    - `PF_BACKUP_KEY` (32 bytes). **Uma cópia dessa chave fica com o TI, fora da máquina** (cofre de senhas da casa):
      sem ela, nenhuma cópia de segurança pode ser restaurada.
    - `PF_SCRAMBLE_KEY` (1.1-A5, P-112, variante A): gerada **pelo TI** no próprio servidor, com o comando do modelo,
-     antes da primeira carga real. **Não guardar cópia** em lugar nenhum (nem no cofre): sem ela, ninguém volta ao CPF ou
-     ao salário reais. Sem a chave, a homologação recusa a carga e a checagem do eSocial com dado real ("Dados reais só
+     antes da primeira carga real. ~~Não guardar cópia em lugar nenhum (nem no cofre)~~ — **mudou com a AA-17 (Bruno,
+     11/11):** a chave passa a ser **guardada no cofre do TI**, com o TI como responsável (ver o item 1.1-mascara-salario
+     abaixo). Na 1.1-A5 (CPF e salário embaralhados), sem a chave ninguém voltava ao CPF ou ao salário reais. Sem a chave, a homologação recusa a carga e a checagem do eSocial com dado real ("Dados reais só
      entram embaralhados nos testes (P-112)…").
    - **1.1-E (AA-2, 28/10):** a homologação passou a usar **dado real sem embaralhamento** (decisão do Tadeu). No `.env`
      do servidor, `PF_EMBARALHAR_DADO_REAL=nao` (trocar a versão do pacote não muda um `.env` já instalado: a linha precisa
@@ -64,7 +65,12 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
    - **1.1-mascara-salario (AA-17, 10/11):** com `PF_MASCARAR_SALARIO=sim` no `.env`, a carga troca o salário pelo valor
      mascarado na leitura (CPF e nome reais). Exige `PF_EMBARALHAR_DADO_REAL=nao` e a chave do embaralhamento
      (`docker compose run --rm gerar-chave`); sem ela, o servidor não sobe. **Não apagar a chave enquanto a máscara estiver
-     ligada.** Plano `docs/planos/1.1-mascara-salario.md`.
+     ligada.** **Cópia no cofre do TI (AA-17, Bruno, 11/11; responsável: o TI):** a chave fica no volume interno
+     `segredos` (arquivo `scramble_key`) e uma cópia vai para o cofre de senhas da empresa, fora da máquina. Na AA-17 ela
+     só calcula o salário mascarado a partir do CPF, e o salário real não sai dela. Com a cópia, um volume perdido é
+     recriado com a mesma chave e os mesmos valores mascarados. Quem copia lê o arquivo na própria máquina
+     (`docker compose exec app cat /segredos/scramble_key`) e o leva direto para o cofre, sem chat, e-mail, print ou arquivo.
+     No 8443 a chave já existia em 11/11. Plano `docs/planos/1.1-mascara-salario.md`.
    - Gerar cada valor com o comando do próprio modelo. Não existe `PF_DEV_USERS_PASSWORD` na homologação.
    - **E-mail do TI (1.1-A7, T7, em 29/10):** `PF_SMTP_HOST`, `PF_SMTP_PORT`, `PF_SMTP_SECURITY` (`tls` ou `starttls`;
      `none` é recusado), `PF_SMTP_USER`/`PF_SMTP_PASSWORD` (se o TI exigir; os dois juntos) e `PF_SMTP_FROM`. É **só
