@@ -105,3 +105,30 @@ test('E-DR-TC-001..004 PF_EMBARALHAR_DADO_REAL (1.1-E, AA-2): padrão embaralha;
     );
   }
 });
+
+test('MS-TC-010 PF_MASCARAR_SALARIO (AA-17): só na homologação, com "nao" e a chave; produção, outros ambientes, sem "nao", sem a chave e valor inválido: não sobe', () => {
+  const key = 'chave-de-teste-ficticia-com-32-caracteres!';
+  const homolog = { PF_ENV: 'homologacao', PF_DB_NAME: 'pf_homolog', PF_PUBLIC_ORIGIN: 'https://pf-homolog.exemplo:8443' };
+  const ready = { ...homolog, PF_EMBARALHAR_DADO_REAL: 'nao', PF_SCRAMBLE_KEY: key };
+  for (const value of [undefined, '', 'nao', 'NÃO']) assert.equal(loadConfig({ ...ready, PF_MASCARAR_SALARIO: value }).maskSalary, false);
+  for (const value of ['sim', ' SIM ']) assert.equal(loadConfig({ ...ready, PF_MASCARAR_SALARIO: value }).maskSalary, true);
+  assert.throws(() => loadConfig({ ...ready, PF_MASCARAR_SALARIO: 'talvez' }), /deve ser sim ou nao/);
+  assert.throws(() => loadConfig({ ...homolog, PF_SCRAMBLE_KEY: key, PF_MASCARAR_SALARIO: 'sim' }), /exige PF_EMBARALHAR_DADO_REAL=nao/);
+  assert.throws(() => loadConfig({ ...homolog, PF_EMBARALHAR_DADO_REAL: 'nao', PF_MASCARAR_SALARIO: 'sim' }), /exige a chave/);
+  assert.throws(() => loadConfig({ PF_ENV: 'production', PF_DB_NAME: 'peopleflow', PF_MASCARAR_SALARIO: 'sim' }), /só vale na homologação/);
+  for (const [env, db] of [
+    ['development', 'peopleflow_dev'],
+    ['test', 'peopleflow_test'],
+  ]) {
+    assert.throws(
+      () => loadConfig({ PF_ENV: env, PF_DB_NAME: db, PF_EMBARALHAR_DADO_REAL: 'nao', PF_SCRAMBLE_KEY: key, PF_MASCARAR_SALARIO: 'sim' }),
+      /só vale na homologação/,
+    );
+  }
+  // A mensagem de erro nunca traz a chave.
+  try {
+    loadConfig({ ...homolog, PF_SCRAMBLE_KEY: key, PF_MASCARAR_SALARIO: 'sim' });
+  } catch (error) {
+    assert.ok(!error.message.includes(key));
+  }
+});

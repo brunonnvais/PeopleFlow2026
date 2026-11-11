@@ -143,7 +143,13 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
 
     list.append(el('dt', {}, ['Situação']), el('dd', {}, [STATUS_LABELS[data.situacao] ?? '—']));
     // 1.1-A6: o salário (vindo da carga) só chega para quem tem "Salário × ver"; o servidor registra a visualização.
-    if ('salario' in data) list.append(el('dt', {}, ['Salário']), el('dd', {}, [data.salario ?? '—']));
+    // AA-17: na homologação, o salário carregado é mascarado (não é o valor do arquivo); a ficha diz.
+    if ('salario' in data) {
+      list.append(
+        el('dt', {}, ['Salário']),
+        el('dd', {}, [data.salario ?? '—', ...(data.salarioMascarado ? [' (mascarado na homologação)'] : [])]),
+      );
+    }
     const actions = el('div', { class: 'pf-detail-actions' }, [backToList()]);
     // b1 (P-92): com uma alteração esperando aprovação, outra só depois da decisão — a tela avisa e não oferece editar.
     const pending = data.aprovacaoPendente

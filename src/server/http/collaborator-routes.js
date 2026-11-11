@@ -158,6 +158,7 @@ export function createCollaboratorRoutes({
   historyService = null,
   approvals = null,
   restrictedAccess = NO_ACCESS_LOG,
+  salaryMasked = false, // AA-17: na homologação com PF_MASCARAR_SALARIO=sim, a ficha avisa que o salário é mascarado
   authorizer,
   logger,
 }) {
@@ -309,6 +310,7 @@ export function createCollaboratorRoutes({
     const pending = approvals ? await approvals.pendingFor(`collaborator:${id}`) : null;
     sendJson(response, 200, {
       ...toApiDetail(record, canEdit, canSeeCpf, canTerminate, canSeeSalary),
+      ...(salaryMasked && canSeeSalary && record.salary !== null && record.salary !== undefined ? { salarioMascarado: true } : {}),
       aprovacaoPendente: pending ? pending.id : null,
     });
   }

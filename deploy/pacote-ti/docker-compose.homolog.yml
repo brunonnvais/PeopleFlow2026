@@ -60,6 +60,9 @@ services:
       PF_VERTICE_SENHA: ${PF_VERTICE_SENHA:-}
       # 1.1-E (AA-2): sim = embaralha CPF e salário de dado real (padrão); nao = CPF e salário reais (decisão do Tadeu)
       PF_EMBARALHAR_DADO_REAL: ${PF_EMBARALHAR_DADO_REAL:-sim}
+      # 1.1-mascara-salario (AA-17): sim = na carga, só o salário é mascarado (CPF e nome reais); exige "nao" acima e a chave
+      # do embaralhamento (gerar-chave). Vazio = desligado.
+      PF_MASCARAR_SALARIO: ${PF_MASCARAR_SALARIO:-}
     volumes:
       - segredos:/segredos:ro
       - ./certificado:/certificado:ro # B2-Q2: vertice-ca.pem, se a autoridade do certificado do Vértice for interna

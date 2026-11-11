@@ -59,6 +59,7 @@ export function loadConfig(env = process.env) {
   const orgChartSource = parseOrgChartSource(environment, env.PF_ORG_SOURCE);
   const scrambleKey = parseScrambleKey(environment, env.PF_SCRAMBLE_KEY);
   const scrambleRealData = parseScrambleRealData(environment, env.PF_EMBARALHAR_DADO_REAL);
+  const maskSalary = parseMaskSalary(environment, env.PF_MASCARAR_SALARIO, { scrambleKey, scrambleRealData });
   const smtp = parseSmtp(environment, env);
   return Object.freeze({
     environment,
@@ -73,6 +74,7 @@ export function loadConfig(env = process.env) {
     orgChartSource,
     scrambleKey,
     scrambleRealData,
+    maskSalary,
     smtp,
   });
 }
@@ -138,6 +140,29 @@ function parseScrambleRealData(environment, value) {
   }
 
   return false;
+}
+
+/**
+ * 1.1-mascara-salario (AA-17, Bruno, 10/11): "sim" = na carga, o salário do arquivo é trocado pelo valor mascarado na
+ * leitura (CPF e nome reais). Só na homologação, só com PF_EMBARALHAR_DADO_REAL=nao (sem o "nao", CPF e salário já são
+ * embaralhados) e só com a chave do embaralhamento no servidor (sem ela, o salário real entraria). Qualquer outra
+ * combinação: o servidor não sobe. Padrão: desligado. [DECISÃO TÉCNICA DE SEGURANÇA]
+ */
+function parseMaskSalary(environment, value, { scrambleKey, scrambleRealData }) {
+  const choice = (value ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (choice === '' || choice === 'nao') return false;
+  if (choice !== 'sim') throw new Error('PF_MASCARAR_SALARIO deve ser sim ou nao (ou não).');
+  if (environment !== 'homologacao') {
+    throw new Error('PF_MASCARAR_SALARIO=sim só vale na homologação (em produção o salário nunca é mascarado): retire a variável.');
+  }
+  if (scrambleRealData !== false) {
+    throw new Error('PF_MASCARAR_SALARIO=sim exige PF_EMBARALHAR_DADO_REAL=nao (sem o "nao", CPF e salário já são embaralhados).');
+  }
+  if (!scrambleKey) {
+    throw new Error('PF_MASCARAR_SALARIO=sim exige a chave do embaralhamento no servidor (sem ela, o salário real entraria).');
+  }
+
+  return true;
 }
 
 /**

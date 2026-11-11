@@ -20,7 +20,12 @@ import { createApprovalQueueGate } from '../../../src/server/core/approvals/appr
 import { historyItemBase } from '../../../src/server/core/audit/entity-history.js';
 import { fixedClock, sequentialIds, testRegimeTags, testCostCenters } from '../../helpers/synthetic.js';
 import { fictitiousCpf, insertChoiceReferences } from '../../helpers/collaborator-fixtures.js';
-import { createScrambler, SCRAMBLE_KEY_MISSING, SCRAMBLED_SALARY_RANGE } from '../../../src/server/core/lgpd/scrambler.js';
+import {
+  createScrambler,
+  SCRAMBLE_KEY_MISSING,
+  SCRAMBLED_SALARY_RANGE,
+  SALARY_MASKED_NOTICE,
+} from '../../../src/server/core/lgpd/scrambler.js';
 import { presentChanges } from '../../../src/server/core/approvals/approval-presenter.js';
 import { foldedName } from '../../../src/server/core/shared/values.js';
 import { FICTITIOUS_DEPARTMENTS, deParaSamples, fictitiousMapping } from '../../../scripts/lib/de-para-samples.js';
@@ -1227,4 +1232,79 @@ test('CC-TC-004 o caso de uso recusa: sem pedido aprovado; centro de custo já p
     code: 'terminated-collaborator',
   });
   assert.equal((await ctx.store.list())[0].costCenter, null);
+});
+
+// ---------------------------------------------------------------- 1.1-mascara-salario (AA-17, Bruno, 10/11)
+// Na homologação, só o SALÁRIO é mascarado na leitura da carga; CPF e nome continuam os do arquivo. Dados FICTÍCIOS.
+const SALARY_ONLY = (scrambler) => ({ required: false, salaryOnly: true, scrambler });
+
+test('MS-TC-001 só o salário é trocado na leitura: CPF e nome do arquivo; o salário real nunca na prévia guardada, no pedido, no log nem no cadastro', async () => {
+  const scrambler = createScrambler(TEST_KEY);
+  const ctx = await setup({ realDataGate: READY, scrambling: SALARY_ONLY(scrambler) });
+  const content = withSalary(['M-1;01/03/2024;Conferente;CLT;U', '7.654,32'], ['M-2;01/03/2024;Conferente;CLT;U', '']);
+  const preview = await ctx.engine.preview(ctx.rh, source(content, { origin: 'dp-spreadsheet' }));
+  assert.deepEqual([preview.scrambled, preview.salaryMasked], [false, true]);
+  const [first, second] = preview.previewRows.map((row) => row.data);
+  assert.equal(first.cpf, cpfFor('M-1'), 'CPF do arquivo (AA-2)');
+  assert.equal(first.name, 'Pessoa Fictícia', 'nome do arquivo');
+  assert.equal(first.salary, scrambler.salary(cpfFor('M-1')));
+  assert.notEqual(first.salary, 7654.32);
+  assert.equal(second.salary, null, 'sem salário no arquivo, continua sem');
+
+  assert.ok(!JSON.stringify(await ctx.executions.get(preview.executionId)).includes('7654'), 'fora da prévia guardada');
+  assert.equal((await ctx.engine.report(ctx.rh, preview.executionId)).salaryMasked, true);
+  const requestId = await submit(ctx, preview.executionId);
+  assert.equal((await ctx.engine.reviewView(ctx.dp, preview.executionId)).salaryMasked, true);
+  const { request } = await ctx.approvals.get(ctx.dp, requestId);
+  const changes = presentChanges(request);
+  assert.ok(changes.some((change) => change.campo === 'Salário mascarado' && change.depois === SALARY_MASKED_NOTICE));
+  assert.ok(!changes.some((change) => change.campo === 'Embaralhamento'), 'não diz que o CPF foi embaralhado');
+  await checkAll(ctx, preview.executionId);
+  await decide(ctx, requestId);
+  const saved = Object.fromEntries((await ctx.store.list()).map((person) => [person.registration, person]));
+  assert.equal(saved['M-1'].cpf, cpfFor('M-1').replace(/\D/g, ''));
+  assert.equal(saved['M-1'].salary, scrambler.salary(cpfFor('M-1')));
+  const everything = JSON.stringify([await ctx.store.list(), await ctx.world.audit.list(), ctx.logLines, request]);
+  assert.ok(!everything.includes('7654'), 'nem no cadastro, na trilha, no log ou no pedido');
+
+  // Reenviar o mesmo arquivo: o mesmo valor mascarado (a mesma pessoa) — "já cadastrado, igual".
+  const again = await ctx.engine.preview(ctx.rh, source(content, { origin: 'dp-spreadsheet' }));
+  assert.deepEqual([again.totals.unchanged, again.totals.toCreate, again.totals.invalid], [2, 0, 0]);
+});
+
+test('MS-TC-002 carga de 16/11 (P-139 + 1.1-carga-cc): já cadastrado sem salário e sem centro de custo — a folha preenche os dois num pedido, com o salário mascarado na trilha', async () => {
+  const scrambler = createScrambler(TEST_KEY);
+  let mappings = new Map();
+  const ctx = await setup({ realDataGate: READY, scrambling: SALARY_ONLY(scrambler), departmentMappings: async () => mappings });
+  await commitLoad(
+    ctx,
+    (await ctx.engine.preview(ctx.rh, source([MAPPED_HEADER, mappedRow('M-3', 'Setor Fictício')].join('\n')))).executionId,
+  );
+  mappings = new Map([['SETOR FICTICIO', 'FIC.02.001']]);
+  const withPay = [`${MAPPED_HEADER};salário`, `${mappedRow('M-3', 'Setor Fictício')};5.432,10`].join('\n');
+  const fill = await ctx.engine.preview(ctx.rh, source(withPay, { origin: 'dp-spreadsheet' }));
+  assert.deepEqual([fill.totals.toFill, fill.salaryMasked], [1, true]);
+  const requestId = await submit(ctx, fill.executionId);
+  await checkAll(ctx, fill.executionId);
+  await decide(ctx, requestId);
+  const [saved] = await ctx.store.list();
+  assert.deepEqual([saved.costCenter, saved.salary], ['FIC.02.001', scrambler.salary(cpfFor('M-3'))]);
+  const [entry] = (await ctx.world.audit.list({ entityType: 'collaborator' })).filter(
+    (item) => item.after?.salary !== undefined && item.after?.salary !== null,
+  );
+  assert.deepEqual([entry.before.salary ?? null, entry.after.salary], [null, scrambler.salary(cpfFor('M-3'))]);
+  assert.ok(!JSON.stringify(await ctx.world.audit.list()).includes('5432'));
+});
+
+test('MS-TC-003 sem a máscara (homologação com "nao"), o salário do arquivo entra como está; a máscara sem a chave não monta (falha fechada)', async () => {
+  const ctx = await setup({
+    realDataGate: READY,
+    scrambling: { required: false, salaryOnly: false, scrambler: createScrambler(TEST_KEY) },
+  });
+  const preview = await ctx.engine.preview(
+    ctx.rh,
+    source(withSalary(['M-4;01/03/2024;Conferente;CLT;U', '7.654,32']), { origin: 'dp-spreadsheet' }),
+  );
+  assert.deepEqual([preview.salaryMasked, preview.previewRows[0].data.salary], [false, 7654.32]);
+  await assert.rejects(setup({ realDataGate: READY, scrambling: { required: false, salaryOnly: true, scrambler: null } }), /sem a chave/);
 });

@@ -30,7 +30,11 @@ server.listen(config.port, config.bindHost, () => {
   logger.info('PeopleFlow iniciado.', { environment: config.environment, port: config.port });
   if (config.environment !== 'production' && config.scrambleRealData === false) {
     // 1.1-E (AA-2): visível no log de início — dado real com CPF e salário como estão no arquivo (o registro LGPD continua exigido)
-    logger.warn('Dado real SEM embaralhamento (PF_EMBARALHAR_DADO_REAL=nao): CPF e salário entram como estão no arquivo.');
+    logger.warn(
+      config.maskSalary
+        ? 'Dado real SEM embaralhamento do CPF (PF_EMBARALHAR_DADO_REAL=nao); salário MASCARADO na leitura da carga (PF_MASCARAR_SALARIO=sim, AA-17).'
+        : 'Dado real SEM embaralhamento (PF_EMBARALHAR_DADO_REAL=nao): CPF e salário entram como estão no arquivo.',
+    );
   }
 });
 

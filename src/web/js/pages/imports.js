@@ -184,6 +184,7 @@ export function importPreviewPage(id, { user, navigate }) {
       el('div', { class: 'pf-detail-actions' }, [toUpload()]),
       summary,
       ...(data.embaralhado ? [scrambledNote()] : []),
+      ...(data.salarioMascarado ? [salaryMaskedNote()] : []),
       ...(data.linhasApagadasEm
         ? [
             el('p', { class: 'pf-d10', role: 'note' }, [
@@ -350,6 +351,14 @@ const SCRAMBLED_NOTICE =
   'CPF e salário embaralhados (P-112): não são os valores do arquivo. Na conferência contra o arquivo de origem, confira os outros campos.';
 const scrambledNote = () =>
   el('p', { class: 'pf-d10', role: 'note', 'data-embaralhado': '' }, [el('strong', {}, ['Embaralhamento: ']), SCRAMBLED_NOTICE]);
+/** 1.1-mascara-salario (AA-17): na homologação, só o salário é mascarado na leitura; CPF e nome são os do arquivo. */
+const SALARY_MASKED_NOTICE =
+  'Salário mascarado (homologação, AA-17): não é o valor do arquivo. CPF e nome são os do arquivo; na conferência, confira os outros campos.';
+const salaryMaskedNote = () =>
+  el('p', { class: 'pf-d10', role: 'note', 'data-salario-mascarado': '' }, [
+    el('strong', {}, ['Salário mascarado: ']),
+    SALARY_MASKED_NOTICE,
+  ]);
 /** 1.1-A6: a coluna "Salário" só aparece quando o arquivo traz salário (o servidor manda o valor ou "valor restrito"). */
 const hasSalary = (rows) => rows.some((row) => row.salario !== null && row.salario !== undefined);
 const SALARY_COLUMN = ['Salário', (row) => row.salario ?? '—'];
@@ -457,7 +466,7 @@ export function importReviewPage(id, { navigate, takeFlash }) {
       summary.append(el('dt', {}, [label]), el('dd', {}, [value]));
     }
 
-    const notes = data.embaralhado ? [scrambledNote()] : [];
+    const notes = [...(data.embaralhado ? [scrambledNote()] : []), ...(data.salarioMascarado ? [salaryMaskedNote()] : [])];
     if (data.souQuemGerou) {
       notes.push(
         el('p', { class: 'pf-d10', role: 'note' }, [

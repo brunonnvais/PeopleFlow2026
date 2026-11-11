@@ -499,6 +499,7 @@ export function composeApp({ prisma, logger, config }) {
     trustProxy: config.trustProxy,
     apiRoutes: [
       createCollaboratorRoutes({
+        salaryMasked: scrambling.salaryOnly, // AA-17
         restrictedAccess,
         // 1.1-S1 (T-16): o salário por alcance (total ou da equipe), o mesmo para o detalhe e o histórico.
         // 1.1-B (QA): o filtro "Regime" lista CLT e todas as etiquetas (ativas e inativas).

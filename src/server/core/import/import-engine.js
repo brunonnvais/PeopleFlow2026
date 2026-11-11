@@ -177,6 +177,11 @@ export function createImportEngine({
     throw new TypeError('Leiaute com salário embaralhado exige a coluna de CPF embaralhada (e guardada).');
   }
 
+  // AA-17: mascarar o salário sem a chave deixaria o salário real entrar — falha fechada (a configuração já recusa).
+  if (scrambling.salaryOnly === true && !scrambling.scrambler) {
+    throw new TypeError('Máscara do salário (AA-17) sem a chave do embaralhamento.');
+  }
+
   // A chave do arquivo é comparada com a mesma regra do banco (ex.: sem diferenciar maiúsculas); sem regra, exata.
   const comparableKey = typeof target.comparableKey === 'function' ? target.comparableKey : (key) => key;
   // Coluna do arquivo que forma a chave (ex.: "cpf"), quando o destino a informa: vai na coluna do relatório.
@@ -273,7 +278,7 @@ export function createImportEngine({
   }
 
   /** Normaliza e valida uma linha. Colunas "validateOnly" (ex.: CPF) são verificadas e descartadas: nunca vão para o destino. */
-  function readRow(record, columns, scrambler = null) {
+  function readRow(record, columns, masking = null) {
     const { line, values, meta = [] } = record;
     if (values.length !== columns.length) {
       return { line, status: 'invalid', errors: [rowError(line, null, 'column-count')] };
@@ -338,7 +343,7 @@ export function createImportEngine({
       return { line, status: 'invalid', errors };
     }
 
-    if (scrambler) scrambleInput(input, columns, scrambler);
+    if (masking) scrambleInput(input, columns, masking);
 
     try {
       const { data, key } = target.validate(input);
@@ -364,8 +369,9 @@ export function createImportEngine({
    * 1.1-A5 (P-112, variante A): troca o CPF e o salário lidos pelos valores embaralhados ANTES de validar e guardar a prévia
    * — as linhas guardadas (para sempre, Q-T11), o pedido, a trilha e o cadastro nunca recebem os valores reais. O salário
    * fictício é calculado do CPF original (a mesma pessoa tem sempre o mesmo valor).
+   * 1.1-mascara-salario (AA-17): com `salaryOnly`, só o salário é trocado; o CPF fica o do arquivo.
    */
-  function scrambleInput(input, columns, scrambler) {
+  function scrambleInput(input, columns, { scrambler, salaryOnly = false }) {
     const cpfColumn = columns.find((column) => column?.scramble === 'cpf');
     const originalCpf = cpfColumn ? input[cpfColumn.key] : undefined;
     if (originalCpf === undefined) {
@@ -378,7 +384,7 @@ export function createImportEngine({
       if (input[column.key] !== undefined) input[column.key] = scrambler.salary(digits);
     }
 
-    input[cpfColumn.key] = scrambler.cpf(digits);
+    if (!salaryOnly) input[cpfColumn.key] = scrambler.cpf(digits);
   }
 
   /**
@@ -507,6 +513,10 @@ export function createImportEngine({
       }
 
       const scrambleNow = scrambling.required === true && Boolean(scrambling.scrambler);
+      // 1.1-mascara-salario (AA-17): na homologação com dado real, só o salário é trocado (CPF e nome reais) — em TODA carga,
+      // qualquer que seja a origem declarada (como na 1.1-A5).
+      const maskSalaryNow = !scrambleNow && scrambling.salaryOnly === true;
+      const masking = scrambleNow || maskSalaryNow ? { scrambler: scrambling.scrambler, salaryOnly: maskSalaryNow } : null;
 
       const accepted = acceptImportSource(source, { allowRealData });
       const { header, records, blankLines } = readTable(accepted);
@@ -525,7 +535,7 @@ export function createImportEngine({
 
       // 1.1-B: o destino carrega o que precisa uma vez antes das linhas (ex.: as etiquetas de regime ativas, 46).
       if (target.prepare) await target.prepare();
-      const rows = records.map((record) => readRow(record, columns, scrambleNow ? scrambling.scrambler : null));
+      const rows = records.map((record) => readRow(record, columns, masking));
       flagDuplicates(rows);
       await classifyAgainstExisting(identity, rows);
 
@@ -542,7 +552,12 @@ export function createImportEngine({
         status: 'previewed',
         rows: rows.map(({ signature: _signature, ...row }) => row),
         // As colunas ignoradas ficam junto dos totais (só nomes de cabeçalho, para o relatório); nunca vão para o log.
-        totals: { ...totalsOf(rows, blankLines), ignoredColumns, ...(scrambleNow ? { scrambled: true } : {}) },
+        totals: {
+          ...totalsOf(rows, blankLines),
+          ignoredColumns,
+          ...(scrambleNow ? { scrambled: true } : {}),
+          ...(maskSalaryNow ? { salaryMasked: true } : {}), // AA-17: a prévia, o pedido e a conferência avisam
+        },
       };
       await executions.insert(execution);
       const totals = totalsOf(rows, blankLines);
@@ -559,6 +574,7 @@ export function createImportEngine({
         previewRows: previewRowsOf(execution),
         alreadyCommittedExecutionId: previous?.id ?? null,
         scrambled: scrambleNow,
+        salaryMasked: maskSalaryNow,
       };
     },
 
@@ -574,13 +590,14 @@ export function createImportEngine({
         throw new NotFoundError();
       }
 
-      const { ignoredColumns = [], scrambled = false, ...totals } = execution.totals;
+      const { ignoredColumns = [], scrambled = false, salaryMasked = false, ...totals } = execution.totals;
       return {
         fileName: execution.fileName,
         origin: originLabel(execution.origin),
         totals,
         ignoredColumns,
         scrambled,
+        salaryMasked,
         previewRows: previewRowsOf(execution),
         items: reportItems(execution),
         // b4: situação da carga (prévia, em conferência, gravada, reprovada) e o pedido de aprovação, quando enviada.
@@ -630,6 +647,7 @@ export function createImportEngine({
           ...fillCounts(newRows), // 1.1-carga-cc
           sample: sampleLines.length,
           ...(execution.totals.scrambled ? { scrambled: true } : {}), // 1.1-A5: o pedido diz que CPF e salário são embaralhados
+          ...(execution.totals.salaryMasked ? { salaryMasked: true } : {}), // AA-17: o pedido diz que o salário é mascarado
           ...(withSalary ? { withSalary: true } : {}),
         },
         routing: { steps: [withSalary ? LOAD_SALARY_STEP : { kind: 'load' }] },
@@ -700,6 +718,7 @@ export function createImportEngine({
         canCheck: execution.status === 'in-review' && !isGenerator && canApprove,
         isGenerator,
         scrambled: execution.totals.scrambled === true, // 1.1-A5
+        salaryMasked: execution.totals.salaryMasked === true, // AA-17
         lines: required.map((line) => ({ line, data: byLine.get(line)?.data ?? null, check: review.checks[line] ?? null })),
         result: execution.result ?? null,
       };

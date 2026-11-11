@@ -9,7 +9,7 @@ import { LEGAL_BASES } from '../lgpd/lgpd-catalog.js';
 import { HR_REGISTER_MODULES } from '../hr-registers/hr-register-definitions.js';
 import { presentHrChanges } from '../hr-registers/hr-register-history.js';
 import { JOB_TITLE_MODULE, presentJobTitleChanges } from '../job-titles/job-title-definitions.js';
-import { SCRAMBLED_NOTICE } from '../lgpd/scrambler.js';
+import { SALARY_MASKED_NOTICE, SCRAMBLED_NOTICE } from '../lgpd/scrambler.js';
 import { MATRIX_PROCESSES, systemDefaultLabel } from './approval-matrix-service.js';
 import { describeCompany } from '../companies/inscriptions.js';
 
@@ -125,6 +125,8 @@ export function presentChanges(request, viewer = {}) {
       { campo: 'Amostra para conferir (20% por empresa)', antes: null, depois: text(after?.sample) },
       // 1.1-A5 (P-112): carga com dado real fora de produção.
       ...(after?.scrambled ? [{ campo: 'Embaralhamento', antes: null, depois: SCRAMBLED_NOTICE }] : []),
+      // AA-17: na homologação, só o salário é mascarado.
+      ...(after?.salaryMasked ? [{ campo: 'Salário mascarado', antes: null, depois: SALARY_MASKED_NOTICE }] : []),
     ];
   }
 

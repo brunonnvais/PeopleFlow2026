@@ -130,6 +130,7 @@ const toApiReview = (view, { showCpf, showSalary = false }) => ({
   podeConferir: view.canCheck,
   souQuemGerou: view.isGenerator,
   embaralhado: view.scrambled === true, // 1.1-A5 (P-112)
+  salarioMascarado: view.salaryMasked === true, // AA-17: só o salário é mascarado (CPF e nome reais)
   linhas: view.lines.map(({ line, data, check }) => ({
     linha: line,
     ...(data ? toApiData(data, { showCpf, showSalary }) : {}),
@@ -143,6 +144,7 @@ const toApiSummary = (id, result, { showSalary = false } = {}) => ({
   id,
   arquivo: result.fileName,
   embaralhado: result.scrambled === true, // 1.1-A5 (P-112): CPF e salário não são os do arquivo
+  salarioMascarado: result.salaryMasked === true, // AA-17: só o salário não é o do arquivo
   origem: result.origin ?? null, // b8: origem declarada no envio
   totais: {
     linhas: result.totals.lines,

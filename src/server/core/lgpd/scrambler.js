@@ -13,6 +13,8 @@ export const SCRAMBLED_SALARY_RANGE = Object.freeze({ min: 1500, max: 15000 });
 
 export const SCRAMBLED_NOTICE = 'CPF e salário embaralhados (P-112): não são os valores do arquivo.';
 export const SCRAMBLE_KEY_MISSING = 'Dados reais só entram embaralhados nos testes (P-112): falta a chave de embaralhamento no servidor.';
+/** 1.1-mascara-salario (AA-17): só o salário é trocado; CPF e nome continuam os do arquivo (AA-2). */
+export const SALARY_MASKED_NOTICE = 'Salário mascarado (homologação, AA-17): não é o valor do arquivo. CPF e nome são os do arquivo.';
 
 /** Os 2 dígitos verificadores de uma base de 9 dígitos. */
 function withCheckDigits(base) {
@@ -63,11 +65,17 @@ export function createScrambler(key) {
  * Política do ambiente: fora de produção, dado real só entra embaralhado (e sem a chave, é recusado); em produção não se
  * embaralha (a chave é recusada na configuração). 1.1-E (AA-2): com PF_EMBARALHAR_DADO_REAL=nao (scrambleRealData false),
  * o dado real entra como está — na carga e na checagem do eSocial, que usam esta mesma política.
- * @param {{ environment: string, scrambleKey: string|null, scrambleRealData?: boolean }} config
- * @returns {{ required: boolean, scrambler: ReturnType<typeof createScrambler>|null }}
+ * 1.1-mascara-salario (AA-17): com PF_MASCARAR_SALARIO=sim (maskSalary; só na homologação e com "nao"), só o SALÁRIO é
+ * trocado na leitura da carga (o mesmo cálculo da 1.1-A5, a partir do CPF original); CPF e nome continuam os do arquivo.
+ * @param {{ environment: string, scrambleKey: string|null, scrambleRealData?: boolean, maskSalary?: boolean }} config
+ * @returns {{ required: boolean, salaryOnly: boolean, scrambler: ReturnType<typeof createScrambler>|null }}
  */
-export const scramblingFor = ({ environment, scrambleKey, scrambleRealData = true }) =>
-  Object.freeze({
-    required: environment !== 'production' && scrambleRealData !== false,
+export const scramblingFor = ({ environment, scrambleKey, scrambleRealData = true, maskSalary = false }) => {
+  const required = environment !== 'production' && scrambleRealData !== false;
+  return Object.freeze({
+    required,
+    // A configuração já recusa as combinações inválidas; aqui, falha fechada: só na homologação e sem o embaralhamento total.
+    salaryOnly: !required && environment === 'homologacao' && maskSalary === true,
     scrambler: scrambleKey ? createScrambler(scrambleKey) : null,
   });
+};

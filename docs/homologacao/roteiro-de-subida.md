@@ -61,6 +61,10 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
      ser acrescentada à mão). Com `nao`, a `PF_SCRAMBLE_KEY` não é usada. **Nunca trocar essa configuração com dados já
      carregados:** o CPF guardado e o do XML do eSocial deixam de casar. No 8443, a troca para `nao` acontece só depois de
      restaurar a cópia da manhã de 04/11 (kit apagado) e antes da carga real.
+   - **1.1-mascara-salario (AA-17, 10/11):** com `PF_MASCARAR_SALARIO=sim` no `.env`, a carga troca o salário pelo valor
+     mascarado na leitura (CPF e nome reais). Exige `PF_EMBARALHAR_DADO_REAL=nao` e a chave do embaralhamento
+     (`docker compose run --rm gerar-chave`); sem ela, o servidor não sobe. **Não apagar a chave enquanto a máscara estiver
+     ligada.** Plano `docs/planos/1.1-mascara-salario.md`.
    - Gerar cada valor com o comando do próprio modelo. Não existe `PF_DEV_USERS_PASSWORD` na homologação.
    - **E-mail do TI (1.1-A7, T7, em 29/10):** `PF_SMTP_HOST`, `PF_SMTP_PORT`, `PF_SMTP_SECURITY` (`tls` ou `starttls`;
      `none` é recusado), `PF_SMTP_USER`/`PF_SMTP_PASSWORD` (se o TI exigir; os dois juntos) e `PF_SMTP_FROM`. É **só

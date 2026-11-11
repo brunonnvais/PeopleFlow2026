@@ -60,7 +60,10 @@ test('A5-TC-003 salário embaralhado: na faixa, 2 casas, determinístico pela pe
 test('A5-TC-004 chave curta é recusada; política: fora de produção exige embaralhar, em produção não', () => {
   assert.throws(() => createScrambler('x'.repeat(MIN_SCRAMBLE_KEY_LENGTH - 1)), /pelo menos 32/);
   assert.throws(() => createScrambler(undefined), /pelo menos 32/);
-  assert.deepEqual({ ...scramblingFor({ environment: 'homologacao', scrambleKey: null }) }, { required: true, scrambler: null });
+  assert.deepEqual(
+    { ...scramblingFor({ environment: 'homologacao', scrambleKey: null }) },
+    { required: true, salaryOnly: false, scrambler: null },
+  );
   assert.equal(scramblingFor({ environment: 'production', scrambleKey: null }).required, false);
   assert.equal(typeof scramblingFor({ environment: 'test', scrambleKey: KEY }).scrambler.cpf, 'function');
 });
@@ -137,4 +140,16 @@ test('E-DR-TC-005 política (1.1-E, AA-2): com scrambleRealData false não exige
   assert.equal(scramblingFor({ environment: 'homologacao', scrambleKey: KEY }).required, true);
   assert.equal(scramblingFor({ environment: 'homologacao', scrambleKey: KEY, scrambleRealData: true }).required, true);
   assert.equal(scramblingFor({ environment: 'production', scrambleKey: null, scrambleRealData: true }).required, false);
+});
+
+test('MS-TC-011 política (AA-17): "só o salário" só na homologação, com "nao" e a máscara ligada; nunca junto do embaralhamento total', () => {
+  const base = { scrambleKey: KEY, scrambleRealData: false, maskSalary: true };
+  assert.deepEqual(
+    ['homologacao', 'test', 'development', 'production'].map((environment) => scramblingFor({ ...base, environment }).salaryOnly),
+    [true, false, false, false],
+  );
+  assert.equal(scramblingFor({ ...base, environment: 'homologacao', maskSalary: false }).salaryOnly, false);
+  const both = scramblingFor({ ...base, environment: 'homologacao', scrambleRealData: true });
+  assert.deepEqual([both.required, both.salaryOnly], [true, false], 'com "sim", CPF e salário já são embaralhados');
+  assert.ok(scramblingFor({ ...base, environment: 'homologacao' }).scrambler);
 });
