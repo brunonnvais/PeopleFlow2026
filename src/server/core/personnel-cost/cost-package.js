@@ -253,12 +253,6 @@ export function assembleCompetence(
     const root = employerRoot(event.employer);
     const company = totalsOf(root);
     const targets = rowsOfCpf(root, event.cpf);
-    // retorno de um S-1200 vigente sem rubrica (nenhuma linha): contado à parte, fora da comparação com as rubricas
-    if (targets.length === 0) {
-      stray.s5001 += 1;
-      continue;
-    }
-
     const baseByRegistration = new Map();
     for (const base of event.bases) {
       if (!S5001_BASE_TYPES.has(base.valueType)) continue;
@@ -267,6 +261,14 @@ export function assembleCompetence(
     }
 
     company.inss.s5001 += event.discountedCents;
+    // retorno de um evento vigente SEM rubrica no período (ex.: só diferenças de períodos anteriores): entra nos totais dos
+    // retornos (a comparação S-5001 × S-5011 fica completa) e aparece como diferença entre as rubricas e o S-5001
+    if (targets.length === 0) {
+      stray.s5001 += 1;
+      company.inssCalculated.s5001 += event.contributionCents;
+      continue;
+    }
+
     company.inssCalculated.s5001 += event.contributionCents;
 
     for (const [registration, cents] of baseByRegistration) {
@@ -287,13 +289,12 @@ export function assembleCompetence(
       const base = worker.bases.reduce((sum, item) => sum + item.baseCents, 0);
       const deposit = worker.bases.reduce((sum, item) => sum + item.depositCents, 0);
       const row = targets.find((item) => item.registration === worker.registration) ?? targets[0];
-      if (!row) {
-        stray.s5003 += 1;
-        continue;
-      }
-
       company.fgtsBase.s5003 += base;
       company.fgts.s5003 += deposit;
+      if (!row) {
+        stray.s5003 += 1; // sem rubrica no período: só nos totais dos retornos (como no S-5001)
+        continue;
+      }
 
       row.amounts.fgtsBase += base;
       row.amounts.fgts += deposit;
@@ -311,7 +312,8 @@ export function assembleCompetence(
 
   for (const [root, event] of s5011) {
     const company = totalsOf(root);
-    company.inssBase.s5011 = event.basesCents;
+    // a mesma composição do lado do S-5001 (tpValor 11–14 + 32): bases (vrBcCp) + salário-maternidade (vrSalMat)
+    company.inssBase.s5011 = event.basesCents + (event.maternityCents ?? 0);
     company.inss.s5011 = event.discountedCents;
     company.inssCalculated.s5011 = event.contributionCents;
   }

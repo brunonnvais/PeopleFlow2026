@@ -123,7 +123,10 @@ function readRemuneration(event) {
     }
 
     // diferenças de períodos anteriores (acordo/dissídio): contadas, não somadas à competência (assunção da fase 1)
-    priorPeriodItems += all(demonstrative, 'infoPerAnt/idePeriodo/ideEstabLot/remunPerAnt/itensRemun').length;
+    // S-1.3: infoPerAnt/ideADC/idePeriodo; S-1.2: infoPerAnt/idePeriodo (as duas formas são contadas)
+    priorPeriodItems +=
+      all(demonstrative, 'infoPerAnt/ideADC/idePeriodo/ideEstabLot/remunPerAnt/itensRemun').length +
+      all(demonstrative, 'infoPerAnt/idePeriodo/ideEstabLot/remunPerAnt/itensRemun').length;
   }
 
   return {
@@ -212,8 +215,11 @@ function readFgtsBases(event) {
 function readEmployerContributions(event) {
   const info = at(event, 'infoCS');
   let basesCents = 0;
+  let maternityCents = 0;
   for (const bases of all(info, 'ideEstab/ideLotacao/basesRemun/basesCp')) {
     for (const name of ['vrBcCp00', 'vrBcCp15', 'vrBcCp20', 'vrBcCp25']) basesCents += amount(bases, name);
+    // salário-maternidade: no S-5011 vem à parte (vrSalMat); no S-5001, como tpValor 32 da base do segurado
+    maternityCents += amount(bases, 'vrSalMat');
   }
 
   return {
@@ -221,6 +227,7 @@ function readEmployerContributions(event) {
     period: required(event, 'ideEvento/perApur'),
     annual: text(event, 'ideEvento/indApuracao') === '2',
     basesCents,
+    maternityCents,
     discountedCents: amount(info, 'infoCPSeg/vrDescCP'),
     contributionCents: amount(info, 'infoCPSeg/vrCpSeg'),
   };

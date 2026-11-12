@@ -393,3 +393,36 @@ test('CC-TC-016 verbas rescisórias (S-2299/S-2399, opção ligada): coluna pró
   assert.deepEqual([off.rows[0].amounts.rescission, off.rows[0].amounts.earnings], [0, 150000]);
   assert.notEqual(off.companies[0].inssBase.rubrics, off.companies[0].inssBase.s5001, 'sem a rescisão, a conferência mostra a diferença');
 });
+
+test('CC-TC-017 conferência S-5001 × S-5011: salário-maternidade (tpValor 32 × vrSalMat) e retorno sem rubrica no mês entram nos totais dos retornos', async () => {
+  const mother = fakeCpf(50);
+  const onlyPrior = fakeCpf(51);
+  const maternity = { code: '0400', table: 'TAB1', nature: '4050', type: '1', cp: '21', fgts: '11', description: 'SALARIO MATERNIDADE' };
+  const files = [
+    {
+      name: 'm.xml',
+      text: s1200({ cpf: mother, registration: 'M50', items: [{ rubric: maternity, cents: 300000 }], receipt: receiptOf(50) }),
+    },
+    {
+      name: 'm5001.xml',
+      text: s5001({ cpf: mother, registration: 'M50', baseReceipt: receiptOf(50), baseCents: 300000, discountCents: 27000 }).replace(
+        '<tpValor>11</tpValor>',
+        '<tpValor>32</tpValor>',
+      ),
+    },
+    // S-1200 sem itens do mês (aqui: sem rubrica nenhuma lida) e o retorno dele
+    {
+      name: 'p.xml',
+      text: s1200({ cpf: onlyPrior, registration: 'M51', items: [{ rubric: RUBRICS.baseInfo, cents: 1 }], receipt: receiptOf(51) }),
+    },
+    {
+      name: 'p5001.xml',
+      text: s5001({ cpf: onlyPrior, registration: 'M51', baseReceipt: receiptOf(51), baseCents: 50000, discountCents: 4000 }),
+    },
+    { name: 'cs.xml', text: s5011({ baseCents: 50000, maternityCents: 300000, discountCents: 31000 }) },
+  ];
+  const company = assemble(await read(files)).companies[0];
+  assert.deepEqual([company.inssBase.s5001, company.inssBase.s5011], [350000, 350000], 'vrSalMat soma do lado do S-5011');
+  assert.deepEqual([company.inss.s5001, company.inss.s5011], [31000, 31000], 'o retorno sem rubrica entra no total do S-5001');
+  assert.equal(company.inssBase.rubrics, 300000, 'nas rubricas, só o que veio no S-1200');
+});

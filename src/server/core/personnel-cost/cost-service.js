@@ -476,6 +476,37 @@ export function createCostService(deps) {
     }));
   }
 
+  /**
+   * Textos curtos da conferência para o DP: o que é característica do eSocial (não erro do sistema), conferido no pacote real
+   * de agosto/2026 (só agregados).
+   */
+  function conferenceNotes(record) {
+    const stats = record.summary.stats ?? {};
+    const notes = [
+      'Base INSS do S-5011 = bases (vrBcCp) + salário-maternidade (vrSalMat), a mesma composição do S-5001 (tpValor 11 a 14 e 32).',
+    ];
+    const stray = stats.strayReturns?.s5001 ?? 0;
+    if (stray > 0) {
+      notes.push(
+        `${stray} trabalhador(es) com retorno do eSocial (S-5001/S-5003) e sem rubrica do mês no S-1200 (por exemplo, só diferenças de períodos anteriores): entram nos totais dos retornos e aparecem como diferença em "Rubricas".`,
+      );
+    }
+
+    if ((stats.priorPeriodItems ?? 0) > 0) {
+      notes.push(
+        `${stats.priorPeriodItems} rubrica(s) de diferenças de períodos anteriores (acordo/dissídio, infoPerAnt) não entram no custo da competência; o eSocial as soma nos retornos. Por isso "Rubricas" pode ficar abaixo do S-5001/S-5003.`,
+      );
+    }
+
+    if (stats.terminations && !stats.terminations.included && stats.terminations.vigentes > 0) {
+      notes.push(
+        `Verbas rescisórias fora desta importação (${stats.terminations.vigentes} S-2299/S-2399): os retornos as incluem, então a diferença é esperada.`,
+      );
+    }
+
+    return notes;
+  }
+
   async function requireImport(id) {
     const record = await store.getImport(id);
     if (!record) throw new NotFoundError();
@@ -626,6 +657,7 @@ export function createCostService(deps) {
         packages: record.packages,
         summary: { ...record.summary, rubrics: undefined },
         companies: conferenceOf(record),
+        notes: conferenceNotes(record),
         unclassified: unclassified.map(({ key, code, table, description, nature, type }) => ({
           key,
           code,

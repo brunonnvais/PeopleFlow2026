@@ -361,6 +361,15 @@ export function costConferencePage(id) {
         ...(summary.leiauteS12 ? [el('li', { class: 'pf-cost-alert' }, [summary.leiauteS12])] : []),
       ]),
       el('h2', {}, ['Conferência por empresa']),
+      ...(body.notas?.length
+        ? [
+            el(
+              'ul',
+              { class: 'pf-muted pf-cost-notes' },
+              body.notas.map((note) => el('li', {}, [note])),
+            ),
+          ]
+        : []),
       ...companies,
       el('h2', {}, [`Rejeitados (${summary.totalRejeitados})`]),
       summary.totalRejeitados === 0

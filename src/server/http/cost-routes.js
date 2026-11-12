@@ -240,6 +240,7 @@ export function createCostRoutes({ costService, logger }) {
         destaque: line.highlight,
       })),
     })),
+    notas: data.notes ?? [],
     semClassificacao: data.unclassified,
     listaForaDoCadastro: data.outsideRegistry,
     podeAprovar: data.canApprove,
