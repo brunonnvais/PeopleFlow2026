@@ -36,7 +36,20 @@ before(async () => {
   // um segundo aprovador do custo (só neste banco de teste): a DIRETORIA aprova o de/para pedido pelo DP (D51)
   const board = await database.prisma.profile.findFirst({ where: { code: 'DIRETORIA' } });
   await database.prisma.grant.create({ data: { profileId: board.id, module: 'personnel-cost', action: 'approve' } });
-  // uma pessoa fictícia no cadastro (matrícula com zeros à esquerda no cadastro)
+  // empresa fictícia do grupo, pelo CNPJ do estabelecimento (o mesmo dos XML sintéticos)
+  await database.prisma.parameterValue.create({
+    data: {
+      key: 'companies.registry',
+      value: {
+        companies: [
+          { code: 'FIC-01', name: 'Empresa Fictícia', cnpjRoot: '12345678', establishmentType: 'cnpj', establishment: '12345678000190' },
+        ],
+      },
+      active: true,
+      version: 1,
+    },
+  });
+  // uma pessoa fictícia no cadastro (a matrícula do cadastro é diferente da do eSocial: casa por CPF + empresa, D55)
   await database.prisma.collaborator.create({
     data: {
       id: randomUUID(),
@@ -106,14 +119,17 @@ async function withApp(run, { maskSalary = false } = {}) {
     });
   };
   /** Envia o pacote e espera a tarefa sair de "lendo"/"gravando". */
-  const importZip = async (login, files, { name = 'pacote-agosto.zip' } = {}) => {
-    const body = zipOf(files);
+  /** Envia um .zip (ou vários: zips/names) e espera a tarefa. mode: 'complementar' (padrão: substituir). */
+  const importZip = async (login, files, { name = 'pacote-agosto.zip', mode = null, zips = null, names = null } = {}) => {
+    const parts = (zips ?? [files]).map((list) => zipOf(list)); // .zip determinístico: o mesmo conteúdo, o mesmo SHA-256
+    const body = Buffer.concat(parts);
     const sent = await fetch(`${base}/api/custo-pessoal/importacoes`, {
       method: 'POST',
       headers: {
         'content-type': 'application/zip',
-        'x-tamanhos': String(body.length),
-        'x-nomes-arquivos': encodeURIComponent(JSON.stringify([name])),
+        'x-tamanhos': parts.map((part) => part.length).join(','),
+        'x-nomes-arquivos': encodeURIComponent(JSON.stringify(names ?? [name])),
+        ...(mode ? { 'x-modo': mode } : {}),
         origin: base,
         cookie: await cookieOf(login),
       },
@@ -152,7 +168,7 @@ async function completeLgpd(app) {
 
 const query = (sql, ...params) => database.prisma.$queryRawUnsafe(sql, ...params);
 
-test('CP-TC-030 MySQL: importa (tarefa), confere, cifra os valores, casa o cadastro por CPF + matrícula, aprova por outra pessoa e exporta com rodapé e trilha LGPD', async () => {
+test('CP-TC-030 MySQL: importa (tarefa), confere, cifra os valores, casa o cadastro por CPF + empresa (D55), aprova por outra pessoa e exporta com rodapé e trilha LGPD', async () => {
   await withApp(async (app) => {
     // antes do registro LGPD completo, o pacote (dado real) é recusado antes de ler o corpo
     assert.equal((await app.importZip('admin.ficticio', worker(500).files)).status, 422);
@@ -198,7 +214,9 @@ test('CP-TC-030 MySQL: importa (tarefa), confere, cifra os valores, casa o cadas
     const matched = rows.find((row) => Number(row.inRegistry) === 1);
     assert.deepEqual([matched.name, matched.department], ['Pessoa Fictícia 501', 'Expedição']);
 
-    // tabela (visão individual): só DP/ADMIN; o RH e o gestor não
+    // tabela (visão individual): só o DP; ADMIN sem visão individual enquanto a AA-18 estiver pendente do Tadeu
+    assert.equal((await app.call('admin.ficticio', 'GET', '/api/custo-pessoal/linhas')).status, 403);
+    assert.equal((await app.call('admin.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).status, 200); // conferência agregada
     for (const login of ['rh.ficticio', 'gestor.ficticio']) {
       assert.equal((await app.call(login, 'GET', '/api/custo-pessoal/linhas')).status, 403, login);
       assert.equal((await app.call(login, 'GET', '/api/custo-pessoal/importacoes')).status, 403, login);
@@ -206,7 +224,9 @@ test('CP-TC-030 MySQL: importa (tarefa), confere, cifra os valores, casa o cadas
 
     const table = await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2026-05&ate=2026-05')).json();
     assert.equal(table.itens.length, 2);
-    const knownRow = table.itens.find((row) => row.matricula === '501');
+    const knownRow = table.itens.find((row) => row.matricula === '000501');
+    assert.equal(knownRow.matriculaEsocial, '501', 'a matrícula do eSocial fica como atributo');
+    assert.equal(knownRow.empresa, 'FIC-01');
     assert.equal(knownRow.valores.base, known.items[0].cents / 100);
     assert.equal(knownRow.valores.inss, known.discount / 100);
     assert.match(knownRow.cpf, /^\*\*\*\./);
@@ -365,4 +385,43 @@ test('CP-TC-033 MySQL (AA-17, PF_MASCARAR_SALARIO=sim): nenhum valor individual 
     },
     { maskSalary: true },
   );
+});
+
+test('CP-TC-034 MySQL: "Complementar" soma pacotes novos à competência (união deduplicada pela versão vigente), exige reenviar os já importados (o XML não é guardado) e cancela a aprovação, com trilha', async () => {
+  await withApp(async (app) => {
+    await completeLgpd(app);
+    const a = worker(541, { period: '2025-11' });
+    const b = worker(542, { period: '2025-11' });
+    const first = [...a.files, b.files[1], b.files[2]]; // o S-1200 do B não veio (só os retornos)
+    const second = [b.files[0]];
+    const imported = (await app.importZip('admin.ficticio', first, { name: 'agosto-1.zip' })).body;
+    assert.equal(imported.situacao, 'concluida', imported.erro);
+    const before = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${imported.importacao}`)).json();
+    assert.deepEqual([before.resumo.trabalhadores, before.resumo.s1200.orphanReturns.s5001], [1, 1]);
+
+    // só o pacote novo: recusado, dizendo quais faltam
+    const alone = (await app.importZip('admin.ficticio', second, { name: 'agosto-2.zip', mode: 'complementar' })).body;
+    assert.equal(alone.situacao, 'falhou');
+    assert.match(alone.erro, /envie junto os pacotes já importados.*agosto-1.zip/);
+    // os dois: a união
+    const both = (
+      await app.importZip('admin.ficticio', [], { mode: 'complementar', zips: [first, second], names: ['agosto-1.zip', 'agosto-2.zip'] })
+    ).body;
+    assert.equal(both.situacao, 'concluida', both.erro);
+    const after = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${both.importacao}`)).json();
+    assert.deepEqual([after.resumo.trabalhadores, after.resumo.s1200.orphanReturns.s5001, after.resumo.modo], [2, 0, 'complement']);
+    const [{ status }] = await query('SELECT `status` FROM `approval_requests` WHERE `id` = ?', before.pedido);
+    assert.equal(status, 'rejected', 'a aprovação pendente foi cancelada');
+    const [trail] = await query(
+      "SELECT CAST(`after` AS CHAR) AS a FROM `audit_entries` WHERE `entity_type` = 'cost-import' AND `entity_id` = ? AND `operation` = 'update'",
+      imported.importacao,
+    );
+    assert.equal(JSON.parse(trail.a).mode, 'complement');
+    // nada de novo: recusado
+    const again = (
+      await app.importZip('admin.ficticio', [], { mode: 'complementar', zips: [first, second], names: ['agosto-1.zip', 'agosto-2.zip'] })
+    ).body;
+    assert.equal(again.situacao, 'falhou');
+    assert.match(again.erro, /Nenhum pacote novo/);
+  });
 });

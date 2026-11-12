@@ -79,7 +79,10 @@ export function createPrismaCostStore({ db }) {
     },
 
     async rowsOfImport(importId) {
-      return db().costRow.findMany({ where: { importId }, select: { cpf: true, registration: true, inRegistry: true, name: true } });
+      return db().costRow.findMany({
+        where: { importId },
+        select: { cpf: true, registration: true, esocialRegistration: true, inRegistry: true, name: true },
+      });
     },
 
     async rubricTable() {

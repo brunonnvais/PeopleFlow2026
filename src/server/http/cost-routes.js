@@ -56,6 +56,7 @@ const apiRow = (row) => ({
   competencia: row.competence,
   empresa: row.companyCode ?? row.employer,
   matricula: row.registration,
+  matriculaEsocial: row.esocialRegistration,
   nome: row.name,
   cpf: maskCpf(row.cpf), // na tela, sempre mascarado
   departamento: row.department,
@@ -94,6 +95,7 @@ export function costWorkbook({ rows, footer }) {
     'Competência',
     'Empresa',
     'Matrícula',
+    'Matrícula no eSocial',
     'Nome',
     'CPF',
     'Departamento',
@@ -106,6 +108,7 @@ export function costWorkbook({ rows, footer }) {
     competenceLabel(row.competence),
     row.companyCode ?? row.employer,
     row.registration ?? '',
+    row.esocialRegistration ?? '',
     row.name ?? '',
     maskCpf(row.cpf),
     row.department ?? '',
@@ -116,6 +119,7 @@ export function costWorkbook({ rows, footer }) {
   ]);
   const totals = [
     'Total',
+    '',
     '',
     '',
     `${footer.count} linha(s)`,
@@ -160,6 +164,7 @@ export function createCostRoutes({ costService, logger }) {
     }
 
     const competence = typeof request.headers['x-competencia'] === 'string' ? request.headers['x-competencia'] : null;
+    const mode = request.headers['x-modo'] === 'complementar' ? 'complement' : 'replace'; // Substituir (padrão) ou Complementar
     if (connectionLost(request)) throw new ValidationError('upload-aborted', 'A conexão caiu durante o envio.', { field: 'arquivo' });
     const body = await readRequestBody(request, length);
     let offset = 0;
@@ -168,7 +173,7 @@ export function createCostRoutes({ costService, logger }) {
       offset += size;
       return { name: safeFileName(String((Array.isArray(names) ? names[index] : null) ?? `arquivo-${index + 1}`)), bytes };
     });
-    const job = await costService.startImport(identity, uploads, { competence, correlationId: response.locals.correlationId });
+    const job = await costService.startImport(identity, uploads, { competence, mode, correlationId: response.locals.correlationId });
     logger.info('Custo de pessoal: pacote recebido.', {
       userId: identity.userId,
       arquivos: uploads.length,
@@ -211,9 +216,13 @@ export function createCostRoutes({ costService, logger }) {
       s1200: data.summary.stats,
       trabalhadores: data.summary.workers,
       foraDoCadastro: data.summary.outsideRegistry,
+      foraDesligadosNoPacote: data.summary.outsideTerminated ?? 0,
+      vinculosAmbiguos: data.summary.ambiguousLinks ?? 0,
+      leiauteS12: data.summary.layoutS12 ?? null,
+      modo: data.summary.mode ?? 'replace',
     },
     empresas: data.companies.map((company) => ({
-      empresa: company.companyCode ?? company.employer,
+      empresa: company.companyCodes.length ? company.companyCodes.join(' + ') : company.employer,
       trabalhadores: company.workers,
       proventos: money(company.earnings),
       linhas: company.lines.map((line) => ({

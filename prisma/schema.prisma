@@ -393,6 +393,8 @@ model CostRow {
   companyCode    String?    @map("company_code") @db.VarChar(20)
   cpf            String     @db.Char(11)
   registration   String?    @db.VarChar(30)
+  /// a matrícula como veio no eSocial (atributo da linha; a ligação com o cadastro é CPF + empresa, D55)
+  esocialRegistration String? @map("esocial_registration") @db.VarChar(40)
   inRegistry     Boolean    @map("in_registry")
   collaboratorId String?    @map("collaborator_id") @db.VarChar(36)
   name           String?    @db.VarChar(200)

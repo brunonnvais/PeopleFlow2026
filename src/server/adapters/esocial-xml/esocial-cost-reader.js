@@ -102,12 +102,15 @@ function readRemuneration(event) {
   for (const demonstrative of children(event, 'dmDev')) {
     const category = text(demonstrative, 'codCateg');
     for (const establishment of all(demonstrative, 'infoPerApur/ideEstabLot')) {
+      // estabelecimento (CNPJ completo, CAEPF…): resolve a empresa do grupo (matriz e filial têm a mesma raiz)
+      const place = { type: text(establishment, 'tpInsc'), number: text(establishment, 'nrInsc') };
       for (const remuneration of children(establishment, 'remunPerApur')) {
         const registration = text(remuneration, 'matricula'); // TSV sem matrícula: vem vazia
         for (const item of children(remuneration, 'itensRemun')) {
           items.push({
             registration,
             category,
+            establishment: place,
             code: required(item, 'codRubr'),
             table: text(item, 'ideTabRubr'),
             cents: amount(item, 'vrRubr'),

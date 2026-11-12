@@ -1,13 +1,15 @@
 // 1.2-esocial-custo — Validação LOCAL de um pacote do eSocial, em modo SOMENTE LEITURA: lê os .zip de uma pasta, monta a
 // competência como o importador e imprime SÓ agregados (contagens, tempo e diferenças em R$ por empresa, citada pela posição).
 // Nada é gravado; nenhum nome, CPF, matrícula ou valor individual é impresso. O cadastro para o "fora do cadastro" vem, se
-// pedido, pela entrada padrão (linhas "cpf;matrícula", de uma consulta só leitura), e fica só na memória.
+// pedido, pela entrada padrão (consulta só leitura, separada por TAB: "C código raiz estabelecimento" para as empresas e
+// "P cpf matrícula empresa admissão" para as pessoas ativas), e fica só na memória. Ligação: CPF + empresa (D55; a empresa
+// pelo estabelecimento), matrícula só no desempate (core/personnel-cost/cost-registry.js).
 // Uso: node scripts/custo-validar-pacote.js <pasta-com-os-zip> [--cadastro-stdin]
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { readCostPackage } from '../src/server/adapters/esocial-xml/esocial-cost-package.js';
 import { assembleCompetence, competenceOf } from '../src/server/core/personnel-cost/cost-package.js';
-import { registrationKey } from '../src/server/core/personnel-cost/cost-rules.js';
+import { companyResolver, registryMatcher } from '../src/server/core/personnel-cost/cost-registry.js';
 
 const [folder, flag] = process.argv.slice(2);
 if (!folder) {
@@ -16,12 +18,16 @@ if (!folder) {
 }
 
 const started = Date.now();
-let registry = null;
-if (flag === '--cadastro-stdin') {
-  registry = new Set();
+const registry = flag === '--cadastro-stdin';
+const companies = [];
+const people = [];
+if (registry) {
   for (const line of readFileSync(0, 'utf8').split(/\r?\n/)) {
-    const [cpf, registration] = line.split(';');
-    if (/^\d{11}$/.test(cpf ?? '')) registry.add(`${cpf}|${registrationKey(registration)}`);
+    const [kind, ...fields] = line.split('\t');
+    if (kind === 'C') companies.push({ code: fields[0], cnpjRoot: fields[1], establishment: fields[2] });
+    if (kind === 'P' && /^\d{11}$/.test(fields[0] ?? '')) {
+      people.push({ id: String(people.length), cpf: fields[0], registration: fields[1], companyCode: fields[2], admissionDate: fields[3] });
+    }
   }
 }
 
@@ -31,10 +37,19 @@ const uploads = readdirSync(folder)
 const read = await readCostPackage(uploads, { maxUploadBytes: 1024 * 1024 * 1024 });
 const readMs = Date.now() - started;
 const { predominant, periods } = competenceOf(read.events.filter((event) => event.type === 'S-1200'));
+const matcher = registryMatcher(people, { competence: predominant, admissions: read.admissions });
 const assembled = assembleCompetence(read.events, {
   competence: predominant,
-  registry: registry ? (cpf, registration) => (registry.has(`${cpf}|${registrationKey(registration)}`) ? {} : null) : () => null,
+  registry: registry ? matcher.match : () => null,
+  companyOf: companyResolver(companies),
 });
+const terminated = new Set(read.terminations.map((item) => item.cpf));
+const admitted = new Set(read.admissions.map((item) => item.cpf));
+const knownCpf = new Set(people.map((person) => person.cpf));
+const outside = assembled.rows.filter((row) => !row.inRegistry);
+const companyCount = {};
+for (const row of assembled.rows)
+  companyCount[row.companyCode ?? 'sem empresa'] = (companyCount[row.companyCode ?? 'sem empresa'] ?? 0) + 1;
 const reais = (cents) => (cents === null ? 'sem retorno' : (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const diff = (a, b) => (a === null || b === null ? 'sem retorno' : reais(a - b));
 const reasons = {};
@@ -62,7 +77,18 @@ const report = {
     bag[source] = (bag[source] ?? 0) + 1;
     return bag;
   }, {}),
+  linhasPorEmpresa: companyCount,
+  casamCpfEmpresa: registry ? assembled.rows.length - assembled.outsideRegistry : 'cadastro não informado',
   foraDoCadastro: registry ? assembled.outsideRegistry : 'cadastro não informado',
+  foraDetalhe: registry
+    ? {
+        comS2299NoPacote: outside.filter((row) => terminated.has(row.cpf)).length,
+        cpfForaDaBaseDeAtivos: outside.filter((row) => !knownCpf.has(row.cpf)).length,
+        cpfNaBaseMasEmOutraEmpresa: outside.filter((row) => knownCpf.has(row.cpf)).length,
+        semS2299MasComS2200NoPacote: outside.filter((row) => !terminated.has(row.cpf) && admitted.has(row.cpf)).length,
+      }
+    : null,
+  vinculos: registry ? matcher.stats : null,
   tempoLeituraMs: readMs,
   tempoTotalMs: Date.now() - started,
   conferenciaPorEmpresa: assembled.companies.map((company, index) => ({

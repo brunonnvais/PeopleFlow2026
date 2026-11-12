@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readCostPackage } from '../../src/server/adapters/esocial-xml/esocial-cost-package.js';
 import { assembleCompetence, competenceOf, ROW_AMOUNTS } from '../../src/server/core/personnel-cost/cost-package.js';
 import { classify, registrationKey } from '../../src/server/core/personnel-cost/cost-rules.js';
+import { companyResolver, registryMatcher } from '../../src/server/core/personnel-cost/cost-registry.js';
 import { createSealer, maskAmounts } from '../../src/server/core/personnel-cost/cost-values.js';
 import { createScrambler } from '../../src/server/core/lgpd/scrambler.js';
 import {
@@ -164,22 +165,88 @@ test('CC-TC-007 exclusão por S-3000: o S-1200 excluído sai; retorno de S-1200 
   assert.deepEqual(assembled.stats.orphanReturns, { s5001: 1, s5003: 0 });
 });
 
-test('CC-TC-008 fora do cadastro (CPF + matrícula, sem zeros à esquerda): entra mesmo assim, marcado e contado; com cadastro, traz departamento, centro de custo e cargo', async () => {
-  const known = worker(10, { registration: '000123' });
-  const outside = worker(11);
-  const result = await read([...known.files, ...outside.files]);
-  const registry = (cpf, registration) =>
-    cpf === known.cpf && registrationKey(registration) === '123'
-      ? { id: 'c1', name: 'Pessoa Fictícia', department: 'Depto', costCenter: 'CC1', jobFunction: 'Conferente', companyCode: 'FIC' }
-      : null;
-  const assembled = assemble(result, { registry });
-  assert.equal(assembled.outsideRegistry, 1);
-  const row = assembled.rows.find((item) => item.cpf === known.cpf);
+test('CC-TC-008 cadastro por CPF + empresa (D55): a empresa sai do ESTABELECIMENTO (matriz e filial com a mesma raiz); a matrícula do eSocial fica como atributo; quem não casa entra marcado', async () => {
+  // 00001 (matriz) e 00002 (filial) com a mesma raiz: só o estabelecimento separa
+  const companies = [
+    { code: '00001', cnpjRoot: '12345678', establishmentType: 'cnpj', establishment: '12.345.678/0001-90' },
+    { code: '00002', cnpjRoot: '12345678', establishmentType: 'cnpj', establishment: '12345678000270' },
+  ];
+  const matriz = worker(10, { registration: 'E-000123-XYZ' });
+  const filial = worker(11, { establishment: '12345678000270' });
+  const outside = worker(12);
+  const result = await read([...matriz.files, ...filial.files, ...outside.files]);
+  const people = [
+    {
+      id: 'c1',
+      cpf: matriz.cpf,
+      companyCode: '00001',
+      registration: '000123',
+      admissionDate: '2024-03-01',
+      name: 'Pessoa Fictícia 1',
+      department: 'Depto',
+      costCenter: 'CC1',
+      jobFunction: 'Conferente',
+    },
+    { id: 'c2', cpf: filial.cpf, companyCode: '00002', registration: '000124', admissionDate: '2024-03-01' },
+    { id: 'c3', cpf: outside.cpf, companyCode: '00002', registration: '000125', admissionDate: '2024-03-01' }, // outra empresa
+  ];
+  const { match } = registryMatcher(people, { competence: '2026-08' });
+  const assembled = assemble(result, { registry: match, companyOf: companyResolver(companies) });
+  const byCpf = (cpf) => assembled.rows.find((item) => item.cpf === cpf);
   assert.deepEqual(
-    [row.inRegistry, row.registry.department, row.registry.costCenter, row.registry.jobFunction],
-    [true, 'Depto', 'CC1', 'Conferente'],
+    [byCpf(matriz.cpf).companyCode, byCpf(filial.cpf).companyCode, byCpf(outside.cpf).companyCode],
+    ['00001', '00002', '00001'],
   );
-  assert.equal(assembled.rows.find((item) => item.cpf === outside.cpf).inRegistry, false);
+  assert.deepEqual(
+    [byCpf(matriz.cpf).inRegistry, byCpf(matriz.cpf).registry.department, byCpf(matriz.cpf).registration],
+    [true, 'Depto', 'E-000123-XYZ'],
+  );
+  assert.equal(byCpf(filial.cpf).registry.id, 'c2');
+  assert.equal(byCpf(outside.cpf).inRegistry, false, 'mesmo CPF em outra empresa não casa');
+  assert.equal(assembled.outsideRegistry, 1);
+  // sem estabelecimento cadastrado: vale a raiz, só se ela tiver uma empresa
+  assert.equal(companyResolver([{ code: '00005', cnpjRoot: '99999999' }])({ number: '99999999000100' }, '99999999'), '00005');
+  assert.equal(companyResolver(companies)({ number: '12345678000999' }, '12345678'), null);
+});
+
+test('CC-TC-014 mais de um vínculo do mesmo CPF na mesma empresa: desempate pela admissão (S-2200 do pacote, senão a mais recente até o fim da competência); empate = vínculo ambíguo', () => {
+  const cpf = fakeCpf(30);
+  const people = [
+    { id: 'antigo', cpf, companyCode: '00001', admissionDate: new Date('2020-01-10') },
+    { id: 'novo', cpf, companyCode: '00001', admissionDate: new Date('2026-07-01') },
+    { id: 'futuro', cpf, companyCode: '00001', admissionDate: new Date('2026-10-01') },
+  ];
+  const byPackage = registryMatcher(people, { competence: '2026-08', admissions: [{ cpf, registration: 'E1', date: '2020-01-10' }] });
+  assert.equal(byPackage.match(cpf, '00001', 'E1').id, 'antigo');
+  const byDate = registryMatcher(people, { competence: '2026-08' });
+  assert.equal(byDate.match(cpf, '00001', 'E9').id, 'novo');
+  assert.equal(byDate.stats.tieBroken, 1);
+  const tie = registryMatcher(
+    [
+      { id: 'a', cpf, companyCode: '00001', admissionDate: '2026-07-01' },
+      { id: 'b', cpf, companyCode: '00001', admissionDate: '2026-07-01' },
+    ],
+    { competence: '2026-08' },
+  );
+  assert.equal(tie.match(cpf, '00001', 'E1'), null);
+  assert.equal(tie.stats.ambiguous, 1);
+});
+
+test('CC-TC-015 INSS do segurado: vencimento com codIncCP 31 é DEVOLUÇÃO e subtrai (as bases seguem a incidência; a natureza só escolhe a coluna)', async () => {
+  const cpf = fakeCpf(31);
+  const refund = { code: '204FERI', table: 'TAB1', nature: '9201', type: '1', cp: '31', fgts: '00', description: 'DEVOLUCAO INSS' };
+  const items = [
+    { rubric: RUBRICS.salario, cents: 300000 },
+    { rubric: RUBRICS.inss, cents: 27000 },
+    { rubric: refund, cents: 2000 },
+  ];
+  const result = await read([
+    { name: 'a.xml', text: s1200({ cpf, registration: 'M31', items, receipt: receiptOf(31) }) },
+    { name: 'b.xml', text: s5001({ cpf, registration: 'M31', baseReceipt: receiptOf(31), baseCents: 300000, discountCents: 25000 }) },
+  ]);
+  const company = assemble(result).companies[0];
+  assert.equal(company.inss.rubrics, 25000);
+  assert.equal(company.inss.rubrics, company.inss.s5001);
 });
 
 test('CC-TC-009 duas empresas: totais por empresa; conferência das rubricas × S-5001/S-5011/S-5003 sem diferença nos sintéticos coerentes', async () => {

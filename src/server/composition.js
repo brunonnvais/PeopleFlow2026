@@ -228,6 +228,7 @@ export function composeApp({ prisma, logger, config }) {
           cpf: true,
           registration: true,
           companyCode: true,
+          admissionDate: true, // desempate de vínculos (1.2-esocial-custo)
           name: true,
           department: true,
           costCenter: true,

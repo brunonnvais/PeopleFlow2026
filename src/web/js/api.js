@@ -122,7 +122,7 @@ export async function uploadFile(path, file, { origin = 'ficticio' } = {}) {
  * @param {File[]} files
  * @param {{ origin?: string, onProgress?: (fraction: number) => void }} [options] fraction de 0 a 1 (1 = enviado, comparando)
  */
-export function uploadZips(path, files, { origin = 'ficticio', onProgress = () => {} } = {}) {
+export function uploadZips(path, files, { origin = 'ficticio', onProgress = () => {}, headers = {} } = {}) {
   return new Promise((resolve) => {
     const request = new XMLHttpRequest();
     request.open('POST', path);
@@ -132,6 +132,7 @@ export function uploadZips(path, files, { origin = 'ficticio', onProgress = () =
     request.setRequestHeader('x-tamanhos', files.map((file) => file.size).join(','));
     request.setRequestHeader('x-nomes-arquivos', encodeURIComponent(JSON.stringify(files.map((file) => file.name))));
     request.setRequestHeader('x-origem', origin);
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value); // 1.2-esocial-custo: X-Modo
     let started = false; // revisão: sem nenhum byte enviado, é "não conectou", e não "caiu no meio"
     request.upload.onprogress = (event) => {
       started ||= event.loaded > 0;

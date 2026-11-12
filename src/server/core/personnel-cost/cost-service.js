@@ -8,8 +8,9 @@ import { randomUUID } from 'node:crypto';
 import { applyChange } from '../shared/apply-change.js';
 import { NotFoundError, PendingApprovalError, PendingDecisionError, ValidationError } from '../shared/errors.js';
 import { assembleCompetence, competenceOf, ROW_AMOUNTS } from './cost-package.js';
-import { COST_CLASSES, TOLERANCE_CENTS, registrationKey } from './cost-rules.js';
+import { COST_CLASSES, TOLERANCE_CENTS } from './cost-rules.js';
 import { maskAmounts } from './cost-values.js';
+import { companyResolver, registryMatcher } from './cost-registry.js';
 
 const MODULE = 'personnel-cost';
 const INDIVIDUAL = 'personnel-cost-individual';
@@ -17,6 +18,11 @@ const INDIVIDUAL = 'personnel-cost-individual';
 const JOB_TTL_MS = 30 * 60 * 1000;
 export const competenceLabel = (month) => `${month.slice(5, 7)}/${month.slice(0, 4)}`;
 const COMPETENCE = /^\d{4}-(0[1-9]|1[0-2])$/;
+/** O gov.br não publica mais o XSD do leiaute S-1.2: o evento entra, lido pela estrutura, e a tela diz isso. */
+export const S12_NOTICE = (count) =>
+  `${count} evento(s) no leiaute S-1.2: lidos e conferidos pela estrutura, SEM validação pelo XSD oficial (o gov.br não publica mais o XSD do S-1.2).`;
+/** Como a nova importação trata a competência que já existe. */
+export const IMPORT_MODES = Object.freeze({ replace: 'Substituir', complement: 'Complementar' });
 
 /**
  * @param {{ store: ReturnType<typeof import('../../adapters/prisma/prisma-cost-store.js').createPrismaCostStore>,
@@ -73,25 +79,11 @@ export function createCostService(deps) {
   }
 
   /** Cadastro do PeopleFlow por CPF + matrícula (a matrícula sem zeros à esquerda). */
-  async function registryIndex() {
-    const index = new Map();
-    for (const person of await collaborators()) {
-      if (person.cpf) index.set(`${person.cpf}|${registrationKey(person.registration)}`, person);
-    }
-
+  /** Cadastro por CPF + empresa (D55); desempate pela data de admissão (cost-registry.js). */
+  async function registryOf(competence, admissions) {
     // dado real embaralhado (P-112): o cadastro guarda o CPF embaralhado — casa pelo mesmo cálculo
-    const lookup = valuePolicy.scrambleCpf ? (cpf) => valuePolicy.scrambler.cpf(cpf) : (cpf) => cpf;
-    return (cpf, registration) => index.get(`${lookup(cpf)}|${registrationKey(registration)}`) ?? null;
-  }
-
-  async function companyCodes() {
-    const byRoot = new Map();
-    for (const company of await companies()) {
-      if (!company.cnpjRoot) continue;
-      byRoot.set(company.cnpjRoot, byRoot.has(company.cnpjRoot) ? null : company.code); // raiz com mais de uma empresa: pelo cadastro
-    }
-
-    return byRoot;
+    const lookupCpf = valuePolicy.scrambleCpf ? (cpf) => valuePolicy.scrambler.cpf(cpf) : (cpf) => cpf;
+    return registryMatcher(await collaborators(), { competence, admissions, lookupCpf });
   }
 
   const rubricSummary = (assembled, overrides) =>
@@ -109,10 +101,13 @@ export function createCostService(deps) {
     }));
 
   /** Totais reais por empresa (conferência), com as diferenças. */
-  const totalsOf = (assembled, codes) =>
+  const totalsOf = (assembled) =>
     assembled.companies.map((company) => ({
       employer: company.employer,
-      companyCode: codes.get(company.employer) ?? null,
+      // a conferência é por empregador (raiz do CNPJ: o S-5011 é por raiz); as empresas do grupo que caíram nela
+      companyCodes: [
+        ...new Set(assembled.rows.filter((row) => row.employer === company.employer).map((row) => row.companyCode ?? 'sem empresa')),
+      ].sort(),
       workers: company.workers,
       earnings: company.earnings,
       deductions: company.deductions,
@@ -124,7 +119,7 @@ export function createCostService(deps) {
     }));
 
   /** Linhas para gravar: valores mascarados (AA-17) ou cifrados; o real nunca vai em claro para o banco. */
-  function storedRows(assembled, codes, competence) {
+  function storedRows(assembled, competence) {
     return assembled.rows.map((row) => {
       const found = row.registry;
       const values =
@@ -135,9 +130,11 @@ export function createCostService(deps) {
         id: newId(),
         competence,
         employer: row.employer,
-        companyCode: found?.companyCode ?? codes.get(row.employer) ?? null,
+        companyCode: row.companyCode ?? found?.companyCode ?? null,
         cpf: valuePolicy.scrambleCpf ? valuePolicy.scrambler.cpf(row.cpf) : row.cpf,
-        registration: row.registration ? String(row.registration).slice(0, 30) : null,
+        // matrícula do cadastro quando casa; a do eSocial fica como atributo da linha
+        registration: found?.registration ?? (row.registration ? String(row.registration).slice(0, 30) : null),
+        esocialRegistration: row.registration ? String(row.registration).slice(0, 40) : null,
         inRegistry: row.inRegistry,
         collaboratorId: found?.id ?? null,
         name: found?.name ?? null,
@@ -152,9 +149,9 @@ export function createCostService(deps) {
 
   async function finalize(job, competence) {
     job.state = 'gravando';
-    const [registry, codes, rubricTable, overrides] = await Promise.all([
-      registryIndex(),
-      companyCodes(),
+    const [registry, companyList, rubricTable, overrides] = await Promise.all([
+      registryOf(competence, job.read.admissions ?? []),
+      companies(),
       store.rubricTable(),
       store.overrides(),
     ]);
@@ -162,8 +159,10 @@ export function createCostService(deps) {
       competence,
       rubricTable,
       overrides: new Map([...overrides].map(([key, value]) => [key, value.costClass])),
-      registry,
+      registry: registry.match,
+      companyOf: companyResolver(companyList),
     });
+    const terminated = new Set((job.read.terminations ?? []).map((item) => item.cpf));
     if (assembled.rows.length === 0) {
       throw new ValidationError('no-workers', `Nenhum S-1200 vigente da competência ${competenceLabel(competence)} no pacote.`, {
         field: 'arquivo',
@@ -183,10 +182,16 @@ export function createCostService(deps) {
       stats: assembled.stats,
       workers: assembled.rows.length,
       outsideRegistry: assembled.outsideRegistry,
+      // dos que ficaram fora: desligados no pacote (S-2299); vínculos ambíguos (mais de um, sem desempate) e desempatados
+      outsideTerminated: assembled.rows.filter((row) => !row.inRegistry && terminated.has(row.cpf)).length,
+      ambiguousLinks: registry.stats.ambiguous,
+      tieBroken: registry.stats.tieBroken,
+      layoutS12: job.read.withoutSchema > 0 ? S12_NOTICE(job.read.withoutSchema) : null,
+      mode: job.mode,
       unclassified,
       rubrics,
     };
-    const totals = totalsOf(assembled, codes);
+    const totals = totalsOf(assembled);
     const record = {
       id: newId(),
       source: 'esocial',
@@ -206,13 +211,14 @@ export function createCostService(deps) {
     };
     const correlationId = job.correlationId;
 
-    // reimportar a mesma competência substitui a anterior e CANCELA a aprovação (pendente ou dada), com registro na trilha
-    for (const previous of await store.currentImports(competence)) {
+    // Substituir: a nova importação toma o lugar da anterior. Complementar: a nova é a UNIÃO dos pacotes já importados com os
+    // novos (deduplicada pela versão vigente). Nos dois, a aprovação anterior (pendente ou dada) é CANCELADA, com trilha.
+    for (const previous of job.previous ?? (await store.currentImports(competence))) {
       if (previous.status === 'pending' && previous.approvalRequestId) {
         await approvals.cancelPending(previous.approvalRequestId, {
           actorUserId: job.identity.userId,
           actorLogin: job.identity.login ?? null,
-          reason: `Cancelado: a competência ${competenceLabel(competence)} foi importada de novo.`,
+          reason: `Cancelado: a competência ${competenceLabel(competence)} foi ${job.mode === 'complement' ? 'complementada' : 'importada de novo'}.`,
           correlationId,
         });
       }
@@ -228,6 +234,7 @@ export function createCostService(deps) {
           after: {
             competence,
             status: 'replaced',
+            mode: job.mode, // 'replace' (Substituir) ou 'complement' (Complementar: a nova contém os pacotes desta)
             approvalCancelled: previous.status === 'approved' || Boolean(previous.approvalRequestId),
             replacedBy: record.id,
           },
@@ -238,7 +245,7 @@ export function createCostService(deps) {
     }
 
     await transaction(async () => {
-      await store.createImport(record, storedRows(assembled, codes, competence));
+      await store.createImport(record, storedRows(assembled, competence));
       await store.upsertRubrics(
         assembled.learnedRubrics.map((item) => ({ ...item, employer: item.key.split('|')[0] })),
         clock(),
@@ -308,6 +315,7 @@ export function createCostService(deps) {
       job.uploads = null; // os bytes do envio saem da memória
       const { predominant, periods, mixed } = competenceOf(job.read.events.filter((event) => event.type === 'S-1200'));
       job.periods = periods;
+      if (job.mode === 'complement') await requirePreviousPackages(job, job.competence ?? predominant);
       if (!predominant)
         throw new ValidationError('no-remuneration', 'O pacote não tem S-1200 mensal aceito: não há competência.', { field: 'arquivo' });
       if (mixed && !job.competence) {
@@ -329,6 +337,39 @@ export function createCostService(deps) {
         busy = false;
       }
     }
+  }
+
+  /**
+   * Complementar: a competência precisa existir, e o envio tem de trazer de novo TODOS os pacotes dela (conferidos pelo SHA-256)
+   * mais algum pacote novo. Motivo: o XML não é guardado e, com a máscara (AA-17), os valores reais da importação anterior não
+   * existem no banco — só a união dos pacotes permite somar sem duplicar e sem gravar o real.
+   */
+  async function requirePreviousPackages(job, competence) {
+    const current = await store.currentImports(competence);
+    if (current.length === 0) {
+      throw new ValidationError(
+        'nothing-to-complement',
+        `A competência ${competenceLabel(competence)} ainda não foi importada: use Substituir (primeira importação).`,
+        { field: 'modo' },
+      );
+    }
+
+    const sent = new Set(job.read.packages.map((item) => item.sha256));
+    const missing = current.flatMap((record) => record.packages).filter((item) => !sent.has(item.sha256));
+    if (missing.length > 0) {
+      throw new ValidationError(
+        'previous-packages-missing',
+        `Para complementar, envie junto os pacotes já importados de ${competenceLabel(competence)} (o XML não é guardado): ${[...new Set(missing.map((item) => item.name))].join(', ')}.`,
+        { field: 'arquivo' },
+      );
+    }
+
+    const known = new Set(current.flatMap((record) => record.packages.map((item) => item.sha256)));
+    if (job.read.packages.every((item) => known.has(item.sha256))) {
+      throw new ValidationError('nothing-new', 'Nenhum pacote novo: todos os enviados já estão nesta competência.', { field: 'arquivo' });
+    }
+
+    job.previous = current;
   }
 
   const jobView = (job) => ({
@@ -356,6 +397,7 @@ export function createCostService(deps) {
       companyCode: row.companyCode,
       employer: row.employer,
       registration: row.registration,
+      esocialRegistration: row.esocialRegistration ?? null,
       name: row.name,
       cpf: row.cpf,
       department: row.department,
@@ -419,7 +461,7 @@ export function createCostService(deps) {
     };
     return record.totals.map((company) => ({
       employer: company.employer,
-      companyCode: company.companyCode,
+      companyCodes: company.companyCodes ?? [],
       workers: company.workers,
       earnings: company.earnings,
       lines: [
@@ -452,11 +494,14 @@ export function createCostService(deps) {
      * @param {{ name: string, bytes: Buffer }[]} uploads
      * @param {{ competence?: string|null, correlationId: string }} options
      */
-    async startImport(identity, uploads, { competence = null, correlationId }) {
+    async startImport(identity, uploads, { competence = null, mode = 'replace', correlationId }) {
       await ensureCanImport(identity);
       if (competence !== null && !COMPETENCE.test(competence)) {
         throw new ValidationError('invalid-competence', 'Competência inválida (AAAA-MM).', { field: 'competencia' });
       }
+
+      if (!Object.hasOwn(IMPORT_MODES, mode))
+        throw new ValidationError('invalid-mode', 'Escolha Substituir ou Complementar.', { field: 'modo' });
 
       if (busy) throw new ValidationError('busy', 'Outro pacote está sendo processado. Tente de novo em instantes.', { field: 'arquivo' });
       sweep();
@@ -466,6 +511,7 @@ export function createCostService(deps) {
         identity: { userId: identity.userId, login: identity.login ?? null },
         uploads,
         competence,
+        mode,
         correlationId,
         state: 'lendo',
         progress: { done: 0, total: 0, phase: 'leitura' },
@@ -500,6 +546,11 @@ export function createCostService(deps) {
       job.state = 'gravando';
       job.done = (async () => {
         try {
+          if (job.mode === 'complement') {
+            job.previous = null;
+            await requirePreviousPackages(job, competence); // a competência escolhida agora
+          }
+
           job.importId = await finalize(job, competence);
           job.state = 'concluida';
         } catch (error) {

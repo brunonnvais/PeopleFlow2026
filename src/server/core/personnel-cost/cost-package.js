@@ -56,10 +56,16 @@ export function competenceOf(remunerations) {
 /**
  * @param {object[]} events eventos lidos (parseCostEvent), só os do custo
  * @param {{ competence: string, rubricTable?: Map<string, object>, overrides?: Map<string, string>,
- *           registry?: (cpf: string, registration: string|null) => object|null }} options
+ *           registry?: (cpf: string, companyCode: string|null, esocialRegistration: string|null) => object|null,
+ *           companyOf?: (establishment: { type: string|null, number: string|null }|null, employer: string|null) => string|null }} options
+ *   registry: o cadastro por CPF + empresa (D55; a matrícula só desempata — quem chama decide); companyOf: a empresa do grupo
+ *   pelo CNPJ do ESTABELECIMENTO (matriz e filial têm a mesma raiz), senão pela raiz quando ela tem uma empresa só
  *   rubricTable: a tabela de rubricas já conhecida (S-1010 de pacotes anteriores); overrides: o de/para aprovado
  */
-export function assembleCompetence(events, { competence, rubricTable = new Map(), overrides = new Map(), registry = () => null }) {
+export function assembleCompetence(
+  events,
+  { competence, rubricTable = new Map(), overrides = new Map(), registry = () => null, companyOf = () => null },
+) {
   const byType = (type) => events.filter((event) => event.type === type);
   const remunerations = byType('S-1200');
 
@@ -138,7 +144,15 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
   const rowOf = (root, cpf, registration) => {
     const key = `${root}|${cpf}|${registration ?? ''}`;
     if (!rows.has(key)) {
-      const row = { employer: root, cpf, registration, category: null, amounts: emptyAmounts(), rubricCodes: new Set() };
+      const row = {
+        employer: root,
+        cpf,
+        registration,
+        category: null,
+        establishment: null,
+        amounts: emptyAmounts(),
+        rubricCodes: new Set(),
+      };
       rows.set(key, row);
       const list = byCpf.get(`${root}|${cpf}`) ?? [];
       list.push(row);
@@ -148,7 +162,7 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
     return rows.get(key);
   };
   const companies = new Map();
-  const companyOf = (root) => {
+  const totalsOf = (root) => {
     if (!companies.has(root)) {
       companies.set(root, {
         employer: root,
@@ -168,7 +182,7 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
 
   for (const event of current) {
     const root = employerRoot(event.employer);
-    const company = companyOf(root);
+    const company = totalsOf(root);
     stats.priorPeriodItems += event.priorPeriodItems;
     // o que o eSocial aplicou NESTE evento (recibo) vale sobre a tabela: tipo e incidências da época do envio
     const applied = new Map((event.receipt?.rubrics ?? []).map((rubric) => [rubricKey(root, rubric.table, rubric.code), rubric]));
@@ -180,6 +194,7 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
       const klass = classify(rubric, overrides.get(key) ?? null);
       const row = rowOf(root, event.cpf, item.registration);
       row.category ??= item.category;
+      row.establishment ??= item.establishment ?? null;
       row.rubricCodes.add(key);
       const usage = used.get(key) ?? { key, employer: root, code: item.code, table: item.table, rubric, class: klass, items: 0 };
       usage.items += 1;
@@ -194,7 +209,8 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
       if (klass === 'deductions') company.deductions += item.cents;
       const sign = signOf(rubric);
       if (CP_BASE_INCIDENCES.has(rubric?.cpIncidence)) company.inssBase.rubrics += sign * item.cents;
-      if (CP_DISCOUNT_INCIDENCES.has(rubric?.cpIncidence)) company.inss.rubrics += item.cents;
+      // INSS do segurado: o desconto soma; vencimento com a mesma incidência é DEVOLUÇÃO e subtrai (agosto/2026: 3 casos)
+      if (CP_DISCOUNT_INCIDENCES.has(rubric?.cpIncidence)) company.inss.rubrics += (rubric.type === '1' ? -1 : 1) * item.cents;
       if (FGTS_BASE_INCIDENCES.has(rubric?.fgtsIncidence)) {
         company.fgtsBase.rubrics += sign * item.cents;
         company.fgts.calculated += Math.round(sign * item.cents * fgtsRateOf(item.category));
@@ -208,7 +224,7 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
   for (const event of byType('S-5001')) {
     if (!vigentReceipts.has(event.baseReceipt)) continue;
     const root = employerRoot(event.employer);
-    const company = companyOf(root);
+    const company = totalsOf(root);
     const targets = rowsOfCpf(root, event.cpf);
     // retorno de um S-1200 vigente sem rubrica (nenhuma linha): contado à parte, fora da comparação com as rubricas
     if (targets.length === 0) {
@@ -238,7 +254,7 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
   for (const event of byType('S-5003')) {
     if (!vigentReceipts.has(event.baseReceipt)) continue;
     const root = employerRoot(event.employer);
-    const company = companyOf(root);
+    const company = totalsOf(root);
     const targets = rowsOfCpf(root, event.cpf);
     for (const worker of event.workers) {
       const base = worker.bases.reduce((sum, item) => sum + item.baseCents, 0);
@@ -267,7 +283,7 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
   }
 
   for (const [root, event] of s5011) {
-    const company = companyOf(root);
+    const company = totalsOf(root);
     company.inssBase.s5011 = event.basesCents;
     company.inss.s5011 = event.discountedCents;
     company.inssCalculated.s5011 = event.contributionCents;
@@ -278,11 +294,13 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
     const amounts = { ...row.amounts };
     amounts.earnings = EARNING_CLASSES.reduce((sum, name) => sum + amounts[name], 0);
     amounts.totalEsocial = amounts.earnings + amounts.fgts; // INSS patronal: fase 2
-    const found = registry(row.cpf, row.registration);
+    const companyCode = companyOf(row.establishment, row.employer);
+    const found = registry(row.cpf, companyCode, row.registration);
     return {
       employer: row.employer,
       cpf: row.cpf,
-      registration: row.registration,
+      registration: row.registration, // a matrícula do eSocial (atributo da linha)
+      companyCode,
       category: row.category,
       amounts,
       unclassifiedRubrics: [...row.rubricCodes].filter((key) => used.get(key)?.class === null).length,
@@ -290,7 +308,7 @@ export function assembleCompetence(events, { competence, rubricTable = new Map()
       registry: found ?? null,
     };
   });
-  for (const row of list) companyOf(row.employer).workers += 1;
+  for (const row of list) totalsOf(row.employer).workers += 1;
 
   const usedList = [...used.values()].sort((a, b) => a.key.localeCompare(b.key));
   return {

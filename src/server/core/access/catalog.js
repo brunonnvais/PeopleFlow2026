@@ -139,8 +139,8 @@ export const MODULES = Object.freeze({
     feature: 'AA-18',
     actions: Object.freeze(['view', 'create', 'edit', 'approve']),
   }),
-  // A visão individual (nome, CPF, verbas por matrícula) e a sua exportação: permissão sensível à parte (AA-18 sobrepõe D54
-  // neste módulo: o ADMIN também vê, por decisão do Bruno de 12/11).
+  // A visão individual (nome, CPF, verbas por matrícula) e a sua exportação: permissão sensível à parte. No seed, só o DP (D54);
+  // o ADMIN com a visão individual é PROPOSTA pendente do Tadeu (AA-18).
   'personnel-cost-individual': Object.freeze({
     label: 'Custo de pessoal — visão individual',
     feature: 'AA-18',

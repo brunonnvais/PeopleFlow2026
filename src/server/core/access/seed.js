@@ -158,7 +158,8 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DP', 'personnel-cost', ['view', 'create', 'edit', 'approve'], 'AA-18 (Bruno, 12/11)'),
   ...grants('ADMIN', 'personnel-cost', ['view', 'create'], 'AA-18 (Bruno, 12/11)'),
   ...grants('DP', 'personnel-cost-individual', ['view', 'export'], 'AA-18 (Bruno, 12/11)'),
-  ...grants('ADMIN', 'personnel-cost-individual', ['view', 'export'], 'AA-18 (Bruno, 12/11): sobrepõe D54 neste módulo'),
+  // AA-18 (ADMIN com a visão individual, sobrepondo a D54) é PROPOSTA pendente do Tadeu: até lá o ADMIN fica só com a
+  // conferência agregada (Bruno, 12/11). Se aprovada, entra aqui: grants('ADMIN', 'personnel-cost-individual', ['view', 'export']).
   ...grants('RH', 'pending-items', ['view', 'export'], 'P-118; T-08 (assunção: o RH troca o centro de custo, T-11)'),
 ]);
 

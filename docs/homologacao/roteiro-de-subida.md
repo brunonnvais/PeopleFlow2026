@@ -71,6 +71,14 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
      recriado com a mesma chave e os mesmos valores mascarados. Quem copia lê o arquivo na própria máquina
      (`docker compose run --rm gerar-chave cat /segredos/scramble_key`) e o leva direto para o cofre, sem chat, e-mail, print ou arquivo.
      No 8443 a chave já existia em 11/11. Plano `docs/planos/1.1-mascara-salario.md`.
+   - **Chave do custo de pessoal (`PF_COST_KEY`, 1.2-esocial-custo):** cifra em repouso os valores individuais do custo de
+     pessoal quando a máscara (AA-17) está desligada. Não vai no `.env`: o serviço `segredos` a gera sozinho na primeira
+     subida da versão 1.2 (`docker compose up -d`), no volume interno `segredos` do projeto (`pf-homologacao_segredos`),
+     **arquivo `/segredos/cost_key`**, e o app a recebe na subida. Sem ela, o sistema sobe, mas a importação do custo é
+     recusada. **Cópia no cofre do TI (Bruno copia):** sem a chave, os valores cifrados não voltam (como a `backup_key`).
+     Para copiar, mostrar o arquivo na própria máquina (`docker compose run --rm gerar-chave cat /segredos/cost_key`) e
+     levar direto para o cofre, sem chat, e-mail, print ou arquivo. Nunca apagar nem trocar a chave com custo importado.
+     Plano `docs/planos/1.2-esocial-custo.md`.
    - Gerar cada valor com o comando do próprio modelo. Não existe `PF_DEV_USERS_PASSWORD` na homologação.
    - **E-mail do TI (1.1-A7, T7, em 29/10):** `PF_SMTP_HOST`, `PF_SMTP_PORT`, `PF_SMTP_SECURITY` (`tls` ou `starttls`;
      `none` é recusado), `PF_SMTP_USER`/`PF_SMTP_PASSWORD` (se o TI exigir; os dois juntos) e `PF_SMTP_FROM`. É **só

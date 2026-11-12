@@ -44,6 +44,18 @@ function importForm(context, refresh) {
   const phase = el('p', { class: 'pf-muted', 'aria-live': 'polite' }, ['']);
   const choice = el('div', { class: 'pf-cost-choice' }, []);
   const button = el('button', { type: 'submit', class: 'pf-button' }, ['Importar']);
+  // Substituir (padrão) ou Complementar a competência já importada (o servidor confere os pacotes pelo SHA-256)
+  const modes = el('fieldset', { class: 'pf-cost-modes' }, [
+    el('legend', {}, ['Se a competência já foi importada']),
+    el('label', { class: 'pf-radio' }, [
+      el('input', { type: 'radio', name: 'pf-custo-modo', value: 'substituir', checked: '' }),
+      ' Substituir (a nova importação toma o lugar da anterior)',
+    ]),
+    el('label', { class: 'pf-radio' }, [
+      el('input', { type: 'radio', name: 'pf-custo-modo', value: 'complementar' }),
+      ' Complementar (soma pacotes novos ao que já foi importado; selecione também os .zip já importados — o XML não é guardado)',
+    ]),
+  ]);
 
   async function follow(job) {
     for (;;) {
@@ -119,6 +131,7 @@ function importForm(context, refresh) {
     ]),
     el('label', { for: 'pf-custo-arquivos' }, ['Arquivos']),
     input,
+    modes,
     button,
     el('label', {}, ['Envio']),
     upload,
@@ -139,8 +152,10 @@ function importForm(context, refresh) {
     button.disabled = true;
     status.clear();
     try {
+      const mode = form.querySelector('input[name="pf-custo-modo"]:checked')?.value ?? 'substituir';
       const sent = await uploadZips('/api/custo-pessoal/importacoes', files, {
         onProgress: (ratio) => (upload.value = Math.round(ratio * 100)),
+        headers: { 'x-modo': mode },
       });
       if (sent.status !== 202) {
         status.error(
@@ -327,8 +342,13 @@ export function costConferencePage(id) {
         el('li', {}, [
           `S-1200: ${summary.s1200.vigentes} vigentes · ${summary.s1200.excluded} excluídos (S-3000) · ${summary.s1200.rectified} retificados · ${summary.s1200.otherPeriod} de outra competência`,
         ]),
-        el('li', {}, [`Trabalhadores: ${summary.trabalhadores} · fora do cadastro: ${summary.foraDoCadastro}`]),
-        ...(summary.semEsquemaXsd ? [el('li', {}, [`Sem XSD oficial disponível (S-1.2): ${summary.semEsquemaXsd}`])] : []),
+        el('li', {}, [
+          `Trabalhadores: ${summary.trabalhadores} · fora do cadastro (CPF + empresa): ${summary.foraDoCadastro}, dos quais ${summary.foraDesligadosNoPacote} com desligamento (S-2299) no pacote${summary.vinculosAmbiguos ? ` · vínculos ambíguos: ${summary.vinculosAmbiguos}` : ''}`,
+        ]),
+        ...(summary.modo === 'complement'
+          ? [el('li', {}, ['Importação complementar: união dos pacotes já importados com os novos.'])]
+          : []),
+        ...(summary.leiauteS12 ? [el('li', { class: 'pf-cost-alert' }, [summary.leiauteS12])] : []),
       ]),
       el('h2', {}, ['Conferência por empresa']),
       ...companies,
@@ -384,6 +404,7 @@ export function costTablePage(context) {
       ['competencia', 'Competência', (row) => competence(row.competencia)],
       ['empresa', 'Empresa', (row) => row.empresa],
       ['matricula', 'Matrícula', (row) => row.matricula],
+      ['matriculaEsocial', 'Matrícula no eSocial', (row) => row.matriculaEsocial],
       ['nome', 'Nome', (row) => row.nome ?? (row.foraDoCadastro ? 'Fora do cadastro' : '—')],
       ['cpf', 'CPF', (row) => row.cpf],
       ['departamento', 'Departamento', (row) => row.departamento],

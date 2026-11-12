@@ -70,6 +70,7 @@ export function s1200({
   category = '101',
   receiptRubrics = null,
   processedAt,
+  establishment = `${root}000190`, // CNPJ do estabelecimento (matriz 0001, filial 0002…)
 }) {
   const itens = items
     .map(
@@ -77,7 +78,7 @@ export function s1200({
         `<itensRemun><codRubr>${rubric.code}</codRubr><ideTabRubr>${rubric.table}</ideTabRubr><vrRubr>${money(cents)}</vrRubr></itensRemun>`,
     )
     .join('');
-  const body = `<evtRemun Id="${idOf(root)}"><ideEvento><indRetif>${retifies ? 2 : 1}</indRetif>${retifies ? `<nrRecibo>${retifies}</nrRecibo>` : ''}<indApuracao>1</indApuracao><perApur>${period}</perApur><tpAmb>2</tpAmb><procEmi>1</procEmi><verProc>PF-TESTE</verProc></ideEvento>${employerXml(root)}<ideTrabalhador><cpfTrab>${cpf}</cpfTrab></ideTrabalhador><dmDev><ideDmDev>FOLHA1</ideDmDev><codCateg>${category}</codCateg><infoPerApur><ideEstabLot><tpInsc>1</tpInsc><nrInsc>${root}000190</nrInsc><codLotacao>LOT01</codLotacao><remunPerApur><matricula>${registration}</matricula>${itens}</remunPerApur></ideEstabLot></infoPerApur></dmDev></evtRemun>`;
+  const body = `<evtRemun Id="${idOf(root)}"><ideEvento><indRetif>${retifies ? 2 : 1}</indRetif>${retifies ? `<nrRecibo>${retifies}</nrRecibo>` : ''}<indApuracao>1</indApuracao><perApur>${period}</perApur><tpAmb>2</tpAmb><procEmi>1</procEmi><verProc>PF-TESTE</verProc></ideEvento>${employerXml(root)}<ideTrabalhador><cpfTrab>${cpf}</cpfTrab></ideTrabalhador><dmDev><ideDmDev>FOLHA1</ideDmDev><codCateg>${category}</codCateg><infoPerApur><ideEstabLot><tpInsc>1</tpInsc><nrInsc>${establishment}</nrInsc><codLotacao>LOT01</codLotacao><remunPerApur><matricula>${registration}</matricula>${itens}</remunPerApur></ideEstabLot></infoPerApur></dmDev></evtRemun>`;
   const rubrics = receiptRubrics ?? [...new Map(items.map(({ rubric }) => [rubric.code, rubric])).values()];
   return download(eventXml('evtRemun', layout, body), { receipt, rubrics, root, processedAt });
 }
@@ -159,6 +160,7 @@ export function worker(
     registration = `M${String(n).padStart(4, '0')}`,
     items = null,
     receipt = receiptOf(n),
+    establishment = `${root}000190`,
   } = {},
 ) {
   const cpf = fakeCpf(n);
@@ -185,7 +187,7 @@ export function worker(
     fgts: Math.round(fgtsBase * 0.08),
     items: list,
     files: [
-      { name: `S-1200-${n}.xml`, text: s1200({ cpf, registration, items: list, period, root, receipt, layout }) },
+      { name: `S-1200-${n}.xml`, text: s1200({ cpf, registration, items: list, period, root, receipt, layout, establishment }) },
       {
         name: `S-5001-${n}.xml`,
         text: s5001({ cpf, registration, baseReceipt: receipt, baseCents: base, discountCents: discount, period, root, layout }),
