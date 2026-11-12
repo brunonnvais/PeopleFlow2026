@@ -162,6 +162,8 @@ export function composeApp({ prisma, logger, config }) {
     audit,
     transaction: context.transaction,
     approvals, // b8: pedido pendente de cada linha do registro
+    // 1.1-ajustes-visualizacao: o item "Remuneração" diz como o salário entra neste ambiente (AA-2, AA-17)
+    dataPolicy: { environment: config.environment, scrambleRealData: config.scrambleRealData, maskSalary: config.maskSalary },
   });
   approvals.registerExecutor('lgpd', lgpdExecutor(lgpdService));
   const restrictedAccess = createRestrictedAccessLog({ audit });

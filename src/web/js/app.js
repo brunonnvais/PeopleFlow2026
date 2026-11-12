@@ -49,7 +49,10 @@ const pages = {
     el('h1', {}, ['PeopleFlow']),
     createStatusRegion({ notice: context.takeFlash() }).node,
     el('p', {}, ['Sistema de Gestão de Pessoas do Grupo Serbom.']),
-    el('p', { class: 'pf-muted' }, ['Fundação técnica do PeopleFlow v2.1. Nenhum módulo funcional está disponível ainda.']),
+    el('p', { class: 'pf-muted' }, [
+      // 1.1-ajustes-visualizacao (teste de 11/11): o que a fundação 1.1 já oferece; o menu mostra o que o perfil permite.
+      'Fundação 1.1 disponível: cadastro de colaboradores, estrutura organizacional, aprovações e cadastros do RH. Use o menu para abrir o que o seu perfil permite.',
+    ]),
   ],
   about: () => [
     el('h1', {}, ['Situação do projeto']),

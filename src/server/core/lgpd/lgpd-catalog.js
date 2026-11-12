@@ -42,7 +42,8 @@ export const LGPD_TREATMENTS = Object.freeze([
   Object.freeze({
     key: 'salary',
     label: 'Remuneração',
-    data: 'Salário (S-1200 do eSocial na checagem; salário do colaborador vindo da carga da folha — na homologação, real (decisão AA-2, PF_EMBARALHAR_DADO_REAL=nao); nos demais ambientes de teste, embaralhado (P-112); cargos, salários e faixas a partir da 1.1).',
+    // 1.1-ajustes-visualizacao: o texto depende da configuração do ambiente (salaryDataText); este é o neutro.
+    data: 'Salário (S-1200 do eSocial na checagem; salário do colaborador vindo da carga da folha; cargos, salários e faixas a partir da 1.1).',
     purpose: 'Conferência do cadastro com o eSocial (41) e política salarial (02, 48), com acesso só por "Salário × ver".',
     origin: 'v2.4: 41, 02, 48; S1; P4',
   }),
@@ -56,6 +57,24 @@ export const LGPD_TREATMENTS = Object.freeze([
     onlyForOrigins: Object.freeze(['alterdata-ai-conversion']),
   }),
 ]);
+
+/**
+ * 1.1-ajustes-visualizacao (teste de visualização de 11/11): o item "Remuneração" diz como o salário entra NESTE ambiente,
+ * lido da configuração em execução (PF_ENV, PF_EMBARALHAR_DADO_REAL, PF_MASCARAR_SALARIO), e não um texto fixo.
+ * @param {{ environment?: string, scrambleRealData?: boolean, maskSalary?: boolean }} [config]
+ */
+export function salaryDataText({ environment = null, scrambleRealData = true, maskSalary = false } = {}) {
+  const base =
+    'Salário (S-1200 do eSocial na checagem; salário do colaborador vindo da carga da folha; cargos, salários e faixas a partir da 1.1).';
+  if (environment === 'production' || environment === null) return base;
+  if (maskSalary) {
+    return `${base} Neste ambiente (homologação, PF_MASCARAR_SALARIO=sim, decisão AA-17): o salário exibido é sintético — calculado na leitura da carga a partir do CPF e da chave do servidor (HMAC), entre R$ 1.500,00 e R$ 15.000,00 —, irreversível e sem relação com o valor do arquivo; o salário real nunca é gravado. CPF e nome seguem reais (decisão AA-2, PF_EMBARALHAR_DADO_REAL=nao).`;
+  }
+  if (scrambleRealData === false) {
+    return `${base} Neste ambiente (homologação, decisão AA-2, PF_EMBARALHAR_DADO_REAL=nao): o salário entra real, como está no arquivo, e CPF e nome também; a máscara do salário (PF_MASCARAR_SALARIO, decisão AA-17) está desligada.`;
+  }
+  return `${base} Neste ambiente de teste, CPF e salário são embaralhados de forma irreversível na leitura (P-112).`;
+}
 
 /**
  * Configuração do registro. Encarregado, ferramenta de IA e responsável pelo uso vêm da v2.4 ([DEF]). Retenção: as linhas

@@ -5,7 +5,14 @@
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, ValidationError } from '../shared/errors.js';
 import { normalizeText } from '../shared/values.js';
-import { LEGAL_BASES, LGPD_SETTINGS_DEFAULTS, LGPD_TREATMENTS, MAX_RETENTION_TEXT, RETENTION_LIMITS } from './lgpd-catalog.js';
+import {
+  LEGAL_BASES,
+  LGPD_SETTINGS_DEFAULTS,
+  LGPD_TREATMENTS,
+  MAX_RETENTION_TEXT,
+  RETENTION_LIMITS,
+  salaryDataText,
+} from './lgpd-catalog.js';
 
 const MODULE = 'lgpd';
 const SETTINGS_KEY = 'lgpd.settings';
@@ -17,8 +24,20 @@ const BASE_CODES = new Set(LEGAL_BASES.map((base) => base.code));
  *           authorizer: object, gate: object, audit: object, transaction?: Function, clock?: () => Date,
  *           approvals?: { pendingFor(lockKey: string): Promise<object|null> } }} deps
  *   approvals: para mostrar o pedido pendente de cada linha (QA do b7); sem ele, nenhuma pendência é mostrada.
+ *   dataPolicy: configuração do ambiente em execução ({ environment, scrambleRealData, maskSalary }) para o texto do item
+ *   "Remuneração" (1.1-ajustes-visualizacao); sem ela, o texto neutro.
  */
-export function createLgpdService({ store, authorizer, gate, audit, transaction, clock = () => new Date(), approvals = null }) {
+export function createLgpdService({
+  store,
+  authorizer,
+  gate,
+  audit,
+  transaction,
+  clock = () => new Date(),
+  approvals = null,
+  dataPolicy = {},
+}) {
+  const salaryData = salaryDataText(dataPolicy);
   /** Pedido pendente de uma linha do registro (quem pediu e quando), ou null. */
   async function pendingOf(lockKey) {
     const request = approvals ? await approvals.pendingFor(lockKey) : null;
@@ -30,6 +49,7 @@ export function createLgpdService({ store, authorizer, gate, audit, transaction,
     const value = stored?.value ?? {};
     return {
       ...definition,
+      ...(definition.key === 'salary' ? { data: salaryData } : {}),
       legalBases: value.legalBases ?? [],
       retention: value.retention ?? null,
       confirmedBy: value.confirmedBy ?? null,
