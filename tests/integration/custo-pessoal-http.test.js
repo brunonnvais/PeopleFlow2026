@@ -33,10 +33,11 @@ before(async () => {
     password,
     newId: randomUUID,
   });
-  // um segundo aprovador do custo (só neste banco de teste): o Gestor de área aprova o de/para pedido pelo DP (D51). A DIRETORIA
-  // NÃO aprova (AA-18: ela só consulta).
-  const second = await database.prisma.profile.findFirst({ where: { code: 'GESTOR_AREA' } });
-  await database.prisma.grant.create({ data: { profileId: second.id, module: 'personnel-cost', action: 'approve' } });
+  // um SEGUNDO membro do DP (só neste banco de teste), como no 8443 (o DP tem mais de uma pessoa): o de/para pedido por uma
+  // pessoa do DP é aprovado por outra do DP ("Custo × aprovar"; D51). Nenhum outro grupo ganha permissão do custo aqui.
+  const dpGroup = await database.prisma.profile.findFirst({ where: { code: 'DP' } });
+  const secondDp = await database.prisma.user.findFirst({ where: { login: 'rh3.ficticio' } });
+  await database.prisma.userProfile.create({ data: { userId: secondDp.id, profileId: dpGroup.id } });
   // empresa fictícia do grupo, pelo CNPJ do estabelecimento (o mesmo dos XML sintéticos)
   await database.prisma.parameterValue.create({
     data: {
@@ -309,7 +310,9 @@ test('CP-TC-031 MySQL: rubrica sem classificação bloqueia a aprovação; o de/
       403,
       'a DIRETORIA só consulta (AA-18)',
     );
-    assert.equal((await app.decide('gestor-area.ficticio', aprovacao)).status, 200);
+    // rubrica de custo é assunto do DP: sem "Custo × aprovar", o Gestor de área (e qualquer outro grupo) recebe 403
+    assert.equal((await app.decideWithVersionFrom('gestor-area.ficticio', aprovacao, 'dp.ficticio')).status, 403);
+    assert.equal((await app.decide('rh3.ficticio', aprovacao)).status, 200, 'outra pessoa do DP aprova');
     assert.equal((await app.decide('dp.ficticio', conference.pedido)).status, 200);
   });
 });
