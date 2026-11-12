@@ -1,0 +1,271 @@
+// 1.2-esocial-custo (AA-18) — Núcleo do custo de pessoal pelo eSocial, sem banco: leitura do pacote (XSD oficial S-1.3; S-1.2
+// só estrutural), versão vigente (retificação e S-3000), classificação das verbas, fora do cadastro, duas empresas, competência
+// mista, conferência com os retornos, máscara (AA-17) e cifra. Só XML SINTÉTICOS (tests/helpers/esocial-cost-samples.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readCostPackage } from '../../src/server/adapters/esocial-xml/esocial-cost-package.js';
+import { assembleCompetence, competenceOf, ROW_AMOUNTS } from '../../src/server/core/personnel-cost/cost-package.js';
+import { classify, registrationKey } from '../../src/server/core/personnel-cost/cost-rules.js';
+import { createSealer, maskAmounts } from '../../src/server/core/personnel-cost/cost-values.js';
+import { createScrambler } from '../../src/server/core/lgpd/scrambler.js';
+import {
+  RUBRICS,
+  fakeCpf,
+  receiptOf,
+  s1010,
+  s1200,
+  s2200Stub,
+  s3000,
+  s5001,
+  s5011,
+  worker,
+  zipOf,
+} from '../helpers/esocial-cost-samples.js';
+
+const MB = 1024 * 1024;
+const read = (files, options = {}) =>
+  readCostPackage([{ name: 'pacote.zip', bytes: zipOf(files) }], { maxUploadBytes: 250 * MB, ...options });
+const assemble = (result, options = {}) =>
+  assembleCompetence(result.events, {
+    competence: competenceOf(result.events.filter((event) => event.type === 'S-1200')).predominant,
+    ...options,
+  });
+
+test('CC-TC-001 pacote do portal: usa só S-1200, S-1010, S-5001, S-5003, S-5011 e S-3000; conta e ignora os demais; XSD oficial S-1.3 aprova os sintéticos', async () => {
+  const a = worker(1);
+  const result = await read([
+    ...a.files,
+    { name: 'S-1010.xml', text: s1010({ rubric: RUBRICS.salario }) },
+    { name: 'S-5011.xml', text: s5011({ baseCents: a.base, discountCents: a.discount }) },
+    { name: 'S-2200.xml', text: s2200Stub() },
+    { name: 'leia-me.txt', text: 'não é XML' },
+  ]);
+  assert.deepEqual(result.counts, { 'S-1200': 1, 'S-5001': 1, 'S-5003': 1, 'S-1010': 1, 'S-5011': 1 });
+  assert.deepEqual(result.ignored, { 'S-2200': 1, 'não XML': 1 });
+  assert.deepEqual([result.rejected, result.withoutSchema, result.files], [[], 0, 7]);
+  assert.match(result.packages[0].sha256, /^[0-9a-f]{64}$/);
+});
+
+test('CC-TC-002 XML inválido vai para os rejeitados com o motivo (estrutura ou XSD), sem derrubar o resto; o motivo nunca traz valor do XML', async () => {
+  const a = worker(2);
+  const invalidXsd = s1200({
+    cpf: fakeCpf(3),
+    registration: 'M0003',
+    items: [{ rubric: RUBRICS.salario, cents: 1000 }],
+    receipt: receiptOf(3),
+  }).replace('<codLotacao>LOT01</codLotacao>', '<codLotacao>LOT01</codLotacao><campoInventado>SEGREDO-123</campoInventado>');
+  const result = await read([
+    ...a.files,
+    { name: 'quebrado.xml', text: '<eSocial><evtRemun>' },
+    { name: 'fora-do-xsd.xml', text: invalidXsd },
+  ]);
+  assert.equal(result.events.filter((event) => event.type === 'S-1200').length, 1);
+  assert.deepEqual(result.rejected.map((item) => item.file).sort(), ['fora-do-xsd.xml', 'quebrado.xml']);
+  const reason = result.rejected.find((item) => item.file === 'fora-do-xsd.xml').reason;
+  assert.match(reason, /^Fora do XSD oficial do eSocial: /);
+  assert.ok(!reason.includes('SEGREDO-123'));
+});
+
+test('CC-TC-003 S-1.2: lido pela estrutura (sem XSD publicado), contado como "sem esquema"; S-1.3 valida pelo XSD', async () => {
+  const old = worker(4, { layout: 'S-1.2' });
+  const result = await read(old.files);
+  assert.equal(result.withoutSchema, 3);
+  assert.equal(result.rejected.length, 0);
+  assert.equal(assemble(result).rows.length, 1);
+});
+
+test('CC-TC-004 classificação pela natureza e pelo tipo; desconto de natureza 1000 continua desconto; sem tipo = sem classificação; o de/para vale sobre a automática', () => {
+  assert.equal(classify({ nature: '1000', type: '1' }), 'base');
+  assert.equal(classify({ nature: '1003', type: '1' }), 'overtime');
+  assert.equal(classify({ nature: '1205', type: '1' }), 'night');
+  assert.equal(classify({ nature: '1202', type: '1' }), 'unhealthy');
+  assert.equal(classify({ nature: '1203', type: '1' }), 'hazard');
+  assert.equal(classify({ nature: '1002', type: '1' }), 'dsr');
+  assert.equal(classify({ nature: '1099', type: '1' }), 'otherEarnings');
+  assert.equal(classify({ nature: '1000', type: '2' }), 'deductions');
+  assert.equal(classify({ nature: '9901', type: '3' }), 'informative');
+  assert.equal(classify({ nature: '9901', type: '4' }), 'informative');
+  assert.equal(classify({ nature: '1000', type: null }), null);
+  assert.equal(classify(null), null);
+  assert.equal(classify({ nature: '1099', type: '1' }, 'overtime'), 'overtime');
+  assert.equal(registrationKey(' 000123 '), '123');
+  assert.equal(registrationKey('ab-1'), 'AB-1');
+});
+
+test('CC-TC-005 rubrica sem natureza/tipo no recibo e sem S-1010: sem classificação, o valor não entra em nenhuma coluna (vai para a lista)', async () => {
+  const cpf = fakeCpf(5);
+  const odd = { ...RUBRICS.premio, code: '7777', nature: '', type: '' };
+  const result = await read([
+    {
+      name: 'a.xml',
+      text: s1200({
+        cpf,
+        registration: 'M5',
+        items: [
+          { rubric: RUBRICS.salario, cents: 200000 },
+          { rubric: odd, cents: 12345 },
+        ],
+        receipt: receiptOf(5),
+      }),
+    },
+  ]);
+  const assembled = assemble(result);
+  assert.deepEqual(
+    assembled.unclassified.map((item) => item.code),
+    ['7777'],
+  );
+  assert.equal(assembled.rows[0].amounts.earnings, 200000);
+  assert.equal(assembled.rows[0].amounts.unclassified, 12345);
+  // com o de/para, entra
+  const fixed = assemble(result, { overrides: new Map([[assembled.unclassified[0].key, 'otherEarnings']]) });
+  assert.deepEqual([fixed.unclassified.length, fixed.rows[0].amounts.earnings], [0, 212345]);
+});
+
+test('CC-TC-006 retificação: vale só a versão retificadora; o retorno (S-5001/S-5003) do recibo retificado não conta', async () => {
+  const cpf = fakeCpf(6);
+  const original = receiptOf(60);
+  const fixedReceipt = receiptOf(61);
+  const result = await read([
+    { name: 'orig.xml', text: s1200({ cpf, registration: 'M6', items: [{ rubric: RUBRICS.salario, cents: 100000 }], receipt: original }) },
+    {
+      name: 'ret.xml',
+      text: s1200({
+        cpf,
+        registration: 'M6',
+        items: [{ rubric: RUBRICS.salario, cents: 150000 }],
+        receipt: fixedReceipt,
+        retifies: original,
+      }),
+    },
+    { name: '5001a.xml', text: s5001({ cpf, registration: 'M6', baseReceipt: original, baseCents: 100000, discountCents: 9000 }) },
+    { name: '5001b.xml', text: s5001({ cpf, registration: 'M6', baseReceipt: fixedReceipt, baseCents: 150000, discountCents: 13500 }) },
+  ]);
+  const assembled = assemble(result);
+  assert.deepEqual([assembled.stats.vigentes, assembled.stats.rectified], [1, 1]);
+  assert.deepEqual(
+    [assembled.rows[0].amounts.base, assembled.rows[0].amounts.inssBase, assembled.rows[0].amounts.inss],
+    [150000, 150000, 13500],
+  );
+});
+
+test('CC-TC-007 exclusão por S-3000: o S-1200 excluído sai; retorno de S-1200 que não veio no pacote = pacote possivelmente incompleto', async () => {
+  const kept = worker(7);
+  const gone = worker(8);
+  const missing = worker(9);
+  const result = await read([
+    ...kept.files,
+    ...gone.files,
+    { name: 'excl.xml', text: s3000({ cpf: gone.cpf, excludedReceipt: gone.receipt }) },
+    missing.files[1], // só o S-5001 de um S-1200 que não veio
+  ]);
+  const assembled = assemble(result);
+  assert.deepEqual([assembled.stats.vigentes, assembled.stats.excluded, assembled.rows.length], [1, 1, 1]);
+  assert.equal(assembled.rows[0].cpf, kept.cpf);
+  assert.deepEqual(assembled.stats.orphanReturns, { s5001: 1, s5003: 0 });
+});
+
+test('CC-TC-008 fora do cadastro (CPF + matrícula, sem zeros à esquerda): entra mesmo assim, marcado e contado; com cadastro, traz departamento, centro de custo e cargo', async () => {
+  const known = worker(10, { registration: '000123' });
+  const outside = worker(11);
+  const result = await read([...known.files, ...outside.files]);
+  const registry = (cpf, registration) =>
+    cpf === known.cpf && registrationKey(registration) === '123'
+      ? { id: 'c1', name: 'Pessoa Fictícia', department: 'Depto', costCenter: 'CC1', jobFunction: 'Conferente', companyCode: 'FIC' }
+      : null;
+  const assembled = assemble(result, { registry });
+  assert.equal(assembled.outsideRegistry, 1);
+  const row = assembled.rows.find((item) => item.cpf === known.cpf);
+  assert.deepEqual(
+    [row.inRegistry, row.registry.department, row.registry.costCenter, row.registry.jobFunction],
+    [true, 'Depto', 'CC1', 'Conferente'],
+  );
+  assert.equal(assembled.rows.find((item) => item.cpf === outside.cpf).inRegistry, false);
+});
+
+test('CC-TC-009 duas empresas: totais por empresa; conferência das rubricas × S-5001/S-5011/S-5003 sem diferença nos sintéticos coerentes', async () => {
+  const a = worker(12, { root: '11111111' });
+  const b = worker(13, { root: '22222222' });
+  const c = worker(14, { root: '22222222' });
+  const result = await read([
+    ...a.files,
+    ...b.files,
+    ...c.files,
+    { name: '5011a.xml', text: s5011({ root: '11111111', baseCents: a.base, discountCents: a.discount }) },
+    { name: '5011b.xml', text: s5011({ root: '22222222', baseCents: b.base + c.base, discountCents: b.discount + c.discount }) },
+  ]);
+  const assembled = assemble(result);
+  assert.deepEqual(
+    assembled.companies.map((company) => [company.employer, company.workers]),
+    [
+      ['11111111', 1],
+      ['22222222', 2],
+    ],
+  );
+  for (const company of assembled.companies) {
+    assert.equal(company.inssBase.rubrics, company.inssBase.s5001, company.employer);
+    assert.equal(company.inssBase.s5001, company.inssBase.s5011, company.employer);
+    assert.equal(company.inss.rubrics, company.inss.s5001, company.employer);
+    assert.equal(company.inss.s5001, company.inss.s5011, company.employer);
+    assert.equal(company.fgtsBase.rubrics, company.fgtsBase.s5003, company.employer);
+    assert.equal(company.fgts.calculated, company.fgts.s5003, company.employer);
+  }
+
+  const row = assembled.rows.find((item) => item.cpf === a.cpf).amounts;
+  assert.equal(row.earnings, row.base + row.overtime + row.dsr);
+  assert.equal(row.totalEsocial, row.earnings + row.fgts);
+  assert.deepEqual([row.inssBase, row.inss, row.fgtsBase, row.fgts], [a.base, a.discount, a.fgtsBase, a.fgts]);
+});
+
+test('CC-TC-010 competência mista: a predominante é sugerida e a mistura é avisada; montar outra competência usa só os S-1200 dela', async () => {
+  const result = await read([...worker(15).files, ...worker(16).files, ...worker(17, { period: '2026-07' }).files]);
+  const { predominant, periods, mixed } = competenceOf(result.events.filter((event) => event.type === 'S-1200'));
+  assert.deepEqual([predominant, mixed], ['2026-08', true]);
+  assert.deepEqual(periods, [
+    { period: '2026-08', count: 2 },
+    { period: '2026-07', count: 1 },
+  ]);
+  assert.equal(assembleCompetence(result.events, { competence: '2026-07' }).rows.length, 1);
+});
+
+test('CC-TC-011 máscara (AA-17): nenhum valor individual diferente de zero igual ao do XML; proventos = valor HMAC do CPF; mesmo CPF, mesmo valor', async () => {
+  const scrambler = createScrambler('chave-de-teste-ficticia-com-32-caracteres-ou-mais');
+  const result = await read([...worker(18).files, ...worker(19).files, ...worker(20).files]);
+  const realValues = new Set();
+  for (const event of result.events) {
+    if (event.type === 'S-1200') for (const item of event.items) realValues.add(item.cents);
+    if (event.type === 'S-5001') for (const base of event.bases) realValues.add(base.cents);
+    if (event.type === 'S-5003')
+      for (const w of event.workers) for (const base of w.bases) realValues.add(base.baseCents).add(base.depositCents);
+  }
+
+  for (const row of assemble(result).rows) {
+    for (const name of ROW_AMOUNTS) if (row.amounts[name] !== 0) realValues.add(row.amounts[name]);
+    const masked = maskAmounts(row.amounts, row.cpf, scrambler);
+    assert.equal(masked.earnings, Math.round(scrambler.salary(row.cpf) * 100) + (masked.earnings === row.amounts.earnings ? 1 : 0));
+    for (const name of ROW_AMOUNTS) {
+      if (masked[name] !== 0) assert.ok(!realValues.has(masked[name]), `${name} mascarado igual a um valor real`);
+    }
+
+    assert.deepEqual(maskAmounts(row.amounts, row.cpf, scrambler), masked);
+  }
+});
+
+test('CC-TC-012 cifra em repouso (sem a máscara): abre com a mesma chave; outra chave ou texto alterado não abrem', () => {
+  const sealer = createSealer('chave-do-custo-ficticia-para-teste-1234567890');
+  const value = { base: 300000, fgts: 24000 };
+  const sealed = sealer.seal(value);
+  assert.match(sealed, /^v1:/);
+  assert.ok(!sealed.includes('300000'));
+  assert.deepEqual(sealer.open(sealed), value);
+  assert.throws(() => createSealer('outra-chave-ficticia-para-teste-0987654321').open(sealed));
+  const parts = sealed.split(':');
+  parts[3] = `${parts[3][0] === 'A' ? 'B' : 'A'}${parts[3].slice(1)}`; // um byte dos dados alterado
+  assert.throws(() => sealer.open(parts.join(':')));
+  assert.throws(() => createSealer('curta'), TypeError);
+});
+
+test('CC-TC-013 limites: envio acima do limite configurado é recusado com o valor encontrado; .zip dentro de .zip recusado', async () => {
+  const files = worker(21).files;
+  await assert.rejects(read(files, { maxUploadBytes: 100 }), { code: 'package-limit' });
+  await assert.rejects(read([{ name: 'dentro.zip', text: zipOf(files) }]), { code: 'zip-nested' });
+});

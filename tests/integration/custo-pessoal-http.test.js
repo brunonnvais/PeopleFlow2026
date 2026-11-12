@@ -1,0 +1,368 @@
+// 1.2-esocial-custo (AA-18) — Custo de pessoal pelo eSocial sobre a composição REAL, Prisma e MySQL 8.4 (banco descartável
+// pf_test_*; nunca Development). Pacotes SINTÉTICOS (tests/helpers/esocial-cost-samples.js). Cobre: importação em tarefa,
+// conferência, fora do cadastro, valores cifrados (sem máscara) ou sintéticos (AA-17), aprovação por outra pessoa (D51),
+// rubrica sem classificação bloqueando, de/para pela fila, reimportação cancelando a aprovação, competência mista,
+// exportação .xlsx com rodapé e trilha LGPD, e as permissões.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { randomBytes, randomUUID } from 'node:crypto';
+import * as XLSX from 'xlsx';
+import { createTestDatabase } from '../helpers/test-database.js';
+import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
+import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
+import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/prisma-credential-store.js';
+import { composeApp } from '../../src/server/composition.js';
+import { createLogger } from '../../src/server/logger.js';
+import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+import { LGPD_TREATMENTS } from '../../src/server/core/lgpd/lgpd-catalog.js';
+import { RUBRICS, s1200, s5011, worker, zipOf, receiptOf, fakeCpf } from '../helpers/esocial-cost-samples.js';
+
+let database;
+const password = `Senha-${randomBytes(12).toString('base64url')}`;
+const SCRAMBLE_KEY = randomBytes(24).toString('base64url');
+const COST_KEY = randomBytes(24).toString('base64url');
+const logLines = [];
+
+before(async () => {
+  database = await createTestDatabase();
+  const context = createPrismaContext(database.prisma);
+  await seedFictitiousUsers({
+    access: createPrismaAccessStore(context),
+    credentials: createPrismaCredentialStore(context),
+    password,
+    newId: randomUUID,
+  });
+  // um segundo aprovador do custo (só neste banco de teste): a DIRETORIA aprova o de/para pedido pelo DP (D51)
+  const board = await database.prisma.profile.findFirst({ where: { code: 'DIRETORIA' } });
+  await database.prisma.grant.create({ data: { profileId: board.id, module: 'personnel-cost', action: 'approve' } });
+  // uma pessoa fictícia no cadastro (matrícula com zeros à esquerda no cadastro)
+  await database.prisma.collaborator.create({
+    data: {
+      id: randomUUID(),
+      functionalKey: `teste-${randomUUID()}`,
+      cpf: fakeCpf(501),
+      companyCode: 'FIC-01',
+      name: 'Pessoa Fictícia 501',
+      registration: '000501',
+      admissionDate: new Date('2024-03-01'),
+      jobFunction: 'Conferente',
+      costCenter: '01.01',
+      department: 'Expedição',
+      status: 'ativo',
+      version: 1,
+    },
+  });
+});
+
+after(async () => {
+  await database?.drop();
+});
+
+async function withApp(run, { maskSalary = false } = {}) {
+  const app = composeApp({
+    prisma: database.prisma,
+    logger: createLogger({ sink: (line) => logLines.push(line) }),
+    config: {
+      environment: 'homologacao',
+      trustProxy: 'loopback',
+      auth: { jwtSecret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10, publicOrigin: null },
+      scrambleKey: SCRAMBLE_KEY,
+      scrambleRealData: false, // AA-2: CPF e nome reais na homologação
+      maskSalary,
+      costKey: COST_KEY,
+      costMaxUploadBytes: 50 * 1024 * 1024,
+    },
+  });
+  const server = createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const cookies = new Map();
+  const cookieOf = async (login) => {
+    if (!cookies.has(login)) {
+      const response = await fetch(`${base}/api/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: base },
+        body: JSON.stringify({ login, password }),
+      });
+      assert.equal(response.status, 204, login);
+      cookies.set(login, response.headers.getSetCookie()[0].split(';')[0]);
+    }
+
+    return cookies.get(login);
+  };
+  const call = async (login, method, path, body) =>
+    fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', origin: base, cookie: await cookieOf(login) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const decide = async (login, id, decisao = 'aprovar') => {
+    const { versao } = await (await call(login, 'GET', `/api/aprovacoes/${id}`)).json();
+    return call(login, 'POST', `/api/aprovacoes/${id}/decisao`, {
+      decisao,
+      versao,
+      ...(decisao === 'reprovar' ? { motivo: 'teste' } : {}),
+    });
+  };
+  /** Envia o pacote e espera a tarefa sair de "lendo"/"gravando". */
+  const importZip = async (login, files, { name = 'pacote-agosto.zip' } = {}) => {
+    const body = zipOf(files);
+    const sent = await fetch(`${base}/api/custo-pessoal/importacoes`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/zip',
+        'x-tamanhos': String(body.length),
+        'x-nomes-arquivos': encodeURIComponent(JSON.stringify([name])),
+        origin: base,
+        cookie: await cookieOf(login),
+      },
+      body,
+    });
+    if (sent.status !== 202) return { status: sent.status, body: await sent.json() };
+    return { status: 202, body: await waitJob(login, (await sent.json()).id) };
+  };
+  const waitJob = async (login, id) => {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const job = await (await call(login, 'GET', `/api/custo-pessoal/tarefas/${id}`)).json();
+      if (!['lendo', 'gravando'].includes(job.situacao)) return job;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    throw new Error('a tarefa não terminou');
+  };
+  try {
+    await run({ call, decide, importZip, waitJob });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+let lgpdDone = false;
+async function completeLgpd(app) {
+  if (lgpdDone) return;
+  for (const { key } of LGPD_TREATMENTS) {
+    const sent = await app.call('admin.ficticio', 'PUT', `/api/lgpd/tratamentos/${key}`, { basesLegais: ['art7-II'], versao: 0 });
+    assert.equal(sent.status, 202, key);
+    assert.equal((await app.decide('diretoria.ficticio', (await sent.json()).aprovacao)).status, 200, key);
+  }
+
+  lgpdDone = true;
+}
+
+const query = (sql, ...params) => database.prisma.$queryRawUnsafe(sql, ...params);
+
+test('CP-TC-030 MySQL: importa (tarefa), confere, cifra os valores, casa o cadastro por CPF + matrícula, aprova por outra pessoa e exporta com rodapé e trilha LGPD', async () => {
+  await withApp(async (app) => {
+    // antes do registro LGPD completo, o pacote (dado real) é recusado antes de ler o corpo
+    assert.equal((await app.importZip('admin.ficticio', worker(500).files)).status, 422);
+    await completeLgpd(app);
+    const known = worker(501, { registration: '501', period: '2026-05' });
+    const other = worker(502, { period: '2026-05' });
+    const files = [
+      ...known.files,
+      ...other.files,
+      {
+        name: 'S-5011.xml',
+        text: s5011({ period: '2026-05', baseCents: known.base + other.base, discountCents: known.discount + other.discount }),
+      },
+    ];
+    const job = (await app.importZip('admin.ficticio', files)).body;
+    assert.equal(job.situacao, 'concluida', job.erro);
+
+    const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
+    assert.deepEqual(
+      [conference.competencia, conference.codigoSituacao, conference.resumo.trabalhadores, conference.resumo.foraDoCadastro],
+      ['2026-05', 'pending', 2, 1],
+    );
+    assert.ok(
+      conference.empresas[0].linhas.every((line) => line.destaque === false),
+      'sintéticos coerentes: sem diferença',
+    );
+    assert.equal(conference.listaForaDoCadastro.length, 1);
+    assert.match(conference.listaForaDoCadastro[0].cpf, /^\*\*\*\.\d{3}\.\*\*\*-\*\*$/);
+
+    // banco: nada de XML; valores individuais só cifrados; totais reais à parte
+    const [stored] = await query(
+      'SELECT CAST(`packages` AS CHAR) AS p, CAST(`summary` AS CHAR) AS s FROM `cost_imports` WHERE `id` = ?',
+      job.importacao,
+    );
+    assert.ok(!stored.p.includes('<') && !stored.s.includes('<eSocial'), 'XML não guardado');
+    assert.match(JSON.parse(stored.p)[0].sha256, /^[0-9a-f]{64}$/);
+    const rows = await query(
+      'SELECT `amounts`, `sealed`, `name`, `department`, `in_registry` AS inRegistry FROM `cost_rows` WHERE `import_id` = ?',
+      job.importacao,
+    );
+    assert.ok(rows.every((row) => row.amounts === null && row.sealed.startsWith('v1:')));
+    assert.ok(rows.every((row) => !row.sealed.includes(String(known.items[0].cents))));
+    const matched = rows.find((row) => Number(row.inRegistry) === 1);
+    assert.deepEqual([matched.name, matched.department], ['Pessoa Fictícia 501', 'Expedição']);
+
+    // tabela (visão individual): só DP/ADMIN; o RH e o gestor não
+    for (const login of ['rh.ficticio', 'gestor.ficticio']) {
+      assert.equal((await app.call(login, 'GET', '/api/custo-pessoal/linhas')).status, 403, login);
+      assert.equal((await app.call(login, 'GET', '/api/custo-pessoal/importacoes')).status, 403, login);
+    }
+
+    const table = await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2026-05&ate=2026-05')).json();
+    assert.equal(table.itens.length, 2);
+    const knownRow = table.itens.find((row) => row.matricula === '501');
+    assert.equal(knownRow.valores.base, known.items[0].cents / 100);
+    assert.equal(knownRow.valores.inss, known.discount / 100);
+    assert.match(knownRow.cpf, /^\*\*\*\./);
+    assert.deepEqual(table.aprovacao, ['Competência 05/2026 · NÃO APROVADO']);
+
+    // D51: quem importou não aprova; o DP aprova
+    const requestId = conference.pedido;
+    assert.equal((await app.decide('admin.ficticio', requestId)).status, 403);
+    assert.equal((await app.decide('dp.ficticio', requestId)).status, 200);
+    const approved = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
+    assert.deepEqual([approved.codigoSituacao, approved.aprovadoPor], ['approved', 'dp.ficticio']);
+
+    // exportação: só com "visão individual × exportar"; rodapé da aprovação; trilha LGPD com filtros e nº de linhas
+    assert.equal((await app.call('rh.ficticio', 'GET', '/api/custo-pessoal/linhas.xlsx')).status, 403);
+    const xlsx = await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas.xlsx?de=2026-05&ate=2026-05');
+    assert.equal(xlsx.status, 200);
+    const sheet = XLSX.read(Buffer.from(await xlsx.arrayBuffer()), { type: 'buffer' }).Sheets['Custo eSocial'];
+    const lines = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+    assert.equal(lines[0][0], 'Competência');
+    assert.equal(lines[3][0], 'Total');
+    assert.ok(lines.some((line) => /^Competência 05\/2026 · Aprovado por dp\.ficticio em \d{2}\/\d{2}\/\d{4}$/.test(String(line[0]))));
+    const [trail] = await query(
+      "SELECT CAST(`after` AS CHAR) AS a FROM `audit_entries` WHERE `entity_type` = 'restricted-access' AND CAST(`after` AS CHAR) LIKE '%exportação (.xlsx)%'",
+    );
+    assert.ok(trail && JSON.parse(trail.a).count === 2 && JSON.parse(trail.a).recordLabel.includes('2026-05'));
+    assert.ok(!logLines.join('\n').includes(known.cpf), 'CPF nunca no log');
+  });
+});
+
+test('CP-TC-031 MySQL: rubrica sem classificação bloqueia a aprovação; o de/para pedido pelo DP vale depois de aprovado por outra pessoa; aí a competência é aprovada', async () => {
+  await withApp(async (app) => {
+    await completeLgpd(app);
+    const odd = { ...RUBRICS.premio, code: '7777', nature: '', type: '' };
+    const cpf = fakeCpf(511);
+    const files = [
+      {
+        name: 'a.xml',
+        text: s1200({
+          cpf,
+          registration: 'M511',
+          period: '2026-04',
+          items: [
+            { rubric: RUBRICS.salario, cents: 200000 },
+            { rubric: odd, cents: 5000 },
+          ],
+          receipt: receiptOf(511),
+        }),
+      },
+    ];
+    const job = (await app.importZip('admin.ficticio', files)).body;
+    assert.equal(job.situacao, 'concluida', job.erro);
+    const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
+    assert.deepEqual(
+      conference.semClassificacao.map((item) => item.code),
+      ['7777'],
+    );
+    const blocked = await app.decide('dp.ficticio', conference.pedido);
+    assert.equal(blocked.status, 400);
+    assert.match((await blocked.json()).error, /sem classificação/);
+
+    const rubrics = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}/rubricas`)).json();
+    const target = rubrics.rubrics.find((item) => item.code === '7777');
+    const sent = await app.call('dp.ficticio', 'PUT', '/api/custo-pessoal/rubricas', {
+      chave: target.key,
+      classe: 'otherEarnings',
+      versao: 0,
+    });
+    assert.equal(sent.status, 202);
+    const { aprovacao } = await sent.json();
+    assert.equal((await app.decide('dp.ficticio', aprovacao)).status, 403); // D51
+    assert.equal((await app.decide('diretoria.ficticio', aprovacao)).status, 200);
+    assert.equal((await app.decide('dp.ficticio', conference.pedido)).status, 200);
+  });
+});
+
+test('CP-TC-032 MySQL: reimportar a mesma competência substitui a anterior e CANCELA a aprovação (pendente ou dada), com registro na trilha; competência mista pede confirmação', async () => {
+  await withApp(async (app) => {
+    await completeLgpd(app);
+    const first = (await app.importZip('admin.ficticio', worker(521, { period: '2026-03' }).files)).body;
+    const firstConference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${first.importacao}`)).json();
+    const second = (await app.importZip('admin.ficticio', worker(522, { period: '2026-03' }).files)).body;
+    assert.equal(second.situacao, 'concluida', second.erro);
+    const [request] = await query(
+      'SELECT `status`, CAST(`payload` AS CHAR) AS p FROM `approval_requests` WHERE `id` = ?',
+      firstConference.pedido,
+    );
+    assert.equal(request.status, 'rejected');
+    assert.match(request.p, /"type": ?"cancelled"/);
+    const [{ status }] = await query('SELECT `status` FROM `cost_imports` WHERE `id` = ?', first.importacao);
+    assert.equal(status, 'replaced');
+
+    // aprovada e reimportada: a aprovação deixa de valer
+    const secondConference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${second.importacao}`)).json();
+    assert.equal((await app.decide('dp.ficticio', secondConference.pedido)).status, 200);
+    const third = (await app.importZip('admin.ficticio', worker(523, { period: '2026-03' }).files)).body;
+    assert.equal(third.situacao, 'concluida');
+    const [trail] = await query(
+      "SELECT CAST(`before` AS CHAR) AS b, CAST(`after` AS CHAR) AS a FROM `audit_entries` WHERE `entity_type` = 'cost-import' AND `entity_id` = ? AND `operation` = 'update' ORDER BY `occurred_at` DESC LIMIT 1",
+      second.importacao,
+    );
+    assert.deepEqual(
+      [JSON.parse(trail.b).status, JSON.parse(trail.a).status, JSON.parse(trail.a).approvalCancelled],
+      ['approved', 'replaced', true],
+    );
+    const table = await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2026-03&ate=2026-03')).json();
+    assert.equal(table.itens.length, 1, 'só a importação vigente');
+
+    // competência mista: a tarefa espera a confirmação
+    const mixed = (
+      await app.importZip('admin.ficticio', [
+        ...worker(524, { period: '2026-02' }).files,
+        ...worker(525, { period: '2026-02' }).files,
+        ...worker(526, { period: '2026-01' }).files,
+      ])
+    ).body;
+    assert.deepEqual([mixed.situacao, mixed.sugerida], ['confirmar', '2026-02']);
+    const confirmed = await app.call('admin.ficticio', 'POST', `/api/custo-pessoal/tarefas/${mixed.id}/competencia`, {
+      competencia: '2026-01',
+    });
+    assert.equal(confirmed.status, 202);
+    const done = await app.waitJob('admin.ficticio', mixed.id);
+    assert.equal(done.situacao, 'concluida', done.erro);
+    const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${done.importacao}`)).json();
+    assert.deepEqual([conference.competencia, conference.resumo.trabalhadores], ['2026-01', 1]);
+  });
+});
+
+test('CP-TC-033 MySQL (AA-17, PF_MASCARAR_SALARIO=sim): nenhum valor individual igual ao do XML é gravado; os totais reais por empresa ficam à parte; tela e Excel avisam', async () => {
+  await withApp(
+    async (app) => {
+      await completeLgpd(app);
+      const people = [worker(531, { period: '2025-12' }), worker(532, { period: '2025-12' })];
+      const job = (
+        await app.importZip(
+          'admin.ficticio',
+          people.flatMap((person) => person.files),
+        )
+      ).body;
+      assert.equal(job.situacao, 'concluida', job.erro);
+      const real = new Set(
+        people.flatMap((person) => [...person.items.map((item) => item.cents), person.base, person.discount, person.fgtsBase, person.fgts]),
+      );
+      const rows = await query('SELECT CAST(`amounts` AS CHAR) AS a, `sealed` FROM `cost_rows` WHERE `import_id` = ?', job.importacao);
+      for (const row of rows) {
+        assert.equal(row.sealed, null);
+        for (const value of Object.values(JSON.parse(row.a))) if (value !== 0) assert.ok(!real.has(value), `valor real gravado: ${value}`);
+      }
+
+      const [{ t }] = await query('SELECT CAST(`totals` AS CHAR) AS t FROM `cost_imports` WHERE `id` = ?', job.importacao);
+      const totals = JSON.parse(t)[0];
+      assert.equal(totals.inssBase.rubrics, people[0].base + people[1].base, 'total real à parte');
+      const table = await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2025-12&ate=2025-12')).json();
+      assert.equal(table.mascarado, true);
+      const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
+      assert.equal(conference.mascarado, true);
+    },
+    { maskSalary: true },
+  );
+});

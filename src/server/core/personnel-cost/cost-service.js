@@ -1,0 +1,754 @@
+// 1.2-esocial-custo (AA-18, Bruno 12/11) — Custo de pessoal pelo eSocial: importação do pacote do portal (DP), classificação das
+// verbas, tabela por funcionário, conferência com os retornos, aprovação ("Aprovar e liberar", D10/D51: quem importa não aprova)
+// e exportação. Substitui o módulo separado (Next.js); dele vêm só o fluxo de aprovação e as regras de LGPD (agregação mínima
+// na fase 2, auditoria de toda abertura e exportação da visão individual).
+// Permissões: "Custo × criar" (importar), "× editar" (de/para), "× aprovar", "× ver" (conferência, sem dado individual);
+// "Custo — visão individual × ver/exportar" (sensível).
+import { randomUUID } from 'node:crypto';
+import { applyChange } from '../shared/apply-change.js';
+import { NotFoundError, PendingApprovalError, PendingDecisionError, ValidationError } from '../shared/errors.js';
+import { assembleCompetence, competenceOf, ROW_AMOUNTS } from './cost-package.js';
+import { COST_CLASSES, TOLERANCE_CENTS, registrationKey } from './cost-rules.js';
+import { maskAmounts } from './cost-values.js';
+
+const MODULE = 'personnel-cost';
+const INDIVIDUAL = 'personnel-cost-individual';
+/** [DECISÃO TÉCNICA] tarefas de importação ficam na memória por 30 min (o resultado lido espera a confirmação da competência). */
+const JOB_TTL_MS = 30 * 60 * 1000;
+export const competenceLabel = (month) => `${month.slice(5, 7)}/${month.slice(0, 4)}`;
+const COMPETENCE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * @param {{ store: ReturnType<typeof import('../../adapters/prisma/prisma-cost-store.js').createPrismaCostStore>,
+ *           authorizer: object, gate: object, audit: object, approvals: object, transaction?: Function,
+ *           readPackage: (uploads: object[], options: object) => Promise<object>, maxUploadBytes: number,
+ *           collaborators: () => Promise<object[]>, companies: () => Promise<object[]>,
+ *           valuePolicy: { mode: 'masked'|'sealed', scrambler?: object, sealer?: object, scrambleCpf?: boolean },
+ *           realDataGate?: () => Promise<{ ready: boolean, missing: string[] }>, restrictedAccess: object,
+ *           clock?: () => Date, newId?: () => string, logger?: object }} deps
+ */
+export function createCostService(deps) {
+  const { store, authorizer, gate, audit, approvals, transaction = (work) => work(), readPackage, maxUploadBytes } = deps;
+  const {
+    collaborators,
+    companies,
+    valuePolicy,
+    realDataGate = null,
+    restrictedAccess,
+    clock = () => new Date(),
+    newId = randomUUID,
+  } = deps;
+  const logger = deps.logger ?? { info() {}, warn() {} };
+  const jobs = new Map();
+  let busy = false;
+
+  const sweep = () => {
+    const now = clock().getTime();
+    for (const [id, job] of jobs) if (now - job.createdAt > JOB_TTL_MS) jobs.delete(id);
+  };
+
+  /** Antes de ler o corpo: permissão e registro LGPD (o XML do portal é dado real — D56/b7). */
+  async function ensureCanImport(identity) {
+    await authorizer.ensure(identity, MODULE, 'create');
+    const readiness = realDataGate ? await realDataGate() : { ready: false, missing: ['registro LGPD'] };
+    if (!readiness.ready) {
+      throw new PendingDecisionError(
+        'real-data-lgpd-pending',
+        `Dados reais só com o registro LGPD completo. Falta: ${readiness.missing.join('; ')}.`,
+        'D56',
+      );
+    }
+
+    if (valuePolicy.mode === 'masked' && !valuePolicy.scrambler) {
+      throw new PendingDecisionError(
+        'scramble-key-missing',
+        'Falta a chave do embaralhamento no servidor para mascarar os valores.',
+        'AA-17',
+      );
+    }
+
+    if (valuePolicy.mode === 'sealed' && !valuePolicy.sealer) {
+      throw new PendingDecisionError('cost-key-missing', 'Falta a chave do custo de pessoal no servidor (PF_COST_KEY).', 'AA-18');
+    }
+  }
+
+  /** Cadastro do PeopleFlow por CPF + matrícula (a matrícula sem zeros à esquerda). */
+  async function registryIndex() {
+    const index = new Map();
+    for (const person of await collaborators()) {
+      if (person.cpf) index.set(`${person.cpf}|${registrationKey(person.registration)}`, person);
+    }
+
+    // dado real embaralhado (P-112): o cadastro guarda o CPF embaralhado — casa pelo mesmo cálculo
+    const lookup = valuePolicy.scrambleCpf ? (cpf) => valuePolicy.scrambler.cpf(cpf) : (cpf) => cpf;
+    return (cpf, registration) => index.get(`${lookup(cpf)}|${registrationKey(registration)}`) ?? null;
+  }
+
+  async function companyCodes() {
+    const byRoot = new Map();
+    for (const company of await companies()) {
+      if (!company.cnpjRoot) continue;
+      byRoot.set(company.cnpjRoot, byRoot.has(company.cnpjRoot) ? null : company.code); // raiz com mais de uma empresa: pelo cadastro
+    }
+
+    return byRoot;
+  }
+
+  const rubricSummary = (assembled, overrides) =>
+    assembled.rubrics.map((item) => ({
+      key: item.key,
+      employer: item.employer,
+      code: item.code,
+      table: item.table,
+      description: item.rubric?.description ?? null,
+      nature: item.rubric?.nature ?? null,
+      type: item.rubric?.type ?? null,
+      automatic: item.class,
+      override: overrides.get(item.key)?.costClass ?? null,
+      items: item.items,
+    }));
+
+  /** Totais reais por empresa (conferência), com as diferenças. */
+  const totalsOf = (assembled, codes) =>
+    assembled.companies.map((company) => ({
+      employer: company.employer,
+      companyCode: codes.get(company.employer) ?? null,
+      workers: company.workers,
+      earnings: company.earnings,
+      deductions: company.deductions,
+      inssBase: company.inssBase,
+      inss: company.inss,
+      inssCalculated: company.inssCalculated,
+      fgtsBase: company.fgtsBase,
+      fgts: company.fgts,
+    }));
+
+  /** Linhas para gravar: valores mascarados (AA-17) ou cifrados; o real nunca vai em claro para o banco. */
+  function storedRows(assembled, codes, competence) {
+    return assembled.rows.map((row) => {
+      const found = row.registry;
+      const values =
+        valuePolicy.mode === 'masked'
+          ? { amounts: maskAmounts(row.amounts, row.cpf, valuePolicy.scrambler), sealed: null }
+          : { amounts: null, sealed: valuePolicy.sealer.seal(Object.fromEntries(ROW_AMOUNTS.map((name) => [name, row.amounts[name]]))) };
+      return {
+        id: newId(),
+        competence,
+        employer: row.employer,
+        companyCode: found?.companyCode ?? codes.get(row.employer) ?? null,
+        cpf: valuePolicy.scrambleCpf ? valuePolicy.scrambler.cpf(row.cpf) : row.cpf,
+        registration: row.registration ? String(row.registration).slice(0, 30) : null,
+        inRegistry: row.inRegistry,
+        collaboratorId: found?.id ?? null,
+        name: found?.name ?? null,
+        department: found?.department ?? null,
+        costCenter: found?.costCenter ?? null,
+        jobFunction: found?.jobFunction ?? null,
+        ...values,
+        extra: null,
+      };
+    });
+  }
+
+  async function finalize(job, competence) {
+    job.state = 'gravando';
+    const [registry, codes, rubricTable, overrides] = await Promise.all([
+      registryIndex(),
+      companyCodes(),
+      store.rubricTable(),
+      store.overrides(),
+    ]);
+    const assembled = assembleCompetence(job.read.events, {
+      competence,
+      rubricTable,
+      overrides: new Map([...overrides].map(([key, value]) => [key, value.costClass])),
+      registry,
+    });
+    if (assembled.rows.length === 0) {
+      throw new ValidationError('no-workers', `Nenhum S-1200 vigente da competência ${competenceLabel(competence)} no pacote.`, {
+        field: 'arquivo',
+      });
+    }
+
+    const rubrics = rubricSummary(assembled, overrides);
+    const unclassified = rubrics.filter((item) => !item.override && !item.automatic).length;
+    const summary = {
+      files: job.read.files,
+      counts: job.read.counts,
+      ignored: job.read.ignored,
+      rejected: job.read.rejected.slice(0, 2000),
+      rejectedCount: job.read.rejected.length,
+      withoutSchema: job.read.withoutSchema,
+      periods: job.periods,
+      stats: assembled.stats,
+      workers: assembled.rows.length,
+      outsideRegistry: assembled.outsideRegistry,
+      unclassified,
+      rubrics,
+    };
+    const totals = totalsOf(assembled, codes);
+    const record = {
+      id: newId(),
+      source: 'esocial',
+      competence,
+      status: 'pending',
+      packages: job.read.packages,
+      summary,
+      totals,
+      masked: valuePolicy.mode === 'masked',
+      importedBy: job.identity.userId,
+      importedByLogin: job.identity.login ?? null,
+      importedAt: clock().toISOString(),
+      approvalRequestId: null,
+      approvedByLogin: null,
+      approvedAt: null,
+      version: 1,
+    };
+    const correlationId = job.correlationId;
+
+    // reimportar a mesma competência substitui a anterior e CANCELA a aprovação (pendente ou dada), com registro na trilha
+    for (const previous of await store.currentImports(competence)) {
+      if (previous.status === 'pending' && previous.approvalRequestId) {
+        await approvals.cancelPending(previous.approvalRequestId, {
+          actorUserId: job.identity.userId,
+          actorLogin: job.identity.login ?? null,
+          reason: `Cancelado: a competência ${competenceLabel(competence)} foi importada de novo.`,
+          correlationId,
+        });
+      }
+
+      await transaction(async () => {
+        await store.updateImport(previous.id, { status: 'replaced' }, previous.version);
+        await audit.record({
+          actorUserId: job.identity.userId,
+          operation: 'update',
+          entityType: 'cost-import',
+          entityId: previous.id,
+          before: { competence, status: previous.status, approvedBy: previous.approvedByLogin },
+          after: {
+            competence,
+            status: 'replaced',
+            approvalCancelled: previous.status === 'approved' || Boolean(previous.approvalRequestId),
+            replacedBy: record.id,
+          },
+          correlationId,
+          context: job.identity.login ? { actorLogin: job.identity.login } : {},
+        });
+      });
+    }
+
+    await transaction(async () => {
+      await store.createImport(record, storedRows(assembled, codes, competence));
+      await store.upsertRubrics(
+        assembled.learnedRubrics.map((item) => ({ ...item, employer: item.key.split('|')[0] })),
+        clock(),
+      );
+      await audit.record({
+        actorUserId: job.identity.userId,
+        operation: 'create',
+        entityType: 'cost-import',
+        entityId: record.id,
+        before: null,
+        after: { competence, packages: record.packages, counts: summary.counts, workers: summary.workers, masked: record.masked },
+        correlationId,
+        context: job.identity.login ? { actorLogin: job.identity.login } : {},
+      });
+    });
+
+    // o pedido "Aprovar e liberar" (etapa do custo: quem tem "Custo × aprovar", nunca quem importou — D51)
+    try {
+      await applyChange(
+        { gate, audit, transaction },
+        {
+          actorUserId: job.identity.userId,
+          actorLogin: job.identity.login ?? null,
+          module: MODULE,
+          operation: 'update',
+          entityType: 'cost-import',
+          entityId: record.id,
+          correlationId,
+          proposal: {
+            label: `Custo de pessoal ${competenceLabel(competence)}: aprovar e liberar (${summary.workers} trabalhadores)`,
+            lockKey: `cost-competence:${competence}`,
+            before: null,
+            after: {
+              competence,
+              packages: record.packages.map(({ name, sha256 }) => ({ name, sha256 })),
+              workers: summary.workers,
+              outsideRegistry: summary.outsideRegistry,
+              rejected: summary.rejectedCount,
+              unclassified,
+              totals,
+            },
+            routing: { steps: [{ kind: 'cost' }] },
+            replay: { action: 'approve-import', args: { importId: record.id } },
+          },
+        },
+        async () => {
+          throw new TypeError('A fila de aprovação não aprova no envio.');
+        },
+      );
+    } catch (error) {
+      if (!(error instanceof PendingApprovalError)) throw error;
+      await store.updateImport(record.id, { approvalRequestId: error.details.requestId }, 1);
+    }
+
+    logger.info('Custo de pessoal: competência importada.', { importId: record.id, competence, workers: summary.workers, correlationId });
+    return record.id;
+  }
+
+  async function run(job) {
+    try {
+      job.read = await readPackage(job.uploads, {
+        maxUploadBytes,
+        onProgress: (done, total, phase) => {
+          job.progress = { done, total, phase };
+        },
+      });
+      job.uploads = null; // os bytes do envio saem da memória
+      const { predominant, periods, mixed } = competenceOf(job.read.events.filter((event) => event.type === 'S-1200'));
+      job.periods = periods;
+      if (!predominant)
+        throw new ValidationError('no-remuneration', 'O pacote não tem S-1200 mensal aceito: não há competência.', { field: 'arquivo' });
+      if (mixed && !job.competence) {
+        job.state = 'confirmar';
+        job.suggested = predominant;
+        return;
+      }
+
+      job.importId = await finalize(job, job.competence ?? predominant);
+      job.state = 'concluida';
+    } catch (error) {
+      job.state = 'falhou';
+      job.error = error instanceof ValidationError || error instanceof PendingDecisionError ? error.message : 'Erro ao processar o pacote.';
+      if (!(error instanceof ValidationError))
+        logger.warn('Custo de pessoal: importação falhou.', { error: error?.name, correlationId: job.correlationId });
+    } finally {
+      if (job.state !== 'confirmar') {
+        job.read = job.state === 'concluida' ? null : job.read;
+        busy = false;
+      }
+    }
+  }
+
+  const jobView = (job) => ({
+    id: job.id,
+    state: job.state,
+    progress: job.progress,
+    periods: job.periods ?? null,
+    suggested: job.suggested ?? null,
+    importId: job.importId ?? null,
+    error: job.error ?? null,
+  });
+
+  function requireJob(identity, id) {
+    sweep();
+    const job = jobs.get(String(id));
+    if (!job || job.identity.userId !== identity.userId) throw new NotFoundError();
+    return job;
+  }
+
+  /** Visão da linha (valores abertos só aqui, para quem tem a visão individual). */
+  function openRow(row) {
+    const amounts = row.amounts ?? (row.sealed ? valuePolicy.sealer?.open(row.sealed) : null) ?? {};
+    return {
+      competence: row.competence,
+      companyCode: row.companyCode,
+      employer: row.employer,
+      registration: row.registration,
+      name: row.name,
+      cpf: row.cpf,
+      department: row.department,
+      costCenter: row.costCenter,
+      jobFunction: row.jobFunction,
+      inRegistry: row.inRegistry,
+      approved: row.costImport.status === 'approved',
+      approvedByLogin: row.costImport.approvedByLogin,
+      approvedAt: row.costImport.approvedAt ? row.costImport.approvedAt.toISOString() : null,
+      masked: row.costImport.masked,
+      amounts: Object.fromEntries(ROW_AMOUNTS.map((name) => [name, amounts[name] ?? 0])),
+      extra: row.extra ?? null,
+    };
+  }
+
+  /** Quem importa ou aprova vê a competência ainda não aprovada; os demais, só as aprovadas. */
+  async function seesPending(identity) {
+    return (await authorizer.can(identity, MODULE, 'create')) || (await authorizer.can(identity, MODULE, 'approve'));
+  }
+
+  async function filteredRows(identity, filter) {
+    const from = COMPETENCE.test(filter.from ?? '') ? filter.from : undefined;
+    const to = COMPETENCE.test(filter.to ?? '') ? filter.to : undefined;
+    const text = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, 200) : undefined);
+    const rows = await store.listRows({
+      from,
+      to,
+      companyCode: text(filter.companyCode),
+      department: text(filter.department),
+      costCenter: text(filter.costCenter),
+      jobFunction: text(filter.jobFunction),
+      approvedOnly: !(await seesPending(identity)),
+    });
+    return {
+      rows: rows.map(openRow),
+      filters: {
+        from,
+        to,
+        companyCode: text(filter.companyCode),
+        department: text(filter.department),
+        costCenter: text(filter.costCenter),
+        jobFunction: text(filter.jobFunction),
+      },
+    };
+  }
+
+  const footerOf = (rows) => {
+    const totals = Object.fromEntries(ROW_AMOUNTS.map((name) => [name, rows.reduce((sum, row) => sum + row.amounts[name], 0)]));
+    const average = Object.fromEntries(ROW_AMOUNTS.map((name) => [name, rows.length ? Math.round(totals[name] / rows.length) : 0]));
+    return { count: rows.length, totals, average };
+  };
+
+  /** Conferência: totais das rubricas × retornos, por empresa, com as diferenças acima de R$ 0,01. */
+  function conferenceOf(record) {
+    const diff = (a, b) => (a === null || a === undefined || b === null || b === undefined ? null : a - b);
+    const line = (label, rubrics, returns) => {
+      const values = { rubricas: rubrics, ...returns };
+      const numbers = Object.values(values).filter((value) => value !== null && value !== undefined);
+      const spread = numbers.length > 1 ? Math.max(...numbers) - Math.min(...numbers) : null;
+      return { label, values, difference: spread, highlight: spread !== null && spread > TOLERANCE_CENTS };
+    };
+    return record.totals.map((company) => ({
+      employer: company.employer,
+      companyCode: company.companyCode,
+      workers: company.workers,
+      earnings: company.earnings,
+      lines: [
+        line('Base INSS', company.inssBase.rubrics, { s5001: company.inssBase.s5001, s5011: company.inssBase.s5011 }),
+        line('INSS do segurado (descontado)', company.inss.rubrics, { s5001: company.inss.s5001, s5011: company.inss.s5011 }),
+        line('Base FGTS', company.fgtsBase.rubrics, { s5003: company.fgtsBase.s5003 }),
+        line('FGTS (8%; aprendiz 2%)', company.fgts.calculated, { s5003: company.fgts.s5003 }),
+      ],
+      inssCalculatedDifference: diff(company.inssCalculated.s5001, company.inssCalculated.s5011),
+    }));
+  }
+
+  async function requireImport(id) {
+    const record = await store.getImport(id);
+    if (!record) throw new NotFoundError();
+    return record;
+  }
+
+  /** Rubricas sem classificação AGORA (o de/para aprovado depois da importação vale). */
+  async function unclassifiedOf(record) {
+    const overrides = await store.overrides();
+    return record.summary.rubrics.filter((item) => !item.automatic && !overrides.has(item.key));
+  }
+
+  const service = Object.freeze({
+    ensureCanImport,
+
+    /**
+     * Começa a importação (tarefa em segundo plano, com progresso). Um envio por vez no servidor.
+     * @param {{ name: string, bytes: Buffer }[]} uploads
+     * @param {{ competence?: string|null, correlationId: string }} options
+     */
+    async startImport(identity, uploads, { competence = null, correlationId }) {
+      await ensureCanImport(identity);
+      if (competence !== null && !COMPETENCE.test(competence)) {
+        throw new ValidationError('invalid-competence', 'Competência inválida (AAAA-MM).', { field: 'competencia' });
+      }
+
+      if (busy) throw new ValidationError('busy', 'Outro pacote está sendo processado. Tente de novo em instantes.', { field: 'arquivo' });
+      sweep();
+      busy = true;
+      const job = {
+        id: newId(),
+        identity: { userId: identity.userId, login: identity.login ?? null },
+        uploads,
+        competence,
+        correlationId,
+        state: 'lendo',
+        progress: { done: 0, total: 0, phase: 'leitura' },
+        createdAt: clock().getTime(),
+      };
+      jobs.set(job.id, job);
+      job.done = run(job);
+      return jobView(job);
+    },
+
+    /** Para os testes e para a rota: espera a tarefa terminar a fase atual. */
+    async settle(identity, id) {
+      const job = requireJob(identity, id);
+      await job.done;
+      return jobView(job);
+    },
+
+    jobStatus(identity, id) {
+      return jobView(requireJob(identity, id));
+    },
+
+    /** Pacote com competências misturadas: o DP confirma qual importar. */
+    async confirmCompetence(identity, id, competence) {
+      await authorizer.ensure(identity, MODULE, 'create');
+      const job = requireJob(identity, id);
+      if (job.state !== 'confirmar')
+        throw new ValidationError('not-waiting', 'Esta importação não espera confirmação.', { field: 'competencia' });
+      if (!job.periods.some((item) => item.period === competence)) {
+        throw new ValidationError('invalid-competence', 'Escolha uma das competências do pacote.', { field: 'competencia' });
+      }
+
+      job.state = 'gravando';
+      job.done = (async () => {
+        try {
+          job.importId = await finalize(job, competence);
+          job.state = 'concluida';
+        } catch (error) {
+          job.state = 'falhou';
+          job.error = error instanceof ValidationError ? error.message : 'Erro ao gravar a competência.';
+        } finally {
+          job.read = null;
+          busy = false;
+        }
+      })();
+      return jobView(job);
+    },
+
+    async listImports(identity) {
+      await authorizer.ensure(identity, MODULE, 'view');
+      const pending = await seesPending(identity);
+      return (await store.listImports())
+        .filter((record) => pending || record.status === 'approved')
+        .map((record) => ({
+          id: record.id,
+          competence: record.competence,
+          status: record.status,
+          importedByLogin: record.importedByLogin,
+          importedAt: record.importedAt,
+          approvedByLogin: record.approvedByLogin,
+          approvedAt: record.approvedAt,
+          masked: record.masked,
+          workers: record.summary.workers,
+          outsideRegistry: record.summary.outsideRegistry,
+          rejected: record.summary.rejectedCount,
+          unclassified: record.summary.unclassified,
+          packages: record.packages,
+          approvalRequestId: record.approvalRequestId,
+        }));
+    },
+
+    /** Conferência de uma importação (sem dado individual; a lista "fora do cadastro" só com a visão individual). */
+    async conference(identity, id, { correlationId } = {}) {
+      await authorizer.ensure(identity, MODULE, 'view');
+      const record = await requireImport(id);
+      if (record.status !== 'approved' && !(await seesPending(identity))) throw new NotFoundError();
+      const individual = await authorizer.can(identity, INDIVIDUAL, 'view');
+      const unclassified = await unclassifiedOf(record);
+      let outside = null;
+      if (individual) {
+        outside = (await store.rowsOfImport(record.id))
+          .filter((row) => !row.inRegistry)
+          .map((row) => ({ registration: row.registration, cpf: `***.${row.cpf.slice(3, 6)}.***-**` }));
+        if (outside.length > 0 && restrictedAccess) {
+          await restrictedAccess.record(identity, {
+            data: 'cpf',
+            where: 'Custo de pessoal — fora do cadastro',
+            label: `Competência ${competenceLabel(record.competence)}`,
+            count: outside.length,
+            correlationId,
+          });
+        }
+      }
+
+      return {
+        id: record.id,
+        competence: record.competence,
+        status: record.status,
+        masked: record.masked,
+        importedByLogin: record.importedByLogin,
+        importedAt: record.importedAt,
+        approvedByLogin: record.approvedByLogin,
+        approvedAt: record.approvedAt,
+        approvalRequestId: record.approvalRequestId,
+        packages: record.packages,
+        summary: { ...record.summary, rubrics: undefined },
+        companies: conferenceOf(record),
+        unclassified: unclassified.map(({ key, code, table, description, nature, type }) => ({
+          key,
+          code,
+          table,
+          description,
+          nature,
+          type,
+        })),
+        outsideRegistry: outside,
+        canApprove: await authorizer.can(identity, MODULE, 'approve'),
+      };
+    },
+
+    /** Tabela por funcionário (visão individual): filtros, totais e média do rodapé. Cada abertura entra na trilha LGPD. */
+    async rows(identity, filter, { correlationId }) {
+      await authorizer.ensure(identity, INDIVIDUAL, 'view');
+      const { rows, filters } = await filteredRows(identity, filter);
+      if (restrictedAccess) {
+        await restrictedAccess.record(identity, {
+          data: 'salary',
+          where: 'Custo de pessoal — tabela por funcionário',
+          label: JSON.stringify(filters),
+          count: rows.length,
+          correlationId,
+        });
+      }
+
+      return { rows, footer: footerOf(rows), filters };
+    },
+
+    /** Linhas para a exportação (.xlsx): só com "visão individual × exportar"; trilha LGPD com filtros e nº de linhas. */
+    async exportRows(identity, filter, { correlationId }) {
+      await authorizer.ensure(identity, INDIVIDUAL, 'export');
+      const { rows, filters } = await filteredRows(identity, filter);
+      if (restrictedAccess) {
+        await restrictedAccess.record(identity, {
+          data: 'salary',
+          where: 'Custo de pessoal — exportação (.xlsx)',
+          label: JSON.stringify(filters),
+          count: Math.max(rows.length, 1),
+          correlationId,
+        });
+      }
+
+      return { rows, footer: footerOf(rows), filters };
+    },
+
+    /** De/para de rubricas da competência (ou de todas as importações vigentes). */
+    async rubrics(identity, importId) {
+      await authorizer.ensure(identity, MODULE, 'view');
+      const record = await requireImport(importId);
+      const overrides = await store.overrides();
+      const pending = new Map();
+      for (const request of (await approvals.pendingOfModule(MODULE)).filter((item) => item.lockKey.startsWith('cost-rubric:'))) {
+        pending.set(request.lockKey.slice('cost-rubric:'.length), request.id);
+      }
+
+      return {
+        classes: COST_CLASSES,
+        rubrics: record.summary.rubrics.map((item) => ({
+          ...item,
+          override: overrides.get(item.key)?.costClass ?? null,
+          version: overrides.get(item.key)?.version ?? 0,
+          pendingRequestId: pending.get(item.key) ?? null,
+        })),
+        canEdit: await authorizer.can(identity, MODULE, 'edit'),
+      };
+    },
+
+    /** Pedido de de/para (D10/D51): vale depois de aprovado por quem tem "Custo × aprovar". */
+    async updateRubric(identity, key, { costClass }, expectedVersion, correlationId, { approval } = {}) {
+      await authorizer.ensure(identity, MODULE, 'edit');
+      if (!Object.hasOwn(COST_CLASSES, costClass))
+        throw new ValidationError('invalid-class', 'Classificação inválida.', { field: 'classe' });
+      const text = String(key ?? '');
+      if (!/^[^|]{0,20}\|[^|]{0,8}\|[^|]{1,30}$/.test(text)) throw new NotFoundError();
+      const current = (await store.overrides()).get(text) ?? null;
+      if ((current?.version ?? 0) !== expectedVersion)
+        throw new ValidationError('stale', 'O de/para mudou. Recarregue.', { field: 'versao' });
+      return applyChange(
+        { gate, audit, transaction },
+        {
+          actorUserId: identity.userId,
+          actorLogin: identity.login ?? null,
+          module: MODULE,
+          operation: current ? 'update' : 'create',
+          entityType: 'cost-rubric-override',
+          entityId: text,
+          correlationId,
+          approval,
+          proposal: {
+            label: `De/para da rubrica ${text.split('|')[2]}: ${COST_CLASSES[costClass]}`,
+            lockKey: `cost-rubric:${text}`,
+            before: current ? { classe: COST_CLASSES[current.costClass] } : null,
+            after: { rubrica: text.split('|')[2], classe: COST_CLASSES[costClass] },
+            routing: { steps: [{ kind: 'cost' }] },
+            replay: { action: 'rubric', args: { key: text, costClass, expectedVersion } },
+          },
+        },
+        async () => {
+          await store.saveOverride(text, costClass, expectedVersion);
+          return { before: current, after: { key: text, costClass } };
+        },
+      );
+    },
+
+    /** Reexecução do "Aprovar e liberar" pela fila (aprovado): a competência fica liberada. */
+    async applyApproval(identity, importId, correlationId, { approval }) {
+      const record = await requireImport(importId);
+      if (record.status !== 'pending') {
+        throw new ValidationError('import-replaced', 'Esta importação foi substituída ou já decidida; o pedido não vale mais.', {
+          field: 'importacao',
+        });
+      }
+
+      return applyChange(
+        { gate, audit, transaction },
+        {
+          actorUserId: identity.userId,
+          actorLogin: identity.login ?? null,
+          module: MODULE,
+          operation: 'update',
+          entityType: 'cost-import',
+          entityId: record.id,
+          correlationId,
+          approval,
+        },
+        async () => {
+          const approvedAt = clock().toISOString();
+          await store.updateImport(
+            record.id,
+            { status: 'approved', approvedByLogin: approval.approvedBy ?? null, approvedAt },
+            record.version,
+          );
+          return {
+            before: { competence: record.competence, status: 'pending' },
+            after: {
+              competence: record.competence,
+              status: 'approved',
+              approvedAt,
+              packages: record.packages.map(({ name, sha256 }) => ({ name, sha256 })),
+              totals: record.totals,
+            },
+            result: { id: record.id },
+          };
+        },
+      );
+    },
+
+    /** Antes de aprovar a competência: rubrica sem classificação bloqueia. */
+    async beforeApprove(request) {
+      if (request.replay?.action !== 'approve-import') return;
+      const record = await requireImport(request.replay.args.importId);
+      const missing = await unclassifiedOf(record);
+      if (missing.length > 0) {
+        throw new ValidationError(
+          'unclassified-rubrics',
+          `Há ${missing.length} rubrica(s) sem classificação. Classifique no de/para de rubricas antes de aprovar.`,
+          { field: 'rubricas' },
+        );
+      }
+    },
+
+    async onReject(request) {
+      if (request.replay?.action !== 'approve-import') return;
+      const record = await store.getImport(request.replay.args.importId);
+      if (record?.status === 'pending') await store.updateImport(record.id, { status: 'rejected' }, record.version);
+    },
+  });
+  return service;
+}
+
+/** Executor da fila para o módulo do custo de pessoal (registrado na composição). */
+export const costExecutor = (service) => (request, approval) => {
+  const identity = { userId: request.requestedBy, login: request.requestedByLogin };
+  const { action, args } = request.replay;
+  if (action === 'approve-import') return service.applyApproval(identity, args.importId, request.correlationId, { approval });
+  if (action === 'rubric') return service.updateRubric(identity, args.key, args, args.expectedVersion, request.correlationId, { approval });
+  throw new TypeError(`Ação desconhecida na fila: ${action}`);
+};

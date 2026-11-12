@@ -44,6 +44,12 @@ import { createPendingRoutes } from './http/pending-routes.js';
 import { createPendingItemsService } from './core/pending/pending-items-service.js';
 import { createPrismaParameterStore } from './adapters/prisma/prisma-parameter-store.js';
 import { createEsocialRoutes } from './http/esocial-routes.js';
+import { createCostRoutes } from './http/cost-routes.js';
+import { costExecutor, createCostService } from './core/personnel-cost/cost-service.js';
+import { createSealer } from './core/personnel-cost/cost-values.js';
+import { DEV_COST_KEY } from './config.js';
+import { createPrismaCostStore } from './adapters/prisma/prisma-cost-store.js';
+import { readCostPackage } from './adapters/esocial-xml/esocial-cost-package.js';
 import { createEsocialCheckPreview } from './esocial-check-preview.js';
 import { createApprovalService } from './core/approvals/approval-service.js';
 import { createApprovalQueueGate } from './core/approvals/approval-queue-gate.js';
@@ -194,6 +200,50 @@ export function composeApp({ prisma, logger, config }) {
   // 1.1-A5 (P-112, Q-T3): fora de produção, dado real só entra embaralhado (chave PF_SCRAMBLE_KEY; sem ela, recusa) —
   // a não ser com PF_EMBARALHAR_DADO_REAL=nao (1.1-E, AA-2: homologação com CPF e salário reais).
   const scrambling = scramblingFor(config);
+  // 1.2-esocial-custo (AA-18): custo de pessoal pelo eSocial. Valores individuais: dado real fora de produção embaralhado (P-112,
+  // CPF e valores); na homologação com a máscara (AA-17) só os valores, sintéticos; senão, reais e cifrados (PF_COST_KEY).
+  const costSealerFor = ({ costKey, environment }) => {
+    const key = costKey === undefined ? (['development', 'test'].includes(environment) ? DEV_COST_KEY : null) : costKey;
+    return key ? createSealer(key) : null;
+  };
+  const costValuePolicy = Object.freeze({
+    mode: scrambling.required || scrambling.salaryOnly ? 'masked' : 'sealed',
+    scrambleCpf: scrambling.required,
+    scrambler: scrambling.scrambler,
+    sealer: costSealerFor(config),
+  });
+  const costService = createCostService({
+    store: createPrismaCostStore(context),
+    authorizer,
+    gate,
+    audit,
+    approvals,
+    transaction: context.transaction,
+    readPackage: readCostPackage,
+    maxUploadBytes: config.costMaxUploadBytes ?? 250 * 1024 * 1024,
+    collaborators: () =>
+      prisma.collaborator.findMany({
+        select: {
+          id: true,
+          cpf: true,
+          registration: true,
+          companyCode: true,
+          name: true,
+          department: true,
+          costCenter: true,
+          jobFunction: true,
+        },
+      }),
+    companies: () => companyService.registry(),
+    valuePolicy: costValuePolicy,
+    realDataGate: () => lgpdService.readiness(),
+    restrictedAccess,
+    logger,
+  });
+  approvals.registerExecutor('personnel-cost', costExecutor(costService), {
+    beforeApprove: (request) => costService.beforeApprove(request),
+    onReject: (request) => costService.onReject(request),
+  });
   const importPreview = writeService
     ? createCollaboratorImportPreview({
         collaborators: writeService,
@@ -584,6 +634,7 @@ export function composeApp({ prisma, logger, config }) {
         simulator: devMode && costCenterSource?.kind === 'simulador' ? costCenterSource : null,
       }),
       createLgpdRoutes({ lgpdService, accessList: createRestrictedAccessListService({ audit, authorizer }), authorizer, logger }),
+      createCostRoutes({ costService, logger }),
       createEsocialRoutes({
         checkService: esocialCheck,
         authorizer,

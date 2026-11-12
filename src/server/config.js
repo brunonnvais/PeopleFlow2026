@@ -61,6 +61,8 @@ export function loadConfig(env = process.env) {
   const scrambleRealData = parseScrambleRealData(environment, env.PF_EMBARALHAR_DADO_REAL);
   const maskSalary = parseMaskSalary(environment, env.PF_MASCARAR_SALARIO, { scrambleKey, scrambleRealData });
   const smtp = parseSmtp(environment, env);
+  const costKey = parseCostKey(environment, env.PF_COST_KEY);
+  const costMaxUploadBytes = parseCostMaxUpload(env.PF_COST_MAX_UPLOAD_MB);
   return Object.freeze({
     environment,
     port,
@@ -76,7 +78,35 @@ export function loadConfig(env = process.env) {
     scrambleRealData,
     maskSalary,
     smtp,
+    costKey,
+    costMaxUploadBytes,
   });
+}
+
+/**
+ * 1.2-esocial-custo (AA-18): chave que cifra em repouso os valores individuais do custo de pessoal quando NÃO são mascarados
+ * (AA-17). Na homologação e em produção vem do volume de segredos do pacote do TI ("cost_key"); sem ela, o servidor sobe, mas a
+ * importação do custo é recusada (falha fechada: nada é gravado sem a cifra). Em desenvolvimento e teste, sem ela, vale uma
+ * chave fixa só desses ambientes (dados fictícios). [DECISÃO TÉCNICA DE SEGURANÇA]
+ */
+export const DEV_COST_KEY = 'chave-do-custo-so-para-desenvolvimento-e-teste';
+function parseCostKey(environment, value) {
+  if (value === undefined || value === '') {
+    return environment === 'homologacao' || environment === 'production' ? null : DEV_COST_KEY;
+  }
+
+  if (value.length < 32) throw new Error('PF_COST_KEY deve ter pelo menos 32 caracteres.');
+  return value;
+}
+
+/** 1.2-esocial-custo: limite do envio do pacote do eSocial (MB), configurável; padrão 250 MB, máximo 1.024 MB. */
+function parseCostMaxUpload(value) {
+  if (value === undefined || value === '') return 250 * 1024 * 1024;
+  if (!/^d{1,4}$/.test(value) || Number(value) < 1 || Number(value) > 1024) {
+    throw new Error('PF_COST_MAX_UPLOAD_MB deve ser um número de 1 a 1024.');
+  }
+
+  return Number(value) * 1024 * 1024;
 }
 
 const SMTP_SECURITY = Object.freeze(['tls', 'starttls', 'none']);

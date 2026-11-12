@@ -79,6 +79,15 @@ export const ROUTES = Object.freeze([
     section: '/importacoes/colaboradores',
   },
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
+  // 1.2-esocial-custo (AA-18): custo de pessoal pelo eSocial
+  { path: '/custo-pessoal', title: 'Custo de pessoal · eSocial', page: 'cost', permission: 'personnel-cost:view' },
+  {
+    path: '/custo-pessoal/tabela',
+    title: 'Custo de pessoal · tabela',
+    page: 'costTable',
+    permission: 'personnel-cost-individual:view',
+    section: '/custo-pessoal',
+  },
   // b8: empresas do grupo (código × raiz do CNPJ) para a chave do eSocial.
   { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view', awaiting: 'empresas' },
   // 1.1-C4.2 (45): emenda de feriados — campanhas (RH, Diretoria, ADMIN) e o formulário do gestor ("nova" antes do id)
@@ -172,6 +181,12 @@ export const ROUTES = Object.freeze([
     section: '/centros-de-custo',
   },
   { pattern: new RegExp(`^/esocial/${ID}$`), title: 'Resultado da checagem eSocial', page: 'esocialResult', section: '/esocial' },
+  {
+    pattern: new RegExp(`^/custo-pessoal/importacoes/${ID}$`),
+    title: 'Conferência do custo de pessoal',
+    page: 'costConference',
+    section: '/custo-pessoal',
+  },
   // b5: usuários (TI/ADMIN), senha da própria pessoa e ferramentas de teste (só dev/teste; a API não existe fora deles).
   { path: '/usuarios', title: 'Usuários', page: 'users', permission: 'users:view' },
   { path: '/usuarios/novo', title: 'Novo usuário', page: 'userNew', section: '/usuarios' },

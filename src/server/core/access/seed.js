@@ -155,6 +155,10 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DP', 'cost-center-mapping', ['view', 'edit', 'export'], 'Q2 (Bruno, 19/10)'),
   ...grants('RH', 'cost-center-mapping', ['view', 'export'], 'Q2 (Bruno, 19/10)'),
   // 1.1-A9 (P-118: "alerta para o RH trocar"; T-08): as pendências da Central — [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] o RH.
+  ...grants('DP', 'personnel-cost', ['view', 'create', 'edit', 'approve'], 'AA-18 (Bruno, 12/11)'),
+  ...grants('ADMIN', 'personnel-cost', ['view', 'create'], 'AA-18 (Bruno, 12/11)'),
+  ...grants('DP', 'personnel-cost-individual', ['view', 'export'], 'AA-18 (Bruno, 12/11)'),
+  ...grants('ADMIN', 'personnel-cost-individual', ['view', 'export'], 'AA-18 (Bruno, 12/11): sobrepõe D54 neste módulo'),
   ...grants('RH', 'pending-items', ['view', 'export'], 'P-118; T-08 (assunção: o RH troca o centro de custo, T-11)'),
 ]);
 

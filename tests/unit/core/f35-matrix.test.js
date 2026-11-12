@@ -22,16 +22,16 @@ const service = (world, overrides = {}) =>
 const marked = (detail) =>
   detail.matrix.flatMap((entry) => entry.actions.filter((a) => a.granted).map((a) => `${entry.module}:${a.action}`));
 
-test('F35-TC-030 a matriz vem do catálogo do código: 74 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
+test('F35-TC-030 a matriz vem do catálogo do código: 80 caixas (só ações usadas); "aprovar" nas aprovações (b1), no importador (b4) e na LGPD (b7); "excluir" não aparece', () => {
   assert.equal(
     PERMISSION_MATRIX.reduce((total, entry) => total + entry.actions.length, 0),
-    74, // 1.1-F1: lista "Aguardando" × ver, editar, aprovar; 1.1-C4 parte 4: matriz de aprovadores × ver, editar, exportar; 1.1-C4 parte 3: procurações de gestor × ver, criar, editar, exportar; 1.1-C4.2: aprovações (Diretoria) × aprovar, emenda × ver, criar, exportar, formulário da emenda × editar; DE → PARA × ver, editar, exportar — 1.1-A10; pendências × ver, exportar — 1.1-A9; salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
+    80, // 1.2-esocial-custo (AA-18): custo × ver, criar, editar, aprovar; visão individual × ver, exportar — 1.1-F1: lista "Aguardando" × ver, editar, aprovar; 1.1-C4 parte 4: matriz de aprovadores × ver, editar, exportar; 1.1-C4 parte 3: procurações de gestor × ver, criar, editar, exportar; 1.1-C4.2: aprovações (Diretoria) × aprovar, emenda × ver, criar, exportar, formulário da emenda × editar; DE → PARA × ver, editar, exportar — 1.1-A10; pendências × ver, exportar — 1.1-A9; salário da minha equipe × ver — 1.1-S1 (T-16); cargos e salários × ver, editar, exportar — 1.1-F8; organograma × ver — 1.1-D; + centros de custo (ver, exportar) e sincronização (ver, criar) — 1.1-A; 3 cadastros do RH × ver, editar, exportar — 1.1-B; gestores × exportar — QA da C; desligamento × criar, minha equipe × ver, aprovações (DP) × aprovar — 1.1-A1
   );
   assert.ok(PERMISSION_MATRIX.every((entry) => !entry.actions.includes('delete')));
   assert.deepEqual(
     PERMISSION_MATRIX.filter((entry) => entry.actions.includes('approve')).map((entry) => entry.module),
     // 1.1-A1 (T-11): aprovações do DP; 1.1-C4.2: Diretoria; 1.1-F1: lista "Aguardando"
-    ['approvals-hr', 'approvals-dp', 'approvals-access', 'approvals-board', 'awaiting-items', 'lgpd', 'imports'],
+    ['approvals-hr', 'approvals-dp', 'approvals-access', 'approvals-board', 'awaiting-items', 'lgpd', 'imports', 'personnel-cost'],
   );
   assert.deepEqual(PERMISSION_MATRIX.find((entry) => entry.module === 'collaborators').actions, ['view', 'create', 'edit', 'export']);
   assert.equal(PERMISSION_MATRIX.find((entry) => entry.module === 'audit-sensitive').sensitive, true);
@@ -73,6 +73,12 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'manager-delegations:export', // 1.1-C4 parte 3 (P-127, assunção)
     'manager-delegations:view',
     'org-chart:view', // 1.1-D (G10)
+    'personnel-cost-individual:export', // 1.2-esocial-custo (AA-18)
+    'personnel-cost-individual:view',
+    'personnel-cost:approve',
+    'personnel-cost:create',
+    'personnel-cost:edit',
+    'personnel-cost:view',
     'regime-tags:export',
     'regime-tags:view',
     'salary:view', // 1.1-S1 (Q-T4)
@@ -292,6 +298,8 @@ test('F35-TC-038 Q-T4 (substitui a P-87): quem administra grupos não dá "Salá
     { module: 'job-titles', action: 'export' },
     { module: 'salary', action: 'view' }, // 1.1-S1 (Q-T4)
     ...['view', 'edit', 'export'].map((action) => ({ module: 'cost-center-mapping', action })), // 1.1-A10 (Q2)
+    ...['view', 'create', 'edit', 'approve'].map((action) => ({ module: 'personnel-cost', action })), // 1.2-esocial-custo (AA-18)
+    ...['view', 'export'].map((action) => ({ module: 'personnel-cost-individual', action })),
     ...['view', 'export'].map((action) => ({ module: 'manager-delegations', action })), // 1.1-C4 parte 3
     ...['view', 'export'].map((action) => ({ module: 'approval-matrix', action })), // 1.1-C4 parte 4
     { module: 'access-profiles', action: 'view' },

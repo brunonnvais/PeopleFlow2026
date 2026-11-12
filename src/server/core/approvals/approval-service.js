@@ -33,6 +33,8 @@ export const STEP_PERMISSIONS = Object.freeze({
   board: Object.freeze({ module: 'approvals-board', action: 'approve' }),
   // 1.1-F1 (AA-15): a lista "Aguardando" — outra pessoa com "Lista Aguardando × aprovar" (no seed, ADMIN e DIRETORIA)
   awaiting: Object.freeze({ module: 'awaiting-items', action: 'approve' }),
+  // 1.2-esocial-custo (AA-18): "Aprovar e liberar" a competência e o de/para de rubricas — "Custo × aprovar" (no seed, o DP)
+  cost: Object.freeze({ module: 'personnel-cost', action: 'approve' }),
 });
 
 export const STEP_LABELS = Object.freeze({
@@ -43,6 +45,7 @@ export const STEP_LABELS = Object.freeze({
   lgpd: 'Confirmação do encarregado (LGPD)',
   board: 'Diretoria',
   awaiting: 'Aprovação da lista "Aguardando"',
+  cost: 'Aprovação do custo de pessoal',
 });
 export const STATUS_LABELS = Object.freeze({
   pending: 'Pendente',
@@ -812,6 +815,43 @@ export function createApprovalService({
 
     /** Pendência de um registro (para avisar na tela do registro). */
     /** Pedidos pendentes de um módulo (1.1-C4.2, E-Q5: as campanhas da emenda ainda em aprovação). */
+    /**
+     * 1.2-esocial-custo: o caso de uso encerra um pedido pendente que deixou de valer (ex.: a competência foi importada de novo).
+     * Fica "reprovado", com o motivo e um evento "cancelado" (quem causou o cancelamento), e na trilha (37). Sem permissão
+     * de etapa: quem chama é o caso de uso, que já conferiu a sua permissão.
+     * @param {string} id
+     * @param {{ actorUserId: string, actorLogin?: string|null, reason: string, correlationId: string }} input
+     */
+    async cancelPending(id, { actorUserId, actorLogin = null, reason, correlationId }) {
+      const request = await requireRequest(id);
+      if (request.status !== 'pending') return null;
+      const now = clock().toISOString();
+      const text = String(normalizeText(reason)).slice(0, MAX_REASON_LENGTH);
+      const after = {
+        ...request,
+        status: 'rejected',
+        pendingLock: null,
+        decidedAt: now,
+        reason: text,
+        version: request.version + 1,
+        events: [...request.events, { type: 'cancelled', by: actorUserId, byLogin: actorLogin, at: now, reason: text }],
+      };
+      return transaction(async () => {
+        await store.update(toStored(after), request.version);
+        await audit.record({
+          actorUserId,
+          operation: 'update',
+          entityType: 'approval-request',
+          entityId: request.id,
+          before: auditSummary(request),
+          after: auditSummary(after),
+          correlationId,
+          context: { gate: 'approval-queue', cancelled: true, ...(actorLogin ? { actorLogin } : {}) },
+        });
+        return after;
+      });
+    },
+
     async pendingOfModule(module) {
       return (await store.list({ status: 'pending' })).map(fromStored).filter((request) => request.module === module);
     },

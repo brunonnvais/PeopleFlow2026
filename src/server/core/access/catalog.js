@@ -132,6 +132,24 @@ export const MODULES = Object.freeze({
   // b8 (D55; P-107): empresas do grupo (código × raiz do CNPJ), para ligar o XML do eSocial ao cadastro.
   companies: Object.freeze({ label: 'Empresas do grupo', feature: 'F41', actions: Object.freeze(['view', 'edit']) }),
   esocial: Object.freeze({ label: 'Checagem eSocial', feature: 'F41', actions: Object.freeze(['view', 'create']) }),
+  // 1.2-esocial-custo (AA-18, Bruno 12/11): custo de pessoal pelo eSocial. Importar = criar; de/para de rubricas = editar (vai à
+  // fila); "Aprovar e liberar" a competência = aprovar. Ver = a conferência (totais por empresa, sem dado individual).
+  'personnel-cost': Object.freeze({
+    label: 'Custo de pessoal (eSocial)',
+    feature: 'AA-18',
+    actions: Object.freeze(['view', 'create', 'edit', 'approve']),
+  }),
+  // A visão individual (nome, CPF, verbas por matrícula) e a sua exportação: permissão sensível à parte (AA-18 sobrepõe D54
+  // neste módulo: o ADMIN também vê, por decisão do Bruno de 12/11).
+  'personnel-cost-individual': Object.freeze({
+    label: 'Custo de pessoal — visão individual',
+    feature: 'AA-18',
+    sensitive: true,
+    sensitiveNote:
+      'Permissão sensível: verbas e salário de cada pessoa. Quem administra grupos não a dá a um grupo do qual faz parte (Q-T4).',
+    actions: Object.freeze(['view', 'export']),
+    selfGrantForbidden: true,
+  }),
   // "Ver salário" (v2.4 35/6.7, S1 [DEF]; D54): permissão própria, dada a grupos. T-16 (Tadeu, 19/10): dois alcances —
   // "Salário" = alcance TOTAL (RH, DP, Diretoria e Administrador, Q-T4) e "Salário da minha equipe" = alcance EQUIPE (o
   // Gestor, só os colaboradores dos centros de custo de que é gestor; não dá acesso a Cargos e salários). A segregação da

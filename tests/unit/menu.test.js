@@ -28,7 +28,7 @@ test('MENU-TC-001 agrupamento decidido em 04/11: soltos no topo, 7 grupos, "Troc
     'Aprovações',
     'Pessoas: Colaboradores, Importar colaboradores, Cadastros do RH, Emenda de feriados',
     'Estrutura: Empresas do grupo, Centros de custo, Organograma, Gestores de centro de custo, Cargos e salários',
-    'Departamento Pessoal: Checagem eSocial',
+    'Departamento Pessoal: Checagem eSocial, Custo de pessoal · eSocial', // 1.2-esocial-custo (AA-18)
     'Configurações: Matriz de aprovadores, Procurações, Parâmetros',
     'Segurança: Usuários, Grupos de usuários, LGPD',
     'Sistema: Situação do projeto, Ferramentas de teste',
@@ -49,6 +49,7 @@ test('MENU-TC-002 toda tela do menu existe na tabela de rotas e nenhuma tela do 
     '/gestores-centro-custo',
     '/importacoes/colaboradores',
     '/esocial',
+    '/custo-pessoal', // 1.2-esocial-custo (AA-18)
     '/centros-de-custo',
     '/cadastros-rh',
     '/empresas',

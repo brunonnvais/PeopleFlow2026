@@ -13,6 +13,7 @@ export function secretEnv(base = process.env) {
     ...base,
     PF_DB_PASSWORD: secret('db_password') ?? '',
     PF_JWT_SECRET: secret('jwt_secret') ?? '',
+    ...(secret('cost_key') ? { PF_COST_KEY: secret('cost_key') } : {}), // 1.2-esocial-custo
     ...(secret('scramble_key') ? { PF_SCRAMBLE_KEY: secret('scramble_key') } : {}),
   };
   if (!env.PF_DB_PASSWORD || !env.PF_JWT_SECRET) {

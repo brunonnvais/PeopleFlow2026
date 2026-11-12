@@ -2266,3 +2266,84 @@ button.pf-org-box[data-nivel]:hover {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* 1.2-esocial-custo: custo de pessoal · eSocial — tabelas largas com rolagem; destaque das diferenças e das pendências; no
+   celular, cartões (rótulo antes do valor), como nas demais listagens (F38/P2). */
+.pf-cost-nav {
+  margin: 0 0 1rem;
+}
+
+.pf-cost-progress {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  height: 1rem;
+}
+
+.pf-cost-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pf-cost-table th,
+.pf-cost-table td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--pf-shell-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pf-cost-wide {
+  display: block;
+  overflow-x: auto;
+}
+
+.pf-cost-alert,
+.pf-cost-alert td {
+  color: var(--pf-warning-text);
+  font-weight: 600;
+}
+
+.pf-cost-outside td {
+  font-style: italic;
+}
+
+.pf-cost-foot td {
+  font-weight: 700;
+}
+
+.pf-cost-ok {
+  color: var(--pf-success-text, inherit);
+}
+
+.pf-sort {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 48rem) {
+  .pf-cost-table thead {
+    display: none;
+  }
+
+  .pf-cost-table tr {
+    display: block;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--pf-shell-border);
+  }
+
+  .pf-cost-table td {
+    display: block;
+    padding: 0.25rem 0;
+    border: 0;
+  }
+
+  .pf-cost-table td[data-rotulo]:not([data-rotulo=''])::before {
+    content: attr(data-rotulo) ': ';
+    font-weight: 600;
+  }
+}

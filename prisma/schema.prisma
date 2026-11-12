@@ -353,3 +353,84 @@ model ApprovalMatrixRow {
   @@unique([process, scopeKey])
   @@map("approval_matrix_rows")
 }
+
+/// 1.2-esocial-custo (AA-18): importação de uma competência do custo de pessoal pelo eSocial. O XML NÃO é guardado: só o
+/// nome e o SHA-256 de cada pacote, a contagem por evento, a competência, quem importou e quando. totals: os totais REAIS por
+/// empresa (conferência), à parte das linhas — com a máscara (AA-17) as linhas são sintéticas e só os totais são reais.
+/// source: a origem da importação ('esocial'; a fase 2 traz a segunda origem — benefícios e provisões — na mesma estrutura).
+/// status: pending (aguardando aprovação), approved, replaced (reimportada; a aprovação anterior deixa de valer), rejected.
+model CostImport {
+  id                String    @id @db.VarChar(36)
+  source            String    @default("esocial") @db.VarChar(32)
+  competence        String    @db.Char(7)
+  status            String    @db.VarChar(16)
+  packages          Json
+  summary           Json
+  totals            Json
+  masked            Boolean
+  importedBy        String    @map("imported_by") @db.VarChar(36)
+  importedByLogin   String?   @map("imported_by_login") @db.VarChar(100)
+  importedAt        DateTime  @map("imported_at") @db.DateTime(3)
+  approvalRequestId String?   @map("approval_request_id") @db.VarChar(36)
+  approvedByLogin   String?   @map("approved_by_login") @db.VarChar(300)
+  approvedAt        DateTime? @map("approved_at") @db.DateTime(3)
+  version           Int
+  rows              CostRow[]
+
+  @@index([competence, source, status])
+  @@map("cost_imports")
+}
+
+/// 1.2-esocial-custo: uma linha da tabela por funcionário (matrícula × competência). Valores: `amounts` (centavos) SÓ quando
+/// mascarados (AA-17, PF_MASCARAR_SALARIO=sim: sintéticos, o real nunca gravado); sem a máscara, `sealed` = os valores reais
+/// cifrados (AES-256-GCM, chave PF_COST_KEY fora do banco). department/costCenter/jobFunction/name: do cadastro, na importação.
+/// extra: colunas de outras origens (fase 2), por origem — a tabela recebe a segunda importação sem refazer a estrutura.
+model CostRow {
+  id             String     @id @db.VarChar(36)
+  importId       String     @map("import_id") @db.VarChar(36)
+  competence     String     @db.Char(7)
+  employer       String     @db.VarChar(20)
+  companyCode    String?    @map("company_code") @db.VarChar(20)
+  cpf            String     @db.Char(11)
+  registration   String?    @db.VarChar(30)
+  inRegistry     Boolean    @map("in_registry")
+  collaboratorId String?    @map("collaborator_id") @db.VarChar(36)
+  name           String?    @db.VarChar(200)
+  department     String?    @db.VarChar(200)
+  costCenter     String?    @map("cost_center") @db.VarChar(200)
+  jobFunction    String?    @map("job_function") @db.VarChar(200)
+  amounts        Json?
+  sealed         String?    @db.Text
+  extra          Json?
+  costImport     CostImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+
+  @@index([importId])
+  @@index([competence])
+  @@map("cost_rows")
+}
+
+/// 1.2-esocial-custo: tabela de rubricas do empregador (S-1010 e recibos do S-1200), sem dado pessoal. Chave empregador|tabela|código.
+model CostRubric {
+  key           String   @id @db.VarChar(80)
+  employer      String   @db.VarChar(20)
+  code          String   @db.VarChar(30)
+  rubricTable   String?  @map("rubric_table") @db.VarChar(8)
+  description   String?  @db.VarChar(100)
+  nature        String?  @db.VarChar(4)
+  type          String?  @db.VarChar(1)
+  cpIncidence   String?  @map("cp_incidence") @db.VarChar(2)
+  fgtsIncidence String?  @map("fgts_incidence") @db.VarChar(2)
+  source        String   @db.VarChar(32)
+  updatedAt     DateTime @map("updated_at") @db.DateTime(3)
+
+  @@map("cost_rubrics")
+}
+
+/// 1.2-esocial-custo: de/para de rubricas — a classe escolhida pelo DP sobrescreve a automática (D10/D51: vale depois de aprovada).
+model CostRubricOverride {
+  key        String @id @db.VarChar(80)
+  costClass  String @map("cost_class") @db.VarChar(20)
+  version    Int
+
+  @@map("cost_rubric_overrides")
+}

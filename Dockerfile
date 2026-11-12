@@ -20,6 +20,8 @@ RUN npm ci --omit=dev --no-audit --no-fund \
   && npm cache clean --force
 
 COPY src ./src
+# 1.2-esocial-custo: XSD oficiais do eSocial (validação dos eventos do custo de pessoal)
+COPY deploy/esocial-xsd ./deploy/esocial-xsd
 COPY scripts/db-migrate.js ./scripts/db-migrate.js
 # comando inicial das duas pessoas (nosso, não do TI)
 COPY scripts/criar-primeiro-admin.js ./scripts/criar-primeiro-admin.js

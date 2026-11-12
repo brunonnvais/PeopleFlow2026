@@ -18,6 +18,7 @@ const SECRETS = Object.freeze({
   backup_db_password: 32, // conta da cópia de segurança (leitura do pf_homolog + o banco temporário da restauração)
   jwt_secret: 48, // assinatura da sessão
   backup_key: 32, // cifra da cópia de segurança
+  cost_key: 32, // 1.2-esocial-custo: cifra dos valores individuais do custo de pessoal (cópia no cofre do TI, como a backup_key)
 });
 const file = (name) => join(DIR, name);
 const create = (name, bytes) => writeFileSync(file(name), randomBytes(bytes).toString('base64url'), { mode: 0o444, flag: 'wx' });
