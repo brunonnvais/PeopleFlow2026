@@ -5,3 +5,5 @@
 # Baseline documental: preservar bytes exatos (SHA-256 em docs/especificacao/README.md)
 docs/especificacao/** -text
 *.docx binary
+# 1.2-esocial-custo: XSD oficiais do eSocial guardados byte a byte (conferidos pelo SHA256SUMS de cada pasta)
+deploy/esocial-xsd/** -text
