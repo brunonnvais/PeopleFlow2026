@@ -12,7 +12,7 @@ import { collaboratorDetailPage, collaboratorFormPage } from './pages/collaborat
 import { profilesPage, profileDetailPage, profileFormPage } from './pages/profiles.js';
 import { importPreviewPage, importReviewPage, importUploadPage } from './pages/imports.js';
 import { esocialResultPage, esocialUploadPage } from './pages/esocial.js';
-import { costConferencePage, costPage, costTablePage } from './pages/personnel-cost.js';
+import { costWorkspace } from './pages/personnel-cost.js';
 import { approvalDetailPage, approvalsPage, bridgeFormsPage, pendingItemsPage } from './pages/approvals.js';
 import { costCenterManagerDetailPage, costCenterManagersPage } from './pages/cost-center-managers.js';
 import { orgChartPage } from './pages/org-chart.js';
@@ -86,9 +86,10 @@ const pages = {
   costCenterManagerDetail: (route, context) => costCenterManagerDetailPage(route.params.key, context),
   esocialUpload: (_route, context) => esocialUploadPage(context),
   esocialResult: (route, context) => esocialResultPage(route.params.id, context),
-  cost: (_route, context) => costPage(context),
-  costTable: (_route, context) => costTablePage(context),
-  costConference: (route) => costConferencePage(route.params.id),
+  // 1.2.1-tela-custo: uma área de trabalho em abas (protótipo aprovado); as rotas antigas abrem a aba correspondente
+  cost: (_route, context) => costWorkspace(context),
+  costTable: (_route, context) => costWorkspace(context, { tab: 'tabela' }),
+  costConference: (route, context) => costWorkspace(context, { tab: 'conferencia', importId: route.params.id }),
   users: (_route, context) => usersPage(context),
   userNew: (_route, context) => userNewPage(context),
   userDetail: (route, context) => userDetailPage(route.params.id, context),
