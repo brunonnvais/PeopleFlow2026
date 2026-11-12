@@ -22,6 +22,7 @@ export const ROW_AMOUNTS = Object.freeze([
   'hazard',
   'dsr',
   'otherEarnings',
+  'rescission', // verbas rescisórias (S-2299/S-2399), só com a opção "Incluir verbas rescisórias"
   'earnings',
   'deductions',
   'inssBase',
@@ -64,15 +65,18 @@ export function competenceOf(remunerations) {
  */
 export function assembleCompetence(
   events,
-  { competence, rubricTable = new Map(), overrides = new Map(), registry = () => null, companyOf = () => null },
+  { competence, rubricTable = new Map(), overrides = new Map(), registry = () => null, companyOf = () => null, includeRescission = true },
 ) {
   const byType = (type) => events.filter((event) => event.type === type);
   const remunerations = byType('S-1200');
 
   // 1. o que deixou de valer: excluídos (S-3000) e retificados (S-1200 com indRetif=2 aponta o recibo anterior)
   const excluded = new Set(byType('S-3000').map((event) => event.excludedReceipt));
+  const terminationEvents = [...byType('S-2299'), ...byType('S-2399')];
   const rectified = new Set(
-    remunerations.filter((event) => event.retification && event.rectifiedReceipt).map((event) => event.rectifiedReceipt),
+    [...remunerations, ...terminationEvents]
+      .filter((event) => event.retification && event.rectifiedReceipt)
+      .map((event) => event.rectifiedReceipt),
   );
   const stats = {
     s1200: remunerations.length,
@@ -106,9 +110,29 @@ export function assembleCompetence(
   const current = [...latest.values()];
   stats.vigentes = current.length;
   stats.duplicates = vigentes.length - current.length;
-  const vigentReceipts = new Set(current.map((event) => event.receipt?.number).filter(Boolean));
+  // verbas rescisórias (S-2299/S-2399) da competência (mês do desligamento/término), com a mesma regra de vigência
+  const terminationStats = { total: terminationEvents.length, vigentes: 0, excluded: 0, rectified: 0, notAccepted: 0, otherPeriod: 0 };
+  const latestTermination = new Map();
+  for (const event of terminationEvents) {
+    const receipt = event.receipt?.number ?? null;
+    if (event.receipt && !event.receipt.accepted) terminationStats.notAccepted += 1;
+    else if (event.period !== competence) terminationStats.otherPeriod += 1;
+    else if (receipt && excluded.has(receipt)) terminationStats.excluded += 1;
+    else if (receipt && rectified.has(receipt)) terminationStats.rectified += 1;
+    else {
+      const key = `${employerRoot(event.employer)}|${event.cpf}|${event.registration ?? ''}`;
+      const previous = latestTermination.get(key);
+      if (!previous || String(event.receipt?.processedAt ?? '') > String(previous.receipt?.processedAt ?? ''))
+        latestTermination.set(key, event);
+    }
+  }
+
+  const terminations = [...latestTermination.values()];
+  terminationStats.vigentes = terminations.length;
+  stats.terminations = { ...terminationStats, included: includeRescission };
+  const vigentReceipts = new Set([...current, ...terminations].map((event) => event.receipt?.number).filter(Boolean));
   // retornos com valor da competência cujo S-1200 não veio no pacote (nem foi excluído): sinal de pacote INCOMPLETO
-  const knownReceipts = new Set(remunerations.map((event) => event.receipt?.number).filter(Boolean));
+  const knownReceipts = new Set([...remunerations, ...terminationEvents].map((event) => event.receipt?.number).filter(Boolean));
   const orphan = (event) => event.period === competence && !knownReceipts.has(event.baseReceipt) && !excluded.has(event.baseReceipt);
   stats.orphanReturns = {
     s5001: byType('S-5001').filter((event) => orphan(event) && event.bases.length > 0).length,
@@ -127,11 +151,11 @@ export function assembleCompetence(
     }
   }
 
-  for (const event of current) {
+  for (const event of [...current, ...terminations]) {
     const root = employerRoot(event.employer);
     for (const rubric of event.receipt?.rubrics ?? []) {
       const key = rubricKey(root, rubric.table, rubric.code);
-      if (!learned.has(key) && !rubrics.has(key)) learned.set(key, { ...rubric, description: null, source: 'recibo do S-1200' });
+      if (!learned.has(key) && !rubrics.has(key)) learned.set(key, { ...rubric, description: null, source: `recibo do ${event.type}` });
     }
   }
 
@@ -180,7 +204,10 @@ export function assembleCompetence(
     return companies.get(root);
   };
 
-  for (const event of current) {
+  // a remuneração (S-1200) e, com a opção ligada, as verbas rescisórias (S-2299/S-2399): mesma classificação e incidências;
+  // o provento rescisório vai para a coluna "Verbas rescisórias" (o desconto, para Descontos)
+  for (const event of [...current, ...(includeRescission ? terminations : [])]) {
+    const rescission = event.type === 'S-2299' || event.type === 'S-2399';
     const root = employerRoot(event.employer);
     const company = totalsOf(root);
     stats.priorPeriodItems += event.priorPeriodItems;
@@ -204,7 +231,7 @@ export function assembleCompetence(
         continue;
       }
 
-      row.amounts[klass] += item.cents;
+      row.amounts[rescission && EARNING_CLASSES.includes(klass) ? 'rescission' : klass] += item.cents;
       if (EARNING_CLASSES.includes(klass)) company.earnings += item.cents;
       if (klass === 'deductions') company.deductions += item.cents;
       const sign = signOf(rubric);
@@ -292,7 +319,7 @@ export function assembleCompetence(
   // 5. totais da linha e cadastro
   const list = [...rows.values()].map((row) => {
     const amounts = { ...row.amounts };
-    amounts.earnings = EARNING_CLASSES.reduce((sum, name) => sum + amounts[name], 0);
+    amounts.earnings = EARNING_CLASSES.reduce((sum, name) => sum + amounts[name], 0) + amounts.rescission;
     amounts.totalEsocial = amounts.earnings + amounts.fgts; // INSS patronal: fase 2
     const companyCode = companyOf(row.establishment, row.employer);
     const found = registry(row.cpf, companyCode, row.registration);

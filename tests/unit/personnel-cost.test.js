@@ -10,14 +10,17 @@ import { companyResolver, registryMatcher } from '../../src/server/core/personne
 import { createSealer, maskAmounts } from '../../src/server/core/personnel-cost/cost-values.js';
 import { createScrambler } from '../../src/server/core/lgpd/scrambler.js';
 import {
+  RESCISSION_RUBRICS,
   RUBRICS,
   fakeCpf,
   receiptOf,
   s1010,
   s1200,
+  s2299,
   s2200Stub,
   s3000,
   s5001,
+  s5003,
   s5011,
   worker,
   zipOf,
@@ -335,4 +338,58 @@ test('CC-TC-013 limites: envio acima do limite configurado é recusado com o val
   const files = worker(21).files;
   await assert.rejects(read(files, { maxUploadBytes: 100 }), { code: 'package-limit' });
   await assert.rejects(read([{ name: 'dentro.zip', text: zipOf(files) }]), { code: 'zip-nested' });
+});
+
+test('CC-TC-016 verbas rescisórias (S-2299/S-2399, opção ligada): coluna própria, somam nos proventos e nas bases pela incidência; a conferência (S-1200 + S-2299) × S-5001/S-5003 fecha; S-3000 e retificação valem; opção desligada = fora', async () => {
+  const cpf = fakeCpf(40);
+  const salary = [{ rubric: RUBRICS.salario, cents: 150000 }];
+  const rescission = [
+    { rubric: RESCISSION_RUBRICS.saldo, cents: 50000 },
+    { rubric: RESCISSION_RUBRICS.aviso, cents: 200000 },
+    { rubric: RESCISSION_RUBRICS.inss, cents: 18000 },
+  ];
+  const s1200Receipt = receiptOf(40);
+  const firstTermination = receiptOf(41, '1.2');
+  const termination = receiptOf(42, '1.2');
+  const tsvCpf = fakeCpf(43);
+  const files = [
+    { name: 'r.xml', text: s1200({ cpf, registration: 'M40', items: salary, receipt: s1200Receipt }) },
+    // primeira versão do desligamento, retificada pela segunda
+    {
+      name: 'd1.xml',
+      text: s2299({ cpf, registration: 'M40', items: [{ rubric: RESCISSION_RUBRICS.saldo, cents: 1 }], receipt: firstTermination }),
+    },
+    { name: 'd2.xml', text: s2299({ cpf, registration: 'M40', items: rescission, receipt: termination, retifies: firstTermination }) },
+    // o retorno aponta o último evento (o S-2299) e soma S-1200 + S-2299
+    { name: 'b.xml', text: s5001({ cpf, registration: 'M40', baseReceipt: termination, baseCents: 200000, discountCents: 18000 }) },
+    { name: 'f.xml', text: s5003({ cpf, registration: 'M40', baseReceipt: termination, baseCents: 400000, depositCents: 32000 }) },
+    // TSVE (S-2399) excluído por S-3000: não entra
+    { name: 't.xml', text: s2299({ cpf: tsvCpf, registration: null, items: rescission, receipt: receiptOf(44, '1.2'), tsv: true }) },
+    { name: 'x.xml', text: s3000({ cpf: tsvCpf, excludedReceipt: receiptOf(44, '1.2') }) },
+  ];
+  const result = await read(files);
+  assert.equal(result.rejected.length, 0, JSON.stringify(result.rejected));
+  const on = assemble(result);
+  assert.deepEqual(on.stats.terminations, {
+    total: 3,
+    vigentes: 1,
+    excluded: 1,
+    rectified: 1,
+    notAccepted: 0,
+    otherPeriod: 0,
+    included: true,
+  });
+  assert.equal(on.rows.length, 1);
+  const row = on.rows[0].amounts;
+  assert.deepEqual([row.base, row.rescission, row.earnings, row.deductions], [150000, 250000, 400000, 18000]);
+  const company = on.companies[0];
+  assert.deepEqual([company.inssBase.rubrics, company.inssBase.s5001], [200000, 200000]);
+  assert.deepEqual([company.inss.rubrics, company.inss.s5001], [18000, 18000]);
+  assert.deepEqual([company.fgtsBase.rubrics, company.fgtsBase.s5003], [400000, 400000]);
+  assert.deepEqual(on.stats.orphanReturns, { s5001: 0, s5003: 0 });
+
+  const off = assemble(result, { includeRescission: false });
+  assert.equal(off.stats.terminations.included, false);
+  assert.deepEqual([off.rows[0].amounts.rescission, off.rows[0].amounts.earnings], [0, 150000]);
+  assert.notEqual(off.companies[0].inssBase.rubrics, off.companies[0].inssBase.s5001, 'sem a rescisão, a conferência mostra a diferença');
 });

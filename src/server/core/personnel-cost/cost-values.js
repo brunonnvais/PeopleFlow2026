@@ -57,7 +57,10 @@ export function maskAmounts(amounts, cpf, scrambler) {
     out[name] = value;
   }
 
-  out.earnings = ['base', 'overtime', 'night', 'unhealthy', 'hazard', 'dsr', 'otherEarnings'].reduce((sum, name) => sum + out[name], 0);
+  out.earnings = ['base', 'overtime', 'night', 'unhealthy', 'hazard', 'dsr', 'otherEarnings', 'rescission'].reduce(
+    (sum, name) => sum + out[name],
+    0,
+  );
   out.totalEsocial = out.earnings + out.fgts;
   return out;
 }

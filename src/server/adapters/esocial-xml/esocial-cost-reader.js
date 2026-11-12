@@ -15,6 +15,9 @@ export const COST_EVENTS = Object.freeze({
   evtBasesFGTS: 'S-5003',
   evtCS: 'S-5011',
   evtExclusao: 'S-3000',
+  // verbas rescisórias (Bruno, 12/11; atrás da opção "Incluir verbas rescisórias"): desligamento e término de TSVE
+  evtDeslig: 'S-2299',
+  evtTSVTermino: 'S-2399',
 });
 
 const children = (node, name) => {
@@ -231,6 +234,48 @@ function readExclusion(event) {
   };
 }
 
+/**
+ * S-2299 (verbasResc/dmDev/infoPerApur/ideEstabLot/detVerbas) e S-2399 (verbasResc/dmDev/ideEstabLot/detVerbas): as verbas
+ * rescisórias, com a mesma forma dos itens do S-1200. A competência é o mês do desligamento/término (é nele que o eSocial
+ * soma a rescisão no S-5001/S-5003).
+ */
+function readTermination(event, { tsv }) {
+  const who = at(event, tsv ? 'ideTrabSemVinculo' : 'ideVinculo');
+  const date = required(event, tsv ? 'infoTSVTermino/dtTerm' : 'infoDeslig/dtDeslig');
+  const registration = text(who, 'matricula');
+  const category = text(who, 'codCateg');
+  const items = [];
+  let priorPeriodItems = 0;
+  for (const demonstrative of all(event, tsv ? 'infoTSVTermino/verbasResc/dmDev' : 'infoDeslig/verbasResc/dmDev')) {
+    for (const establishment of all(demonstrative, tsv ? 'ideEstabLot' : 'infoPerApur/ideEstabLot')) {
+      const place = { type: text(establishment, 'tpInsc'), number: text(establishment, 'nrInsc') };
+      for (const item of children(establishment, 'detVerbas')) {
+        items.push({
+          registration,
+          category,
+          establishment: place,
+          code: required(item, 'codRubr'),
+          table: text(item, 'ideTabRubr'),
+          cents: amount(item, 'vrRubr'),
+        });
+      }
+    }
+
+    priorPeriodItems += all(demonstrative, 'infoPerAnt/idePeriodo/ideEstabLot/detVerbas').length;
+  }
+
+  return {
+    retification: text(event, 'ideEvento/indRetif') === '2',
+    rectifiedReceipt: text(event, 'ideEvento/nrRecibo'),
+    cpf: required(who, 'cpfTrab'),
+    registration,
+    date,
+    period: date.slice(0, 7),
+    items,
+    priorPeriodItems,
+  };
+}
+
 const READERS = {
   'S-1200': readRemuneration,
   'S-1010': readRubricTable,
@@ -238,6 +283,8 @@ const READERS = {
   'S-5003': readFgtsBases,
   'S-5011': readEmployerContributions,
   'S-3000': readExclusion,
+  'S-2299': (event) => readTermination(event, { tsv: false }),
+  'S-2399': (event) => readTermination(event, { tsv: true }),
 };
 
 /**

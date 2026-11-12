@@ -100,15 +100,15 @@ export async function readCostPackage(uploads, { maxUploadBytes, onProgress = ()
       const element = eventElementOf(bytes.toString('latin1'));
       if (!element || !Object.hasOwn(COST_EVENTS, element)) {
         bump(ignored, element ? eventCodeOf(element) : 'sem evento');
-        // S-2299 e S-2200 continuam ignorados no custo, mas ficam como referência: quem ficou fora do cadastro foi desligado
-        // no pacote? (S-2299); data de admissão para o desempate de vínculos (S-2200). Só CPF, matrícula e data.
-        if ((element === 'evtDeslig' || element === 'evtAdmissao') && bytes.length <= COST_PACKAGE_LIMITS.xmlBytes) {
+        // S-2200 continua ignorado no custo, mas fica como referência: a data de admissão desempata vínculos. Só CPF,
+        // matrícula e data.
+        if (element === 'evtAdmissao' && bytes.length <= COST_PACKAGE_LIMITS.xmlBytes) {
           try {
             const event = parseEsocialEvent(decodeXmlBytes(bytes, file));
-            (element === 'evtDeslig' ? terminations : admissions).push({
+            admissions.push({
               cpf: event.cpf,
               registration: event.registration,
-              date: event.terminationDate ?? event.admissionDate ?? null,
+              date: event.admissionDate ?? null,
             });
           } catch (error) {
             if (!(error instanceof ValidationError)) throw error; // referência: o inválido só não entra
@@ -131,6 +131,8 @@ export async function readCostPackage(uploads, { maxUploadBytes, onProgress = ()
         const text = decodeXmlBytes(bytes, file);
         const event = parseCostEvent(text);
         parsed.push({ file, event, xml: eventXmlOf(text) });
+        if (event.type === 'S-2299' || event.type === 'S-2399')
+          terminations.push({ cpf: event.cpf, registration: event.registration, date: event.date });
       } catch (error) {
         if (!(error instanceof ValidationError)) throw error;
         rejected.push({ file, reason: error.message });

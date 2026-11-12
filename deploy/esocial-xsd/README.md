@@ -1,7 +1,8 @@
 # XSD oficiais do eSocial (custo de pessoal, 1.2-esocial-custo)
 
-Esquemas usados para validar os eventos do custo de pessoal (S-1200, S-1010, S-5001, S-5003, S-5011 e S-3000), sem
-alteração, copiados dos pacotes oficiais do portal do eSocial (gov.br/esocial › Documentação técnica). Só os 6 eventos
+Esquemas usados para validar os eventos do custo de pessoal (S-1200, S-1010, S-5001, S-5003, S-5011, S-3000 e, para as
+verbas rescisórias, S-2299 e S-2399), sem
+alteração, copiados dos pacotes oficiais do portal do eSocial (gov.br/esocial › Documentação técnica). Só os 8 eventos
 usados, mais `tipos.xsd` e `xmldsig-core-schema.xsd` (importados por eles). Cada pasta tem o SHA-256 de cada arquivo.
 
 | Pasta | Pacote oficial | Produção | SHA-256 do .zip baixado em 12/11/2026 |

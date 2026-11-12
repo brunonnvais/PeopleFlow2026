@@ -45,6 +45,7 @@ function importForm(context, refresh) {
   const choice = el('div', { class: 'pf-cost-choice' }, []);
   const button = el('button', { type: 'submit', class: 'pf-button' }, ['Importar']);
   // Substituir (padrão) ou Complementar a competência já importada (o servidor confere os pacotes pelo SHA-256)
+  const rescission = el('input', { type: 'checkbox', id: 'pf-custo-rescisao', checked: '' });
   const modes = el('fieldset', { class: 'pf-cost-modes' }, [
     el('legend', {}, ['Se a competência já foi importada']),
     el('label', { class: 'pf-radio' }, [
@@ -132,6 +133,10 @@ function importForm(context, refresh) {
     el('label', { for: 'pf-custo-arquivos' }, ['Arquivos']),
     input,
     modes,
+    el('label', { for: 'pf-custo-rescisao', class: 'pf-checkbox' }, [
+      rescission,
+      ' Incluir verbas rescisórias (S-2299 e S-2399 da competência; a Meire ainda confirma se a rescisão entra no custo)',
+    ]),
     button,
     el('label', {}, ['Envio']),
     upload,
@@ -155,7 +160,7 @@ function importForm(context, refresh) {
       const mode = form.querySelector('input[name="pf-custo-modo"]:checked')?.value ?? 'substituir';
       const sent = await uploadZips('/api/custo-pessoal/importacoes', files, {
         onProgress: (ratio) => (upload.value = Math.round(ratio * 100)),
-        headers: { 'x-modo': mode },
+        headers: { 'x-modo': mode, 'x-verbas-rescisorias': rescission.checked ? 'sim' : 'nao' },
       });
       if (sent.status !== 202) {
         status.error(
@@ -339,6 +344,11 @@ export function costConferencePage(id) {
         el('li', {}, [`Arquivos: ${summary.arquivos.toLocaleString('pt-BR')} (${body.pacotes.map((item) => item.name).join(' + ')})`]),
         el('li', {}, [`Usados: ${count(summary.usadosPorEvento)}`]),
         el('li', {}, [`Ignorados: ${count(summary.ignoradosPorTipo)}`]),
+        el('li', {}, [
+          summary.verbasRescisorias
+            ? `Verbas rescisórias incluídas: ${summary.s1200.terminations?.vigentes ?? 0} S-2299/S-2399 vigentes da competência`
+            : 'Verbas rescisórias NÃO incluídas (opção desligada nesta importação)',
+        ]),
         el('li', {}, [
           `S-1200: ${summary.s1200.vigentes} vigentes · ${summary.s1200.excluded} excluídos (S-3000) · ${summary.s1200.rectified} retificados · ${summary.s1200.otherPeriod} de outra competência`,
         ]),

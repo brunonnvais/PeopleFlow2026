@@ -40,6 +40,7 @@ export const AMOUNT_LABELS = Object.freeze({
   hazard: COST_CLASSES.hazard,
   dsr: COST_CLASSES.dsr,
   otherEarnings: COST_CLASSES.otherEarnings,
+  rescission: 'Verbas rescisórias',
   earnings: 'Total de proventos',
   deductions: COST_CLASSES.deductions,
   inssBase: 'Base INSS',
@@ -165,6 +166,7 @@ export function createCostRoutes({ costService, logger }) {
 
     const competence = typeof request.headers['x-competencia'] === 'string' ? request.headers['x-competencia'] : null;
     const mode = request.headers['x-modo'] === 'complementar' ? 'complement' : 'replace'; // Substituir (padrão) ou Complementar
+    const includeRescission = request.headers['x-verbas-rescisorias'] !== 'nao'; // opção por competência; padrão: incluir
     if (connectionLost(request)) throw new ValidationError('upload-aborted', 'A conexão caiu durante o envio.', { field: 'arquivo' });
     const body = await readRequestBody(request, length);
     let offset = 0;
@@ -173,7 +175,12 @@ export function createCostRoutes({ costService, logger }) {
       offset += size;
       return { name: safeFileName(String((Array.isArray(names) ? names[index] : null) ?? `arquivo-${index + 1}`)), bytes };
     });
-    const job = await costService.startImport(identity, uploads, { competence, mode, correlationId: response.locals.correlationId });
+    const job = await costService.startImport(identity, uploads, {
+      competence,
+      mode,
+      includeRescission,
+      correlationId: response.locals.correlationId,
+    });
     logger.info('Custo de pessoal: pacote recebido.', {
       userId: identity.userId,
       arquivos: uploads.length,
@@ -220,6 +227,7 @@ export function createCostRoutes({ costService, logger }) {
       vinculosAmbiguos: data.summary.ambiguousLinks ?? 0,
       leiauteS12: data.summary.layoutS12 ?? null,
       modo: data.summary.mode ?? 'replace',
+      verbasRescisorias: data.summary.includeRescission !== false,
     },
     empresas: data.companies.map((company) => ({
       empresa: company.companyCodes.length ? company.companyCodes.join(' + ') : company.employer,

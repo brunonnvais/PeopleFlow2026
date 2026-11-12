@@ -369,6 +369,132 @@ só no log técnico (`logs/`), sem dado pessoal.
 - O Bruno avisa as pessoas da seção 6 do período perdido, e o rollback é anotado na seção 11 (data, de qual versão para
   qual, motivo).
 
+## 9-A. Subida de 16/11: máscara, custo de pessoal (1.2) e cargas
+
+Pacote Docker do 8443, projeto `pf-homologacao`, pasta `dist\PeopleFlow-homologacao`. Siga os passos **em ordem** e só avance
+quando a verificação do passo atual der o resultado esperado. Nenhum passo mexe no banco por fora da tela.
+
+**Pré-requisitos (antes de 16/11):**
+
+- Merge da `1.1-ajustes-visualizacao`, para a tela LGPD ler a máscara em tempo de execução; ela entra no passo b.
+- Merge da `1.2-esocial-custo` (rebase sobre a anterior) e a tag `checkpoint/1.2-esocial-custo`.
+- Os dois merges só com o "Pode mergear" do Bruno.
+
+### a. Cópia de segurança antes de tudo
+
+1. Conferir que ninguém está usando o sistema. Este comando conta as requisições dos últimos 10 min:
+   `docker compose -p pf-homologacao logs app --since 10m | grep '"message":"http"' | grep -v /health/ | wc -l`.
+2. Fazer a cópia: `docker compose -p pf-homologacao run --rm copia-agora`.
+3. Testar a restauração dessa cópia: `docker compose -p pf-homologacao run --rm testar-restauracao`.
+   Tem de terminar com "RESTAURAÇÃO OK". O teste precisa ser **antes** do passo c: depois da 1.2, o banco em uso tem 4
+   tabelas a mais e uma cópia antiga daria "RESTAURAÇÃO DIFERENTE".
+4. Anotar o nome do arquivo `pf_homolog-AAAAMMDD-HHMMSS.sql.gz.enc`. É o ponto de volta.
+
+**Verificação:** arquivo anotado e "RESTAURAÇÃO OK".
+
+### b. Máscara do salário ligada e verificada, ANTES de qualquer importação real
+
+1. Guardar o `.env`, o monitor, o primeiro-acesso e o certificado em `C:\Projetos\pf-homolog-copias-config\<data-hora>`
+   (o roteiro de sempre).
+2. No `.env`, `PF_MASCARAR_SALARIO=sim`. A linha `PF_EMBARALHAR_DADO_REAL=nao` continua, e a chave do embaralhamento já
+   existe desde 11/11. Para conferir só se existe:
+   `docker compose -p pf-homologacao run --rm gerar-chave test -f /segredos/scramble_key && echo existe`.
+3. Subir a versão com a `1.1-ajustes-visualizacao`, pelo roteiro de sempre:
+   - `node scripts/montar-pacote-ti.js --versao checkpoint/<tag>`;
+   - devolver a configuração e conferir com `cmp`;
+   - conferir que o override do `smtp-teste` continua no `COMPOSE_FILE`;
+   - `docker compose -p pf-homologacao up -d`, **sem `-f`**.
+4. **Verificação:**
+   - `docker compose -p pf-homologacao ps`: tudo "running"/"healthy".
+   - O log de subida do app traz "salário MASCARADO na leitura da carga (PF_MASCARAR_SALARIO=sim, AA-17)".
+   - Na tela **Segurança › LGPD**, o item "Remuneração" diz "o salário exibido é sintético … HMAC … R$ 1.500,00 e R$ 15.000,00 … o salário real nunca é gravado".
+   - **Se a tela não disser isso, PARAR**: nada de importação real.
+
+### c. Subida da 1.2 (custo de pessoal)
+
+1. Nova cópia (passo a.2) e anotar o nome.
+2. Montar e subir a tag da 1.2 pelo roteiro de sempre (como em b.3).
+3. **Verificação:**
+   - `docker compose -p pf-homologacao logs app | grep -i "migration"`: aplicou `20261112090000_personnel_cost`, e na
+     próxima subida aparece "No pending migrations".
+   - Tela **Departamento Pessoal › Custo de pessoal · eSocial** abre para quem tem a permissão.
+   - Faixa com a versão nova; `PF_VERSION`, `NODE_EXTRA_CA_CERTS` e o login (200) como sempre.
+4. **`cost_key`:** o serviço `segredos` gera a chave na própria subida, no volume `pf-homologacao_segredos`, arquivo
+   `/segredos/cost_key`.
+   - Conferir só se existe: `docker compose -p pf-homologacao run --rm gerar-chave test -f /segredos/cost_key && echo existe`.
+   - **Lembrete ao Bruno:** copiar para o cofre do TI. Mostrar na própria máquina
+     (`docker compose -p pf-homologacao run --rm gerar-chave cat /segredos/cost_key`) e levar direto ao cofre, sem chat,
+     e-mail, print ou arquivo.
+   - Com a máscara ligada, os valores individuais nem são cifrados (são sintéticos). Mesmo assim a cópia vale para quando a
+     máscara for desligada.
+5. **Permissões pela tela Grupos**, com pedido e aprovação; nada direto no banco:
+   - DP: "Custo de pessoal (eSocial)" × ver, criar, editar e aprovar; "Custo — visão individual" × ver e exportar.
+   - ADMIN: "Custo de pessoal (eSocial)" × ver e criar.
+   - ADMIN **sem** a visão individual: é [PROPOSTA] da AA-18, pendente do Tadeu.
+   - **Verificação:** o detalhe de cada grupo mostra as caixas marcadas, depois de aprovado.
+
+### d. Carga do DE → PARA de centros de custo pela tela
+
+1. **Cadastros do RH › DE → PARA de centros de custo › Planilha**. O DP envia a planilha confirmada pela Ivonilda; o RH
+   aprova (Q2).
+2. **Verificação:** a lista do DE → PARA tem as linhas da planilha, e o pedido aparece aprovado em **Aprovações**.
+
+### e. Reenvio da folha de 28/10 (centros de custo + salários mascarados)
+
+1. **Pessoas › Importar colaboradores**, origem "Planilha do RH", feita pelo RH.
+2. Na prévia, conferir:
+   - o aviso de **salário mascarado**;
+   - as linhas como "preenche" (centro de custo e salário de quem já está cadastrado);
+   - nenhuma linha nova inesperada.
+3. Enviar. O DP confere a amostra e aprova; a etapa de salário exige "Salário × ver".
+4. **Verificação:**
+   - Na ficha de 2 ou 3 pessoas, o centro de custo está preenchido e o salário aparece com o aviso "mascarado".
+   - Na trilha, nenhum salário real (a regra da AA-17).
+
+### f. Importação de agosto do eSocial pelo ADMIN; a Meire confere e aprova
+
+1. **Departamento Pessoal › Custo de pessoal · eSocial**, feita pelo ADMIN (a T.I.).
+   - Os 2 .zip de agosto, modo **Substituir**, "Incluir verbas rescisórias" marcado.
+   - Competência mista: confirmar **08/2026**.
+2. **Verificação na conferência:**
+   - 0 rejeitados; 465 S-1200 e 32 S-2299 vigentes; 0 retornos órfãos.
+   - "fora do cadastro" com os desligados; diferenças conhecidas em destaque.
+   - Aviso "valores individuais SINTÉTICOS".
+3. A Meire (`froliveira@serbom.com.br`, grupo DP) abre a conferência, confere e aprova o pedido "Aprovar e liberar" em
+   **Aprovações**. O ADMIN que importou não aprova (D51).
+4. **Verificação:** situação "Aprovada" com o login e a hora; o Excel da tabela sai com o rodapé "Aprovado por … em …".
+
+### Voltar atrás (rollback) da 1.2
+
+Conferido em 12/11 num banco descartável: a versão anterior (`main`) roda sobre o banco já migrado para a 1.2
+("No pending migrations", código 0). As 4 tabelas `cost_*` ficam no banco sem uso. Há duas opções:
+
+1. **Só a aplicação** (o padrão, sem perda de dados):
+   - Cópia agora (a.2), para análise.
+   - Montar e subir a tag anterior, pelo roteiro de sempre.
+   - **Verificação:** faixa com a versão anterior, login 200, "No pending migrations"; o menu sem "Custo de pessoal".
+   - O que foi lançado nos passos d e e continua valendo. O custo importado fica parado nas tabelas `cost_*` até a 1.2 voltar.
+2. **Aplicação e banco** (só se o banco tiver sido danificado):
+   - Restaurar a cópia do passo c.1 (o banco volta ao estado de antes da 1.2).
+   - **Tudo o que foi lançado depois dela se perde.**
+   - A restauração do banco em uso não tem comando pronto no pacote Docker: fazer com a equipe do PeopleFlow, como na
+     restauração de 28/10 (AA-16), e anotar na seção 11.
+
+Em qualquer volta, a `cost_key` e a `scramble_key` ficam no volume. **Não apagar.**
+
+### O que o Bruno precisa providenciar (sem senha em lugar nenhum)
+
+| Passo | Quem age | O que precisa |
+|---|---|---|
+| Pré | Bruno | "Pode mergear" da `1.1-ajustes-visualizacao` e da `1.2-esocial-custo` |
+| a | Bruno, na máquina do 8443 | Acesso ao Docker do 8443; ninguém usando o sistema |
+| b | Bruno | Editar o `.env` (`PF_MASCARAR_SALARIO=sim`); login ADMIN para ver a tela LGPD |
+| c | Bruno | Copiar a `cost_key` para o cofre do TI. Pedidos de permissão: login ADMIN (Grupos × editar) para pedir. A aprovação é de outra pessoa (D51); para a visão individual (sensível), a etapa de acesso sensível (Diretoria: Tadeu ou Antonio Augusto) |
+| d | Meire (DP) envia; Ivonilda (RH) aprova | A planilha do DE → PARA confirmada pela Ivonilda |
+| e | RH envia; Meire (DP, com "Salário × ver") confere e aprova | A planilha da folha de 28/10 |
+| f | Bruno ou outro ADMIN importa; Meire aprova | Os 2 .zip de agosto (pasta da Ivonilda); a Meire no grupo DP (confirmado em 12/11) com as permissões do passo c aprovadas |
+
+
 ## 10. Desligar
 - Fora das janelas de teste: `pm2 stop peopleflow-homolog` e parar o Nginx.
 - Ao fim da homologação:

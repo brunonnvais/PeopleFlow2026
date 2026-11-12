@@ -195,6 +195,7 @@ test('CP-TC-030 MySQL: importa (tarefa), confere, cifra os valores, casa o cadas
       conference.empresas[0].linhas.every((line) => line.destaque === false),
       'sintéticos coerentes: sem diferença',
     );
+    assert.equal(conference.resumo.verbasRescisorias, true, 'verbas rescisórias: opção ligada por padrão');
     assert.equal(conference.listaForaDoCadastro.length, 1);
     assert.match(conference.listaForaDoCadastro[0].cpf, /^\*\*\*\.\d{3}\.\*\*\*-\*\*$/);
 

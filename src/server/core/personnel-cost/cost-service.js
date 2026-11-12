@@ -161,6 +161,7 @@ export function createCostService(deps) {
       overrides: new Map([...overrides].map(([key, value]) => [key, value.costClass])),
       registry: registry.match,
       companyOf: companyResolver(companyList),
+      includeRescission: job.includeRescission, // opção por competência (Bruno, 12/11; padrão: ligada)
     });
     const terminated = new Set((job.read.terminations ?? []).map((item) => item.cpf));
     if (assembled.rows.length === 0) {
@@ -188,6 +189,7 @@ export function createCostService(deps) {
       tieBroken: registry.stats.tieBroken,
       layoutS12: job.read.withoutSchema > 0 ? S12_NOTICE(job.read.withoutSchema) : null,
       mode: job.mode,
+      includeRescission: job.includeRescission,
       unclassified,
       rubrics,
     };
@@ -494,7 +496,7 @@ export function createCostService(deps) {
      * @param {{ name: string, bytes: Buffer }[]} uploads
      * @param {{ competence?: string|null, correlationId: string }} options
      */
-    async startImport(identity, uploads, { competence = null, mode = 'replace', correlationId }) {
+    async startImport(identity, uploads, { competence = null, mode = 'replace', includeRescission = true, correlationId }) {
       await ensureCanImport(identity);
       if (competence !== null && !COMPETENCE.test(competence)) {
         throw new ValidationError('invalid-competence', 'Competência inválida (AAAA-MM).', { field: 'competencia' });
@@ -512,6 +514,7 @@ export function createCostService(deps) {
         uploads,
         competence,
         mode,
+        includeRescission: includeRescission !== false,
         correlationId,
         state: 'lendo',
         progress: { done: 0, total: 0, phase: 'leitura' },

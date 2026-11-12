@@ -140,6 +140,44 @@ export function s3000({ cpf, excludedReceipt, period = '2026-08', root = '123456
   return download(eventXml('evtExclusao', layout, body), { receipt: `${excludedReceipt}0`, root });
 }
 
+/**
+ * S-2299 (desligamento) com as verbas rescisórias, no formato do download. A competência é o mês do desligamento.
+ * tsv: S-2399 (término de TSVE) no lugar do S-2299.
+ */
+export function s2299({
+  cpf,
+  registration,
+  items,
+  date = '2026-08-20',
+  root = '12345678',
+  receipt,
+  layout = 'S-1.3',
+  retifies = null,
+  tsv = false,
+  category = '701',
+}) {
+  const verbas = items
+    .map(
+      ({ rubric, cents }) =>
+        `<detVerbas><codRubr>${rubric.code}</codRubr><ideTabRubr>${rubric.table}</ideTabRubr><vrRubr>${money(cents)}</vrRubr></detVerbas>`,
+    )
+    .join('');
+  const establishment = `<ideEstabLot><tpInsc>1</tpInsc><nrInsc>${root}000190</nrInsc><codLotacao>LOT01</codLotacao>${verbas}</ideEstabLot>`;
+  const ideEvento = `<ideEvento><indRetif>${retifies ? 2 : 1}</indRetif>${retifies ? `<nrRecibo>${retifies}</nrRecibo>` : ''}<tpAmb>2</tpAmb><procEmi>1</procEmi><verProc>PF-TESTE</verProc></ideEvento>`;
+  const body = tsv
+    ? `<evtTSVTermino Id="${idOf(root)}">${ideEvento}${employerXml(root)}<ideTrabSemVinculo><cpfTrab>${cpf}</cpfTrab><codCateg>${category}</codCateg></ideTrabSemVinculo><infoTSVTermino><dtTerm>${date}</dtTerm><verbasResc><dmDev><ideDmDev>RESC1</ideDmDev>${establishment}</dmDev></verbasResc></infoTSVTermino></evtTSVTermino>`
+    : `<evtDeslig Id="${idOf(root)}">${ideEvento}${employerXml(root)}<ideVinculo><cpfTrab>${cpf}</cpfTrab><matricula>${registration}</matricula></ideVinculo><infoDeslig><mtvDeslig>02</mtvDeslig><dtDeslig>${date}</dtDeslig><indPagtoAPI>N</indPagtoAPI><verbasResc><dmDev><ideDmDev>RESC1</ideDmDev><infoPerApur>${establishment}</infoPerApur></dmDev></verbasResc></infoDeslig></evtDeslig>`;
+  const rubrics = [...new Map(items.map(({ rubric }) => [rubric.code, rubric])).values()];
+  return download(eventXml(tsv ? 'evtTSVTermino' : 'evtDeslig', layout, body), { receipt, rubrics, root });
+}
+
+/** Rubricas fictícias de rescisão. */
+export const RESCISSION_RUBRICS = Object.freeze({
+  saldo: { code: '6000', table: 'TAB1', nature: '6000', type: '1', cp: '11', fgts: '11', description: 'SALDO DE SALARIO' },
+  aviso: { code: '6003', table: 'TAB1', nature: '6003', type: '1', cp: '00', fgts: '21', description: 'AVISO PREVIO INDENIZADO' },
+  inss: { code: '9002', table: 'TAB1', nature: '9201', type: '2', cp: '31', fgts: '00', description: 'INSS RESCISAO' },
+});
+
 /** Número de recibo fictício no formato do eSocial ("1.1." + 19 dígitos). */
 export const receiptOf = (n, prefix = '1.1') => `${prefix}.${String(n).padStart(19, '0')}`;
 
