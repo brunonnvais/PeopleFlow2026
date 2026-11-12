@@ -107,12 +107,21 @@ export default async function globalSetup() {
     await access.saveUser({ id: ids.RH4, active: true, profileIds: [rhWithoutSalary] });
     await credentials.setCredentials(ids.RH4, 'e2e.rh4', hash);
 
+    // 1.2.1-tela-custo: um segundo DP — o de/para de rubricas pedido pelo e2e.dp é aprovado por outra pessoa do DP (D51).
+    ids.DP2 = randomUUID();
+    await access.saveUser({ id: ids.DP2, active: true, profileIds: [profileIds.get('DP')] });
+    await credentials.setCredentials(ids.DP2, 'e2e.dp2', hash);
+
     process.env.PF_E2E_LOGIN = 'e2e.dp';
     process.env.PF_E2E_PASSWORD = password;
     // Colaboradores criados pelos testes do F39 (matrícula E2E-...) saem a cada execução; os 30 do seed ficam.
     // b4: também as cargas fictícias do npm run import:exemplos (FIC-X-…) e as prévias/cargas dos testes.
     await prisma.$executeRawUnsafe("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%' OR `registration` LIKE 'FIC-X-%'");
     await prisma.$executeRawUnsafe('DELETE FROM `import_executions`');
+    // 1.2-esocial-custo: o custo de pessoal recomeça vazio (importações, linhas, rubricas e de/para)
+    for (const table of ['cost_rows', 'cost_imports', 'cost_rubric_overrides', 'cost_rubrics']) {
+      await prisma.$executeRawUnsafe('DELETE FROM `' + table + '`'); // nomes fixos da lista acima
+    }
     // 1.1-C4 parte 3: procurações de execuções anteriores (os usuários do teste são recriados a cada execução)
     await prisma.$executeRawUnsafe('DELETE FROM `manager_delegations`');
     await prisma.$executeRawUnsafe('DELETE FROM `approval_matrix_rows`'); // 1.1-C4 parte 4

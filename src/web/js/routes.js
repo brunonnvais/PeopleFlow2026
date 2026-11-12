@@ -85,7 +85,7 @@ export const ROUTES = Object.freeze([
     path: '/custo-pessoal/tabela',
     title: 'Custo de pessoal · tabela',
     page: 'costTable',
-    permission: 'personnel-cost-individual:view',
+    permission: 'personnel-cost:view',
     section: '/custo-pessoal',
   },
   // b8: empresas do grupo (código × raiz do CNPJ) para a chave do eSocial.
@@ -185,6 +185,7 @@ export const ROUTES = Object.freeze([
     pattern: new RegExp(`^/custo-pessoal/importacoes/${ID}$`),
     title: 'Conferência do custo de pessoal',
     page: 'costConference',
+    permission: 'personnel-cost:view',
     section: '/custo-pessoal',
   },
   // b5: usuários (TI/ADMIN), senha da própria pessoa e ferramentas de teste (só dev/teste; a API não existe fora deles).

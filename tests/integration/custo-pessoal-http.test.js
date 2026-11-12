@@ -485,3 +485,50 @@ test('CP-TC-035 MySQL (AA-18, Diretoria 12/11): a DIRETORIA consulta a tabela in
     assert.equal((await app.call('admin.ficticio', 'GET', '/api/custo-pessoal/linhas.xlsx')).status, 403);
   });
 });
+
+test('CP-TC-036 MySQL (1.2.1-tela-custo): motivo do bloqueio da aprovação decidido no servidor; histórico da competência pela trilha; busca e "só fora do cadastro" valem na tabela e no Excel', async () => {
+  await withApp(async (app) => {
+    await completeLgpd(app);
+    const job = (
+      await app.importZip('admin.ficticio', [...worker(561, { period: '2025-09' }).files, ...worker(562, { period: '2025-09' }).files])
+    ).body;
+    assert.equal(job.situacao, 'concluida', job.erro);
+    const id = job.importacao;
+    const blockOf = async (login) =>
+      (await (await app.call(login, 'GET', `/api/custo-pessoal/importacoes/${id}`)).json()).aprovacao.bloqueio;
+    assert.equal(await blockOf('admin.ficticio'), 'not-allowed'); // importa, mas não aprova
+    assert.equal(await blockOf('dp.ficticio'), null); // pode aprovar
+    const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${id}`)).json();
+    assert.equal((await app.decide('dp.ficticio', conference.pedido)).status, 200);
+    assert.equal(await blockOf('dp.ficticio'), 'approved');
+
+    const all = await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2025-09&ate=2025-09')).json();
+    assert.equal(all.itens.length, 2);
+    const outside = await (
+      await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2025-09&ate=2025-09&foraDoCadastro=sim')
+    ).json();
+    assert.equal(outside.itens.length, 2, 'os dois sintéticos estão fora do cadastro');
+    const search = await (
+      await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/linhas?de=2025-09&ate=2025-09&busca=${encodeURIComponent('m0561')}`)
+    ).json();
+    assert.deepEqual(
+      search.itens.map((row) => row.matriculaEsocial),
+      ['M0561'],
+      'busca pela matrícula, sem diferenciar maiúsculas',
+    );
+    const xlsx = await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/linhas.xlsx?de=2025-09&ate=2025-09&busca=M0562`);
+    const sheet = XLSX.read(Buffer.from(await xlsx.arrayBuffer()), { type: 'buffer' }).Sheets['Custo eSocial'];
+    assert.ok(XLSX.utils.sheet_to_json(sheet, { header: 1 }).some((line) => line[0] === 'Total' && String(line[4]).startsWith('1 linha')));
+
+    const history = await app.call('admin.ficticio', 'GET', `/api/custo-pessoal/importacoes/${id}/historico`);
+    assert.equal(history.status, 200);
+    const actions = (await history.json()).itens.map((item) => `${item.quem}: ${item.acao}`);
+    assert.ok(actions.includes('admin.ficticio: Importou 1 pacote (substituição, com rescisões): 2 trabalhadores'), actions.join(' | '));
+    assert.ok(actions.includes('dp.ficticio: Aprovou e liberou a competência'), actions.join(' | '));
+    assert.ok(
+      actions.some((action) => action.startsWith('dp.ficticio: Exportou o Excel (1 linha)')),
+      actions.join(' | '),
+    );
+    assert.equal((await app.call('rh.ficticio', 'GET', `/api/custo-pessoal/importacoes/${id}/historico`)).status, 403);
+  });
+});

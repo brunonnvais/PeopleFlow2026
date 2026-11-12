@@ -2267,83 +2267,441 @@ button.pf-org-box[data-nivel]:hover {
   stroke-linejoin: round;
 }
 
-/* 1.2-esocial-custo: custo de pessoal · eSocial — tabelas largas com rolagem; destaque das diferenças e das pendências; no
-   celular, cartões (rótulo antes do valor), como nas demais listagens (F38/P2). */
-.pf-cost-nav {
-  margin: 0 0 1rem;
+/* 1.2.1-tela-custo: custo de pessoal · eSocial no layout do protótipo aprovado (Diretoria, 12/11) — cabeçalho com selo de
+   situação, etapas em abas, cartões, blocos de números, tabelas com rolagem própria. Só tokens do PeopleFlow (tema claro e
+   escuro); alvos de toque de 44 px; foco visível; no celular, tudo em uma coluna. */
+.pf-cost-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+  align-items: flex-end;
 }
 
-.pf-cost-progress {
-  display: block;
-  width: 100%;
-  max-width: 32rem;
-  height: 1rem;
+.pf-cost-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
-.pf-cost-table {
-  width: 100%;
-  border-collapse: collapse;
+.pf-cost-head h1 {
+  margin: 0;
 }
 
-.pf-cost-table th,
-.pf-cost-table td {
-  padding: 0.4rem 0.6rem;
+.pf-cost-sub {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pf-cost-competence {
+  min-height: var(--pf-touch);
+}
+
+.pf-cost-tabs {
   border-bottom: 1px solid var(--pf-shell-border);
-  text-align: left;
-  vertical-align: top;
+  padding-bottom: 0.75rem;
 }
 
-.pf-cost-wide {
-  display: block;
-  overflow-x: auto;
-}
-
-.pf-cost-alert,
-.pf-cost-alert td {
-  color: var(--pf-warning-text);
+.pf-cost-tabs .pf-tab {
+  gap: 0.35rem;
+  background: transparent;
+  font: inherit;
   font-weight: 600;
+  cursor: pointer;
+  border-radius: 999px;
 }
 
-.pf-cost-outside td {
-  font-style: italic;
+.pf-cost-tabs .pf-tab[aria-selected='true'] {
+  background: var(--pf-text-primary);
+  color: var(--pf-bg-page);
+  border-color: var(--pf-text-primary);
 }
 
-.pf-cost-foot td {
-  font-weight: 700;
+.pf-cost-tab-count {
+  font-size: 0.8em;
+  opacity: 0.8;
 }
 
-.pf-cost-ok {
-  color: var(--pf-success-text, inherit);
+.pf-cost-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
 }
 
-.pf-sort {
-  min-height: 44px;
-  border: 0;
-  background: none;
+.pf-cost-panel[hidden] {
+  display: none;
+}
+
+.pf-cost-card {
+  background: var(--pf-bg-surface);
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.pf-cost-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.pf-cost-muted {
+  margin: 0;
+}
+
+.pf-cost-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.pf-cost-row--between {
+  justify-content: space-between;
+}
+
+.pf-cost-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid currentColor;
+}
+
+.pf-cost-pill--neutral {
+  color: var(--pf-text-secondary);
+}
+
+.pf-cost-pill--warn {
+  color: var(--pf-warning-text);
+}
+
+.pf-cost-pill--ok {
+  color: var(--pf-positive);
+}
+
+.pf-cost-pill--bad {
+  color: var(--pf-danger-text);
+}
+
+.pf-cost-note {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--pf-radius-control);
+  border-left: 4px solid currentColor;
+  background: var(--pf-bg-paper);
+}
+
+.pf-cost-note[hidden] {
+  display: none;
+}
+
+.pf-cost-note--info {
+  color: var(--pf-text-primary);
+  border-left-color: var(--pf-focus);
+}
+
+.pf-cost-note--warn {
+  color: var(--pf-warning-text);
+}
+
+.pf-cost-note--bad {
+  color: var(--pf-danger-text);
+}
+
+.pf-cost-note--ok {
+  color: var(--pf-positive);
+}
+
+.pf-cost-files {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.pf-cost-files > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-control);
+  overflow-wrap: anywhere;
+}
+
+.pf-cost-segs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pf-cost-seg {
+  min-height: var(--pf-touch);
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--pf-field-border);
+  background: transparent;
+  color: var(--pf-text-primary);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-@media (max-width: 48rem) {
-  .pf-cost-table thead {
-    display: none;
+.pf-cost-seg[aria-pressed='true'] {
+  background: var(--pf-text-primary);
+  color: var(--pf-bg-page);
+  border-color: var(--pf-text-primary);
+}
+
+.pf-cost-check {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  min-height: var(--pf-touch);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pf-cost-check input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.pf-cost-fieldset {
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-control);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pf-cost-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.pf-cost-progress[hidden] {
+  display: none;
+}
+
+.pf-cost-bar {
+  height: 0.625rem;
+  border-radius: 999px;
+  background: var(--pf-bg-paper);
+  border: 1px solid var(--pf-shell-border);
+  overflow: hidden;
+}
+
+.pf-cost-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--pf-success);
+  transition: width 0.2s linear;
+}
+
+.pf-cost-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.pf-cost-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.875rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-surface);
+}
+
+.pf-cost-tile b {
+  font-family: var(--pf-font-display);
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-cost-tile span {
+  font-size: 0.85rem;
+  color: var(--pf-text-secondary);
+}
+
+.pf-cost-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+  max-width: 100%;
+}
+
+.pf-cost-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-cost-table--min {
+  min-width: 42rem;
+}
+
+.pf-cost-table--wide {
+  min-width: 110rem;
+}
+
+.pf-cost-table caption {
+  text-align: left;
+  padding: 1rem 0.875rem 0.375rem;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.pf-cost-table th {
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--pf-text-secondary);
+  background: var(--pf-bg-table-head);
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--pf-shell-border);
+  white-space: nowrap;
+}
+
+.pf-cost-table td {
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--pf-shell-border);
+  white-space: nowrap;
+}
+
+.pf-cost-num,
+.pf-cost-table th.pf-cost-num {
+  text-align: right;
+}
+
+.pf-cost-sort {
+  min-height: var(--pf-touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.pf-cost-sort:focus-visible {
+  outline: 2px solid var(--pf-focus);
+  outline-offset: 2px;
+}
+
+.pf-cost-strong {
+  font-weight: 700;
+}
+
+.pf-cost-total td {
+  background: var(--pf-bg-paper);
+  font-weight: 700;
+}
+
+.pf-cost-pending td {
+  color: var(--pf-warning-text);
+}
+
+.pf-cost-badge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid currentColor;
+  color: var(--pf-warning-text);
+}
+
+.pf-cost-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.pf-cost-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.pf-cost-field select,
+.pf-cost-field input {
+  min-height: var(--pf-touch);
+}
+
+.pf-cost-details summary {
+  min-height: var(--pf-touch);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pf-cost-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.pf-cost-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pf-cost-log li {
+  display: grid;
+  grid-template-columns: 7.5rem 11rem 1fr;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--pf-shell-border);
+  overflow-wrap: anywhere;
+}
+
+.pf-cost-scroll:focus-visible,
+.pf-cost-seg:focus-visible,
+.pf-cost-tabs .pf-tab:focus-visible,
+.pf-cost-details summary:focus-visible {
+  outline: 2px solid var(--pf-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 40rem) {
+  .pf-cost-log li {
+    grid-template-columns: 1fr;
+    gap: 0.125rem;
   }
 
-  .pf-cost-table tr {
-    display: block;
-    padding: 0.5rem 0;
-    border-bottom: 1px solid var(--pf-shell-border);
+  .pf-cost-head h1 {
+    font-size: 1.45rem;
   }
+}
 
-  .pf-cost-table td {
-    display: block;
-    padding: 0.25rem 0;
-    border: 0;
-  }
-
-  .pf-cost-table td[data-rotulo]:not([data-rotulo=''])::before {
-    content: attr(data-rotulo) ': ';
-    font-weight: 600;
+@media (prefers-reduced-motion: reduce) {
+  .pf-cost-bar i {
+    transition: none;
   }
 }
