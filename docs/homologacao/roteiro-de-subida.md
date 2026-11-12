@@ -430,7 +430,12 @@ quando a verificação do passo atual der o resultado esperado. Nenhum passo mex
 5. **Permissões pela tela Grupos**, com pedido e aprovação; nada direto no banco:
    - DP: "Custo de pessoal (eSocial)" × ver, criar, editar e aprovar; "Custo — visão individual" × ver e exportar.
    - ADMIN: "Custo de pessoal (eSocial)" × ver e criar.
-   - ADMIN **sem** a visão individual: é [PROPOSTA] da AA-18, pendente do Tadeu.
+   - DIRETORIA: "Custo de pessoal (eSocial)" × ver; "Custo — visão individual" × ver (consultar a tabela). **Sem**
+     importar, editar, aprovar nem exportar (AA-18, Diretoria, 12/11/2026).
+   - ADMIN **sem** a visão individual (AA-18 decidida): só a conferência agregada.
+   - **Antes de pedir, conferir quem está no grupo DIRETORIA** (tela Grupos › DIRETORIA › pessoas): todos ali passam a ver o
+     custo individual. Qualquer ajuste de membros também vai pela tela, com pedido e aprovação.
+   - Cada pedido é aprovado por **outra pessoa** (D51); a visão individual é sensível e passa pela etapa de acesso sensível.
    - **Verificação:** o detalhe de cada grupo mostra as caixas marcadas, depois de aprovado.
 
 ### d. Carga do DE → PARA de centros de custo pela tela

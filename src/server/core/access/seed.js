@@ -158,8 +158,10 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DP', 'personnel-cost', ['view', 'create', 'edit', 'approve'], 'AA-18 (Bruno, 12/11)'),
   ...grants('ADMIN', 'personnel-cost', ['view', 'create'], 'AA-18 (Bruno, 12/11)'),
   ...grants('DP', 'personnel-cost-individual', ['view', 'export'], 'AA-18 (Bruno, 12/11)'),
-  // AA-18 (ADMIN com a visão individual, sobrepondo a D54) é PROPOSTA pendente do Tadeu: até lá o ADMIN fica só com a
-  // conferência agregada (Bruno, 12/11). Se aprovada, entra aqui: grants('ADMIN', 'personnel-cost-individual', ['view', 'export']).
+  // AA-18 DECIDIDA (Diretoria, 12/11/2026; informada por Bruno Novais): a visão individual fica com o DP e a DIRETORIA; a
+  // DIRETORIA só consulta (ver), sem importar, de/para, aprovar nem exportar. O ADMIN fica só com a conferência agregada.
+  ...grants('DIRETORIA', 'personnel-cost', ['view'], 'AA-18 (Diretoria, 12/11)'),
+  ...grants('DIRETORIA', 'personnel-cost-individual', ['view'], 'AA-18 (Diretoria, 12/11)'),
   ...grants('RH', 'pending-items', ['view', 'export'], 'P-118; T-08 (assunção: o RH troca o centro de custo, T-11)'),
 ]);
 

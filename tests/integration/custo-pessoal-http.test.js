@@ -33,9 +33,10 @@ before(async () => {
     password,
     newId: randomUUID,
   });
-  // um segundo aprovador do custo (só neste banco de teste): a DIRETORIA aprova o de/para pedido pelo DP (D51)
-  const board = await database.prisma.profile.findFirst({ where: { code: 'DIRETORIA' } });
-  await database.prisma.grant.create({ data: { profileId: board.id, module: 'personnel-cost', action: 'approve' } });
+  // um segundo aprovador do custo (só neste banco de teste): o Gestor de área aprova o de/para pedido pelo DP (D51). A DIRETORIA
+  // NÃO aprova (AA-18: ela só consulta).
+  const second = await database.prisma.profile.findFirst({ where: { code: 'GESTOR_AREA' } });
+  await database.prisma.grant.create({ data: { profileId: second.id, module: 'personnel-cost', action: 'approve' } });
   // empresa fictícia do grupo, pelo CNPJ do estabelecimento (o mesmo dos XML sintéticos)
   await database.prisma.parameterValue.create({
     data: {
@@ -119,6 +120,11 @@ async function withApp(run, { maskSalary = false } = {}) {
     });
   };
   /** Envia o pacote e espera a tarefa sair de "lendo"/"gravando". */
+  /** Decide com a versão lida por outra pessoa (quem decide pode nem conseguir abrir o pedido): testa a permissão de decidir. */
+  const decideWithVersionFrom = async (login, id, reader) => {
+    const { versao } = await (await call(reader, 'GET', `/api/aprovacoes/${id}`)).json();
+    return call(login, 'POST', `/api/aprovacoes/${id}/decisao`, { decisao: 'aprovar', versao });
+  };
   /** Envia um .zip (ou vários: zips/names) e espera a tarefa. mode: 'complementar' (padrão: substituir). */
   const importZip = async (login, files, { name = 'pacote-agosto.zip', mode = null, zips = null, names = null } = {}) => {
     const parts = (zips ?? [files]).map((list) => zipOf(list)); // .zip determinístico: o mesmo conteúdo, o mesmo SHA-256
@@ -148,7 +154,7 @@ async function withApp(run, { maskSalary = false } = {}) {
     throw new Error('a tarefa não terminou');
   };
   try {
-    await run({ call, decide, importZip, waitJob });
+    await run({ call, decide, decideWithVersionFrom, importZip, waitJob });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -298,7 +304,12 @@ test('CP-TC-031 MySQL: rubrica sem classificação bloqueia a aprovação; o de/
     assert.equal(sent.status, 202);
     const { aprovacao } = await sent.json();
     assert.equal((await app.decide('dp.ficticio', aprovacao)).status, 403); // D51
-    assert.equal((await app.decide('diretoria.ficticio', aprovacao)).status, 200);
+    assert.equal(
+      (await app.decideWithVersionFrom('diretoria.ficticio', aprovacao, 'dp.ficticio')).status,
+      403,
+      'a DIRETORIA só consulta (AA-18)',
+    );
+    assert.equal((await app.decide('gestor-area.ficticio', aprovacao)).status, 200);
     assert.equal((await app.decide('dp.ficticio', conference.pedido)).status, 200);
   });
 });
@@ -424,5 +435,50 @@ test('CP-TC-034 MySQL: "Complementar" soma pacotes novos à competência (união
     ).body;
     assert.equal(again.situacao, 'falhou');
     assert.match(again.erro, /Nenhum pacote novo/);
+  });
+});
+
+test('CP-TC-035 MySQL (AA-18, Diretoria 12/11): a DIRETORIA consulta a tabela individual (200, só competência aprovada, com trilha LGPD) e recebe 403 em importar, aprovar e exportar; o ADMIN, 403 na tabela', async () => {
+  await withApp(async (app) => {
+    await completeLgpd(app);
+    const job = (await app.importZip('admin.ficticio', worker(551, { period: '2025-10' }).files)).body;
+    assert.equal(job.situacao, 'concluida', job.erro);
+    const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
+
+    // antes da aprovação: a DIRETORIA não vê a competência (só quem importa ou aprova)
+    const before = await app.call('diretoria.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2025-10&ate=2025-10');
+    assert.equal(before.status, 200);
+    assert.equal((await before.json()).itens.length, 0);
+    // a DIRETORIA não aprova; o DP aprova
+    assert.equal((await app.decideWithVersionFrom('diretoria.ficticio', conference.pedido, 'dp.ficticio')).status, 403);
+    assert.equal((await app.decide('dp.ficticio', conference.pedido)).status, 200);
+
+    const table = await app.call('diretoria.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2025-10&ate=2025-10');
+    assert.equal(table.status, 200);
+    assert.equal((await table.json()).itens.length, 1);
+    const [trail] = await query(
+      "SELECT CAST(`after` AS CHAR) AS a, CAST(`context` AS CHAR) AS c FROM `audit_entries` WHERE `entity_type` = 'restricted-access' AND CAST(`after` AS CHAR) LIKE '%tabela por funcionário%' AND CAST(`after` AS CHAR) LIKE '%2025-10%' AND CAST(`context` AS CHAR) LIKE '%diretoria.ficticio%' ORDER BY `occurred_at` DESC LIMIT 1",
+    );
+    assert.ok(trail && JSON.parse(trail.a).count === 1, 'abertura pela DIRETORIA na trilha de acessos (LGPD)');
+
+    // sem importar, de/para nem exportar
+    const imported = await app.importZip('diretoria.ficticio', worker(552, { period: '2025-10' }).files);
+    assert.equal(imported.status, 403);
+    assert.equal(
+      (
+        await app.call('diretoria.ficticio', 'PUT', '/api/custo-pessoal/rubricas', {
+          chave: '12345678|TAB1|0001',
+          classe: 'base',
+          versao: 0,
+        })
+      ).status,
+      403,
+    );
+    assert.equal((await app.call('diretoria.ficticio', 'GET', '/api/custo-pessoal/linhas.xlsx?de=2025-10&ate=2025-10')).status, 403);
+    // conferência agregada: pode
+    assert.equal((await app.call('diretoria.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).status, 200);
+    // ADMIN: sem visão individual
+    assert.equal((await app.call('admin.ficticio', 'GET', '/api/custo-pessoal/linhas')).status, 403);
+    assert.equal((await app.call('admin.ficticio', 'GET', '/api/custo-pessoal/linhas.xlsx')).status, 403);
   });
 });

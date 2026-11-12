@@ -266,6 +266,8 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
     'lgpd:approve',
     'org-chart:view', // G10 (1.1-D)
     'cost-centers:view', // P-124 (1.1-A)
+    'personnel-cost:view', // AA-18 (Diretoria, 12/11): só consulta
+    'personnel-cost-individual:view',
     'salary:view', // Q-T4 (1.1-S1)
   ]);
   await world.store.saveUser({ id: 'u-dp', active: false, profileIds: [world.profileIds.get('DP')] });

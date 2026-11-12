@@ -311,6 +311,8 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
     'lgpd:approve',
     'org-chart:view',
     'cost-centers:view',
+    'personnel-cost:view', // AA-18 (Diretoria, 12/11): conferência e tabela individual, só consulta
+    'personnel-cost-individual:view',
     'salary:view',
   ]); // P-93 (b1); P-103 (b7); P-124 (1.1-A); G10 (1.1-D); Q-T4 (1.1-S1)
   assert.deepEqual((await authorizer.permissionsOf(identity('gestorArea'))).sort(), [
