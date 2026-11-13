@@ -9,7 +9,7 @@ import { buildXlsx, dateCell, formula } from '../../helpers/xlsx-fixtures.js';
 import { createImportEngine, headerKey, initialLoadExecutor } from '../../../src/server/core/import/import-engine.js';
 import { COLLABORATOR_LAYOUT, createCollaboratorImportTarget } from '../../../src/server/core/import/collaborator-import.js';
 import { collaboratorExecutor, createCollaboratorService } from '../../../src/server/core/collaborators/collaborator-service.js';
-import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
+import { collaboratorKey, registrationConflicts } from '../../../src/server/core/collaborators/collaborator.js';
 import { AccessDeniedError, ChangeNotApprovedError, NotFoundError, PendingApprovalError } from '../../../src/server/core/shared/errors.js';
 import { createLogger } from '../../../src/server/logger.js';
 import { createMemoryCollaboratorStore } from '../../../src/server/adapters/memory/memory-collaborator-store.js';
@@ -1418,5 +1418,87 @@ test('ZEROS-TC-003 cadastro manual: empresa fora de "Empresas do grupo" é recus
   assert.equal(
     ctx.collaborators.validate(input('qualquer'), new Map(), { companies: await ctx.collaborators.companyCatalog() }).data.companyCode,
     'qualquer',
+  );
+});
+
+// 1.2.2 (revisão de 07/11, item 2.5; P-62 e P-32): matrícula única dentro da empresa. CPFs e matrículas FICTÍCIOS.
+const lineOf = (cpf, company, registration) =>
+  `${cpf};${company};Pessoa Fictícia;FIC.01.001;Armazenagem;1º turno;${registration};01/03/2024;Conferente;CLT;U`;
+
+test('MATR-TC-001 no arquivo: a mesma empresa + matrícula com CPFs diferentes (inclusive só por maiúsculas ou espaços nas pontas) marca TODAS as linhas; noutra empresa pode repetir (P-32)', async () => {
+  const ctx = await setup();
+  const content = [
+    HEADER,
+    lineOf(fictitiousCpf(801), 'FIC-01', 'M-1'),
+    lineOf(fictitiousCpf(802), 'fic-01', ' m-1 '), // mesma empresa e matrícula, outra grafia, outro CPF
+    lineOf(fictitiousCpf(803), 'FIC-02', 'M-1'), // outra empresa: pode
+    lineOf(fictitiousCpf(804), 'FIC-01', 'M-2'),
+    lineOf(fictitiousCpf(804), 'FIC-01', 'M-2'), // linha idêntica: "linha repetida", não é conflito de matrícula
+    lineOf(fictitiousCpf(805), 'FIC-01', 'M-3'),
+    lineOf(fictitiousCpf(805), 'FIC-01', 'M-4'), // mesma chave CPF + empresa (já era erro)
+    lineOf(fictitiousCpf(806), 'FIC-01', 'm-3'), // matrícula de outra linha com outro CPF
+  ].join('\n');
+  const preview = await ctx.engine.preview(ctx.rh, source(content));
+  const byLine = (line) => preview.errors.filter((error) => error.line === line).map(({ code, column }) => `${code}@${column}`);
+  assert.deepEqual(byLine(2), ['duplicate-registration-in-file@matrícula']);
+  assert.deepEqual(byLine(3), ['duplicate-registration-in-file@matrícula']);
+  assert.match(preview.errors.find((error) => error.line === 2).message, /linhas 2, 3\)/);
+  assert.deepEqual(byLine(4), [], 'outra empresa');
+  assert.deepEqual(byLine(5), ['repeated-line@null']);
+  // a linha 7 tem a chave da 8 e a matrícula da 9: os dois erros, somados
+  assert.deepEqual(byLine(7), ['duplicate-in-file@null', 'duplicate-registration-in-file@matrícula']);
+  assert.deepEqual(byLine(8), ['duplicate-in-file@null']);
+  assert.deepEqual(byLine(9), ['duplicate-registration-in-file@matrícula']);
+  assert.ok(!JSON.stringify(preview.errors).includes('M-1'), 'a mensagem não repete a matrícula');
+  assert.deepEqual(
+    preview.previewRows.map(({ line }) => line),
+    [4],
+  );
+});
+
+test('MATR-TC-002 contra a base: matrícula já usada por OUTRO CPF na mesma empresa é erro na linha (também na reconferência do envio); o mesmo CPF segue normal', async () => {
+  const ctx = await setup();
+  const first = await ctx.engine.preview(ctx.rh, source([HEADER, lineOf(fictitiousCpf(811), 'FIC-01', 'M-50')].join('\n')));
+  await commitLoad(ctx, first.executionId);
+  const content = [
+    HEADER,
+    lineOf(fictitiousCpf(812), 'fic-01', ' m-50'), // outra pessoa com a matrícula dela
+    lineOf(fictitiousCpf(813), 'FIC-02', 'M-50'), // outra empresa: pode
+  ].join('\n');
+  const preview = await ctx.engine.preview(ctx.rh, source(content));
+  assert.deepEqual(
+    preview.errors.map(({ line, code, column, message }) => ({ line, code, column, message })),
+    [
+      {
+        line: 2,
+        code: 'registration-in-use',
+        column: 'matrícula',
+        message: 'Matrícula já usada por outro CPF nesta empresa (P-62): confira antes de carregar.',
+      },
+    ],
+  );
+  assert.equal(preview.totals.toCreate, 1);
+  const same = await ctx.engine.preview(ctx.rh, source([HEADER, lineOf(fictitiousCpf(811), 'FIC-01', 'M-50')].join('\n')));
+  assert.deepEqual([same.errors, same.totals.unchanged], [[], 1], 'a mesma pessoa: já cadastrada, igual');
+
+  // Entre a prévia e o envio, outra carga grava a matrícula com outro CPF: o envio reconfere e recusa.
+  const late = await ctx.engine.preview(ctx.rh, source([HEADER, lineOf(fictitiousCpf(821), 'FIC-03', 'M-60')].join('\n')));
+  const other = await ctx.engine.preview(ctx.rh, source([HEADER, lineOf(fictitiousCpf(822), 'FIC-03', 'M-60')].join('\n')));
+  await commitLoad(ctx, other.executionId);
+  await assert.rejects(ctx.engine.submitForReview(ctx.rh, late.executionId, 'corr-envio'), { code: 'batch-has-errors' });
+});
+
+test('MATR-TC-003 a mesma conferência sobre a base já carregada (registrationConflicts): só os grupos com mais de um CPF; sem diferenciar maiúsculas nem espaços nas pontas', () => {
+  const people = [
+    { cpf: '1', companyCode: '00001', registration: '000123' },
+    { cpf: '2', companyCode: '00001', registration: ' 000123 ' },
+    { cpf: '3', companyCode: '00002', registration: '000123' },
+    { cpf: '4', companyCode: '00001', registration: 'a-9' },
+    { cpf: '4', companyCode: '00001', registration: 'A-9' },
+    { cpf: '5', companyCode: '00001', registration: '000124' },
+  ];
+  assert.deepEqual(
+    registrationConflicts(people).map(({ key, members }) => [key, members.map((person) => person.cpf)]),
+    [['00001|000123', ['1', '2']]],
   );
 });

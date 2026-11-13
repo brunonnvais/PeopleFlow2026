@@ -7,6 +7,7 @@ import {
   buildCollaboratorData,
   CLT,
   COLLABORATOR_FIELDS,
+  registrationKey,
   SALARY_FIELD,
 } from './collaborator.js';
 import { CPF_PERMISSION } from './collaborator-grid.js';
@@ -279,6 +280,20 @@ export function createCollaboratorService({
   }
 
   return Object.freeze({
+    /**
+     * 1.2.2 (revisão de 07/11, item 2.5): índice (empresa + matrícula, P-62) → CPFs já gravados, para a carga apontar
+     * matrícula usada por outro CPF na mesma empresa. Leitura interna (sem identidade), como as listas de apoio da carga.
+     */
+    async registrationIndex() {
+      const index = new Map();
+      for (const person of await store.list()) {
+        const key = registrationKey(person);
+        index.set(key, new Set([...(index.get(key) ?? []), person.cpf]));
+      }
+
+      return index;
+    },
+
     /** Chave funcional calculada pela política (usada pelo importador para idempotência). */
     keyOf: functionalKey,
     validate,

@@ -33,6 +33,30 @@ export const MAX_COMPANY_CODE_LENGTH = 20;
  */
 export const collaboratorKey = (data) => `${data.cpf}|${data.companyCode}`;
 
+/**
+ * 1.2.2 (revisão de 07/11, item 2.5; P-62 e P-32): a matrícula é única DENTRO da empresa — sem diferenciar maiúsculas
+ * nem espaços nas pontas (P-62); a mesma matrícula pode existir nas duas empresas (P-32). Chave de comparação, nunca gravada.
+ */
+export const registrationKey = (data) =>
+  `${caseInsensitiveKey(String(data.companyCode ?? '').trim())}|${caseInsensitiveKey(String(data.registration ?? '').trim())}`;
+
+/**
+ * Conflitos de matrícula numa lista de colaboradores (a carga, ou a base já gravada): grupos com a mesma empresa e
+ * matrícula e MAIS DE UM CPF. Devolve [{ key, members: [...] }]; a mesma pessoa repetida (mesmo CPF) não é conflito aqui.
+ * @param {{ cpf: string, companyCode: string, registration: string }[]} people
+ */
+export function registrationConflicts(people) {
+  const groups = new Map();
+  for (const person of people) {
+    const key = registrationKey(person);
+    groups.set(key, [...(groups.get(key) ?? []), person]);
+  }
+
+  return [...groups.entries()]
+    .filter(([, members]) => new Set(members.map((person) => person.cpf)).size > 1)
+    .map(([key, members]) => ({ key, members }));
+}
+
 /** Situações oficiais (F39 [DEF]) com rótulo pt-BR. */
 export const COLLABORATOR_STATUS = Object.freeze({ active: 'ativo', 'on-leave': 'afastado', terminated: 'desligado' });
 

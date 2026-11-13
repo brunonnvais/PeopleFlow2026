@@ -2,7 +2,7 @@
 // Colunas = campos do cadastro (v2.4, 6.8 C2: CPF, código da empresa, matrícula, nome, admissão, função, centro de custo,
 // departamento e turno; regime (antes vínculo, 46) opcional; unidade e situação opcionais). O CPF é gravado (39) e, com o código da empresa,
 // forma a chave (D55). Demais colunas são ignoradas e listadas.
-import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS } from '../collaborators/collaborator.js';
+import { COLLABORATOR_FIELDS, COLLABORATOR_STATUS, registrationKey } from '../collaborators/collaborator.js';
 import { ValidationError } from '../shared/errors.js';
 import { COST_CENTER_OUTSIDE_COPY_WARNING } from './import-engine.js';
 import { caseInsensitiveKey, comparableText, foldedName } from '../shared/values.js';
@@ -107,6 +107,33 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
     comparableKey: caseInsensitiveKey,
 
     otherSpellingMessage: `${keyLabel ?? 'Chave'} já cadastrada com outra grafia (maiúsculas/minúsculas).`,
+
+    /**
+     * 1.2.2 (revisão de 07/11, item 2.5; P-62): além da chave CPF + empresa, a matrícula não se repete na mesma empresa.
+     * No arquivo: todas as linhas com a mesma empresa + matrícula e CPFs diferentes vão para o relatório de erros.
+     */
+    uniqueWithin: Object.freeze([
+      {
+        keyOf: registrationKey,
+        identityOf: (data) => data.cpf, // o mesmo CPF repetido já é "chave repetida"
+        column: 'matrícula',
+        code: 'duplicate-registration-in-file',
+        message: (lines) => `Matrícula repetida na mesma empresa, com outro CPF (linhas ${lines}).`,
+      },
+    ]),
+
+    /** 1.2.2: contra a base — matrícula já usada por OUTRO CPF na mesma empresa (lido uma vez por conferência). */
+    async conflictChecker() {
+      const index = (await collaborators.registrationIndex?.()) ?? new Map();
+      return (data) =>
+        [...(index.get(registrationKey(data)) ?? [])].some((cpf) => cpf !== data.cpf)
+          ? {
+              code: 'registration-in-use',
+              column: 'matrícula',
+              message: 'Matrícula já usada por outro CPF nesta empresa (P-62): confira antes de carregar.',
+            }
+          : null;
+    },
 
     async prepare() {
       regimes = await collaborators.regimeCatalog();

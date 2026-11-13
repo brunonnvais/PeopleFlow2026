@@ -437,6 +437,25 @@ export function createImportEngine({
         }
       }
     }
+
+    // 1.2.2 (revisão de 07/11, item 2.5): outras unicidades do alvo (ex.: empresa + matrícula, P-62). Entram todas as
+    // linhas lidas (também as já marcadas por chave repetida): o erro é somado, nunca desempata.
+    for (const rule of target.uniqueWithin ?? []) {
+      const groups = new Map();
+      for (const row of rows.filter((candidate) => candidate.data)) {
+        const key = rule.keyOf(row.data);
+        groups.set(key, [...(groups.get(key) ?? []), row]);
+      }
+
+      for (const group of groups.values()) {
+        if (new Set(group.map((row) => rule.identityOf(row.data))).size < 2) continue;
+        const message = rule.message(group.map((row) => row.line).join(', '));
+        for (const row of group) {
+          row.status = 'invalid';
+          row.errors = [...(row.errors ?? []), rowError(row.line, rule.column, rule.code, message)];
+        }
+      }
+    }
   }
 
   /**
@@ -445,8 +464,16 @@ export function createImportEngine({
    * "preencher" (P-139, aviso, entra no lote); outros dados diferentes → erro com os nomes dos campos (N-3).
    */
   async function classifyAgainstExisting(identity, rows) {
+    const conflictOf = typeof target.conflictChecker === 'function' ? await target.conflictChecker() : () => null; // 1.2.2
     for (const row of rows.filter((candidate) => ['valid', 'new', 'fill'].includes(candidate.status))) {
       delete row.existingId;
+      const conflict = conflictOf(row.data);
+      if (conflict) {
+        row.status = 'invalid';
+        row.errors = [rowError(row.line, conflict.column, conflict.code, conflict.message)];
+        continue;
+      }
+
       const existing = await target.findExisting(identity, row.key);
       if (!existing) {
         row.status = 'new';
