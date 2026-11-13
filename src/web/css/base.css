@@ -1833,6 +1833,28 @@ body[data-layout='login'] .pf-main {
   padding-top: calc(var(--pf-env-banner) + 1.5rem);
 }
 
+/* 1.2.2 (item 2.7) — Faixa do certificado de teste (homologação com HTTPS autoassinado): fixa, logo abaixo da faixa da
+   homologação (32 px); as duas somam 60 px em --pf-env-banner. Não fecha. */
+.pf-cert-banner {
+  position: fixed;
+  top: 32px;
+  right: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 1rem;
+  background: var(--pf-danger);
+  color: var(--pf-text-on-color);
+  font-weight: 700;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* 1.1-D (01): organograma em cascata — caixas ligadas por linhas, cor por nível (G7), +/− com 44 px. */
 
 .pf-org-toolbar {
@@ -2346,26 +2368,4 @@ button.pf-org-box[data-nivel]:hover {
     content: attr(data-rotulo) ': ';
     font-weight: 600;
   }
-}
-
-/* 1.2.2 (item 2.7) — Faixa do certificado de teste (homologação com HTTPS autoassinado): fixa, logo abaixo da faixa da
-   homologação (32 px); as duas somam 60 px em --pf-env-banner. Não fecha. */
-.pf-cert-banner {
-  position: fixed;
-  top: 32px;
-  right: 0;
-  left: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 28px;
-  padding: 0 1rem;
-  background: var(--pf-danger);
-  color: var(--pf-text-on-color);
-  font-weight: 700;
-  font-size: 0.85rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
