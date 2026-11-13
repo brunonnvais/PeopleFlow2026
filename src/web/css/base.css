@@ -2383,7 +2383,7 @@ button.pf-org-box[data-nivel]:hover {
 }
 
 body[data-page='login'] {
-  background: var(--pf-entrada-claro);
+  background: var(--pf-entrada-acesso);
 }
 
 body[data-page='login'] .pf-main {
@@ -2633,28 +2633,22 @@ body[data-page='login'] .pf-main {
   align-items: center;
   justify-content: center;
   padding: 44px 48px;
-  background: var(--pf-entrada-claro);
+  background-color: var(--pf-entrada-acesso);
+  background-image: var(--pf-entrada-acesso-gradiente);
   color: var(--pf-entrada-texto);
 }
 
-/* Selo da homologação: só com <html data-faixa> (a mesma resposta que liga a faixa, b10). Em produção, some. */
-.pf-entrada-selo {
-  display: none;
+/* ui-login-escuro: a borda direita da arte termina em #091119, a mesma cor em que o login começa (sem emenda). Fica acima
+   da arte e abaixo do texto (o texto tem z-index próprio). O selo "HOMOLOGAÇÃO" saiu: as faixas do topo já avisam. */
+.pf-entrada-apresentacao::after {
+  content: '';
   position: absolute;
-  top: 24px;
-  right: 28px;
-  margin: 0;
-  padding: 5px 12px;
-  border-radius: 6px;
-  background: var(--pf-entrada-selo);
-  color: var(--pf-entrada-sobre-cor);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-html[data-faixa='homologacao'] .pf-entrada-selo {
-  display: block;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 120px;
+  background: var(--pf-entrada-emenda);
+  pointer-events: none;
 }
 
 .pf-entrada-bloco {
@@ -2728,13 +2722,12 @@ html[data-faixa='homologacao'] .pf-entrada-selo {
   color: var(--pf-entrada-placeholder);
 }
 
-/* Foco visível: anel verde-água entre linhas escuras (o verde-água sozinho não chega a 3:1 sobre o claro). */
+/* Foco visível: anel verde-água (sobre o escuro, bem acima de 3:1). */
 .pf-entrada-form input:focus,
 .pf-entrada-form input:focus-visible {
-  border-color: var(--pf-entrada-verde-escuro);
+  border-color: var(--pf-entrada-agua);
   outline: 3px solid var(--pf-entrada-agua);
   outline-offset: 1px;
-  box-shadow: 0 0 0 5px var(--pf-entrada-verde-escuro);
 }
 
 .pf-entrada .pf-password input {
@@ -2751,7 +2744,7 @@ html[data-faixa='homologacao'] .pf-entrada-selo {
 }
 
 .pf-entrada .pf-password-toggle:focus-visible {
-  outline: 3px solid var(--pf-entrada-verde-escuro);
+  outline: 3px solid var(--pf-entrada-agua);
   outline-offset: -4px;
 }
 
@@ -2801,7 +2794,6 @@ html[data-faixa='homologacao'] .pf-entrada-selo {
 .pf-entrada-botao:focus-visible {
   outline: 3px solid var(--pf-entrada-agua);
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px var(--pf-entrada-verde-escuro);
 }
 
 .pf-entrada-icone {
@@ -2821,19 +2813,18 @@ html[data-faixa='homologacao'] .pf-entrada-selo {
 }
 
 .pf-entrada-ajuda a {
-  color: var(--pf-entrada-verde);
+  color: var(--pf-entrada-agua);
   font-weight: 600;
 }
 
 .pf-entrada-ajuda a:hover {
-  color: var(--pf-entrada-verde-escuro);
+  color: var(--pf-entrada-texto);
 }
 
 .pf-entrada-ajuda a:focus-visible {
   border-radius: 2px;
   outline: 3px solid var(--pf-entrada-agua);
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px var(--pf-entrada-verde-escuro);
 }
 
 /* Até 64rem: uma coluna; a apresentação, compacta, fica em cima (logo, chamada e título); o login, embaixo. */
@@ -2875,10 +2866,15 @@ html[data-faixa='homologacao'] .pf-entrada-selo {
     justify-content: flex-start;
     gap: 16px;
     padding: 24px 20px 40px;
+    background-image: var(--pf-entrada-acesso-gradiente-vertical);
   }
 
-  .pf-entrada-selo {
-    position: static;
-    align-self: flex-start;
+  /* celular: a transição vai para a borda de baixo da apresentação, que encosta no login (sem faixa clara entre eles) */
+  .pf-entrada-apresentacao::after {
+    top: auto;
+    left: 0;
+    width: auto;
+    height: 56px;
+    background: var(--pf-entrada-emenda-vertical);
   }
 }

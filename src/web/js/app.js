@@ -393,7 +393,6 @@ async function showEnvironment() {
       `${info.faixa} — ambiente de teste${info.versao ? ` · versão ${info.versao}` : ''}`,
     ]);
     document.body.prepend(banner);
-    document.documentElement.dataset.faixa = 'homologacao'; // ui-login-v2: liga o selo "HOMOLOGAÇÃO" do login
     document.documentElement.style.setProperty('--pf-env-banner', '32px');
   } catch {
     // Sem conexão: a tela de erro de conexão já aparece no start().

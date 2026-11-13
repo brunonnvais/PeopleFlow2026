@@ -166,8 +166,8 @@ test.describe('login próprio (F-01/F-03)', () => {
       };
     });
     expect(style).toEqual({
-      page: 'rgb(244, 246, 248)',
-      access: 'rgb(244, 246, 248)',
+      page: 'rgb(9, 17, 25)',
+      access: 'rgb(9, 17, 25)',
       presentation: true,
       button: 'rgb(30, 127, 107)',
       buttonText: 'rgb(255, 255, 255)',

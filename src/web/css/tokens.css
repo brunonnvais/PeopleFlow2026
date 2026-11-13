@@ -91,20 +91,35 @@
   --pf-entrada-escuro-rodape: #9aa7b4;
   --pf-entrada-agua: #5ccfb2; /* verde-água: chamada, "Flow" e anel de foco */
   --pf-entrada-coral: #f26a3e; /* setas (decorativas) */
-  --pf-entrada-claro: #f4f6f8; /* fundo da coluna do acesso */
-  --pf-entrada-campo: #ffffff;
+  /* ui-login-escuro (13/11): a coluna do login continua o escuro da arte, sem emenda. O gradiente começa em #091119, a
+     mesma cor em que termina a faixa de transição na borda direita da arte (--pf-entrada-emenda). Contrastes conferidos
+     (tests/unit/t-tema-contraste.test.js e E2E). Duas cores do pedido não passam no AA e foram trocadas pelo tom mais
+     próximo que passa: o botão #1e8a73 (4,26:1 com branco) → #1e7f6b (4,88:1); a borda do campo #3c4f63 (~2:1 sobre o
+     fundo) → #5b7086 (≥ 3:1). */
+  --pf-entrada-acesso: #091119; /* início do gradiente do login = fim da emenda da arte */
+  --pf-entrada-acesso-fim: #12222b;
+  --pf-entrada-acesso-gradiente:
+    radial-gradient(520px 420px at 70% 30%, rgba(92, 207, 178, 0.1) 0%, rgba(92, 207, 178, 0) 70%),
+    linear-gradient(90deg, #091119 0%, #0c1820 35%, #12222b 100%);
+  /* celular: a apresentação fica em cima, então o login continua o escuro de cima para baixo */
+  --pf-entrada-acesso-gradiente-vertical:
+    radial-gradient(420px 260px at 50% 40%, rgba(92, 207, 178, 0.1) 0%, rgba(92, 207, 178, 0) 70%),
+    linear-gradient(180deg, #091119 0%, #0c1820 35%, #12222b 100%);
+  /* transição na borda da arte: termina exatamente na cor em que o login começa (nenhuma linha nem degrau) */
+  --pf-entrada-emenda: linear-gradient(90deg, rgba(9, 17, 25, 0) 0%, #091119 100%);
+  --pf-entrada-emenda-vertical: linear-gradient(180deg, rgba(9, 17, 25, 0) 0%, #091119 100%);
+  --pf-entrada-campo: rgba(9, 17, 25, 0.75);
   --pf-entrada-sobre-cor: #ffffff;
-  --pf-entrada-texto: #16202a;
-  --pf-entrada-apoio: #56636f;
-  --pf-entrada-rotulo: #2c3a48;
-  --pf-entrada-borda: #7a8a96;
-  --pf-entrada-placeholder: #6b7885;
-  --pf-entrada-verde: #1e7f6b; /* botão "Entrar" e link */
-  --pf-entrada-verde-escuro: #155e4f; /* hover e borda escura do anel de foco */
-  --pf-entrada-erro-fundo: #fde9e4;
-  --pf-entrada-erro-texto: #a3321a;
+  --pf-entrada-texto: #e6edf3; /* título e texto digitado */
+  --pf-entrada-apoio: #9aa7b4;
+  --pf-entrada-rotulo: #c9d4dd;
+  --pf-entrada-borda: #5b7086;
+  --pf-entrada-placeholder: #8a98a8;
+  --pf-entrada-verde: #1e7f6b; /* botão "Entrar" */
+  --pf-entrada-verde-escuro: #155e4f; /* hover do botão */
+  --pf-entrada-erro-fundo: #3b1f22;
+  --pf-entrada-erro-texto: #fca5a5;
   --pf-entrada-erro-borda: #d9573b;
-  --pf-entrada-selo: #8a5a12;
 }
 
 /*

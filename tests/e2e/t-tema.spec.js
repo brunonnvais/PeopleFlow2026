@@ -137,7 +137,7 @@ test('6. outra aba aberta acompanha a troca', async ({ page, context }) => {
 });
 
 test('7. ui-login-v2: o login tem visual próprio — sem botão de tema e igual nos dois temas', async ({ page }) => {
-  const LOGIN_PAGE = 'rgb(244, 246, 248)';
+  const LOGIN_PAGE = 'rgb(9, 17, 25)'; // ui-login-escuro
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Entrar no PeopleFlow', level: 1 })).toBeVisible();
   await expect(page.locator('.pf-theme-toggle:visible')).toHaveCount(0);

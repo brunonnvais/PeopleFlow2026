@@ -5,8 +5,8 @@
 // JavaScript puro (opção A — F-02). A senha nunca é guardada nem registrada.
 // Versão final (13/11): arte animada em SVG atrás do texto (components/login-art.js), parada com prefers-reduced-motion.
 // b5: login pelo e-mail corporativo (L3); "Recuperar senha" (L5) leva ao pedido do link.
-// Selo "HOMOLOGAÇÃO": o CSS o mostra quando o app.js marca <html data-faixa> com a mesma resposta (/api/ambiente) que liga
-// a faixa da homologação (b10). Fora da homologação, não aparece.
+// ui-login-escuro (13/11): a coluna do login continua o escuro da arte, sem emenda; o selo "HOMOLOGAÇÃO" saiu (a faixa da
+// homologação e a do certificado, no topo, já avisam).
 import { el } from '../dom.js';
 import { login } from '../api.js';
 import { withPasswordToggle } from '../components/password-toggle.js';
@@ -140,7 +140,6 @@ export function loginPage({ onSuccess, notice = null }) {
         el('p', { class: 'pf-entrada-rodape' }, ['Grupo Serbom']),
       ]),
       el('section', { class: 'pf-entrada-acesso', 'aria-labelledby': 'pf-login-title' }, [
-        el('p', { class: 'pf-entrada-selo' }, ['HOMOLOGAÇÃO']),
         el('div', { class: 'pf-entrada-bloco' }, [
           el('div', { class: 'pf-entrada-cabecalho' }, [
             el('h1', { id: 'pf-login-title' }, ['Entrar no PeopleFlow']),

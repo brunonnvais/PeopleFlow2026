@@ -1,11 +1,17 @@
 // ui-login-v2 — Tela de login aprovada (13/11/2026), no navegador real (Edge). Só a apresentação mudou: o envio, as
 // mensagens do servidor e o "Esqueci a senha" são os mesmos. Confere: entrar, erro de senha, campo vazio, mostrar senha,
-// link de recuperar senha, "Entrando…", teclado e foco, contraste AA, o layout em 1440 px e em 390 px e o selo de
-// homologação ligado e desligado. Os prints vão para test-results/ui-login-v2 (fora do Git).
+// link de recuperar senha, "Entrando…", teclado e foco, contraste AA, o layout em 1440 px e em 390 px.
+// ui-login-escuro (13/11): login no escuro, sem emenda com a arte (medida por pixel em 1440, 1920 e 390 px) e sem o selo
+// "HOMOLOGAÇÃO" (as faixas do topo avisam). Os prints vão para test-results/ui-login-v2 (fora do Git).
 // Usuários FICTÍCIOS (e2e.*); o erro de senha usa um login inexistente, para não somar falhas num usuário de teste. Sem retry.
 import { test, expect } from '@playwright/test';
 
-const HOMOLOG = { ambiente: 'homologacao', faixa: 'HOMOLOGAÇÃO', versao: 'ui-login-v2-e2e' };
+const HOMOLOG = {
+  ambiente: 'homologacao',
+  faixa: 'HOMOLOGAÇÃO',
+  versao: 'ui-login-v2-e2e',
+  certificado: 'Conexão com certificado de teste. Use só na rede interna.',
+};
 const PRINTS = 'test-results/ui-login-v2';
 const errors = new WeakMap();
 
@@ -65,7 +71,7 @@ test('2. senha errada: mensagem do servidor acima do botão, borda do campo de s
       border: css('#pf-password', 'borderTopColor'),
     };
   });
-  expect(look).toEqual({ background: 'rgb(253, 233, 228)', color: 'rgb(163, 50, 26)', border: 'rgb(217, 87, 59)' });
+  expect(look).toEqual({ background: 'rgb(59, 31, 34)', color: 'rgb(252, 165, 165)', border: 'rgb(217, 87, 59)' });
   const alertBox = await alert.boundingBox();
   const buttonBox = await enter(page).boundingBox();
   expect(alertBox.y + alertBox.height).toBeLessThanOrEqual(buttonBox.y); // a caixa fica acima do botão
@@ -170,7 +176,7 @@ function contrast(a, b) {
   return (high + 0.05) / (low + 0.05);
 }
 
-test('8. contraste AA dos textos (cores calculadas pelo navegador)', async ({ page }) => {
+test('8. contraste AA dos textos, campos e botão (cores calculadas pelo navegador)', async ({ page }) => {
   await openLogin(page, { homologation: true });
   const colors = await page.evaluate(() => {
     const color = (selector) => getComputedStyle(document.querySelector(selector)).color;
@@ -187,14 +193,18 @@ test('8. contraste AA dos textos (cores calculadas pelo navegador)', async ({ pa
       link: color('.pf-entrada-ajuda a'),
       button: color('.pf-entrada-botao'),
       buttonBg: getComputedStyle(document.querySelector('.pf-entrada-botao')).backgroundColor,
-      seal: color('.pf-entrada-selo'),
-      sealBg: getComputedStyle(document.querySelector('.pf-entrada-selo')).backgroundColor,
+      input: color('#pf-login'),
+      inputBorder: getComputedStyle(document.querySelector('#pf-login')).borderTopColor,
+      placeholder: getComputedStyle(document.querySelector('#pf-login'), '::placeholder').color,
     };
   });
   // Fundo escuro no ponto mais claro do gradiente (o brilho verde-água a 16% sobre #131d29) e no brilho coral.
   const darkWorst = '#1f3a3f';
   const coralWorst = '#221a1c';
-  const light = '#f4f6f8';
+  // coluna do login: o ponto mais claro é o fim do gradiente (#12222b) com o brilho verde-água a 10%; o campo é
+  // rgba(9,17,25,.75) sobre ele
+  const light = '#193338';
+  const field = '#0d1920';
   const pairs = [
     ['sobretítulo', colors.eyebrow, darkWorst],
     ['texto', colors.text, darkWorst],
@@ -207,11 +217,15 @@ test('8. contraste AA dos textos (cores calculadas pelo navegador)', async ({ pa
     ['ajuda', colors.help, light],
     ['link', colors.link, light],
     ['botão', colors.button, colors.buttonBg],
-    ['selo', colors.seal, colors.sealBg],
-    ['erro', '#a3321a', '#fde9e4'],
+    ['texto digitado', colors.input, field],
+    ['placeholder', colors.placeholder, field],
+    ['erro', '#fca5a5', '#3b1f22'],
   ];
   const below = pairs.filter(([, fg, bg]) => contrast(fg, bg) < 4.5).map(([name, fg, bg]) => `${name} ${fg}/${bg}`);
   expect(below).toEqual([]);
+  // borda do campo (componente, WCAG 1.4.11): ≥ 3:1 sobre o campo e sobre o fundo mais claro
+  expect(contrast(colors.inputBorder, field)).toBeGreaterThanOrEqual(3);
+  expect(contrast(colors.inputBorder, light)).toBeGreaterThanOrEqual(3);
 });
 
 test.describe('layout', () => {
@@ -228,7 +242,6 @@ test.describe('layout', () => {
     expect(left.height).toBeGreaterThanOrEqual(900 - 1); // tela cheia
     await expect(page.locator('.pf-entrada-fluxos li')).toHaveText(['Solicitar→aprovar', 'Cadastrar→conferir', 'Importar→liberar']);
     await expect(page.locator('.pf-entrada-rodape')).toHaveText('Grupo Serbom');
-    await expect(page.locator('.pf-entrada-selo')).toBeHidden();
     await page.screenshot({ path: `${PRINTS}/login-1440-producao.png` });
   });
 
@@ -252,33 +265,38 @@ test.describe('layout', () => {
     await page.screenshot({ path: `${PRINTS}/login-390-producao.png`, fullPage: true });
   });
 
-  test('11. selo de homologação ligado (mesma resposta da faixa): 1440 px no canto superior direito; 390 px acima do formulário', async ({
+  test('11. homologação: as faixas do topo avisam (homologação e certificado); o login não tem selo; prints com e sem erro', async ({
     page,
   }) => {
-    await openLogin(page, { homologation: true });
-    const seal = page.locator('.pf-entrada-selo');
-    await expect(seal).toBeVisible();
-    await expect(seal).toHaveText('HOMOLOGAÇÃO');
-    await expect(page.locator('.pf-env-banner')).toBeVisible(); // a faixa (b10) continua
-    const sealBox = await seal.boundingBox();
-    const access = await page.locator('.pf-entrada-acesso').boundingBox();
-    expect(sealBox.x + sealBox.width).toBeGreaterThan(access.x + access.width - 60);
-    expect(sealBox.y).toBeLessThan(access.y + 40);
-    await page.screenshot({ path: `${PRINTS}/login-1440-homologacao.png` });
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    const mobileSeal = await seal.boundingBox();
-    const heading = await page.locator('#pf-login-title').boundingBox();
-    expect(mobileSeal.y + mobileSeal.height).toBeLessThanOrEqual(heading.y);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-    await page.screenshot({ path: `${PRINTS}/login-390-homologacao.png`, fullPage: true });
+    for (const [width, height] of [
+      [1440, 900],
+      [1920, 1080],
+      [390, 844],
+    ]) {
+      await page.unrouteAll();
+      await openLogin(page, { homologation: true, width, height });
+      await expect(page.locator('.pf-env-banner')).toBeVisible();
+      await expect(page.locator('.pf-cert-banner')).toBeVisible();
+      await expect(page.getByText('HOMOLOGAÇÃO', { exact: true })).toHaveCount(0); // sem selo no login
+      // o conteúdo começa abaixo das duas faixas
+      const banners = await page.locator('.pf-cert-banner').boundingBox();
+      expect((await page.locator('.pf-entrada').boundingBox()).y).toBeGreaterThanOrEqual(banners.y + banners.height - 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+      await page.screenshot({ path: `${PRINTS}/login-${width}-homologacao.png`, fullPage: width < 1000 });
+      // um login inexistente por largura: 3 erros seguidos na mesma conta já ativam a espera progressiva (1.2.2)
+      await email(page).fill(`e2e.login-escuro-${width}`);
+      await password(page).fill('Senha-Errada-Ficticia-1!');
+      await enter(page).click();
+      await expect(page.getByRole('alert')).toHaveText('Usuário ou senha inválidos.');
+      await page.screenshot({ path: `${PRINTS}/login-${width}-homologacao-erro.png`, fullPage: width < 1000 });
+    }
   });
 
-  test('12. selo desligado fora da homologação (este ambiente de teste)', async ({ page }) => {
+  test('12. fora da homologação: nem faixa nem selo', async ({ page }) => {
     await openLogin(page);
-    await expect(page.locator('.pf-entrada-selo')).toBeHidden();
     await expect(page.locator('.pf-env-banner')).toHaveCount(0);
-    await expect(page.locator('html')).not.toHaveAttribute('data-faixa');
+    await expect(page.locator('.pf-cert-banner')).toHaveCount(0);
+    await expect(page.getByText('HOMOLOGAÇÃO', { exact: true })).toHaveCount(0);
   });
 });
 
@@ -361,4 +379,48 @@ test('16. aba escondida: a arte pausa; ao voltar, retoma (com a aba visível, ro
   await setVisibility('visible');
   await expect(page.locator('.pf-arte-camadas')).not.toHaveClass(/pf-arte-camadas--pausada/);
   expect(await states()).toEqual(['running']);
+});
+
+// ui-login-escuro — a coluna do login continua o escuro da arte SEM emenda: os pixels vizinhos da fronteira (arte | login)
+// diferem no máximo 2 pontos (de 255) por canal, de cima a baixo (1440 e 1920 px) e de ponta a ponta no celular (390 px).
+// Arte parada (movimento reduzido) para a medida ser estável.
+test.describe('sem emenda entre a arte e o login', () => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1920, 1080],
+    [390, 844],
+  ]) {
+    test(`17. ${width} px: nenhuma linha nem degrau na fronteira`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await openLogin(page, { width, height });
+      await page.waitForTimeout(300);
+      const art = await page.locator('.pf-entrada-apresentacao').boundingBox();
+      const shot = await page.screenshot();
+      const worst = await page.evaluate(
+        async ({ data, art, stacked }) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${data}`;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0);
+          const pixel = (x, y) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+          const gap = (a, b) => Math.max(...a.map((value, i) => Math.abs(value - b[i])));
+          let max = 0;
+          if (stacked) {
+            const y = Math.round(art.y + art.height) - 1;
+            for (let x = 2; x < image.width - 2; x += 4) max = Math.max(max, gap(pixel(x, y), pixel(x, y + 1)));
+          } else {
+            const x = Math.round(art.x + art.width) - 1;
+            for (let y = Math.ceil(art.y) + 2; y < art.y + art.height - 2; y += 4) max = Math.max(max, gap(pixel(x, y), pixel(x + 1, y)));
+          }
+          return max;
+        },
+        { data: shot.toString('base64'), art, stacked: width < 1025 },
+      );
+      expect(worst).toBeLessThanOrEqual(2);
+    });
+  }
 });

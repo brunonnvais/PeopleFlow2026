@@ -63,13 +63,15 @@ const TEXT = [
   ['text-on-light', 'view'],
   // ui-login-v2: login com visual próprio (tokens --pf-entrada-*, iguais nos dois temas)
   ...['entrada-sobre-cor', 'entrada-escuro-texto', 'entrada-escuro-rodape', 'entrada-agua'].map((front) => [front, 'entrada-escuro']),
-  ...['entrada-texto', 'entrada-apoio', 'entrada-rotulo', 'entrada-verde'].map((front) => [front, 'entrada-claro']),
+  // ui-login-escuro: a coluna do login no escuro — o início (#091119) e o fim (#12222b) do gradiente
+  ...['entrada-acesso', 'entrada-acesso-fim'].flatMap((back) =>
+    ['entrada-texto', 'entrada-apoio', 'entrada-rotulo', 'entrada-agua'].map((front) => [front, back]),
+  ),
   ['entrada-texto', 'entrada-campo'],
   ['entrada-placeholder', 'entrada-campo'],
   ['entrada-erro-texto', 'entrada-erro-fundo'],
   ['entrada-sobre-cor', 'entrada-verde'],
   ['entrada-sobre-cor', 'entrada-verde-escuro'],
-  ['entrada-sobre-cor', 'entrada-selo'],
 ];
 const COMPONENT = [
   ['field-border', 'bg-surface'],
@@ -82,9 +84,9 @@ const COMPONENT = [
   ['cancel-border', 'bg-shell'],
   // ui-login-v2: borda do campo (normal e com erro) e a linha escura do anel de foco
   ['entrada-borda', 'entrada-campo'],
-  ['entrada-borda', 'entrada-claro'],
+  ['entrada-borda', 'entrada-acesso-fim'],
   ['entrada-erro-borda', 'entrada-campo'],
-  ['entrada-verde-escuro', 'entrada-claro'],
+  ['entrada-agua', 'entrada-acesso-fim'], // anel de foco
   // revisão: cor com significado (legenda do organograma, G7; faixa de aviso; bolinha de situação) — WCAG 1.4.11
   ...['org-1', 'org-2', 'org-3', 'org-4', 'org-5', 'warning', 'positive'].flatMap((mark) => [
     [mark, 'bg-surface'],
