@@ -24,7 +24,12 @@ export class ProvisionalPasswordExpiredError extends DomainError {
 export class TooManyAttemptsError extends DomainError {
   /** @param {number} retryAfterSeconds segundos até liberar (vai no cabeçalho Retry-After) */
   constructor(retryAfterSeconds) {
-    super('too-many-attempts', 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+    super(
+      'too-many-attempts',
+      retryAfterSeconds > 0 && retryAfterSeconds < 60
+        ? `Muitas tentativas. Aguarde ${retryAfterSeconds} segundo${retryAfterSeconds === 1 ? '' : 's'} e tente novamente.`
+        : 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+    );
     this.retryAfterSeconds = retryAfterSeconds;
   }
 }
@@ -53,14 +58,17 @@ let dummyHash;
 const getDummyHash = () => (dummyHash ??= hashPassword(randomBytes(32).toString('base64')));
 
 /**
- * Dois limites, contados ANTES de qualquer espera (requisições simultâneas não escapam):
- * - origem + login (protege uma conta contra tentativas de uma origem);
- * - só a origem (protege contra tentar muitos logins diferentes a partir da mesma origem).
- * O limite NÃO é só pelo login: senão qualquer pessoa bloquearia a conta de outra (negação de serviço).
+ * Dois controles, contados ANTES de qualquer espera (requisições simultâneas não escapam). 1.2.2 (revisão de 07/11):
+ * - por conta (só o login): espera progressiva, sem trancar (createProgressiveDelay). Conferida PRIMEIRO: a tentativa
+ *   contra uma conta em espera não gasta o limite da origem. Sem tranca, ninguém deixa a conta de outra pessoa fechada.
+ * - por origem (IP): N tentativas sem sucesso, de qualquer login, na janela. Desligável (PF_LIMITE_IP_LOGIN=0) quando o IP
+ *   não é confiável — no Docker Desktop todo acesso chega com o mesmo IP e o limite travaria a empresa inteira.
+ * A conta acumulando erros gera um aviso no log a cada warnEvery erros seguidos (alguém tentando a senha de outra pessoa).
  *   clock — relógio das regras de senha (b5; data simulada só em desenvolvimento/teste).
  * @param {{ credentials: { findByLogin(login: string): Promise<{ userId: string, passwordHash: string, active: boolean, sessionVersion?: number }|null> },
- *           accountLimiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter>,
- *           originLimiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter> }} deps
+ *           accountLimiter: ReturnType<typeof import('./attempt-limiter.js').createProgressiveDelay>,
+ *           originLimiter: ReturnType<typeof import('./attempt-limiter.js').createAttemptLimiter>,
+ *           warnEvery?: number }} deps
  */
 export function createAuthenticationService({
   credentials,
@@ -68,7 +76,8 @@ export function createAuthenticationService({
   originLimiter,
   clock = () => new Date(),
   audit = null,
-  logger = { error() {} },
+  logger = { error() {}, warn() {} },
+  warnEvery = 10,
 }) {
   /**
    * [DECISÃO TÉCNICA] Falha ao gravar a trilha do login não impede o login nem muda a resposta (o motivo fica no log):
@@ -98,16 +107,21 @@ export function createAuthenticationService({
     async login({ login, password, clientKey, correlationId = '' }) {
       const normalized = normalizeLogin(login);
       const tooLong = normalized.length > LOGIN_MAX_LENGTH;
-      // Login longo demais nunca vira chave (memória); conta só para a origem.
-      const accountKey = `${clientKey}|${tooLong ? '' : normalized}`;
-      if (!originLimiter.tryAcquire(clientKey)) {
+      // Login longo demais nunca vira chave (memória): todos caem numa chave só.
+      const accountKey = tooLong ? '#login-longo' : normalized;
+      const refuse = async (seconds) => {
         await trail('login-failed', null, 'tentativas', correlationId);
-        throw new TooManyAttemptsError(originLimiter.retryAfterSeconds(clientKey));
-      }
+        throw new TooManyAttemptsError(seconds);
+      };
 
+      // 1.2.2: a conta primeiro — a tentativa barrada pela espera da conta não gasta o limite da origem
+      if (accountLimiter.retryAfterSeconds(accountKey) > 0) await refuse(accountLimiter.retryAfterSeconds(accountKey));
+      // a origem barrou: a tentativa não foi avaliada e não conta como erro da conta
+      if (!originLimiter.tryAcquire(clientKey)) await refuse(originLimiter.retryAfterSeconds(clientKey));
+      // corrida (outra tentativa simultânea entrou antes): devolve a vaga da origem
       if (!accountLimiter.tryAcquire(accountKey)) {
-        await trail('login-failed', null, 'tentativas', correlationId);
-        throw new TooManyAttemptsError(accountLimiter.retryAfterSeconds(accountKey));
+        originLimiter.release(clientKey);
+        await refuse(accountLimiter.retryAfterSeconds(accountKey));
       }
 
       const valid = normalized !== '' && !tooLong && typeof password === 'string';
@@ -120,6 +134,17 @@ export function createAuthenticationService({
       if (!record || !passwordMatches || record.active !== true) {
         // a pessoa só quando o login existe; senha errada vem antes de inativo (não revela, na trilha, a senha de um inativo)
         await trail('login-failed', record?.userId ?? null, !record || !passwordMatches ? 'senha' : 'inativo', correlationId);
+        const failures = accountLimiter.failures?.(accountKey) ?? 0;
+        if (warnEvery > 0 && failures > 0 && failures % warnEvery === 0) {
+          // nunca o texto digitado (pode ser a senha colada no campo errado): só a pessoa, quando o login existe
+          logger.warn('Login: muitas falhas seguidas na mesma conta.', {
+            conta: record?.userId ?? UNKNOWN_LOGIN,
+            falhas: failures,
+            origem: clientKey,
+            correlationId,
+          });
+        }
+
         throw new AuthenticationError(); // as tentativas já foram contadas
       }
 

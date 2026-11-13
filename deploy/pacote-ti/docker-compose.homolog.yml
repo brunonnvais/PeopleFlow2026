@@ -41,6 +41,11 @@ services:
       PF_HTTP_PORT: '5090'
       PF_BIND_HOST: 0.0.0.0
       PF_TRUST_PROXY: uniquelocal
+      # 1.2.2: limites por IP (0 = desligado). No Docker Desktop todo acesso chega com o mesmo IP (172.17.0.1, medido em
+      # 22/10): ligados, travariam todo mundo. Por conta, a espera progressiva vale sempre.
+      PF_LIMITE_IP_LOGIN: ${PF_LIMITE_IP_LOGIN:-0}
+      PF_LIMITE_IP_ESQUECI_SENHA: ${PF_LIMITE_IP_ESQUECI_SENHA:-0}
+      PF_LIMITE_IP_LINK: ${PF_LIMITE_IP_LINK:-0}
       PF_PUBLIC_ORIGIN: ${PF_ENDERECO:?preencha PF_ENDERECO no .env}
       PF_DB_HOST: mysql
       PF_DB_PORT: '3306'

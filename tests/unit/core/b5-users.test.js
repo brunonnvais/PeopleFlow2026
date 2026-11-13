@@ -308,10 +308,10 @@ test('B5-TC-021 esqueci a senha (L5): mesma mensagem exista ou não o e-mail; li
     code: 'invalid-link',
   });
 
-  // Limite por origem e e-mail (5): a 6ª tentativa é recusada, sem revelar nada.
-  for (let i = 0; i < 4; i += 1) env.accounts.requestReset({ email: 'dp.ficticio', clientKey: 'ip-3' });
-  env.accounts.requestReset({ email: 'dp.ficticio', clientKey: 'ip-3' });
-  assert.throws(() => env.accounts.requestReset({ email: 'dp.ficticio', clientKey: 'ip-3' }), TooManyAttemptsError);
+  // Limite por e-mail (5, de qualquer IP — 1.2.2): a 6ª tentativa é recusada, sem revelar nada.
+  for (let i = 0; i < 4; i += 1) env.accounts.requestReset({ email: 'diretoria.ficticio', clientKey: 'ip-3' });
+  env.accounts.requestReset({ email: 'diretoria.ficticio', clientKey: 'ip-3' });
+  assert.throws(() => env.accounts.requestReset({ email: 'diretoria.ficticio', clientKey: 'ip-4' }), TooManyAttemptsError);
 });
 
 test('A8-TC-002 reenvio do e-mail de acesso: provisória vencida é renovada (24 h a partir de agora); inativo recusado; sem envio de e-mail → pendente da D53; falha no envio não muda nada', async () => {
@@ -457,4 +457,32 @@ test('B5-TC-031 E-SEC-1: "esqueci a senha" de um login gravado fora da regra de 
   assert.equal(sent.message, RESET_REQUESTED_MESSAGE);
   await sent.done;
   assert.equal((await env.outbox.list()).length, 0);
+});
+
+test('B5-TC-032 1.2.2: "esqueci a senha" — 5 por e-mail valem de qualquer IP; por IP (padrão 20) desligável; o pedido barrado pelo e-mail não gasta o limite do IP', async () => {
+  const env = await setup();
+  const make = (perIp) =>
+    createAccountService({
+      credentials: env.credentials,
+      resetTokens: createMemoryResetTokenStore(),
+      emailSender: env.outbox,
+      clock: () => new Date('2026-10-15T12:00:00.000Z'),
+      appOrigin: 'http://peopleflow.test',
+      requestLimiter: createAttemptLimiter({ maxAttempts: perIp }),
+      emailLimiter: createAttemptLimiter({ maxAttempts: 5 }),
+      resetLimiter: createAttemptLimiter({ maxAttempts: 10 }),
+      audit: env.world.audit,
+      transaction: env.world.transaction,
+    });
+  const shared = '172.17.0.1'; // Docker Desktop: o mesmo IP para todos
+  const accounts = make(20);
+  for (let i = 0; i < 5; i += 1) accounts.requestReset({ email: 'dp.ficticio', clientKey: `ip-${i}` });
+  assert.throws(() => accounts.requestReset({ email: 'dp.ficticio', clientKey: 'ip-novo' }), TooManyAttemptsError, 'por e-mail, sem o IP');
+  for (let i = 0; i < 10; i += 1)
+    assert.throws(() => accounts.requestReset({ email: 'dp.ficticio', clientKey: shared }), TooManyAttemptsError);
+  // os 10 barrados pelo e-mail não gastaram o IP: mais 20 pedidos (e-mails diferentes) passam
+  for (let i = 0; i < 20; i += 1) accounts.requestReset({ email: `pessoa${i}.ficticio`, clientKey: shared });
+  assert.throws(() => accounts.requestReset({ email: 'mais.uma', clientKey: shared }), TooManyAttemptsError, '21º pedido do mesmo IP');
+  const off = make(0); // PF_LIMITE_IP_ESQUECI_SENHA=0 (pacote do TI)
+  for (let i = 0; i < 200; i += 1) off.requestReset({ email: `pessoa${i % 40}.ficticio`, clientKey: shared });
 });

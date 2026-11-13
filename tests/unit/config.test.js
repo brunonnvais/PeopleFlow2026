@@ -132,3 +132,16 @@ test('MS-TC-010 PF_MASCARAR_SALARIO (AA-17): só na homologação, com "nao" e a
     assert.ok(!error.message.includes(key));
   }
 });
+
+test('AUTH-TC-013 1.2.2: limites por IP configuráveis (PF_LIMITE_IP_*); vazio = padrão (30, 20, 10); 0 desliga; valor inválido falha cedo', () => {
+  const base = { PF_ENV: 'test', PF_DB_NAME: 'peopleflow_test' };
+  assert.deepEqual({ ...loadConfig(base).ipLimits }, { login: 30, forgotPassword: 20, resetLink: 10 });
+  assert.deepEqual(
+    { ...loadConfig({ ...base, PF_LIMITE_IP_LOGIN: '0', PF_LIMITE_IP_ESQUECI_SENHA: '0', PF_LIMITE_IP_LINK: '' }).ipLimits },
+    { login: 0, forgotPassword: 0, resetLink: 10 },
+  );
+  assert.equal(loadConfig({ ...base, PF_LIMITE_IP_LOGIN: '100' }).ipLimits.login, 100);
+  for (const value of ['-1', 'trinta', '1.5', '123456']) {
+    assert.throws(() => loadConfig({ ...base, PF_LIMITE_IP_LOGIN: value }), /PF_LIMITE_IP_LOGIN deve ser um número inteiro/);
+  }
+});

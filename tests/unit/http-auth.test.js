@@ -8,7 +8,7 @@ import { createApp } from '../../src/server/http/app.js';
 import { createLogger } from '../../src/server/logger.js';
 import { createJwtSessions } from '../../src/server/adapters/auth/jwt-sessions.js';
 import { hashPassword } from '../../src/server/core/auth/password.js';
-import { createAttemptLimiter } from '../../src/server/core/auth/attempt-limiter.js';
+import { createAttemptLimiter, createProgressiveDelay } from '../../src/server/core/auth/attempt-limiter.js';
 import { createAuthenticationService } from '../../src/server/core/auth/authentication-service.js';
 import { createCurrentUserReader } from '../../src/server/core/auth/current-user.js';
 import { createAuthorizer, unionOfActiveProfiles } from '../../src/server/core/access/authorizer.js';
@@ -38,7 +38,7 @@ async function withAuthServer(run, { clock = () => new Date() } = {}) {
     auth: {
       service: createAuthenticationService({
         credentials,
-        accountLimiter: createAttemptLimiter({ maxAttempts: 5, clock }),
+        accountLimiter: createProgressiveDelay({ clock }),
         originLimiter: createAttemptLimiter({ maxAttempts: 30, clock }),
       }),
       sessions,
@@ -200,12 +200,12 @@ test('HTTP-AUTH-TC-008 logout limpa o cookie; limite de tentativas responde 429'
     const logout = await post('/api/logout');
     assert.equal(logout.status, 204);
     assert.ok(sessionCookieOf(logout).includes('Max-Age=0'));
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       assert.equal((await post('/api/login', { login: 'dp.ficticio', password: `${password}x` })).status, 401);
     }
 
     const blocked = await post('/api/login', { login: 'dp.ficticio', password });
-    assert.equal(blocked.status, 429);
+    assert.equal(blocked.status, 429); // 1.2.2: espera progressiva (1 s depois do 3º erro)
   });
 });
 
@@ -261,24 +261,26 @@ test('HTTP-AUTH-TC-011 usuário inativado: sessão não é renovada nem reconhec
   );
 });
 
-test('HTTP-AUTH-TC-012 limite sequencial: a 5ª tentativa errada ainda é 401, a 6ª é 429 com Retry-After; libera após a janela', async () => {
+test('HTTP-AUTH-TC-012 1.2.2 espera progressiva: o 3º erro ainda é 401; dentro da espera, 429 com Retry-After em segundos; cumprida a espera, volta a avaliar; outro login não espera', async () => {
   let now = new Date('2026-10-08T12:00:00Z');
   await withAuthServer(
     async ({ post, password }) => {
       const wrong = `${password}x`;
-      for (let attempt = 1; attempt <= 5; attempt += 1) {
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
         assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).status, 401, `tentativa ${attempt}`);
       }
 
-      const sixth = await post('/api/login', { login: 'qa.limite', password: wrong });
-      assert.equal(sixth.status, 429);
-      assert.equal(sixth.headers.get('retry-after'), '900', '15 min desde a 1ª tentativa');
-      now = new Date(now.getTime() + 5 * 60_000);
-      assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).headers.get('retry-after'), '600');
-      // Outro login da mesma origem segue com o próprio limite.
+      const waiting = await post('/api/login', { login: 'qa.limite', password: wrong });
+      assert.equal(waiting.status, 429);
+      assert.equal(waiting.headers.get('retry-after'), '1');
+      assert.match((await waiting.json()).error, /Aguarde 1 segundo/);
+      now = new Date(now.getTime() + 1000);
+      assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).status, 401, 'espera cumprida: avalia');
+      assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).headers.get('retry-after'), '2');
+      // Outro login, mesma origem: sem espera.
       assert.equal((await post('/api/login', { login: 'qa.outro', password: wrong })).status, 401);
-      now = new Date(now.getTime() + 10 * 60_000 + 1000);
-      assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).status, 401, 'janela vencida: volta a avaliar');
+      now = new Date(now.getTime() + 15 * 60_000);
+      assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).status, 401, '15 min depois: esquecido');
     },
     { clock: () => now },
   );

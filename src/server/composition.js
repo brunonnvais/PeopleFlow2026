@@ -5,7 +5,7 @@ import { createPrismaContext } from './adapters/prisma/prisma-context.js';
 import { createPrismaAccessStore } from './adapters/prisma/prisma-access-store.js';
 import { createPrismaCredentialStore } from './adapters/prisma/prisma-credential-store.js';
 import { createJwtSessions } from './adapters/auth/jwt-sessions.js';
-import { createAttemptLimiter } from './core/auth/attempt-limiter.js';
+import { createAttemptLimiter, createProgressiveDelay } from './core/auth/attempt-limiter.js';
 import { createAuthenticationService } from './core/auth/authentication-service.js';
 import { createCurrentUserReader } from './core/auth/current-user.js';
 import { createAuthorizer, unionOfActiveProfiles } from './core/access/authorizer.js';
@@ -47,7 +47,7 @@ import { createEsocialRoutes } from './http/esocial-routes.js';
 import { createCostRoutes } from './http/cost-routes.js';
 import { costExecutor, createCostService } from './core/personnel-cost/cost-service.js';
 import { createSealer } from './core/personnel-cost/cost-values.js';
-import { DEV_COST_KEY } from './config.js';
+import { DEV_COST_KEY, IP_LIMIT_DEFAULTS } from './config.js';
 import { createPrismaCostStore } from './adapters/prisma/prisma-cost-store.js';
 import { readCostPackage } from './adapters/esocial-xml/esocial-cost-package.js';
 import { createEsocialCheckPreview } from './esocial-check-preview.js';
@@ -337,6 +337,8 @@ export function composeApp({ prisma, logger, config }) {
   // b5: relógio das regras de senha (90 dias, validade da provisória e do link). Em desenvolvimento/teste o ADMIN pode
   // avançar a data ("Ferramentas de teste"); nos demais ambientes é sempre o relógio real. A trilha usa o relógio real.
   const devMode = DIRECT_GATE_ENVIRONMENTS.includes(config.environment);
+  // 1.2.2: limites por IP do login, do "esqueci a senha" e do link (config.js; 0 desliga)
+  const ipLimits = config.ipLimits ?? IP_LIMIT_DEFAULTS;
   let offsetDays = 0;
   const passwordClock = devMode ? () => new Date(Date.now() + offsetDays * 86_400_000) : () => new Date();
   // D53: em desenvolvimento/teste sem SMTP, a caixa de saída no banco faz o papel do e-mail. 1.1-A7 (U-4): com o SMTP
@@ -376,8 +378,10 @@ export function composeApp({ prisma, logger, config }) {
     emailSender: outbox,
     clock: passwordClock,
     appOrigin,
-    requestLimiter: createAttemptLimiter({ maxAttempts: 5 }), // "esqueci a senha": por origem e por e-mail
-    resetLimiter: createAttemptLimiter({ maxAttempts: 10 }), // redefinir pelo link: por origem
+    // 1.2.2: por IP configurável (0 desliga — config.js, parseIpLimits); por e-mail, 5, sempre
+    requestLimiter: createAttemptLimiter({ maxAttempts: ipLimits.forgotPassword }), // "esqueci a senha": por origem
+    emailLimiter: createAttemptLimiter({ maxAttempts: 5 }), // "esqueci a senha": por e-mail
+    resetLimiter: createAttemptLimiter({ maxAttempts: ipLimits.resetLink }), // redefinir pelo link: por origem
     logger,
     audit, // F37: a troca de senha altera o cadastro do usuário (sem a senha nem o hash na trilha)
     transaction: context.transaction,
@@ -672,8 +676,8 @@ export function composeApp({ prisma, logger, config }) {
     auth: {
       service: createAuthenticationService({
         credentials,
-        accountLimiter: createAttemptLimiter({ maxAttempts: 5 }), // por origem + login
-        originLimiter: createAttemptLimiter({ maxAttempts: 30 }), // por origem, qualquer login
+        accountLimiter: createProgressiveDelay(), // 1.2.2: por conta, espera progressiva (sem trancar)
+        originLimiter: createAttemptLimiter({ maxAttempts: ipLimits.login }), // por origem, qualquer login (0 desliga)
         clock: passwordClock,
         audit, // 1.1-login-trilha: logins aceitos e recusados na trilha
         logger,

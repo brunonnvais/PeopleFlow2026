@@ -63,6 +63,7 @@ export function loadConfig(env = process.env) {
   const smtp = parseSmtp(environment, env);
   const costKey = parseCostKey(environment, env.PF_COST_KEY);
   const costMaxUploadBytes = parseCostMaxUpload(env.PF_COST_MAX_UPLOAD_MB);
+  const ipLimits = parseIpLimits(env);
   return Object.freeze({
     environment,
     port,
@@ -80,6 +81,7 @@ export function loadConfig(env = process.env) {
     smtp,
     costKey,
     costMaxUploadBytes,
+    ipLimits,
   });
 }
 
@@ -107,6 +109,32 @@ function parseCostMaxUpload(value) {
   }
 
   return Number(value) * 1024 * 1024;
+}
+
+/**
+ * 1.2.2 (revisão de 07/11, item 1.1): limites por IP (janela de 15 min), configuráveis; 0 desliga. [DECISÃO TÉCNICA DE
+ * SEGURANÇA] Só valem quando o IP que chega ao app é o do cliente. No Docker Desktop todo acesso chega com o mesmo IP
+ * interno: aí o limite por IP trava todo mundo de uma vez e deve ser desligado (0). Por conta, a espera progressiva vale
+ * sempre (não depende do IP).
+ * - PF_LIMITE_IP_LOGIN: tentativas de login sem sucesso, de qualquer conta (padrão 30);
+ * - PF_LIMITE_IP_ESQUECI_SENHA: pedidos de "Esqueci a senha" (padrão 20; era 5 — 5 por e-mail continua à parte);
+ * - PF_LIMITE_IP_LINK: aberturas e envios do link de redefinição (padrão 10).
+ */
+export const IP_LIMIT_DEFAULTS = Object.freeze({ login: 30, forgotPassword: 20, resetLink: 10 });
+
+function parseIpLimits(env) {
+  const read = (name, fallback) => {
+    const value = env[name];
+    if (value === undefined || value === '') return fallback;
+    if (!/^\d{1,5}$/.test(value)) throw new Error(`${name} deve ser um número inteiro de 0 a 99999 (0 desliga o limite por IP).`);
+    return Number(value);
+  };
+
+  return Object.freeze({
+    login: read('PF_LIMITE_IP_LOGIN', IP_LIMIT_DEFAULTS.login),
+    forgotPassword: read('PF_LIMITE_IP_ESQUECI_SENHA', IP_LIMIT_DEFAULTS.forgotPassword),
+    resetLink: read('PF_LIMITE_IP_LINK', IP_LIMIT_DEFAULTS.resetLink),
+  });
 }
 
 const SMTP_SECURITY = Object.freeze(['tls', 'starttls', 'none']);

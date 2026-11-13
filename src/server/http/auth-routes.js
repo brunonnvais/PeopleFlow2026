@@ -137,7 +137,8 @@ export function createAuthMiddleware({
       response.status(204).end();
     } catch (error) {
       if (error instanceof TooManyAttemptsError) {
-        logger.warn('Login bloqueado por excesso de tentativas.', { correlationId: response.locals.correlationId });
+        // 1.2.2: info (com a espera em segundos, sai a cada clique); o aviso (warn) é o de 10 erros seguidos na conta
+        logger.info('Login em espera por excesso de tentativas.', { correlationId: response.locals.correlationId });
         response.set('Retry-After', String(error.retryAfterSeconds ?? 60)); // segundos até liberar
         sendJson(response, 429, { error: error.message });
       } else if (error instanceof ProvisionalPasswordExpiredError) {

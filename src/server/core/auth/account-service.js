@@ -20,7 +20,7 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 /**
  * @param {{ credentials: object, resetTokens: object, emailSender: { send(message: object): Promise<void> }|null,
- *           clock?: () => Date, appOrigin: string, requestLimiter: object, resetLimiter: object,
+ *           clock?: () => Date, appOrigin: string, requestLimiter: object, emailLimiter?: object, resetLimiter: object,
  *           logger?: { warn: Function, error: Function }, random?: (size: number) => Buffer,
  *           audit: { record(entry: object): Promise<object> }, transaction?: (work: () => Promise<any>) => Promise<any> }} deps
  *   clock — relógio das regras de senha (data simulada só em desenvolvimento/teste). A trilha usa o relógio real dela.
@@ -32,6 +32,7 @@ export function createAccountService({
   clock = () => new Date(),
   appOrigin,
   requestLimiter,
+  emailLimiter = requestLimiter,
   resetLimiter,
   logger = { warn() {}, error() {} },
   random = randomBytes,
@@ -148,9 +149,13 @@ export function createAccountService({
      */
     requestReset({ email, clientKey }) {
       const login = normalizeLogin(email);
-      const emailKey = `${clientKey}|${login.slice(0, 254)}`;
+      // 1.2.2: por e-mail sem o IP (atrás do Docker Desktop o IP é o mesmo para todos); por IP, desligável
+      const emailKey = login.slice(0, 254);
       if (!requestLimiter.tryAcquire(clientKey)) throw new TooManyAttemptsError(requestLimiter.retryAfterSeconds(clientKey));
-      if (!requestLimiter.tryAcquire(emailKey)) throw new TooManyAttemptsError(requestLimiter.retryAfterSeconds(emailKey));
+      if (!emailLimiter.tryAcquire(emailKey)) {
+        requestLimiter.release(clientKey);
+        throw new TooManyAttemptsError(emailLimiter.retryAfterSeconds(emailKey));
+      }
       const done =
         login && login.length <= 254
           ? sendResetLink(login).catch((error) => logger.error('Esqueci a senha: falha no envio.', { error }))
