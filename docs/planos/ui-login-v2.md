@@ -50,6 +50,9 @@
     desfoque refeito a cada quadro. Os cartões e os pontos mantêm o filtro, porque são pequenos.
   - Resultado: de 26% a 28% de um núcleo em 1440 px (1,7% de uma máquina de 16 núcleos) e de 16% a 27% em 390 px. Parada
     (movimento reduzido), 0,5% a 1%.
+- **Aba escondida:** a arte pausa (`visibilitychange` → `animation-play-state: paused`) e retoma ao voltar. Com a aba
+  visível, roda sem parar (sem pausa por inatividade). Medido no Edge sem Playwright (que mantém a página sempre visível),
+  20 s, 13/11: aba visível de 25% a 31% de um núcleo; janela minimizada de 0,8% a 1,8%.
 - **Véu escuro à esquerda** (`--pf-entrada-veu`) entre a arte e o texto. Com a coluna em 55%, a arte ancorada à direita
   passa atrás do parágrafo; o véu mantém o texto legível (AA).
 - **Celular:** a arte fica, mas sem os cartões de ícones, a órbita e os pulsos.

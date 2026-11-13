@@ -2534,6 +2534,11 @@ body[data-page='login'] .pf-main {
   }
 }
 
+/* Aba escondida: a arte pausa (login-art.js) e retoma onde estava ao voltar. */
+.pf-arte-camadas--pausada * {
+  animation-play-state: paused;
+}
+
 /* Movimento reduzido: tudo parado, com a luz fixa num ponto do caminho. */
 @media (prefers-reduced-motion: reduce) {
   .pf-arte-luz,

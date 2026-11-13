@@ -333,3 +333,32 @@ test.describe('arte animada', () => {
     await expect(page.locator('.pf-arte-camadas')).toBeVisible();
   });
 });
+
+test('16. aba escondida: a arte pausa; ao voltar, retoma (com a aba visível, roda sem parar)', async ({ page }) => {
+  await openLogin(page);
+  const states = () =>
+    page.evaluate(() => {
+      const art = document.querySelector('.pf-arte-camadas');
+      return [
+        ...new Set(
+          document
+            .getAnimations()
+            .filter((a) => art.contains(a.effect.target))
+            .map((a) => a.playState),
+        ),
+      ];
+    });
+  expect(await states()).toEqual(['running']);
+  // simula a troca de aba (o Edge sem janela não esconde a página): visibilityState + o evento do navegador
+  const setVisibility = (state) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  await setVisibility('hidden');
+  await expect(page.locator('.pf-arte-camadas')).toHaveClass(/pf-arte-camadas--pausada/);
+  expect(await states()).toEqual(['paused']);
+  await setVisibility('visible');
+  await expect(page.locator('.pf-arte-camadas')).not.toHaveClass(/pf-arte-camadas--pausada/);
+  expect(await states()).toEqual(['running']);
+});
