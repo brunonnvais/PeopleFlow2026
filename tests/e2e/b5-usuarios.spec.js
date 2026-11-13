@@ -147,7 +147,7 @@ test('3. esqueci a senha: mesma mensagem exista ou não o e-mail; link de uso ú
   try {
     const ask = async (address) => {
       await page.goto('/login');
-      await page.getByRole('link', { name: 'Esqueci a senha' }).click();
+      await page.getByRole('link', { name: 'Recuperar senha' }).click();
       await page.getByLabel('E-mail corporativo').fill(address);
       await page.getByRole('button', { name: 'Enviar o link' }).click();
       await expect(page.locator('.pf-login-info')).toBeVisible();
