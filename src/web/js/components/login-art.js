@@ -91,11 +91,27 @@ function lightHalos(svg) {
   return svg;
 }
 
+/**
+ * Aba escondida (outra aba à frente, janela minimizada): a arte pausa (animation-play-state, pelo CSS da classe) e
+ * retoma onde estava ao voltar. Com a aba visível, roda sem parar (sem pausa por inatividade). Um ouvinte só, para a
+ * arte que estiver na tela.
+ */
+const PAUSED = 'pf-arte-camadas--pausada';
+const syncVisibility = () => {
+  for (const art of document.querySelectorAll('.pf-arte-camadas')) art.classList.toggle(PAUSED, document.visibilityState === 'hidden');
+};
+let listening = false;
+
 /** As duas camadas da arte, dentro de um contêiner decorativo. */
 export function loginArt() {
   const holder = document.createElement('div');
   holder.className = 'pf-arte-camadas';
   holder.setAttribute('aria-hidden', 'true');
+  holder.classList.toggle(PAUSED, document.visibilityState === 'hidden');
   holder.append(parse(STATIC), lightHalos(parse(MOVING)));
+  if (!listening) {
+    document.addEventListener('visibilitychange', syncVisibility);
+    listening = true;
+  }
   return holder;
 }
