@@ -81,11 +81,12 @@
   /* ui-login-v2 (13/11/2026) — Tela de login aprovada pelo Bruno: visual próprio, IGUAL nos dois temas (estes tokens nunca
      são redefinidos no claro). Contraste conferido em tests/unit/t-tema-contraste.test.js. A borda do campo é o Aço da casa
      (#7a8a96, 3,56:1 sobre o branco) no lugar do #c3ccd6 do protótipo (1,6:1, abaixo dos 3:1 de componente da WCAG). */
-  --pf-entrada-escuro: #131d29; /* início do gradiente grafite */
+  --pf-entrada-escuro: #0d1c24; /* início do gradiente */
   --pf-entrada-gradiente:
-    radial-gradient(760px 560px at 88% 12%, rgba(92, 207, 178, 0.16) 0%, rgba(92, 207, 178, 0) 62%),
-    radial-gradient(520px 420px at 6% 104%, rgba(242, 106, 62, 0.1) 0%, rgba(242, 106, 62, 0) 60%),
-    linear-gradient(160deg, #131d29 0%, #0f1620 55%, #0b1118 100%);
+    radial-gradient(700px 520px at 80% 45%, rgba(30, 127, 107, 0.28) 0%, rgba(30, 127, 107, 0) 65%),
+    linear-gradient(160deg, #0d1c24 0%, #0b1620 55%, #091119 100%);
+  /* véu da esquerda sobre a arte animada: o texto fica legível (AA) mesmo quando uma luz passa atrás dele */
+  --pf-entrada-veu: linear-gradient(90deg, rgba(11, 22, 32, 0.92) 0%, rgba(11, 22, 32, 0.8) 42%, rgba(11, 22, 32, 0) 68%);
   --pf-entrada-escuro-texto: #b6c2ce;
   --pf-entrada-escuro-rodape: #9aa7b4;
   --pf-entrada-agua: #5ccfb2; /* verde-água: chamada, "Flow" e anel de foco */
