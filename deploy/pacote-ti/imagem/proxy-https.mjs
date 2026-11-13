@@ -2,18 +2,31 @@
 // 1.1-A11 — HTTPS da homologação na porta 8443 (a única publicada). Certificado do TI em certificado/cert.pem e key.pem; sem
 // eles, gera um AUTOASSINADO para o endereço do .env (o navegador avisa até o TI instalar um certificado da empresa) e o gera
 // de novo se o endereço mudar. Encaminha ao app na rede interna do Docker, com o IP do cliente (X-Forwarded-For) e o esquema.
+// 1.2.2 (item 2.7, decisão de 13/11): em PRODUÇÃO, certificado autoassinado = o proxy não sobe (mensagem no log do que fazer);
+// na homologação, sobe e avisa o app pelo cabeçalho x-pf-certificado, e a tela mostra a faixa do certificado de teste.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { isIP } from 'node:net';
 import { createServer } from 'node:https';
 import { request } from 'node:http';
+import { CERTIFICATE_HEADER, certificatePolicy, isSelfSigned, proxyEnvironment, PRODUCTION_REFUSAL } from './certificado.mjs';
 
 const OWN = { cert: '/certificado/cert.pem', key: '/certificado/key.pem' };
 const GENERATED = { cert: '/certificado-gerado/cert.pem', key: '/certificado-gerado/key.pem', host: '/certificado-gerado/endereco.txt' };
 const host = new URL(process.env.PF_PUBLIC_ORIGIN ?? 'https://localhost:8443').hostname.replace(/^\[|\]$/g, '');
 
+const environment = proxyEnvironment();
+
+/** Recusa a subida: mensagem clara e espera 1 min antes de sair (o Docker tenta de novo), sem laço apressado. */
+async function refuse(message) {
+  console.error(message);
+  setTimeout(() => process.exit(1), 60_000);
+  await new Promise(() => {});
+}
+
 let files = OWN;
 if (!existsSync(OWN.cert) || !existsSync(OWN.key)) {
+  if (environment === 'production') await refuse(PRODUCTION_REFUSAL); // produção nunca gera o autoassinado
   files = GENERATED;
   const previous = existsSync(GENERATED.host) ? readFileSync(GENERATED.host, 'utf8').trim() : null;
   if (!existsSync(GENERATED.cert) || previous !== host) {
@@ -52,6 +65,17 @@ try {
   await new Promise(() => {});
 }
 
+// Autoassinado (o gerado ou um que o TI pôs na pasta): produção recusa; homologação sobe com o aviso para a tela.
+let selfSigned;
+try {
+  selfSigned = isSelfSigned(tls.cert);
+} catch {
+  await refuse('O arquivo cert.pem da pasta "certificado" não é um certificado válido (PEM). Confira o arquivo e reinicie.');
+}
+const policy = certificatePolicy({ environment, selfSigned });
+if (!policy.start) await refuse(policy.message);
+if (policy.warning) console.log(policy.message);
+
 if (process.getuid?.() === 0) {
   process.initgroups('node', 'node');
   process.setgid('node');
@@ -65,7 +89,13 @@ const server = createServer(tls, (incoming, outgoing) => {
       port: 5090,
       method: incoming.method,
       path: incoming.url,
-      headers: { ...incoming.headers, 'x-forwarded-for': incoming.socket.remoteAddress, 'x-forwarded-proto': 'https' },
+      // o cabeçalho do certificado é sempre o do proxy: o que vier do navegador é descartado
+      headers: {
+        ...incoming.headers,
+        [CERTIFICATE_HEADER]: policy.warning ? 'autoassinado' : 'autoridade',
+        'x-forwarded-for': incoming.socket.remoteAddress,
+        'x-forwarded-proto': 'https',
+      },
     },
     (response) => {
       outgoing.writeHead(response.statusCode, response.headers);
@@ -96,5 +126,5 @@ server.on('clientError', (_error, socket) => socket.destroy());
 server.requestTimeout = 15 * 60 * 1000;
 
 server.listen(8443, '0.0.0.0', () =>
-  console.log(`HTTPS em https://${host}:8443 (${files === OWN ? 'certificado do TI' : 'autoassinado'})`),
+  console.log(`HTTPS em https://${host}:8443 (${files === OWN ? 'certificado do TI' : 'gerado'}${selfSigned ? ', autoassinado' : ''})`),
 );

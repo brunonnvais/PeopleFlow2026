@@ -322,6 +322,51 @@ só no log técnico (`logs/`), sem dado pessoal.
   O `restaurar` dessa forma exige também `ALL` em `pf_homolog.*`. O script hoje usa o `root`, e trocar de conta é
   uma mudança pequena, a pedir.
 
+## 7-A. Certificado emitido pela CA interna do domínio (1.2.2, item 2.7)
+
+> Vale para o pacote do TI (`deploy/pacote-ti`). O pedido do certificado à T.I. é do Bruno.
+
+**Como o pacote se comporta hoje:**
+
+| Certificado na pasta `certificado` | Homologação | Produção |
+|---|---|---|
+| Nenhum (o proxy gera um autoassinado) | Sobe. A tela mostra a faixa "Conexão com certificado de teste. Use só na rede interna." | **Não sobe.** O log do serviço `https` diz o que fazer |
+| Autoassinado posto pelo TI | Igual: sobe, com a faixa | **Não sobe**, com a mesma mensagem |
+| Emitido pela CA interna do domínio | Sobe, **sem a faixa** | Sobe |
+
+**Pedido à T.I.:**
+- Um certificado de servidor para o endereço do PeopleFlow, o mesmo do `PF_ENDERECO` no `.env`. O nome (ou o IP) tem de
+  estar no campo "nomes alternativos" (subjectAltName), não só no CN.
+- Emitido pela CA interna do domínio, a mesma em que as máquinas da rede já confiam pela política de grupo. Assim, nenhum
+  navegador avisa.
+- Formato PEM:
+  - `cert.pem` com o certificado do servidor e, logo abaixo no mesmo arquivo, o da CA intermediária, se houver (a raiz
+    não precisa ir);
+  - `key.pem` com a chave privada, sem senha.
+- A chave é gerada e fica com a T.I. Ela vai direto para a pasta do servidor e nunca passa por e-mail, chat ou pelo
+  repositório.
+
+**Instalar (T.I., no servidor do pacote):**
+1. Antes de trocar, fazer uma cópia de segurança agora (seção 7).
+2. Gravar `cert.pem` e `key.pem` na pasta `certificado` do pacote (a mesma ao lado do `docker-compose`). Deixar a chave
+   legível só pelo dono (0600, ou só o administrador no Windows).
+3. Reiniciar só o proxy: `docker compose -p pf-homologacao restart https` (sem `-f`).
+4. Conferir no log: `docker compose -p pf-homologacao logs --tail 5 https` deve dizer `HTTPS em https://<endereço>:8443
+   (certificado do TI)`, sem "autoassinado".
+
+**Conferir na tela (de outra máquina da rede):**
+- [ ] `https://<endereço>:8443` abre **sem aviso de certificado** no Edge;
+- [ ] o cadeado mostra o certificado emitido pela CA interna;
+- [ ] **a faixa "Conexão com certificado de teste" sumiu** (a da homologação continua).
+
+**Se der errado:**
+- A faixa continua: o `cert.pem` ainda é autoassinado, ou o proxy não foi reiniciado.
+- O log diz "não é um certificado válido (PEM)": o arquivo está em outro formato (`.pfx` ou `.cer` binário). A T.I.
+  converte para PEM.
+- O navegador avisa "nome não confere": falta o endereço no subjectAltName.
+- **Para voltar atrás**, tirar `cert.pem` e `key.pem` da pasta e reiniciar o `https`. Na homologação, o proxy volta ao
+  autoassinado, com a faixa.
+
 ## 8. Conferência antes de qualquer acesso (Bruno)
 **De outra máquina da rede:**
 - [ ] `https://<nome-da-maquina>:8443` abre **sem aviso de certificado**;

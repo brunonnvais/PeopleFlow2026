@@ -86,3 +86,33 @@ test('4. "Sair" em outra aba encerra a sessão das duas: o envio seguinte recebe
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
   await expect(page.locator('.pf-login-card')).toBeVisible();
 });
+
+// 1.2.2 (item 2.7) — Certificado de teste (HTTPS autoassinado) na homologação: segunda faixa, logo abaixo da da homologação,
+// em todas as telas; não fecha e não bloqueia. Com o certificado da CA interna (certificado: null), ela não aparece.
+test('5. certificado autoassinado: faixa "Conexão com certificado de teste" abaixo da faixa; o cabeçalho fica abaixo das duas', async ({
+  page,
+}) => {
+  const text = 'Conexão com certificado de teste. Use só na rede interna.';
+  await page.route('**/api/ambiente', (route) => route.fulfill({ json: { ...HOMOLOG, certificado: text } }));
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await page.goto('/login');
+  const warning = page.locator('.pf-cert-banner');
+  await expect(warning).toHaveText(text);
+  await expect(warning.getByRole('button')).toHaveCount(0);
+  const env = await page.locator('.pf-env-banner').boundingBox();
+  const cert = await warning.boundingBox();
+  expect(cert.y).toBeGreaterThanOrEqual(env.y + env.height - 1);
+  await signIn(page, 'e2e.dp');
+  await expect(warning).toBeVisible();
+  const header = await page.locator('.pf-header').boundingBox();
+  expect(header.y).toBeGreaterThanOrEqual(cert.y + cert.height - 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+});
+
+test('6. certificado da CA interna (certificado: null): só a faixa da homologação', async ({ page }) => {
+  await page.route('**/api/ambiente', (route) => route.fulfill({ json: { ...HOMOLOG, certificado: null } }));
+  await page.goto('/login');
+  await expect(page.locator('.pf-env-banner')).toBeVisible();
+  await expect(page.locator('.pf-cert-banner')).toHaveCount(0);
+});

@@ -82,6 +82,7 @@ services:
     user: root # só para ler o certificado da empresa (0600); o proxy passa ao usuário comum antes de aceitar conexões
     environment:
       PF_PUBLIC_ORIGIN: ${PF_ENDERECO:?preencha PF_ENDERECO no .env}
+      PF_ENV: homologacao # 1.2.2 (item 2.7): o mesmo do app; em produção, o proxy recusa certificado autoassinado
     ports:
       - '8443:8443'
     volumes:

@@ -54,7 +54,17 @@ test('B10-TC-050 homologação: faixa com a versão (pública); sem ferramentas 
     const response = await fetch(`${base}/api/ambiente`);
     assert.equal(response.headers.get('strict-transport-security'), 'max-age=31536000'); // HSTS na homologação
     const banner = await response.json();
-    assert.deepEqual(banner, { ambiente: 'homologacao', faixa: 'HOMOLOGAÇÃO', versao: 'checkpoint/m0-b10-homologacao-approved' });
+    assert.deepEqual(banner, {
+      ambiente: 'homologacao',
+      faixa: 'HOMOLOGAÇÃO',
+      versao: 'checkpoint/m0-b10-homologacao-approved',
+      certificado: null,
+    });
+    // 1.2.2 (item 2.7, CERT-TC-050): com o aviso do proxy (certificado autoassinado), a faixa do certificado de teste
+    const aviso = async (value) =>
+      (await (await fetch(`${base}/api/ambiente`, { headers: { 'x-pf-certificado': value } })).json()).certificado;
+    assert.equal(await aviso('autoassinado'), 'Conexão com certificado de teste. Use só na rede interna.');
+    assert.equal(await aviso('autoridade'), null); // certificado da CA interna: a faixa some
 
     const login = await fetch(`${base}/api/login`, {
       method: 'POST',
@@ -120,7 +130,12 @@ test('B10-TC-051 fora da homologação a faixa não existe', async () => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/ambiente`);
     assert.equal(response.headers.get('strict-transport-security'), null);
     const info = await response.json();
-    assert.deepEqual(info, { ambiente: 'test', faixa: null, versao: null });
+    assert.deepEqual(info, { ambiente: 'test', faixa: null, versao: null, certificado: null });
+    // 1.2.2 (item 2.7): fora da homologação, nem com o cabeçalho a faixa do certificado aparece
+    const withHeader = await fetch(`http://127.0.0.1:${server.address().port}/api/ambiente`, {
+      headers: { 'x-pf-certificado': 'autoassinado' },
+    });
+    assert.equal((await withHeader.json()).certificado, null);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

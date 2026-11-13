@@ -2347,3 +2347,25 @@ button.pf-org-box[data-nivel]:hover {
     font-weight: 600;
   }
 }
+
+/* 1.2.2 (item 2.7) — Faixa do certificado de teste (homologação com HTTPS autoassinado): fixa, logo abaixo da faixa da
+   homologação (32 px); as duas somam 60 px em --pf-env-banner. Não fecha. */
+.pf-cert-banner {
+  position: fixed;
+  top: 32px;
+  right: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 1rem;
+  background: var(--pf-danger);
+  color: var(--pf-text-on-color);
+  font-weight: 700;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

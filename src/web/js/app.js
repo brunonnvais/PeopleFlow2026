@@ -379,12 +379,14 @@ window.addEventListener('popstate', () => sessionChecked && render());
  */
 /** b10: faixa da homologação (fixa, com a versão), mostrada uma vez, antes do login. Sem resposta, nada muda. */
 let environmentShown = false;
+let environmentAnswer = null; // 1.2.2 (item 2.7): a resposta de /api/ambiente, para a faixa do certificado
 async function showEnvironment() {
   if (environmentShown) return;
   environmentShown = true;
   try {
     const response = await fetch('/api/ambiente', { credentials: 'same-origin', headers: { accept: 'application/json' } });
     const info = response.ok ? await response.json() : null;
+    environmentAnswer = info;
     if (!info?.faixa) return;
     const banner = el('div', { class: 'pf-env-banner', role: 'note' }, [
       `${info.faixa} — ambiente de teste${info.versao ? ` · versão ${info.versao}` : ''}`,
@@ -396,9 +398,23 @@ async function showEnvironment() {
   }
 }
 
+/**
+ * 1.2.2 (item 2.7): na homologação com certificado autoassinado, uma segunda faixa fixa, logo abaixo da da homologação:
+ * "Conexão com certificado de teste. Use só na rede interna." Não fecha e não bloqueia. Com o certificado da CA interna, some.
+ */
+function showCertificateWarning() {
+  const text = environmentAnswer?.certificado;
+  if (!text || document.querySelector('.pf-cert-banner')) return;
+  const warning = el('div', { class: 'pf-cert-banner', role: 'note' }, [text]);
+  const banner = document.querySelector('.pf-env-banner');
+  if (banner) banner.after(warning);
+  else document.body.prepend(warning);
+  document.documentElement.style.setProperty('--pf-env-banner', '60px'); // as duas faixas: 32 + 28 px
+}
+
 async function start(path, { focus = false } = {}) {
   // A faixa e a sessão em paralelo: a faixa não atrasa a primeira tela.
-  const banner = showEnvironment();
+  const banner = showEnvironment().then(showCertificateWarning);
   try {
     currentUser = await fetchCurrentUser();
   } catch {

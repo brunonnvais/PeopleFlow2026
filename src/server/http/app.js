@@ -105,6 +105,12 @@ export function createApp({ logger, publicRoot = PUBLIC_ROOT, auth, trustProxy =
         ambiente: environment,
         faixa: environment === 'homologacao' ? 'HOMOLOGAÇÃO' : null,
         versao: environment === 'homologacao' ? (environmentInfo?.version ?? 'versão não informada') : null,
+        // 1.2.2 (item 2.7): o proxy do pacote avisa (x-pf-certificado, sempre gravado por ele) quando o HTTPS usa certificado
+        // autoassinado; só a homologação mostra a faixa (em produção, o proxy nem sobe com ele). Não bloqueia nada.
+        certificado:
+          environment === 'homologacao' && request.headers['x-pf-certificado'] === 'autoassinado'
+            ? 'Conexão com certificado de teste. Use só na rede interna.'
+            : null,
       });
     } else if (path.startsWith('/api/')) {
       // Recurso de API inexistente (padrão da casa: prefixo /api/).
