@@ -79,7 +79,7 @@ function serialToDateText(serial, date1904) {
 
 /**
  * Uma célula → { value, meta }. value é sempre texto (como no CSV); meta só quando há algo que o núcleo precisa saber.
- * @returns {{ value: string, meta: null|{ number?: number, dateText?: string, problem?: string } }}
+ * @returns {{ value: string, meta: null|{ number?: number, dateText?: string, formattedText?: string, problem?: string } }}
  */
 function readCell(cell, date1904) {
   // Fórmula sem valor salvo (nunca calculada, ou gravada por outro programa sem o resultado): célula vazia de "stub", sem
@@ -96,7 +96,17 @@ function readCell(cell, date1904) {
       return dateText ? { value: dateText, meta: null } : { value: String(cell.v), meta: { number: cell.v } };
     }
 
-    return { value: String(cell.v), meta: { number: cell.v, ...(dateText && Number.isInteger(cell.v) ? { dateText } : {}) } };
+    // 1.2.2 (revisão de 07/11, P-62): número com formato próprio (ex.: "00000") — o texto que a célula MOSTRA, para as
+    // colunas de código (empresa, matrícula) não perderem os zeros à esquerda. No formato Geral, o Excel já perdeu os zeros.
+    const formatted = cell.z && cell.z !== 'General' && typeof cell.w === 'string' && cell.w !== String(cell.v);
+    return {
+      value: String(cell.v),
+      meta: {
+        number: cell.v,
+        ...(dateText && Number.isInteger(cell.v) ? { dateText } : {}),
+        ...(formatted ? { formattedText: cell.w } : {}),
+      },
+    };
   }
 
   return { value: String(cell.v), meta: null };

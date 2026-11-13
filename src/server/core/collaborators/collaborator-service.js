@@ -102,6 +102,7 @@ export function createCollaboratorService({
   unitRequired,
   regimeTags = null,
   costCenters,
+  companies = null,
 }) {
   requirePolicy(keyOf, 'chave funcional do colaborador', 'P-24');
   requirePolicy(unitRequired, 'unidade obrigatória', 'P-34');
@@ -173,6 +174,35 @@ export function createCollaboratorService({
     return { ...data, employmentType: tag.name, regimeTagId: tag.id };
   }
 
+  /**
+   * 1.2.2 (revisão de 07/11): códigos de "Empresas do grupo" (F41; D55), pela chave sem diferenciar maiúsculas. Vazio quando
+   * o cadastro das empresas ainda não tem nenhuma (ambiente novo): aí a conferência não se aplica.
+   */
+  async function companyCatalog() {
+    const registry = companies ? await companies() : [];
+    return new Map(registry.map((company) => [caseInsensitiveKey(company.code), company.code]));
+  }
+
+  /**
+   * Empresa do cadastro/da carga tem de estar em "Empresas do grupo" (grava o código como está lá). keep: o valor que o
+   * colaborador já tem continua valendo sem troca (cadastros antigos, até a conferência da base).
+   */
+  function resolveCompany(data, catalog, keep = null) {
+    if (!catalog || catalog.size === 0) return data;
+    const wanted = caseInsensitiveKey(data.companyCode);
+    if (keep && wanted === caseInsensitiveKey(keep.companyCode)) return { ...data, companyCode: keep.companyCode };
+    const code = catalog.get(wanted);
+    if (!code) {
+      throw new ValidationError(
+        'company-not-registered',
+        'Empresa não cadastrada em "Empresas do grupo": use o código exatamente como está lá, com os zeros à esquerda (ex.: 00001).',
+        { field: 'empresa' },
+      );
+    }
+
+    return { ...data, companyCode: code };
+  }
+
   /** QA da C: códigos ATIVOS da cópia, pela chave sem diferenciar maiúsculas (carregados uma vez por operação). */
   async function costCenterCatalog() {
     const active = (await costCenters()).filter((record) => record.status === 'ATIVO');
@@ -239,8 +269,11 @@ export function createCollaboratorService({
   }
 
   /** Valida sem gravar (também usado pela prévia do importador, com o catálogo de regimes carregado antes). */
-  function validate(input, catalog = new Map(), { costCenterOptional = false, providerRule = true } = {}) {
-    const data = resolveRegime(buildCollaboratorData(input, { ...policy, costCenterOptional, providerRule }), catalog);
+  function validate(input, catalog = new Map(), { costCenterOptional = false, providerRule = true, companies: companyCodes = null } = {}) {
+    const data = resolveCompany(
+      resolveRegime(buildCollaboratorData(input, { ...policy, costCenterOptional, providerRule }), catalog),
+      companyCodes,
+    );
     assertInitialStatus(data.status);
     return { data, key: functionalKey(data) };
   }
@@ -251,6 +284,7 @@ export function createCollaboratorService({
     validate,
     regimeCatalog,
     costCenterCatalog,
+    companyCatalog,
 
     /** 1.1-ajustes-rh: opções do formulário — as funções e os turnos que já estão no cadastro, em ordem alfabética. */
     async choiceOptions() {
@@ -298,7 +332,10 @@ export function createCollaboratorService({
 
       if (origin?.kind !== 'initial-load' && (input?.[SALARY_FIELD] ?? null) !== null) refuseSalary();
       // 1.1-A10 (R-a): na carga inicial o centro de custo pode faltar (sem correspondência no DE → PARA; vira pendência).
-      const validated = validate(input, await regimeCatalog(), { costCenterOptional: origin?.kind === 'initial-load' });
+      const validated = validate(input, await regimeCatalog(), {
+        costCenterOptional: origin?.kind === 'initial-load',
+        companies: await companyCatalog(), // 1.2.2
+      });
       // A carga inicial grava o código como veio (aviso na prévia, P-128); o cadastro manual escolhe da cópia.
       const data = origin?.kind === 'initial-load' ? validated.data : resolveCostCenter(validated.data, await costCenterCatalog());
       const { key } = validated;
@@ -399,9 +436,13 @@ export function createCollaboratorService({
 
       const data = resolveChoices(
         resolveCostCenter(
-          resolveRegime(
-            buildCollaboratorData({ ...fieldsOf(before), ...changes }, { ...policy, providerRule: touchesProvider(before, changes) }),
-            await regimeCatalog(),
+          resolveCompany(
+            resolveRegime(
+              buildCollaboratorData({ ...fieldsOf(before), ...changes }, { ...policy, providerRule: touchesProvider(before, changes) }),
+              await regimeCatalog(),
+              before,
+            ),
+            await companyCatalog(), // 1.2.2: empresa de "Empresas do grupo" (a atual continua valendo)
             before,
           ),
           await costCenterCatalog(),

@@ -192,6 +192,7 @@ export function composeApp({ prisma, logger, config }) {
         transaction: context.transaction,
         regimeTags,
         costCenters: () => costCenterStore.list(), // QA da C: o centro de custo vem da cópia
+        companies: () => companyService.registry(), // 1.2.2: a empresa vem de "Empresas do grupo"
         ...policies,
       })
     : null;

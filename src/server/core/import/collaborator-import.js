@@ -25,8 +25,9 @@ export const COLLABORATOR_LAYOUT = Object.freeze({
       aliases: ['código da empresa', 'cód. empresa'],
       required: true,
       type: 'text',
+      keepsLeadingZeros: true, // 1.2.2 (P-62)
     },
-    { key: 'registration', header: 'matrícula', required: true, type: 'text' },
+    { key: 'registration', header: 'matrícula', required: true, type: 'text', keepsLeadingZeros: true }, // 1.2.2 (P-62)
     { key: 'name', header: 'nome', required: true, type: 'text' },
     { key: 'admissionDate', header: 'admissão', aliases: ['data de admissão'], required: true, type: 'date' },
     { key: 'jobFunction', header: 'função', required: true, type: 'text' },
@@ -75,6 +76,7 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
   let regimes = new Map(); // etiquetas ativas, carregadas por prepare() antes das linhas
   let costCenters = new Map(); // QA da C: códigos ativos da cópia dos centros de custo, carregados por prepare()
   let mappings = new Map(); // 1.1-A10: DE → PARA ativo, carregado por prepare()
+  let companies = new Map(); // 1.2.2: códigos de "Empresas do grupo", carregados por prepare()
   const fieldsOnly = (data) => Object.fromEntries(Object.keys(COLLABORATOR_FIELDS).map((field) => [field, data[field] ?? null]));
   // 1.1-A10 (revisão; DP-7): o centro de custo vindo do DE → PARA não é dado do arquivo — reenviar a mesma planilha depois de
   // a pendência ser resolvida (ou de a tabela mudar) continua "já cadastrado, igual"; o cadastro é corrigido pela fila.
@@ -110,6 +112,7 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
       regimes = await collaborators.regimeCatalog();
       costCenters = await collaborators.costCenterCatalog();
       mappings = await departmentMappings();
+      companies = (await collaborators.companyCatalog?.()) ?? new Map();
     },
 
     /**
@@ -143,6 +146,7 @@ export function createCollaboratorImportTarget(collaborators, { keyLabel, keyFie
       const withLevel = { ...prepared, level: derivedLevel ? levelFromSuffix(prepared.jobFunction).level : columnLevel };
       const result = collaborators.validate(mapped ? { ...withLevel, status: mapped } : withLevel, regimes, {
         costCenterOptional: converted,
+        companies, // 1.2.2: empresa fora de "Empresas do grupo" = erro na linha
       });
       const marks = {
         // 'department-mapping' = convertido; 'department-unmapped' = sem correspondência (gravado sem centro de custo).

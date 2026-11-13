@@ -28,6 +28,21 @@ test('B3-TC-001 cabeçalho na linha 1; valores como texto; fórmula pelo valor s
   assert.deepEqual(table.records[1].meta[0], { number: 123, dateText: '02/05/1900' }); // número: o núcleo decide pela coluna
 });
 
+test('ZEROS-TC-004 1.2.2 (P-62): número com formato próprio traz o texto que a célula mostra (00001); no formato Geral, não', () => {
+  const table = parseXlsx(
+    buildXlsx([
+      ['empresa', 'matrícula'],
+      [
+        { t: 'n', v: 1, z: '00000' },
+        { t: 'n', v: 123 },
+      ],
+    ]),
+  );
+  assert.deepEqual(table.records[0].values, ['1', '123']);
+  assert.equal(table.records[0].meta[0].formattedText, '00001');
+  assert.equal(table.records[0].meta[1].formattedText, undefined);
+});
+
 test('B3-TC-002 número do Excel vira a data equivalente (1900, inclusive depois do 29/02/1900 inexistente; e 1904)', () => {
   const plain = parseXlsx(buildXlsx([['admissão'], [45383], [61]]));
   assert.deepEqual(

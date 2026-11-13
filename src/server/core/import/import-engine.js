@@ -38,15 +38,19 @@ const ROW_MESSAGES = Object.freeze({
   'formula-no-value': 'Fórmula sem valor calculado — abra no Excel, salve e envie de novo.',
   'formula-error': 'Fórmula com erro do Excel (ex.: #REF!, #DIV/0!) — corrija no Excel e envie de novo.',
   'cell-error': 'Célula com erro do Excel (ex.: #N/D).',
+  // 1.2.2 (revisão de 07/11, P-62: zeros à esquerda contam)
+  'numeric-code':
+    'Célula com número no Excel: os zeros à esquerda se perdem. Formate a coluna como texto e digite o código como no sistema de origem (ex.: 00001).',
 });
 
 const CELL_PROBLEMS = new Set(['merged-cell', 'formula-no-value', 'formula-error', 'cell-error']);
 /** Metadado de célula aceito do leitor (o núcleo não confia no adaptador). */
 const isCellMeta = (item) =>
   typeof item === 'object' &&
-  Object.keys(item).every((key) => ['number', 'dateText', 'problem'].includes(key)) &&
+  Object.keys(item).every((key) => ['number', 'dateText', 'formattedText', 'problem'].includes(key)) &&
   (item.number === undefined || Number.isFinite(item.number)) &&
   (item.dateText === undefined || typeof item.dateText === 'string') &&
+  (item.formattedText === undefined || typeof item.formattedText === 'string') &&
   (item.problem === undefined || CELL_PROBLEMS.has(item.problem));
 
 /** Aviso (não é erro) do relatório: registro já cadastrado igual (P-65, decisão provisória do Bruno). */
@@ -297,6 +301,17 @@ export function createImportEngine({
       if (cell?.problem) {
         errors.push(rowError(line, column.header, cell.problem));
         return;
+      }
+
+      // 1.2.2 (revisão de 07/11, P-62): coluna de código (empresa, matrícula) nunca vira número — "00001" ≠ "1". Número com
+      // formato próprio: vale o texto que a célula mostra; no formato Geral, os zeros já se perderam no Excel → recusa.
+      if (column.keepsLeadingZeros && Number.isFinite(cell?.number)) {
+        if (typeof cell.formattedText !== 'string' || cell.formattedText.trim() === '') {
+          errors.push(rowError(line, column.header, 'numeric-code'));
+          return;
+        }
+
+        raw = cell.formattedText.trim();
       }
 
       // CPF digitado como número no Excel perde o zero à esquerda: volta a ter 11 dígitos antes de validar.

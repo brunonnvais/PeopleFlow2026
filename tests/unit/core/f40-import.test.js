@@ -84,6 +84,7 @@ async function setup(options = {}) {
     unitRequired: false, // política de TESTE (P-34 em aberto)
     regimeTags: testRegimeTags, // 1.1-B (46)
     costCenters: testCostCenters, // QA da C: a cópia dos centros de custo
+    ...(options.companies ? { companies: options.companies } : {}), // 1.2.2: "Empresas do grupo"
   });
   const engine = createImportEngine({
     layout: COLLABORATOR_LAYOUT,
@@ -1307,4 +1308,115 @@ test('MS-TC-003 sem a máscara (homologação com "nao"), o salário do arquivo 
   );
   assert.deepEqual([preview.salaryMasked, preview.previewRows[0].data.salary], [false, 7654.32]);
   await assert.rejects(setup({ realDataGate: READY, scrambling: { required: false, salaryOnly: true, scrambler: null } }), /sem a chave/);
+});
+
+// 1.2.2 (revisão de 07/11, item 1.2; P-62: zeros à esquerda contam). Planilhas e códigos FICTÍCIOS.
+const GROUP = async () =>
+  ['00001', '00002', '00003', '00004', '00005', '00006'].map((code) => ({ code, name: `Empresa fictícia ${code}` }));
+const excelRow = (company, registration, cpf = cpfFor(String(registration))) => [
+  cpf,
+  company,
+  'Pessoa Fictícia',
+  'FIC.01.001',
+  'Armazenagem',
+  '1º turno',
+  registration,
+  '01/03/2024',
+  'Conferente',
+  'CLT',
+  'U',
+];
+const numberCell = (value, format) => ({ t: 'n', v: value, ...(format ? { z: format } : {}) });
+
+test('ZEROS-TC-001 Excel: empresa e matrícula digitadas como número no formato Geral são recusadas ("formate a coluna como texto"); com formato próprio (00000), vale o que a célula mostra', async () => {
+  const ctx = await setup({ companies: GROUP });
+  const general = buildXlsx([HEADER.split(';'), excelRow(numberCell(1), numberCell(123))]);
+  const refused = await ctx.engine.preview(ctx.rh, source(general, { fileName: 'carga.xlsx', format: 'xlsx' }));
+  assert.deepEqual(
+    refused.errors.map(({ code, column, message }) => ({ code, column, message })),
+    [
+      {
+        code: 'numeric-code',
+        column: 'empresa',
+        message:
+          'Célula com número no Excel: os zeros à esquerda se perdem. Formate a coluna como texto e digite o código como no sistema de origem (ex.: 00001).',
+      },
+      {
+        code: 'numeric-code',
+        column: 'matrícula',
+        message:
+          'Célula com número no Excel: os zeros à esquerda se perdem. Formate a coluna como texto e digite o código como no sistema de origem (ex.: 00001).',
+      },
+    ],
+  );
+
+  const formatted = buildXlsx([
+    HEADER.split(';'),
+    excelRow(numberCell(1, '00000'), numberCell(123, '000000')),
+    excelRow('00002', '000124'), // texto: como está
+  ]);
+  const accepted = await ctx.engine.preview(ctx.rh, source(formatted, { fileName: 'carga.xlsx', format: 'xlsx' }));
+  assert.deepEqual(accepted.errors, []);
+  assert.deepEqual(
+    accepted.previewRows.map(({ data }) => [data.companyCode, data.registration]),
+    [
+      ['00001', '000123'],
+      ['00002', '000124'],
+    ],
+  );
+});
+
+test('ZEROS-TC-002 empresa fora de "Empresas do grupo": erro na linha da carga; o código vai gravado como está no cadastro das empresas', async () => {
+  const ctx = await setup({ companies: GROUP });
+  const content = [
+    HEADER,
+    withPayroll('Z-1;01/03/2024;Conferente;CLT;U', '00007'),
+    withPayroll('Z-2;01/03/2024;Conferente;CLT;U', '1'),
+    withPayroll('Z-3;01/03/2024;Conferente;CLT;U', '00001'),
+  ].join('\n');
+  const preview = await ctx.engine.preview(ctx.rh, source(content));
+  assert.deepEqual(
+    preview.errors.map(({ line, code, column }) => ({ line, code, column })),
+    [
+      { line: 2, code: 'company-not-registered', column: 'empresa' },
+      { line: 3, code: 'company-not-registered', column: 'empresa' }, // "1" não é "00001"
+    ],
+  );
+  assert.ok(!JSON.stringify(preview.errors).includes('00007'), 'a mensagem nunca repete o valor');
+  assert.deepEqual(
+    preview.previewRows.map(({ data }) => data.companyCode),
+    ['00001'],
+  );
+});
+
+test('ZEROS-TC-003 cadastro manual: empresa fora de "Empresas do grupo" é recusada; a de lá é aceita; sem nenhuma empresa cadastrada (ambiente novo), não se confere', async () => {
+  let registry = await GROUP();
+  const ctx = await setup({ companies: async () => registry });
+  const input = (companyCode) => ({
+    cpf: fictitiousCpf(901),
+    companyCode,
+    registration: 'Z-10',
+    name: 'Pessoa Fictícia',
+    admissionDate: '2024-03-01',
+    jobFunction: 'Conferente',
+    costCenter: 'FIC.01.001',
+    department: 'Armazenagem',
+    shift: '1º turno',
+    employmentType: 'CLT',
+  });
+  await assert.rejects(ctx.collaborators.register(ctx.rh, input('7'), 'corr-z'), (error) => {
+    assert.equal(error.code, 'company-not-registered');
+    assert.equal(error.details.field, 'empresa');
+    return true;
+  });
+  assert.equal(
+    ctx.collaborators.validate(input('00003'), new Map(), { companies: await ctx.collaborators.companyCatalog() }).data.companyCode,
+    '00003',
+  );
+  // Ambiente sem nenhuma empresa cadastrada: a conferência não se aplica.
+  registry = [];
+  assert.equal(
+    ctx.collaborators.validate(input('qualquer'), new Map(), { companies: await ctx.collaborators.companyCatalog() }).data.companyCode,
+    'qualquer',
+  );
 });
