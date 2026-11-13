@@ -3,6 +3,8 @@
 > **1.1-A11 (22/10/2026):** para o TI, este roteiro foi substituído pelo **pacote Docker** e pelo **Guia de instalação para o TI**
 > (`docs/homologacao/Guia-de-instalacao-PeopleFlow-TI.docx`; plano em `docs/planos/1.1-a11-pacote-ti.md`). Continua valendo como
 > referência das regras (dado real, LGPD, acessos) e dos passos que são nossos.
+>
+> **1.2.2 (13/11/2026, revisão técnica de 07/11, item 2.8): caminho antigo aposentado.** `deploy/homologacao/` (PM2, Nginx, proxy local) e `scripts/homolog-backup.js` saíram do repositório. Os comandos com eles nesta seção não existem mais e ficam só como histórico. A homologação é o pacote Docker do TI (`deploy/pacote-ti`); a cópia de segurança é a do pacote (`deploy/pacote-ti/backup/copia-seguranca.sh`, seção 7).
 
 *Versão para revisão do Bruno · 16/10/2026.* **Ninguém além do Bruno acessa a homologação antes desta revisão.** O
 roteiro vale para a máquina ou o servidor que o TI entregar (Windows; se for Linux, os passos são os mesmos, com os
@@ -107,6 +109,8 @@ comandos equivalentes indicados). Arquivos de apoio em `deploy/homologacao/` e `
    - na homologação ela **não existe**: o `scripts/dev-seed.js` só roda em desenvolvimento e recusa a homologação.
 
 ## 3. Aplicação (PM2) e proxy HTTPS (Nginx)
+
+> **1.2.2 (13/11/2026, revisão técnica de 07/11, item 2.8): caminho antigo aposentado.** `deploy/homologacao/` (PM2, Nginx, proxy local) e `scripts/homolog-backup.js` saíram do repositório. Os comandos com eles nesta seção não existem mais e ficam só como histórico. A homologação é o pacote Docker do TI (`deploy/pacote-ti`); a cópia de segurança é a do pacote (`deploy/pacote-ti/backup/copia-seguranca.sh`, seção 7).
 1. `pm2 start deploy/homologacao/ecosystem.config.cjs`, depois `pm2 save` (com a conta de serviço).
    - O processo **só sobe numa tag `checkpoint/...-approved`**.
    - A versão aparece na faixa.
@@ -243,6 +247,23 @@ sistema.
 | Tadeu | Encarregado LGPD | | | | |
 
 ## 7. Cópia de segurança cifrada e teste de restauração
+
+> **Vale hoje (pacote do TI, 1.2.2):**
+> - **Cópia:** diária às `PF_BACKUP_HORA`, AES-256 + **HMAC-SHA256** do arquivo cifrado (`<cópia>.hmac`, ao lado). Cópia
+>   agora: `docker compose -p pf-homologacao run --rm copia-agora`.
+> - **Conferir uma cópia** (sem decifrar e sem tocar no banco):
+>   `docker compose -p pf-homologacao run --rm testar-restauracao conferir [/copias/<arquivo>]`.
+>   - "CÓPIA CONFERIDA" = o arquivo é o que foi gravado.
+>   - "CÓPIA RECUSADA" ou "SEM CONFERÊNCIA" = não restaurar.
+> - **Teste de restauração:** `docker compose -p pf-homologacao run --rm testar-restauracao`. Confere o HMAC antes de
+>   decifrar.
+> - **Restauração do banco em uso** (com a equipe, como na AA-16): rodar o `conferir` antes. As cópias de **antes da
+>   1.2.2** não têm `.hmac`; restaurar uma delas só com decisão registrada na seção 11.
+> - **Monitoramento do TI**, na pasta das cópias:
+>   - `ULTIMA-COPIA-OK.txt` traz a data, a hora e o nome da última cópia boa. Se tiver mais de 1 dia, a cópia parou;
+>   - `ULTIMA-COPIA-FALHOU.txt` só existe enquanto a última tentativa falhou.
+>
+> **1.2.2 (13/11/2026, revisão técnica de 07/11, item 2.8): caminho antigo aposentado.** `deploy/homologacao/` (PM2, Nginx, proxy local) e `scripts/homolog-backup.js` saíram do repositório. Os comandos com eles nesta seção não existem mais e ficam só como histórico. A homologação é o pacote Docker do TI (`deploy/pacote-ti`); a cópia de segurança é a do pacote (`deploy/pacote-ti/backup/copia-seguranca.sh`, seção 7).
 - **Diária**, pelo Agendador de Tarefas (conta de serviço):
   `node --env-file=.env scripts/homolog-backup.js backup --destino <T6>`.
   - Gera o dump do banco **cifrado** (AES-256-GCM, chave `PF_BACKUP_KEY`).
@@ -337,6 +358,8 @@ só no log técnico (`logs/`), sem dado pessoal.
   Tadeu.
 
 ## 9. Atualizar a versão e voltar atrás
+
+> **1.2.2 (13/11/2026, revisão técnica de 07/11, item 2.8): caminho antigo aposentado.** `deploy/homologacao/` (PM2, Nginx, proxy local) e `scripts/homolog-backup.js` saíram do repositório. Os comandos com eles nesta seção não existem mais e ficam só como histórico. A homologação é o pacote Docker do TI (`deploy/pacote-ti`); a cópia de segurança é a do pacote (`deploy/pacote-ti/backup/copia-seguranca.sh`, seção 7). A atualização vale pelo §9-A e pelo Guia do TI.
 **Atualizar:**
 1. `pm2 stop peopleflow-homolog`.
 2. Cópia de segurança **antes** de atualizar: `scripts/homolog-backup.js backup` (seção 7). Anotar o nome do arquivo.

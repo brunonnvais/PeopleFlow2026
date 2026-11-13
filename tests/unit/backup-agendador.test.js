@@ -59,3 +59,74 @@ test('BK-TC-005 next_after: o próximo PF_BACKUP_HORA estritamente depois do ins
   assert.equal(nextOf('2026-11-12 23:29:59', '23:30'), '2026-11-12 23:30:00');
   assert.equal(nextOf('2026-11-12 23:30:00', '23:30'), '2026-11-13 23:30:00');
 });
+
+// 1.2.2 (revisão de 07/11, item 2.8): cifra autenticada (HMAC-SHA256 do arquivo cifrado) e o alerta por arquivo. Pasta e
+// chave temporárias, mysqldump simulado (texto fictício): nada de banco nem dos segredos reais.
+const withCopies = (body) =>
+  bash(`DIR=$(mktemp -d)
+DIR=$(cygpath -m "$DIR" 2>/dev/null || echo "$DIR") # Windows (Git Bash): o openssl nativo não lê /tmp/… dentro de "file:"
+KEY="$DIR/chave-teste"
+head -c 48 /dev/urandom | base64 > "$KEY"
+trap 'rm -rf "$DIR"' EXIT
+mysqldump() { echo "-- cópia fictícia de teste"; }
+${body}`);
+
+test('BK-TC-006 cópia boa: arquivo cifrado + .hmac que confere; ULTIMA-COPIA-OK.txt com o nome; a cópia decifra de volta', () => {
+  const out = withCopies(`copy_now > /dev/null
+f=$(ls "$DIR"/pf_homolog-*.sql.gz.enc)
+echo "hmac=$(wc -c < "$f.hmac" | tr -d ' ')"
+grep -q "$(basename "$f")" "$DIR/ULTIMA-COPIA-OK.txt" && echo ok-arquivo
+[ ! -e "$DIR/ULTIMA-COPIA-FALHOU.txt" ] && echo sem-falha
+verify_copy "$f"
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$KEY" -in "$f" | gunzip`);
+  const lines = out.split('\n');
+  assert.equal(lines[0], 'hmac=65', '64 hex + fim de linha');
+  assert.deepEqual(lines.slice(1, 3), ['ok-arquivo', 'sem-falha']);
+  assert.match(lines[3], /^CÓPIA CONFERIDA: pf_homolog-\d{8}-\d{6}\.sql\.gz\.enc \(HMAC confere\)\.$/);
+  assert.equal(lines[4], '-- cópia fictícia de teste');
+});
+
+test('BK-TC-007 um byte alterado, o .hmac apagado ou o .hmac de outra cópia: recusada (2) antes de decifrar', () => {
+  const out = withCopies(`copy_now > /dev/null
+f=$(ls "$DIR"/pf_homolog-*.sql.gz.enc)
+cp "$f" "$DIR/original"; cp "$f.hmac" "$DIR/original.hmac"
+printf 'X' | dd of="$f" bs=1 seek=40 conv=notrunc 2>/dev/null
+verify_copy "$f" || echo "codigo=$?"
+cp "$DIR/original" "$f"; rm "$f.hmac"
+verify_copy "$f" || echo "codigo=$?"
+echo 0000 > "$f.hmac"
+verify_copy "$f" || echo "codigo=$?"
+cp "$DIR/original.hmac" "$f.hmac"
+verify_copy "$f" > /dev/null && echo "restaurado-confere"`);
+  const lines = out.split('\n');
+  assert.match(lines[0], /^CÓPIA RECUSADA: o HMAC de .* não confere/);
+  assert.equal(lines[1], 'codigo=2');
+  assert.match(lines[2], /^CÓPIA SEM CONFERÊNCIA: .* não tem o arquivo \.hmac/);
+  assert.equal(lines[3], 'codigo=2');
+  assert.match(lines[4], /^CÓPIA RECUSADA/);
+  assert.equal(lines[5], 'codigo=2');
+  assert.equal(lines[6], 'restaurado-confere');
+});
+
+test('BK-TC-008 cópia que falha: nenhum arquivo novo, ULTIMA-COPIA-FALHOU.txt para o monitoramento; a próxima boa apaga o aviso e atualiza o OK', () => {
+  const out = withCopies(`mysqldump() { return 1; }
+copy_now > /dev/null 2>&1 || echo "falhou=$?"
+ls "$DIR" | grep -c 'pf_homolog-' || true
+grep -c 'FALHA na cópia de segurança' "$DIR/ULTIMA-COPIA-FALHOU.txt"
+[ ! -e "$DIR/ULTIMA-COPIA-OK.txt" ] && echo sem-ok
+mysqldump() { echo "-- cópia fictícia de teste"; }
+copy_now > /dev/null
+[ ! -e "$DIR/ULTIMA-COPIA-FALHOU.txt" ] && echo aviso-apagado
+[ -s "$DIR/ULTIMA-COPIA-OK.txt" ] && echo ok-gravado`);
+  assert.deepEqual(out.split('\n'), ['falhou=1', '0', '1', 'sem-ok', 'aviso-apagado', 'ok-gravado']);
+});
+
+test('BK-TC-009 a chave do HMAC é derivada (nunca a própria chave da cópia) e muda com ela', () => {
+  const out = withCopies(`a=$(mac_key)
+[ "$a" != "$(sha256sum < "$KEY" | cut -d' ' -f1)" ] && echo derivada
+grep -qF "$a" "$KEY" || echo fora-da-chave
+head -c 48 /dev/urandom | base64 > "$KEY"
+[ "$a" != "$(mac_key)" ] && echo muda
+echo "\${#a}"`);
+  assert.deepEqual(out.split('\n'), ['derivada', 'fora-da-chave', 'muda', '64']);
+});
