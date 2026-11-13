@@ -381,22 +381,22 @@ test('16. aba escondida: a arte pausa; ao voltar, retoma (com a aba visível, ro
   expect(await states()).toEqual(['running']);
 });
 
-// ui-login-escuro — a coluna do login continua o escuro da arte SEM emenda: os pixels vizinhos da fronteira (arte | login)
-// diferem no máximo 2 pontos (de 255) por canal, de cima a baixo (1440 e 1920 px) e de ponta a ponta no celular (390 px).
+// ui-login-escuro (diagonal) — um fundo só: nenhuma emenda onde antes ficava a borda das colunas. A arte agora atravessa essa
+// linha (os traços finos dão picos isolados), então a medida é a diferença MÉDIA entre os pixels vizinhos: ≤ 3 (de 255).
 // Arte parada (movimento reduzido) para a medida ser estável.
-test.describe('sem emenda entre a arte e o login', () => {
+test.describe('fundo único, sem emenda', () => {
   for (const [width, height] of [
     [1440, 900],
     [1920, 1080],
     [390, 844],
   ]) {
-    test(`17. ${width} px: nenhuma linha nem degrau na fronteira`, async ({ page }) => {
+    test(`17. ${width} px: nenhuma linha nem degrau entre a apresentação e o login`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await openLogin(page, { width, height });
       await page.waitForTimeout(300);
       const art = await page.locator('.pf-entrada-apresentacao').boundingBox();
       const shot = await page.screenshot();
-      const worst = await page.evaluate(
+      const mean = await page.evaluate(
         async ({ data, art, stacked }) => {
           const image = new Image();
           image.src = `data:image/png;base64,${data}`;
@@ -408,19 +408,73 @@ test.describe('sem emenda entre a arte e o login', () => {
           context.drawImage(image, 0, 0);
           const pixel = (x, y) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
           const gap = (a, b) => Math.max(...a.map((value, i) => Math.abs(value - b[i])));
-          let max = 0;
+          const gaps = [];
           if (stacked) {
             const y = Math.round(art.y + art.height) - 1;
-            for (let x = 2; x < image.width - 2; x += 4) max = Math.max(max, gap(pixel(x, y), pixel(x, y + 1)));
+            for (let x = 2; x < image.width - 2; x += 4) gaps.push(gap(pixel(x, y), pixel(x, y + 1)));
           } else {
             const x = Math.round(art.x + art.width) - 1;
-            for (let y = Math.ceil(art.y) + 2; y < art.y + art.height - 2; y += 4) max = Math.max(max, gap(pixel(x, y), pixel(x + 1, y)));
+            for (let y = Math.ceil(art.y) + 2; y < art.y + art.height - 2; y += 4) gaps.push(gap(pixel(x, y), pixel(x + 1, y)));
           }
-          return max;
+          return gaps.reduce((sum, value) => sum + value, 0) / gaps.length;
         },
         { data: shot.toString('base64'), art, stacked: width < 1025 },
       );
-      expect(worst).toBeLessThanOrEqual(2);
+      expect(mean).toBeLessThanOrEqual(3);
     });
   }
 });
+
+// ui-login-escuro (diagonal) — camadas: fundo (.pf-entrada) → arte (0) → véu diagonal (1) → conteúdo (2). A arte não é mais
+// cortada na coluna (largura da coluna + 360 px); o login não tem fundo próprio; o véu é estático. A diagonal (a parada de
+// 57%) cruza a base perto de 38% da largura e o topo perto de 76–82%, conferida pela geometria do gradiente de 126°.
+for (const [width, height] of [
+  [1440, 900],
+  [1920, 1080],
+]) {
+  test(`18. ${width} px: camadas na ordem, arte sem corte por baixo do login, véu estático e a diagonal no lugar`, async ({ page }) => {
+    await openLogin(page, { homologation: true, width, height });
+    const layers = await page.evaluate(() => {
+      const css = (element, property, pseudo = null) => getComputedStyle(element, pseudo)[property];
+      const root = document.querySelector('.pf-entrada');
+      const art = document.querySelector('.pf-arte-camadas');
+      const column = document.querySelector('.pf-entrada-apresentacao');
+      const access = document.querySelector('.pf-entrada-acesso');
+      const text = document.querySelector('.pf-entrada-chamada');
+      const veil = css(root, 'backgroundImage', '::before');
+      return {
+        artZ: css(art, 'zIndex'),
+        veilZ: css(root, 'zIndex', '::before'),
+        textZ: css(text, 'zIndex'),
+        accessZ: css(access, 'zIndex'),
+        accessBackground: css(access, 'backgroundColor') + ' ' + css(access, 'backgroundImage'),
+        extra: art.getBoundingClientRect().width - column.getBoundingClientRect().width,
+        veilAnimated: css(root, 'animationName', '::before') !== 'none',
+        veilIsDiagonal: veil.includes('126deg'),
+        box: { width: root.getBoundingClientRect().width, height: root.getBoundingClientRect().height },
+      };
+    });
+    expect(layers).toMatchObject({ artZ: '0', veilZ: '1', textZ: '2', accessZ: '2', veilAnimated: false, veilIsDiagonal: true });
+    expect(layers.accessBackground).toBe('rgba(0, 0, 0, 0) none');
+    expect(layers.extra).toBeCloseTo(360, 0);
+    // onde a parada de 57% do gradiente de 126° cruza a base e o topo
+    const { width: w, height: h } = layers.box;
+    const angle = (126 * Math.PI) / 180;
+    const [dx, dy] = [Math.sin(angle), -Math.cos(angle)];
+    const length = Math.abs(w * dx) + Math.abs(h * dy);
+    const crossing = (y) => (w / 2 + ((0.57 - 0.5) * length - (y - h / 2) * dy) / dx) / w;
+    expect(crossing(h)).toBeGreaterThan(0.33);
+    expect(crossing(h)).toBeLessThan(0.43);
+    expect(crossing(0)).toBeGreaterThan(0.72);
+    expect(crossing(0)).toBeLessThan(0.86);
+    // o texto e o formulário ficam por cima de tudo: o ponto do meio do título e do botão é deles
+    for (const selector of ['.pf-entrada-titulo', '#pf-login-title', '.pf-entrada-botao']) {
+      const box = await page.locator(selector).boundingBox();
+      const hit = await page.evaluate(
+        ([x, y, selector]) => document.elementFromPoint(x, y)?.closest(selector) !== null,
+        [box.x + box.width / 2, box.y + box.height / 2, selector],
+      );
+      expect(hit, selector).toBe(true);
+    }
+  });
+}

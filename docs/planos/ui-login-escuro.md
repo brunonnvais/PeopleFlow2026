@@ -42,3 +42,30 @@
   - 17 (novo): emenda medida por pixel em 1440, 1920 e 390 px.
 - **`foundation.spec.js` e `t-tema.spec.js`:** o fundo do login agora é `rgb(9, 17, 25)`.
 - **`t-tema-contraste.test.js`:** pares do login escuro.
+
+## Divisão em diagonal (aprovada pelo Bruno, 13/11; substitui a divisão reta acima)
+
+Referência: `prototipo-login-diagonal.html` (fora do repositório).
+
+- **Fundo único** em `.pf-entrada`: brilho a 52% 45% sobre o gradiente de 160° (`--pf-entrada-fundo`). As colunas não têm
+  mais fundo próprio, e a faixa de transição na borda da arte saiu.
+- **A arte não é cortada:** largura da coluna + 360 px, mesmo viewBox e enquadramento; passa por baixo do login.
+- **Véu diagonal** (`.pf-entrada::before`, `--pf-entrada-veu-diagonal`): estático, cobre a tela toda, com o brilho
+  verde-água atrás do formulário. A parada de 57% cruza a base perto de 38–40% da largura e o topo perto de 79–81%
+  (1440 e 1920 px).
+- **Ordem das camadas:** fundo → arte (z 0) → véu (z 1) → conteúdo (z 2). O texto e o formulário nunca ficam atrás da
+  arte (E2E 18 confere pelo ponto do meio do título, do título do login e do botão).
+- **Celular:** o véu desce na vertical. A arte some aos poucos na borda de baixo da apresentação (máscara estática), sem
+  corte seco onde o login começa.
+- **As cores do formulário continuam as do ajuste anterior.** O pedido repetiu `#1e8a73` no botão e `#3c4f63` na borda;
+  ficam `#1e7f6b` e `#5b7086`, pelo contraste AA (ver acima).
+- **Desempenho (Edge comum, 20 s, 13/11):**
+  - aba visível: de 26% a 33% de um núcleo (antes, de 25% a 31%). A arte mais larga redesenha uma área maior;
+  - aba escondida: perto de zero.
+  - O véu tem camada de composição própria, então a animação por baixo não o redesenha.
+- **Visual:** em 1440 px, o cartão grande da arte passa atrás do título "Entrar no PeopleFlow". O título fica por cima e
+  legível. No protótipo a coluna da arte tem cerca de 1.000 px (aqui, 55% = 792 px).
+- **Testes:**
+  - E2E 17: fronteira sem degrau, pela diferença média ≤ 3 entre os pixels vizinhos;
+  - E2E 18: ordem das camadas, arte + 360 px, véu estático e diagonal no lugar;
+  - `foundation`: o fundo está na tela, e o login fica transparente.

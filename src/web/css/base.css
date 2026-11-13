@@ -2392,7 +2392,14 @@ body[data-page='login'] .pf-main {
   padding: var(--pf-env-banner) 0 0; /* b10: a faixa da homologação continua fixa no topo */
 }
 
+/* ui-login-escuro (diagonal): ordem das camadas — fundo único (.pf-entrada) → arte (z 0) → véu diagonal (::before, z 1) →
+   conteúdo (z 2: o texto da esquerda e o formulário). O texto e o formulário nunca ficam atrás da arte. */
 .pf-entrada {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: var(--pf-entrada-acesso);
+  background-image: var(--pf-entrada-fundo);
   display: grid;
   grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
   min-height: calc(100vh - var(--pf-env-banner));
@@ -2402,26 +2409,37 @@ body[data-page='login'] .pf-main {
   overflow-wrap: normal;
 }
 
+/* Véu da divisão em diagonal: estático (nada nele anima), numa camada de composição própria — a arte que se move por
+   baixo não faz o véu ser redesenhado. */
+.pf-entrada::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--pf-entrada-veu-diagonal);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* sem z-index próprio: a arte (0) e o texto (2) entram na ordem das camadas da tela, com o véu (1) entre eles */
 .pf-entrada-apresentacao {
   position: relative;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 40px;
   padding: 44px;
-  background-color: var(--pf-entrada-escuro);
-  background-image: var(--pf-entrada-gradiente);
   color: var(--pf-entrada-sobre-cor);
 }
 
-/* Conteúdo por cima da arte */
+/* Conteúdo por cima da arte e do véu */
 .pf-entrada-apresentacao > :not(.pf-arte-camadas) {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
-/* Arte animada (components/login-art.js): duas camadas SVG atrás do texto. Só transform, opacity e stroke-dashoffset. */
+/* Arte animada (components/login-art.js): duas camadas SVG atrás do texto. Só transform, opacity e stroke-dashoffset.
+   Não é mais cortada na borda da coluna: passa por baixo do login (largura da coluna + 360 px, mesmo enquadramento). */
 .pf-arte-camadas,
 .pf-arte {
   position: absolute;
@@ -2429,6 +2447,12 @@ body[data-page='login'] .pf-main {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+.pf-arte-camadas {
+  z-index: 0;
+  right: auto;
+  width: calc(100% + 360px);
 }
 
 /* Véu escuro à esquerda, entre a arte e o texto. */
@@ -2633,22 +2657,8 @@ body[data-page='login'] .pf-main {
   align-items: center;
   justify-content: center;
   padding: 44px 48px;
-  background-color: var(--pf-entrada-acesso);
-  background-image: var(--pf-entrada-acesso-gradiente);
+  z-index: 2; /* por cima do véu; sem fundo próprio (o selo "HOMOLOGAÇÃO" saiu: as faixas do topo já avisam) */
   color: var(--pf-entrada-texto);
-}
-
-/* ui-login-escuro: a borda direita da arte termina em #091119, a mesma cor em que o login começa (sem emenda). Fica acima
-   da arte e abaixo do texto (o texto tem z-index próprio). O selo "HOMOLOGAÇÃO" saiu: as faixas do topo já avisam. */
-.pf-entrada-apresentacao::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 120px;
-  background: var(--pf-entrada-emenda);
-  pointer-events: none;
 }
 
 .pf-entrada-bloco {
@@ -2866,15 +2876,16 @@ body[data-page='login'] .pf-main {
     justify-content: flex-start;
     gap: 16px;
     padding: 24px 20px 40px;
-    background-image: var(--pf-entrada-acesso-gradiente-vertical);
   }
 
-  /* celular: a transição vai para a borda de baixo da apresentação, que encosta no login (sem faixa clara entre eles) */
-  .pf-entrada-apresentacao::after {
-    top: auto;
-    left: 0;
-    width: auto;
-    height: 56px;
-    background: var(--pf-entrada-emenda-vertical);
+  /* celular: a arte fica na apresentação compacta, some aos poucos na borda de baixo (máscara estática, sem corte seco)
+     e o véu desce na vertical até o login (mesmo fundo, sem degrau) */
+  .pf-arte-camadas {
+    width: 100%;
+    mask-image: linear-gradient(180deg, black 45%, transparent 100%);
+  }
+
+  .pf-entrada::before {
+    background: var(--pf-entrada-veu-vertical);
   }
 }

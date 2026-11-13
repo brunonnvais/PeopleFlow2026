@@ -157,7 +157,7 @@ test.describe('login próprio (F-01/F-03)', () => {
       return {
         page: css('body', 'backgroundColor'),
         access: css('.pf-entrada-acesso', 'backgroundColor'),
-        presentation: css('.pf-entrada-apresentacao', 'backgroundImage').includes('linear-gradient'),
+        presentation: css('.pf-entrada', 'backgroundImage').includes('linear-gradient'), // diagonal: fundo único da tela
         button: css('.pf-entrada-botao', 'backgroundColor'),
         buttonText: css('.pf-entrada-botao', 'color'),
         logoLoaded: document.querySelector('.pf-entrada-marca img').naturalWidth > 0,
@@ -167,7 +167,7 @@ test.describe('login próprio (F-01/F-03)', () => {
     });
     expect(style).toEqual({
       page: 'rgb(9, 17, 25)',
-      access: 'rgb(9, 17, 25)',
+      access: 'rgba(0, 0, 0, 0)', // ui-login-escuro (diagonal): sem fundo próprio, por cima do véu
       presentation: true,
       button: 'rgb(30, 127, 107)',
       buttonText: 'rgb(255, 255, 255)',
