@@ -50,9 +50,9 @@ test.afterEach(async ({ page }) => {
 /** Login pela tela, com o usuário fictício criado no setup global (senha aleatória da execução, nunca no Git). */
 async function signIn(page) {
   await page.goto('/login');
-  await page.getByLabel('Usuário').fill(process.env.PF_E2E_LOGIN);
+  await page.getByLabel('E-mail', { exact: true }).fill(process.env.PF_E2E_LOGIN);
   await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
-  await page.getByRole('button', { name: 'Acessar' }).click();
+  await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).toHaveURL(/\/$/);
 }
 
@@ -79,12 +79,12 @@ test.describe('login próprio (F-01/F-03)', () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test('falha do servidor no "Acessar" (503): mensagem genérica, sem entrar', async ({ page }) => {
+  test('falha do servidor no "Entrar" (503): mensagem genérica, sem entrar', async ({ page }) => {
     await page.route('**/api/login', (route) => route.fulfill({ status: 503, body: 'Service Unavailable' }));
     await page.goto('/login');
-    await page.getByLabel('Usuário').fill(process.env.PF_E2E_LOGIN);
+    await page.getByLabel('E-mail', { exact: true }).fill(process.env.PF_E2E_LOGIN);
     await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
-    await page.getByRole('button', { name: 'Acessar' }).click();
+    await page.getByRole('button', { name: 'Entrar' }).click();
     await expect(page.getByRole('alert')).toHaveText('Não foi possível entrar. Tente novamente.');
     await expect(page).toHaveURL(/\/login$/);
     ignoreSimulated503(page);
@@ -95,18 +95,18 @@ test.describe('login próprio (F-01/F-03)', () => {
     await expect(page).toHaveURL(/\/login$/);
     await expect(page).toHaveTitle('Entrar · PeopleFlow');
     await expect(page.locator('.pf-header')).toBeHidden();
-    await page.getByLabel('Usuário').fill(process.env.PF_E2E_LOGIN);
+    await page.getByLabel('E-mail', { exact: true }).fill(process.env.PF_E2E_LOGIN);
     await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
-    await page.getByRole('button', { name: 'Acessar' }).click();
+    await page.getByRole('button', { name: 'Entrar' }).click();
     await expect(page).toHaveURL(/\/sobre$/);
     await expect(page.locator('.pf-user-name')).toHaveText(process.env.PF_E2E_LOGIN);
   });
 
   test('senha errada: mensagem genérica, senha apagada e foco no campo de senha; nenhum cookie de sessão', async ({ page, context }) => {
     await page.goto('/login');
-    await page.getByLabel('Usuário').fill(process.env.PF_E2E_LOGIN);
+    await page.getByLabel('E-mail', { exact: true }).fill(process.env.PF_E2E_LOGIN);
     await page.getByLabel('Senha', { exact: true }).fill(`${process.env.PF_E2E_PASSWORD}x`);
-    await page.getByRole('button', { name: 'Acessar' }).click();
+    await page.getByRole('button', { name: 'Entrar' }).click();
     await expect(page.getByRole('alert')).toHaveText('Usuário ou senha inválidos.');
     await expect(page.getByLabel('Senha', { exact: true })).toHaveValue('');
     await expect(page.getByLabel('Senha', { exact: true })).toBeFocused();
@@ -145,29 +145,35 @@ test.describe('login próprio (F-01/F-03)', () => {
     expect(small).toBe(0);
   });
 
-  test('login com a identidade do PeopleFlow (F-10): página Tinta, card com borda #3A5162, "Acessar" em Petróleo com texto branco e o logo', async ({
+  test('login com o visual aprovado (ui-login-v2): apresentação escura, acesso claro, "Entrar" verde com texto branco e o logo', async ({
     page,
   }) => {
     await page.goto('/login');
-    await expect(page.locator('h1')).toHaveText('Entrar');
+    await expect(page.locator('h1')).toHaveText('Entrar no PeopleFlow');
+    await expect(page.locator('.pf-entrada-titulo')).toHaveText('Da admissão à folha conferida.');
+    await page.evaluate(() => document.fonts.ready);
     const style = await page.evaluate(() => {
       const css = (selector, property) => getComputedStyle(document.querySelector(selector))[property];
       return {
         page: css('body', 'backgroundColor'),
-        card: css('.pf-login-card', 'backgroundColor'),
-        cardBorder: css('.pf-login-card', 'borderTop'),
-        button: css('.pf-button--login', 'backgroundColor'),
-        buttonText: css('.pf-button--login', 'color'),
-        logoLoaded: document.querySelector('.pf-login-logo').naturalWidth > 0,
+        access: css('.pf-entrada-acesso', 'backgroundColor'),
+        presentation: css('.pf-entrada-apresentacao', 'backgroundImage').includes('linear-gradient'),
+        button: css('.pf-entrada-botao', 'backgroundColor'),
+        buttonText: css('.pf-entrada-botao', 'color'),
+        logoLoaded: document.querySelector('.pf-entrada-marca img').naturalWidth > 0,
+        sora: document.fonts.check('700 24px Sora'),
+        inter: document.fonts.check('400 15px Inter'),
       };
     });
     expect(style).toEqual({
-      page: 'rgb(18, 32, 43)',
-      card: 'rgb(30, 30, 30)',
-      cardBorder: '1px solid rgb(58, 81, 98)',
-      button: 'rgb(14, 124, 134)',
+      page: 'rgb(244, 246, 248)',
+      access: 'rgb(244, 246, 248)',
+      presentation: true,
+      button: 'rgb(30, 127, 107)',
       buttonText: 'rgb(255, 255, 255)',
       logoLoaded: true,
+      sora: true,
+      inter: true,
     });
   });
 });

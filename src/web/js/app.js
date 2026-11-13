@@ -225,6 +225,7 @@ function render() {
   }
 
   document.body.dataset.layout = route.public ? 'login' : 'app';
+  document.body.dataset.page = route.page; // ui-login-v2: a tela de login tem visual próprio (CSS por body[data-page='login'])
   const context = {
     user: currentUser,
     // refreshUser: depois de gravar algo que pode mudar as permissões do próprio usuário (ex.: a matriz de um perfil que
@@ -392,6 +393,7 @@ async function showEnvironment() {
       `${info.faixa} — ambiente de teste${info.versao ? ` · versão ${info.versao}` : ''}`,
     ]);
     document.body.prepend(banner);
+    document.documentElement.dataset.faixa = 'homologacao'; // ui-login-v2: liga o selo "HOMOLOGAÇÃO" do login
     document.documentElement.style.setProperty('--pf-env-banner', '32px');
   } catch {
     // Sem conexão: a tela de erro de conexão já aparece no start().

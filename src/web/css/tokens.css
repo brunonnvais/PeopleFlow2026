@@ -77,6 +77,33 @@
   /* Alvo de toque mínimo (P2, celular desde a 1.0). Prevalece sobre os 36 px do botão de menu do guia. */
   --pf-touch: 44px;
   --pf-button-height: 48px; /* alturas padronizadas 40/48/52 (guia, seção 17), respeitando 44 px */
+
+  /* ui-login-v2 (13/11/2026) — Tela de login aprovada pelo Bruno: visual próprio, IGUAL nos dois temas (estes tokens nunca
+     são redefinidos no claro). Contraste conferido em tests/unit/t-tema-contraste.test.js. A borda do campo é o Aço da casa
+     (#7a8a96, 3,56:1 sobre o branco) no lugar do #c3ccd6 do protótipo (1,6:1, abaixo dos 3:1 de componente da WCAG). */
+  --pf-entrada-escuro: #131d29; /* início do gradiente grafite */
+  --pf-entrada-gradiente:
+    radial-gradient(760px 560px at 88% 12%, rgba(92, 207, 178, 0.16) 0%, rgba(92, 207, 178, 0) 62%),
+    radial-gradient(520px 420px at 6% 104%, rgba(242, 106, 62, 0.1) 0%, rgba(242, 106, 62, 0) 60%),
+    linear-gradient(160deg, #131d29 0%, #0f1620 55%, #0b1118 100%);
+  --pf-entrada-escuro-texto: #b6c2ce;
+  --pf-entrada-escuro-rodape: #9aa7b4;
+  --pf-entrada-agua: #5ccfb2; /* verde-água: chamada, "Flow" e anel de foco */
+  --pf-entrada-coral: #f26a3e; /* setas (decorativas) */
+  --pf-entrada-claro: #f4f6f8; /* fundo da coluna do acesso */
+  --pf-entrada-campo: #ffffff;
+  --pf-entrada-sobre-cor: #ffffff;
+  --pf-entrada-texto: #16202a;
+  --pf-entrada-apoio: #56636f;
+  --pf-entrada-rotulo: #2c3a48;
+  --pf-entrada-borda: #7a8a96;
+  --pf-entrada-placeholder: #6b7885;
+  --pf-entrada-verde: #1e7f6b; /* botão "Entrar" e link */
+  --pf-entrada-verde-escuro: #155e4f; /* hover e borda escura do anel de foco */
+  --pf-entrada-erro-fundo: #fde9e4;
+  --pf-entrada-erro-texto: #a3321a;
+  --pf-entrada-erro-borda: #d9573b;
+  --pf-entrada-selo: #8a5a12;
 }
 
 /*
