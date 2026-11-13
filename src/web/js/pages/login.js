@@ -3,12 +3,14 @@
 // tem visual próprio: o tema claro/escuro do resto do sistema não muda aqui. Só a apresentação mudou: o envio, as
 // mensagens (as de erro vêm do servidor, sempre genéricas), a trilha de logins e o "Esqueci a senha" são os mesmos.
 // JavaScript puro (opção A — F-02). A senha nunca é guardada nem registrada.
+// Versão final (13/11): arte animada em SVG atrás do texto (components/login-art.js), parada com prefers-reduced-motion.
 // b5: login pelo e-mail corporativo (L3); "Recuperar senha" (L5) leva ao pedido do link.
 // Selo "HOMOLOGAÇÃO": o CSS o mostra quando o app.js marca <html data-faixa> com a mesma resposta (/api/ambiente) que liga
 // a faixa da homologação (b10). Fora da homologação, não aparece.
 import { el } from '../dom.js';
 import { login } from '../api.js';
 import { withPasswordToggle } from '../components/password-toggle.js';
+import { loginArt } from '../components/login-art.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -118,6 +120,7 @@ export function loginPage({ onSuccess, notice = null }) {
   return [
     el('div', { class: 'pf-entrada' }, [
       el('section', { class: 'pf-entrada-apresentacao', 'aria-label': 'PeopleFlow' }, [
+        loginArt(), // arte animada (decorativa), atrás do texto
         // Logo do kit para fundo escuro: marca, "People" branco e "Flow" verde-água
         el('p', { class: 'pf-entrada-marca' }, [
           el('img', { src: '/img/peopleflow-logo-horizontal-compacto-escuro.svg', alt: 'PeopleFlow', width: '205', height: '40' }),

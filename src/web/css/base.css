@@ -2403,6 +2403,8 @@ body[data-page='login'] .pf-main {
 }
 
 .pf-entrada-apresentacao {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2411,6 +2413,139 @@ body[data-page='login'] .pf-main {
   background-color: var(--pf-entrada-escuro);
   background-image: var(--pf-entrada-gradiente);
   color: var(--pf-entrada-sobre-cor);
+}
+
+/* Conteúdo por cima da arte */
+.pf-entrada-apresentacao > :not(.pf-arte-camadas) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Arte animada (components/login-art.js): duas camadas SVG atrás do texto. Só transform, opacity e stroke-dashoffset. */
+.pf-arte-camadas,
+.pf-arte {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Véu escuro à esquerda, entre a arte e o texto. */
+.pf-arte-camadas::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--pf-entrada-veu);
+}
+
+/* Camada de composição própria: o que se move é redesenhado sem refazer o desfoque das fitas da camada de baixo. */
+.pf-arte--movimento {
+  will-change: transform;
+}
+
+.pf-arte-luz {
+  stroke-dasharray: 70 930;
+  stroke-dashoffset: 1000;
+  animation: pf-arte-luz 5s linear infinite;
+}
+
+.pf-arte-luz--2 {
+  animation-duration: 6.5s;
+  animation-delay: -2s;
+}
+
+.pf-arte-luz--3 {
+  animation-duration: 4.2s;
+  animation-delay: -1s;
+}
+
+.pf-arte-luz--4 {
+  animation-duration: 7.5s;
+  animation-delay: -4s;
+}
+
+.pf-arte-luz--5,
+.pf-arte-luz--6 {
+  stroke-dasharray: 40 960;
+  animation-duration: 3.6s;
+  animation-delay: -0.6s;
+}
+
+.pf-arte-luz--6 {
+  animation-delay: -2.4s;
+}
+
+@keyframes pf-arte-luz {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pf-arte-pontos {
+  animation: pf-arte-pontos 9s linear infinite;
+}
+
+@keyframes pf-arte-pontos {
+  to {
+    stroke-dashoffset: -200;
+  }
+}
+
+.pf-arte-flutua {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pf-arte-flutua 6s ease-in-out infinite;
+}
+
+.pf-arte-flutua--2 {
+  animation-delay: -1.5s;
+}
+
+.pf-arte-flutua--3 {
+  animation-delay: -3s;
+}
+
+.pf-arte-flutua--4 {
+  animation-delay: -4.5s;
+}
+
+@keyframes pf-arte-flutua {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.pf-arte-pulso {
+  animation: pf-arte-pulso 3.2s ease-in-out infinite;
+}
+
+.pf-arte-pulso--2 {
+  animation-delay: -1.2s;
+}
+
+.pf-arte-pulso--3 {
+  animation-delay: -2s;
+}
+
+@keyframes pf-arte-pulso {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Movimento reduzido: tudo parado, com a luz fixa num ponto do caminho. */
+@media (prefers-reduced-motion: reduce) {
+  .pf-arte-luz,
+  .pf-arte-pontos,
+  .pf-arte-flutua,
+  .pf-arte-pulso {
+    animation: none;
+  }
+
+  .pf-arte-luz {
+    stroke-dashoffset: 600;
+  }
 }
 
 .pf-entrada-marca {
@@ -2427,7 +2562,7 @@ body[data-page='login'] .pf-main {
   display: flex;
   flex-direction: column;
   gap: 22px;
-  max-width: 560px;
+  max-width: 440px;
 }
 
 .pf-entrada-sobretitulo {
@@ -2722,8 +2857,11 @@ html[data-faixa='homologacao'] .pf-entrada-selo {
 
   .pf-entrada-texto,
   .pf-entrada-fluxos,
-  .pf-entrada-rodape {
-    display: none;
+  .pf-entrada-rodape,
+  .pf-arte-cartoes,
+  .pf-arte-orbita,
+  .pf-arte-pulso {
+    display: none; /* compacta: sem os cartões de ícones (nem a órbita e os pontos em volta deles) */
   }
 
   .pf-entrada-acesso {

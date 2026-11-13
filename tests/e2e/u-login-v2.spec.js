@@ -281,3 +281,55 @@ test.describe('layout', () => {
     await expect(page.locator('html')).not.toHaveAttribute('data-faixa');
   });
 });
+
+test.describe('arte animada', () => {
+  /** Animações CSS rodando na arte (luzes, pontos, cartões, pulsos) e o deslocamento atual de uma luz. */
+  const artState = (page) =>
+    page.evaluate(() => {
+      const art = document.querySelector('.pf-arte-camadas');
+      const running = document.getAnimations().filter((a) => art.contains(a.effect.target) && a.playState === 'running');
+      return {
+        running: running.length,
+        names: [...new Set(running.map((a) => a.animationName))].sort(),
+        hidden: art.getAttribute('aria-hidden'),
+        dashOffset: getComputedStyle(document.querySelector('.pf-arte-luz:not(.pf-arte-halo)')).strokeDashoffset,
+        cards: document.querySelectorAll('.pf-arte-flutua').length,
+      };
+    });
+
+  test('13. ligada: luzes, trilhas de pontos, 7 cartões flutuando e pulsos animam; a arte é decorativa (aria-hidden)', async ({ page }) => {
+    await openLogin(page);
+    const state = await artState(page);
+    expect(state.hidden).toBe('true');
+    expect(state.cards).toBe(7);
+    expect(state.names).toEqual(['pf-arte-flutua', 'pf-arte-luz', 'pf-arte-pontos', 'pf-arte-pulso']);
+    expect(state.running).toBeGreaterThanOrEqual(20);
+    // só propriedades baratas: nenhuma animação mexe em layout
+    const properties = await page.evaluate(() =>
+      [
+        ...new Set(
+          document
+            .getAnimations()
+            .flatMap((a) => a.effect.getKeyframes())
+            .flatMap((frame) => Object.keys(frame).filter((key) => !['offset', 'easing', 'composite', 'computedOffset'].includes(key))),
+        ),
+      ].sort(),
+    );
+    expect(properties).toEqual(['opacity', 'strokeDashoffset', 'transform']);
+  });
+
+  test('14. prefers-reduced-motion: reduce → nenhuma animação; a luz fica parada num ponto do caminho', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openLogin(page);
+    const state = await artState(page);
+    expect(state.running).toBe(0);
+    expect(state.dashOffset).toBe('600px');
+    await page.screenshot({ path: `${PRINTS}/login-1440-movimento-reduzido.png` });
+  });
+
+  test('15. celular: apresentação compacta, sem os cartões de ícones', async ({ page }) => {
+    await openLogin(page, { width: 390, height: 844 });
+    await expect(page.locator('.pf-arte-cartoes')).toBeHidden();
+    await expect(page.locator('.pf-arte-camadas')).toBeVisible();
+  });
+});
