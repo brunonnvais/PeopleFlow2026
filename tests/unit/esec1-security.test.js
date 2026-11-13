@@ -111,6 +111,7 @@ test('E-SEC1-TC-005 npm audit com exceção: passa só antes do vencimento (05/1
   };
   const registered = JSON.parse(readFileSync(new URL('../../security/audit-exceptions.json', import.meta.url), 'utf8'));
   assert.equal(registered['E-SEC-1'], undefined); // vencida em 05/11 e resolvida pela 1.1-SEC2: não volta
+  assert.equal(registered['E-SEC-2'], undefined); // 1.2.2-esec (13/11): minimatch 11.0.1 por override; não volta
   const audit = {
     vulnerabilities: {
       'body-parser': { via: [{ url: 'https://github.com/advisories/GHSA-27r3-jxmh-p828', severity: 'high', title: 'DoS' }] },

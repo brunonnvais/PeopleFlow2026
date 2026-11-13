@@ -1,15 +1,1 @@
-{
-  "E-SEC-2": {
-    "decidedBy": "Bruno",
-    "decidedOn": "2026-11-04",
-    "expires": "2026-11-13",
-    "reason": "Moderado e só de desenvolvimento: o minimatch vem do eslint (devDependency) e não vai à imagem do 8443 (npm ci --omit=dev). A correção (minimatch 11.0.1, de 27/10) completa 2 semanas em 10/11 e é versão principal fora do que o eslint 10 aceita (^10.2.x). Corrigir a partir de 10/11 ou quando um eslint usar o minimatch 11. Fora da 1.1-SEC2.",
-    "advisories": [
-      {
-        "package": "minimatch",
-        "id": "GHSA-g3hv-75wg-m249",
-        "severity": "moderate"
-      }
-    ]
-  }
-}
+{}
