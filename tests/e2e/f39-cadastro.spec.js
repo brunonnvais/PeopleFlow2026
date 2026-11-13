@@ -45,9 +45,9 @@ const newCpf = () => fictitiousCpf(60_000 + sequence);
 
 async function signIn(page, login = 'e2e.rh') {
   await page.goto('/login');
-  await page.getByLabel('Usuário').fill(login);
+  await page.getByLabel('E-mail', { exact: true }).fill(login);
   await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
-  await page.getByRole('button', { name: 'Acessar' }).click();
+  await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).toHaveURL(/\/$/);
 }
 

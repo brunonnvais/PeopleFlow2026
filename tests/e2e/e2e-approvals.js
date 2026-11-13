@@ -11,9 +11,9 @@ export async function openSession(browser, login, baseURL) {
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
   await page.goto('/login');
-  await page.getByLabel('Usuário').fill(login);
+  await page.getByLabel('E-mail', { exact: true }).fill(login);
   await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
-  await page.getByRole('button', { name: 'Acessar' }).click();
+  await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).toHaveURL(/\/$/);
 
   /** Decide (aprovar|reprovar) um pedido pela API; devolve o detalhe do pedido. */

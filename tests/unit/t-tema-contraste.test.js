@@ -61,6 +61,15 @@ const TEXT = [
   ['text-on-color', 'brand-active'],
   ['text-on-light', 'primary'],
   ['text-on-light', 'view'],
+  // ui-login-v2: login com visual próprio (tokens --pf-entrada-*, iguais nos dois temas)
+  ...['entrada-sobre-cor', 'entrada-escuro-texto', 'entrada-escuro-rodape', 'entrada-agua'].map((front) => [front, 'entrada-escuro']),
+  ...['entrada-texto', 'entrada-apoio', 'entrada-rotulo', 'entrada-verde'].map((front) => [front, 'entrada-claro']),
+  ['entrada-texto', 'entrada-campo'],
+  ['entrada-placeholder', 'entrada-campo'],
+  ['entrada-erro-texto', 'entrada-erro-fundo'],
+  ['entrada-sobre-cor', 'entrada-verde'],
+  ['entrada-sobre-cor', 'entrada-verde-escuro'],
+  ['entrada-sobre-cor', 'entrada-selo'],
 ];
 const COMPONENT = [
   ['field-border', 'bg-surface'],
@@ -71,6 +80,11 @@ const COMPONENT = [
   ['focus', 'bg-page'],
   ['focus', 'bg-surface'],
   ['cancel-border', 'bg-shell'],
+  // ui-login-v2: borda do campo (normal e com erro) e a linha escura do anel de foco
+  ['entrada-borda', 'entrada-campo'],
+  ['entrada-borda', 'entrada-claro'],
+  ['entrada-erro-borda', 'entrada-campo'],
+  ['entrada-verde-escuro', 'entrada-claro'],
   // revisão: cor com significado (legenda do organograma, G7; faixa de aviso; bolinha de situação) — WCAG 1.4.11
   ...['org-1', 'org-2', 'org-3', 'org-4', 'org-5', 'warning', 'positive'].flatMap((mark) => [
     [mark, 'bg-surface'],
@@ -117,4 +131,13 @@ test('T-TC-003 o padrão é o escuro: o claro só existe sob data-tema="claro" e
   assert.match(css, /:root\[data-tema='claro'\] \{\s*color-scheme: light;/);
   const base = readFileSync(new URL('../../src/web/css/base.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css + base, /prefers-color-scheme/);
+});
+
+test('T-TC-006 ui-login-v2: o login tem visual próprio — os tokens --pf-entrada-* não mudam no tema claro', () => {
+  const light = block(":root[data-tema='claro']");
+  assert.deepEqual(
+    Object.keys(light).filter((name) => name.startsWith('entrada-')),
+    [],
+  );
+  assert.ok(Object.keys(dark).filter((name) => name.startsWith('entrada-')).length >= 20);
 });

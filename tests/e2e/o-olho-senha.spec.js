@@ -62,9 +62,9 @@ test('1. login: o olhinho mostra e oculta a senha (clique e teclado) sem enviar 
 
 test('2. trocar a senha: "Nova senha" e "Repita a nova senha" têm o olhinho e cada campo alterna sozinho', async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('Usuário (e-mail corporativo)').fill('e2e.rh');
+  await page.getByLabel('E-mail', { exact: true }).fill('e2e.rh');
   await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
-  await page.getByRole('button', { name: 'Acessar' }).click();
+  await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goto('/trocar-senha');
   await expect(page.getByRole('heading', { name: 'Trocar a senha' })).toBeVisible();

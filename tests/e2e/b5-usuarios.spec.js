@@ -34,9 +34,9 @@ test.afterEach(async ({ page }) => {
 
 async function signIn(page, login, password = process.env.PF_E2E_PASSWORD) {
   await page.goto('/login');
-  await page.getByLabel('Usuário (e-mail corporativo)').fill(login);
+  await page.getByLabel('E-mail', { exact: true }).fill(login);
   await page.getByLabel('Senha', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Acessar' }).click();
+  await page.getByRole('button', { name: 'Entrar' }).click();
 }
 
 /** Texto dos e-mails da caixa de saída (ADMIN, pela tela "Ferramentas de teste"). */

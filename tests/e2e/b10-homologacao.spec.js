@@ -11,9 +11,9 @@ async function asHomologation(page) {
 }
 
 async function signIn(page, login) {
-  await page.getByLabel('Usuário (e-mail corporativo)').fill(login);
+  await page.getByLabel('E-mail', { exact: true }).fill(login);
   await page.getByLabel('Senha', { exact: true }).fill(process.env.PF_E2E_PASSWORD);
-  await page.getByRole('button', { name: 'Acessar' }).click();
+  await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page).toHaveURL(/\/$/);
 }
 
@@ -24,7 +24,7 @@ test('1. faixa no login e nas telas, com a versão; não cobre o cabeçalho; sem
   const banner = page.locator('.pf-env-banner');
   await expect(banner).toHaveText('HOMOLOGAÇÃO — ambiente de teste · versão checkpoint/m0-b10-homologacao-approved');
   await expect(banner.getByRole('button')).toHaveCount(0);
-  const card = await page.locator('.pf-login-card').boundingBox();
+  const card = await page.locator('.pf-entrada').boundingBox();
   expect(card.y).toBeGreaterThanOrEqual((await banner.boundingBox()).height);
 
   await signIn(page, 'e2e.dp');
@@ -43,7 +43,7 @@ test('1. faixa no login e nas telas, com a versão; não cobre o cabeçalho; sem
 
 test('2. fora da homologação (este ambiente de teste) a faixa não aparece', async ({ page }) => {
   await page.goto('/login');
-  await expect(page.locator('.pf-login-card')).toBeVisible();
+  await expect(page.locator('.pf-entrada')).toBeVisible();
   await expect(page.locator('.pf-env-banner')).toHaveCount(0);
 });
 
@@ -70,7 +70,7 @@ test('3. criar usuário com 503 (sem e-mail): mostra a mensagem, fica na tela e 
   await expect(page).toHaveURL(/\/usuarios\/novo$/);
   await openFromMenu(page, 'Usuários', { exact: true });
   await expect(page).toHaveURL(/\/usuarios$/);
-  await expect(page.locator('.pf-login-card')).toHaveCount(0);
+  await expect(page.locator('.pf-entrada')).toHaveCount(0);
 });
 
 test('4. "Sair" em outra aba encerra a sessão das duas: o envio seguinte recebe 401 e leva ao login (comportamento esperado)', async ({
@@ -84,7 +84,7 @@ test('4. "Sair" em outra aba encerra a sessão das duas: o envio seguinte recebe
   await other.getByRole('button', { name: 'Sair' }).click();
   await expect(other).toHaveURL(/\/login$/);
   await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
-  await expect(page.locator('.pf-login-card')).toBeVisible();
+  await expect(page.locator('.pf-entrada')).toBeVisible();
 });
 
 // 1.2.2 (item 2.7) — Certificado de teste (HTTPS autoassinado) na homologação: segunda faixa, logo abaixo da da homologação,
