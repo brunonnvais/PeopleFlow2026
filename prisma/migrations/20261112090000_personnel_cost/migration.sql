@@ -28,6 +28,7 @@ CREATE TABLE `cost_rows` (
   `company_code` VARCHAR(20) NULL,
   `cpf` CHAR(11) NOT NULL,
   `registration` VARCHAR(30) NULL,
+  `esocial_registration` VARCHAR(40) NULL,
   `in_registry` BOOLEAN NOT NULL,
   `collaborator_id` VARCHAR(36) NULL,
   `name` VARCHAR(200) NULL,
