@@ -150,12 +150,12 @@ test('F35-TC-053 MySQL: "Inativação"/"Ativação" é só o nome exibido; as li
     if (pending) assert.equal((await decideAs('rh.ficticio', pending.id)).status, 200);
     const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
     await approve(await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: false, versao: version }));
-    // 1.1-S1 (revisão): o GESTOR tem "Salário da minha equipe × ver": reativá-lo é acesso sensível (a Diretoria aprova, não o RH).
+    // AG-6 (Tadeu, 16/11): o GESTOR não tem mais salário no seed, então reativá-lo não é acesso sensível: o RH aprova.
+    // (Reativar um grupo COM salário continua indo à Diretoria: S1-TC-006.)
     const reactivated = await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: true, versao: version + 1 });
     assert.equal(reactivated.status, 202);
     const { aprovacao } = await reactivated.json();
-    assert.notEqual((await decideAs('rh.ficticio', aprovacao)).status, 200);
-    assert.equal((await decideAs('diretoria.ficticio', aprovacao)).status, 200);
+    assert.equal((await decideAs('rh.ficticio', aprovacao)).status, 200);
     const rows = () =>
       query(
         "SELECT `id`, `operation`, CAST(`before` AS CHAR) AS b, CAST(`after` AS CHAR) AS a FROM `audit_entries` WHERE `entity_type` = 'profile' AND `entity_id` = ? ORDER BY `seq`",
