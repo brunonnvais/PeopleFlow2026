@@ -633,4 +633,22 @@ em log, teste ou fixture (para teste, só AFD fictício).** Contagem agregada:
 | # | Decisão ou pendência | Situação |
 |---|---|---|
 | AF-1 | **Colaborador da área de Mobilidade fora do escopo (Bruno, 04/11).** Não participa do PeopleFlow (é da Mobilidade, sem relação com o projeto). Saiu do roteiro de 09/11, da lista de usuários e dos documentos; não é usado como exemplo. O papel que era dele no roteiro (ver o organograma, aprovar) passa ao diretor **AAV (Diretoria)**, com o Tadeu | **Decidida (Bruno, 04/11)** |
-| AF-2 | **Gestor e centro de custo da área piloto:** quem é o gestor e qual o CC do teste de 09/11 (D48). Sem eles, as seções 3 a 5 do roteiro de 09/11 não têm com quem rodar | [EM ABERTO] — Ivonilda |
+| AF-2 | **Gestor e centro de custo da área piloto:** quem é o gestor e qual o CC do teste de 09/11 (D48). Sem eles, as seções 3 a 5 do roteiro de 09/11 não têm com quem rodar | **Decidida (Tadeu, 16/11): ver AG-1** |
+
+## AG. Decisões do Tadeu (16/11/2026, via Bruno)
+
+Só registro. Nada foi desenvolvido a partir delas.
+
+| # | Decisão | Situação |
+|---|---|---|
+| AG-1 | **Área piloto:** TI/PROJETOS, AUTOMAÇÃO, DP e CONTÁBIL/FISCAL, com o **Tadeu como gestor** das quatro. A configuração é feita pelo Bruno, pelas telas: **Estrutura › Gestores de centro de custo** (o Tadeu como gestor dos centros de custo das quatro áreas, com pedido e aprovação) e **Segurança › Usuários** (os grupos dele). Resolve a AF-2. | **Decidida** (Tadeu, 16/11) |
+| AG-2 | **Feriados e faixas salariais:** valem os valores iniciais do sistema. | **Decidida** (Tadeu, 16/11) |
+| AG-3 | **Comissão, ajuda de custo e valor total:** fora do escopo, por serem dados sensíveis do DP. | **Decidida** (Tadeu, 16/11) |
+| AG-4 | **Desligamento (fluxo da Ivonilda) e autoatendimento:** aprovados, mas esperando a confirmação formal da Meire (e-mail de 16/11). Não começam antes dela. | **Aprovada, aguardando confirmação** (Meire) |
+| AG-5 | **PJ (entrega 2.2):** usar o **código de cadastro do Ativa** no lugar da matrícula. Responde à pergunta da matrícula e da admissão para PJ e Terceiro (planilhas de 12/11) no que toca ao PJ. A admissão e os outros campos obrigatórios da carga continuam em aberto. | **Decidida** (Tadeu, 16/11) para a matrícula do PJ; [EM ABERTO] o resto |
+| AG-6 | **Grupo "Visualiza salário":** ver salário **não pode** vir de estar no grupo de gestores. Os dois grupos são independentes, e os gestores do piloto entram nos dois. **Hoje o sistema não faz assim:** o grupo oficial GESTOR recebe "Salário da minha equipe × ver" no seed (T-16, Tadeu, 19/10). Para valer, é preciso tirar essa permissão do GESTOR e criar o grupo "Visualiza salário" com a permissão de salário (alcance a confirmar: só a equipe ou total). No 8443, pela tela **Segurança › Grupos de usuários**, com pedido e aprovação; no código, o seed muda (T-16 substituída). | **Decidida** (Tadeu, 16/11); **ajuste pendente**; alcance [EM ABERTO] |
+
+| # | Pergunta | Situação |
+|---|---|---|
+| P-153 | **Alcance do "Visualiza salário" (AG-6):** o gestor vê o salário só da equipe dele ("Salário da minha equipe × ver") ou de todos ("Salário × ver")? | [EM ABERTO] — Tadeu |
+| P-154 | **Grupo do Contábil/Fiscal no piloto:** o que o Contábil/Fiscal pode fazer no custo de pessoal? Proposta: "Custo de pessoal (eSocial) × ver" e "Custo de pessoal — visão individual × ver", sem exportar, como a Diretoria (AA-18). Antes da aprovação do DP, quem só consulta não vê a competência. | [DECISÃO NECESSÁRIA] — Tadeu / Bruno |
