@@ -69,6 +69,8 @@ const apiRow = (row) => ({
   extra: row.extra,
 });
 const filterOf = (query) => ({
+  search: query.busca,
+  outsideOnly: query.foraDoCadastro === 'sim',
   from: query.de,
   to: query.ate,
   companyCode: query.empresa,
@@ -244,6 +246,11 @@ export function createCostRoutes({ costService, logger }) {
     semClassificacao: data.unclassified,
     listaForaDoCadastro: data.outsideRegistry,
     podeAprovar: data.canApprove,
+    aprovacao: {
+      bloqueio: data.approval?.blockedBy ?? null,
+      semClassificacao: data.approval?.unclassified ?? 0,
+      pedido: data.approval?.requestId ?? null,
+    },
   });
 
   async function exportXlsx(request, response, identity) {
@@ -332,6 +339,14 @@ export function createCostRoutes({ costService, logger }) {
       },
     ],
     ['GET', /^\/api\/custo-pessoal\/linhas\.xlsx$/, (req, res, id) => exportXlsx(req, res, id)],
+    [
+      'GET',
+      /^\/api\/custo-pessoal\/importacoes\/([\w-]{1,64})\/historico$/,
+      async (_req, res, id, [importId]) =>
+        sendJson(res, 200, {
+          itens: (await costService.history(id, importId)).map((item) => ({ quando: item.at, quem: item.who, acao: item.action })),
+        }),
+    ],
   ];
 
   return async function costRoutes(request, response, next) {
