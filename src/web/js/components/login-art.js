@@ -11,13 +11,13 @@ const STATIC = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 900" pr
 <filter id="pf-arte-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="10"/></filter>
 <linearGradient id="pf-arte-fita" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5CCFB2" stop-opacity="0"/><stop offset=".45" stop-color="#5CCFB2" stop-opacity=".55"/><stop offset="1" stop-color="#5CCFB2" stop-opacity=".25"/></linearGradient>
 </defs>
-<path d="M-40 790 C 170 700, 320 860, 520 750 S 760 540, 860 580" fill="none" stroke="url(#pf-arte-fita)" stroke-width="46" opacity=".35" filter="url(#pf-arte-blur)"/>
-<path d="M-40 850 C 200 790, 360 900, 560 800 S 790 620, 860 640" fill="none" stroke="url(#pf-arte-fita)" stroke-width="30" opacity=".28" filter="url(#pf-arte-blur)"/>
-<path d="M560 -40 C 470 70, 500 190, 640 220 S 850 150, 880 40" fill="none" stroke="url(#pf-arte-fita)" stroke-width="40" opacity=".3" filter="url(#pf-arte-blur)"/>
-<path d="M-40 790 C 170 700, 320 860, 520 750 S 760 540, 860 580" fill="none" stroke="#5CCFB2" stroke-width="1.6" opacity=".7"/>
-<path d="M-40 850 C 200 790, 360 900, 560 800 S 790 620, 860 640" fill="none" stroke="#5CCFB2" stroke-width="1.2" opacity=".5"/>
-<path d="M300 940 C 480 880, 640 760, 860 500" fill="none" stroke="#5CCFB2" stroke-width="1.2" opacity=".45"/>
-<path d="M560 -40 C 470 70, 500 190, 640 220 S 850 150, 880 40" fill="none" stroke="#5CCFB2" stroke-width="1.4" opacity=".6"/>
+<path d="M-40 790 C 170 700, 320 860, 520 750 S 760 540, 860 580 S 1180 640, 1500 560" fill="none" stroke="url(#pf-arte-fita)" stroke-width="46" opacity=".35" filter="url(#pf-arte-blur)"/>
+<path d="M-40 850 C 200 790, 360 900, 560 800 S 790 620, 860 640 S 1200 700, 1500 640" fill="none" stroke="url(#pf-arte-fita)" stroke-width="30" opacity=".28" filter="url(#pf-arte-blur)"/>
+<path d="M560 -40 C 470 70, 500 190, 640 220 S 850 150, 880 40 S 940 -40, 980 -80" fill="none" stroke="url(#pf-arte-fita)" stroke-width="40" opacity=".3" filter="url(#pf-arte-blur)"/>
+<path d="M-40 790 C 170 700, 320 860, 520 750 S 760 540, 860 580 S 1180 640, 1500 560" fill="none" stroke="#5CCFB2" stroke-width="1.6" opacity=".7"/>
+<path d="M-40 850 C 200 790, 360 900, 560 800 S 790 620, 860 640 S 1200 700, 1500 640" fill="none" stroke="#5CCFB2" stroke-width="1.2" opacity=".5"/>
+<path d="M300 940 C 480 880, 640 760, 860 500 S 1160 300, 1500 220" fill="none" stroke="#5CCFB2" stroke-width="1.2" opacity=".45"/>
+<path d="M560 -40 C 470 70, 500 190, 640 220 S 850 150, 880 40 S 940 -40, 980 -80" fill="none" stroke="#5CCFB2" stroke-width="1.4" opacity=".6"/>
 <ellipse class="pf-arte-orbita" cx="610" cy="440" rx="215" ry="118" transform="rotate(-14 610 440)" fill="none" stroke="#5CCFB2" stroke-width="1.2" opacity=".45"/>
 <circle cx="760" cy="840" r="26" fill="#F26A3E" opacity=".18" filter="url(#pf-arte-blur)"/>
 <circle cx="120" cy="760" r="14" fill="#F26A3E" opacity=".22" filter="url(#pf-arte-blur)"/>
@@ -28,8 +28,8 @@ const MOVING = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 900" pr
 <filter id="pf-arte-brilho" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <linearGradient id="pf-arte-cartao" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5CCFB2" stop-opacity=".22"/><stop offset="1" stop-color="#5CCFB2" stop-opacity=".06"/></linearGradient>
 </defs>
-<path class="pf-arte-pontos" d="M260 920 C 460 860, 640 780, 860 700" fill="none" stroke="#5CCFB2" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 10" opacity=".45"/>
-<path class="pf-arte-pontos" d="M330 930 C 520 880, 680 820, 860 760" fill="none" stroke="#5CCFB2" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0.1 12" opacity=".3"/>
+<path class="pf-arte-pontos" d="M260 920 C 460 860, 640 780, 860 700 S 1180 620, 1500 600" fill="none" stroke="#5CCFB2" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 10" opacity=".45"/>
+<path class="pf-arte-pontos" d="M330 930 C 520 880, 680 820, 860 760 S 1180 700, 1500 690" fill="none" stroke="#5CCFB2" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0.1 12" opacity=".3"/>
 <path class="pf-arte-pontos" d="M420 40 C 520 120, 600 170, 760 120" fill="none" stroke="#F26A3E" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 11" opacity=".45"/>
 <path class="pf-arte-luz" pathLength="1000" d="M-40 790 C 170 700, 320 860, 520 750 S 760 540, 860 580" fill="none" stroke="#FF8A55" stroke-width="3" stroke-linecap="round" filter="url(#pf-arte-brilho)"/>
 <path class="pf-arte-luz pf-arte-luz--2" pathLength="1000" d="M-40 850 C 200 790, 360 900, 560 800 S 790 620, 860 640" fill="none" stroke="#F26A3E" stroke-width="2.4" stroke-linecap="round" filter="url(#pf-arte-brilho)"/>

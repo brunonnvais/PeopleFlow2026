@@ -390,8 +390,15 @@ async function showEnvironment() {
     const info = response.ok ? await response.json() : null;
     environmentAnswer = info;
     if (!info?.faixa) return;
-    const banner = el('div', { class: 'pf-env-banner', role: 'note' }, [
-      `${info.faixa} — ambiente de teste${info.versao ? ` · versão ${info.versao}` : ''}`,
+    // ui-login-ajustes: o texto vai em partes para caber no celular (a parte "— ambiente de teste" some em telas estreitas e
+    // a versão termina em "…" se faltar espaço); o texto inteiro continua no DOM e no title.
+    const fullText = `${info.faixa} — ambiente de teste${info.versao ? ` · versão ${info.versao}` : ''}`;
+    const banner = el('div', { class: 'pf-env-banner', role: 'note', title: fullText }, [
+      el('span', { class: 'pf-env-banner-texto' }, [
+        info.faixa,
+        el('span', { class: 'pf-env-banner-detalhe' }, [' — ambiente de teste']),
+        info.versao ? ` · versão ${info.versao}` : '',
+      ]),
     ]);
     document.body.prepend(banner);
     document.documentElement.style.setProperty('--pf-env-banner', '32px');

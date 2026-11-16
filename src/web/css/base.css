@@ -1813,6 +1813,24 @@ body[data-layout='login'] .pf-main {
   text-overflow: ellipsis;
 }
 
+/* ui-login-ajustes: o texto nunca passa da largura da tela (a faixa tem altura fixa, usada no deslocamento das telas) */
+.pf-env-banner-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 48rem) {
+  .pf-env-banner {
+    font-size: 0.8rem;
+  }
+
+  .pf-env-banner-detalhe {
+    display: none; /* no celular: "HOMOLOGAÇÃO · versão …" */
+  }
+}
+
 body[data-layout='login'] .pf-main {
   padding-top: calc(var(--pf-env-banner) + 1.5rem);
 }
@@ -2811,6 +2829,12 @@ body[data-page='login'] .pf-main {
   z-index: 0;
   right: auto;
   width: calc(100% + 360px);
+}
+
+/* ui-login-ajustes: o desenho continua além da caixa (as curvas seguem até x = 1500 do viewBox), sem corte reto na borda
+   direita da caixa; quem recorta é a tela (.pf-entrada, overflow: hidden). Mesmo enquadramento e mesma escala. */
+.pf-arte {
+  overflow: visible;
 }
 
 /* Véu escuro à esquerda, entre a arte e o texto. */
