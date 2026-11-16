@@ -18,6 +18,20 @@
 - Volta para a `develop` por pull request revisado.
 - **Correção urgente:** `fix/<assunto>` sai da `main`. Volta para a `main` (revisão + "pode mergear") e, em seguida, para a `develop`.
 
+## Regra sem proteção técnica
+
+O plano gratuito do GitHub não permite proteger as branches de um repositório privado. Por isso, o que segue é um
+combinado, não uma trava do GitHub:
+
+- Ninguém faz push direto na `main` nem na `develop`. Isso vale para todos, inclusive o Bruno e a IA.
+- Tudo entra por pull request:
+  - cada branch nova (`feature/` ou `fix/`) ganha um pull request para a `develop`;
+  - a `main` só recebe pull request da `develop` ou de uma correção urgente.
+- **Revisor:** o Thiago revisa os pull requests (acesso dado com o conhecimento do Tadeu). Quem abriu o pull request não
+  aprova o próprio.
+- O merge na `main` também precisa do "pode mergear" do Bruno.
+- Ninguém apaga a `main` nem a `develop`, nem reescreve a história delas (sem `push --force`).
+
 ## Versões no 8443
 
 - Uma tag `checkpoint/<versão>` na `main` marca o que sobe no 8443 (ex.: `checkpoint/1.2.2-ui-login-diagonal`).
