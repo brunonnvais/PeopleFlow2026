@@ -644,7 +644,7 @@ Só registro. Nada foi desenvolvido a partir delas.
 | AG-1 | **Área piloto:** TI/PROJETOS, AUTOMAÇÃO, DP e CONTÁBIL/FISCAL, com o **Tadeu como gestor** das quatro. A configuração é feita pelo Bruno, pelas telas: **Estrutura › Gestores de centro de custo** (o Tadeu como gestor dos centros de custo das quatro áreas, com pedido e aprovação) e **Segurança › Usuários** (os grupos dele). Resolve a AF-2. | **Decidida** (Tadeu, 16/11) |
 | AG-2 | **Feriados e faixas salariais:** valem os valores iniciais do sistema. | **Decidida** (Tadeu, 16/11) |
 | AG-3 | **Comissão, ajuda de custo e valor total:** fora do escopo, por serem dados sensíveis do DP. | **Decidida** (Tadeu, 16/11) |
-| AG-4 | **Desligamento (fluxo da Ivonilda) e autoatendimento:** aprovados, mas esperando a confirmação formal da Meire (e-mail de 16/11). Não começam antes dela. | **Aprovada, aguardando confirmação** (Meire) |
+| AG-4 | **Desligamento (fluxo da Ivonilda) e autoatendimento:** aprovados pelo Tadeu. **Confirmados pela Meire em 16/11** (e-mail "RE: PeopleFlow: confirmação dos fluxos de desligamento e autoatendimento"): ver **AH**. | **Decidida** (Tadeu e Meire, 16/11) |
 | AG-5 | **PJ (entrega 2.2):** usar o **código de cadastro do Ativa** no lugar da matrícula. Responde à pergunta da matrícula e da admissão para PJ e Terceiro (planilhas de 12/11) no que toca ao PJ. A admissão e os outros campos obrigatórios da carga continuam em aberto. | **Decidida** (Tadeu, 16/11) para a matrícula do PJ; [EM ABERTO] o resto |
 | AG-6 | **Grupo "Visualiza salário":** ver salário **não pode** vir de estar no grupo de gestores. Os dois grupos são independentes, e os gestores do piloto entram nos dois. **Hoje o sistema não faz assim:** o grupo oficial GESTOR recebe "Salário da minha equipe × ver" no seed (T-16, Tadeu, 19/10). Para valer, é preciso tirar essa permissão do GESTOR e criar o grupo "Visualiza salário" com a permissão de salário (alcance a confirmar: só a equipe ou total). No 8443, pela tela **Segurança › Grupos de usuários**, com pedido e aprovação; no código, o seed muda (T-16 substituída). | **Decidida** (Tadeu, 16/11); **ajuste pendente**; alcance [EM ABERTO] |
 
@@ -652,3 +652,25 @@ Só registro. Nada foi desenvolvido a partir delas.
 |---|---|---|
 | P-153 | **Alcance do "Visualiza salário" (AG-6):** o gestor vê o salário só da equipe dele ("Salário da minha equipe × ver") ou de todos ("Salário × ver")? | [EM ABERTO] — Tadeu |
 | P-154 | **Grupo do Contábil/Fiscal no piloto:** **provisório (Bruno, 16/11):** só "Custo de pessoal (eSocial) × Ver" (conferência agregada), **sem a visão individual**, que a AA-18 dá só ao DP e à Diretoria. Antes da aprovação do DP, quem só consulta não vê a competência. Falta o Tadeu dizer se o Contábil/Fiscal precisa da visão individual. | Provisório; [EM ABERTO] — Tadeu |
+
+## AH. Fase 2, entrega 2.1 — fluxos confirmados pela Meire (16/11/2026)
+
+Fonte: e-mail da Meire, 16/11/2026, "RE: PeopleFlow: confirmação dos fluxos de desligamento e autoatendimento" (repassado
+pelo Bruno). Só registro: nada foi desenvolvido. Estimativa: `docs/estimativa-entrega-2.1-fluxos-meire.md`.
+
+| # | Fluxo | Como fica | Situação |
+|---|---|---|---|
+| AH-1 | **Desligamento** (16) | 1. O **gestor** pede, com justificativa. 2. O **RH** aprova, com observação. 3. O **DP** emite os documentos e os disponibiliza ao gestor. 4. O **gestor** comunica o desligamento; gestor e funcionário **assinam em papel**. 5. O **DP digitaliza**, anexa e finaliza. 6. Só então a situação passa a **"Desligado"**. **Sem aprovação de diretor e sem DocuSign.** | **Decidida** (Meire, 16/11) |
+| AH-2 | **Autoatendimento** (14, "Meu Perfil") | O **colaborador** pede a alteração de: endereço, dependentes (inclusive data de nascimento), telefone, e-mail pessoal, estado civil e dados bancários. O **DP** confere e aprova. Uma vez por ano, o sistema pede a atualização do endereço. | **Decidida** (Meire, 16/11); quem aprova diverge da v2.4 (DV-R29) |
+| AH-3 | **Troca de horário** | O **gestor** pede, escolhendo de uma **lista fechada de turnos**. O pedido do gestor **já vale como aprovado**; o **DP executa**. | **Decidida** (Meire, 16/11); fora da v2.4 e sem a dupla checagem da D10 (DV-R30) |
+
+**O que a v2.4 tem e o e-mail não cita (continua valendo até decisão em contrário):** no desligamento (16), o checklist
+de ativos e acessos, a posição que volta a vaga, o alerta de prazo da rescisão, a pesquisa de desligamento e o bloqueio
+do acesso no P2P ao concluir (DV-R28). No autoatendimento (14), o comprovante anexado ao pedido.
+
+| # | Pergunta | Situação |
+|---|---|---|
+| P-155 | **Desligamento — itens da v2.4 fora do e-mail (DV-R28):** checklist de ativos e acessos, posição volta a vaga, alerta de prazo da rescisão, pesquisa de desligamento e bloqueio no P2P continuam na 2.1? | [EM ABERTO] — Tadeu / Meire |
+| P-156 | **Autoatendimento — quem aprova (DV-R29):** a v2.4 (14) e a D51 dizem que o **RH** aprova dados cadastrais e pessoais; a Meire diz que o **DP** confere e aprova. Vale o DP? | [EM ABERTO] — Tadeu (decisão sobre a D51) |
+| P-157 | **Troca de horário (DV-R30):** não está na v2.4. Entra na 2.1? E o "pedido do gestor já vale como aprovado" é uma exceção à dupla checagem da D10 (o DP executar conta como a segunda checagem)? De onde vem a lista fechada de turnos (escalas de junho, folha)? | [EM ABERTO] — Tadeu |
+| P-158 | **Acesso do colaborador ao autoatendimento:** hoje só há usuário para quem tem e-mail corporativo, criado pelo TI, e o perfil COLABORADOR saiu na 1.0 (b6). Como o colaborador sem e-mail corporativo entra (celular, P2)? Quantos dos 493 têm e-mail? | [DECISÃO NECESSÁRIA] — Tadeu / TI |
