@@ -726,8 +726,12 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
     );
   }
 
+  // Só a resposta do pedido mais recente é desenhada (uma resposta antiga que chega depois não sobrescreve a nova).
+  let tableRequest = 0;
+
   async function loadTable(first = false) {
     const panel = panels.get('tabela');
+    const request = ++tableRequest;
     if (!tableAllowed()) {
       renderTable(null);
       return;
@@ -735,6 +739,7 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
 
     if (first) panel.replaceChildren(stateView('loading', 'Carregando a tabela…'));
     const { status: code, body } = await requestJson('GET', `/api/custo-pessoal/linhas?${tableQuery()}`);
+    if (request !== tableRequest) return;
     if (code !== 200) {
       panel.replaceChildren(card([note('bad', body.error ?? 'Não foi possível carregar a tabela.')]));
       return;
@@ -787,7 +792,7 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
         ...options(field).map((value) => el('option', { value, ...(value === filters[field] ? { selected: '' } : {}) }, [value])),
       ]);
       control.addEventListener('change', () => {
-        filters[field] = control.value;
+        state.filters[field] = control.value;
         loadTable();
       });
       return el('label', { class: 'pf-cost-field', for: id }, [label, control]);
@@ -797,7 +802,7 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
     search.addEventListener('input', () => {
       clearTimeout(timer);
       timer = setTimeout(async () => {
-        filters.busca = search.value;
+        state.filters.busca = search.value;
         await loadTable();
         const again = panel.querySelector('#pf-custo-busca');
         again?.focus();
@@ -806,11 +811,12 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
     });
     const outside = el('input', { id: 'pf-custo-fora', type: 'checkbox', ...(filters.foraDoCadastro ? { checked: '' } : {}) });
     outside.addEventListener('change', () => {
-      filters.foraDoCadastro = outside.checked;
+      state.filters.foraDoCadastro = outside.checked;
       loadTable();
     });
     const clear = button('Limpar filtros');
     clear.addEventListener('click', () => {
+      clearTimeout(timer); // a busca que ainda ia sair não volta depois de limpar
       state.filters = EMPTY_FILTERS();
       loadTable();
     });
