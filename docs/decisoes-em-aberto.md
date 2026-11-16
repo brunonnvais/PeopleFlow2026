@@ -651,4 +651,4 @@ Só registro. Nada foi desenvolvido a partir delas.
 | # | Pergunta | Situação |
 |---|---|---|
 | P-153 | **Alcance do "Visualiza salário" (AG-6):** o gestor vê o salário só da equipe dele ("Salário da minha equipe × ver") ou de todos ("Salário × ver")? | [EM ABERTO] — Tadeu |
-| P-154 | **Grupo do Contábil/Fiscal no piloto:** o que o Contábil/Fiscal pode fazer no custo de pessoal? Proposta: "Custo de pessoal (eSocial) × ver" e "Custo de pessoal — visão individual × ver", sem exportar, como a Diretoria (AA-18). Antes da aprovação do DP, quem só consulta não vê a competência. | [DECISÃO NECESSÁRIA] — Tadeu / Bruno |
+| P-154 | **Grupo do Contábil/Fiscal no piloto:** **provisório (Bruno, 16/11):** só "Custo de pessoal (eSocial) × Ver" (conferência agregada), **sem a visão individual**, que a AA-18 dá só ao DP e à Diretoria. Antes da aprovação do DP, quem só consulta não vê a competência. Falta o Tadeu dizer se o Contábil/Fiscal precisa da visão individual. | Provisório; [EM ABERTO] — Tadeu |
