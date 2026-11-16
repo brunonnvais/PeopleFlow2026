@@ -89,7 +89,7 @@ test.describe('ADMIN administra grupos', () => {
     expected.get(page).push('status of 400');
     await openFromMenu(page, 'Grupos de usuários');
     await expect(page).toHaveTitle('Grupos de usuários · PeopleFlow');
-    await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(8); // 6 oficiais (b6: sem COLABORADOR) + o de teste de salário (F8-g) + o RH sem salário (1.1-S1)
+    await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(9); // 6 oficiais (b6: sem COLABORADOR) + o de teste de salário (F8-g) + o RH sem salário (1.1-S1) + o "Visualiza salário (teste)" do e2e.gestor (AG-6)
     await page.getByRole('link', { name: 'Novo grupo' }).click();
     await page.getByRole('button', { name: 'Criar grupo' }).click();
     const summary = page.locator('.pf-form-errors');
