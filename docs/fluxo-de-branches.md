@@ -6,8 +6,8 @@
 
 | Branch | O que é | Como recebe mudança |
 |---|---|---|
-| `main` | O que está aprovado e no 8443. | Só por merge da `develop` ou de uma correção urgente, com revisão e o "pode mergear" do Bruno. Nunca por push direto. |
-| `develop` | Integração do que está em andamento. | Só por pull request revisado de uma branch `feature/` ou `fix/`. Nunca por push direto. |
+| `main` | O que está aprovado e no 8443. | Só por merge da `develop` ou de uma correção urgente, depois do "Pode mergear" do Bruno. Nunca por push direto. |
+| `develop` | Integração do que está em andamento. | Só por merge de uma branch `feature/` ou `fix/`, depois do "Pode mergear" do Bruno. Nunca por push direto. |
 
 ## Trabalho novo
 
@@ -15,8 +15,26 @@
   - `feature/<assunto>` para funcionalidade ou ajuste;
   - `fix/<assunto>` para correção.
 - Use só `feature/`, nunca `feat/`. O `<assunto>` vai em minúsculas e com hífen (ex.: `feature/f02-faixas-salariais`).
-- Volta para a `develop` por pull request revisado.
-- **Correção urgente:** `fix/<assunto>` sai da `main`. Volta para a `main` (revisão + "pode mergear") e, em seguida, para a `develop`.
+- Volta para a `develop` por pull request (ou merge local), depois do "Pode mergear" do Bruno.
+- **Correção urgente:** `fix/<assunto>` sai da `main`. Volta para a `main` ("Pode mergear" do Bruno) e, em seguida, para a `develop`.
+
+## Regra sem proteção técnica
+
+O plano gratuito do GitHub não permite proteger as branches de um repositório privado. Por isso, o que segue é um
+combinado, não uma trava do GitHub:
+
+- Ninguém faz push direto na `main` nem na `develop`. Isso vale para todos, inclusive o Bruno e a IA.
+- Cada branch nova (`feature/` ou `fix/`) é enviada ao GitHub e ganha um pull request para a `develop`.
+- **Quem libera o merge é só o Bruno**, com o "Pode mergear":
+  - vale para a `develop` e para a `main`;
+  - o merge pode ser feito pelo pull request ou localmente, depois da liberação.
+  - "Push direto" é enviar commit para a `main` ou a `develop` sem essa liberação. Enviar o resultado de um merge local já
+    liberado é permitido.
+- **O Thiago é revisor consultivo:**
+  - acompanha a `develop` e manda sugestões de melhoria ao Bruno (issue no GitHub ou Teams);
+  - não aprova pull request e não trava merge;
+  - o acesso foi dado com o conhecimento do Tadeu.
+- Ninguém usa `push --force` na `main` nem na `develop`, e ninguém apaga essas duas branches.
 
 ## Versões no 8443
 
