@@ -12,7 +12,7 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 | **Aviso do certificado** | Na primeira vez, o navegador mostra "Sua conexão não é particular". É esperado: o sistema de teste usa um certificado de teste. Clique em **Avançado** e depois em **Continuar para 10.100.2.52 (não seguro)**. |
 | **Faixas no topo** | Em todas as telas aparecem duas faixas: "HOMOLOGAÇÃO — ambiente de teste" e, em vermelho, "Conexão com certificado de teste. Use só na rede interna.". É o ambiente de teste, não o definitivo. |
 | **Seu acesso** | Você recebeu o e-mail "Seu acesso ao PeopleFlow" com o link para criar a sua senha. A senha é só sua: não anote neste guia nem mande por mensagem. Se não recebeu o e-mail, avise o Bruno pelo Teams. |
-| **Regra de ouro** | Os dados são reais. **Não aprove nada**, a não ser o que este guia indicar pelo nome da pessoa. Quando o guia mandar decidir um pedido, clique em **Reprovar** e escreva o motivo: **"teste do fluxo — dado real não muda"**. |
+| **Regra de ouro** | Os dados são reais. **Não aprove pedidos de alteração de cadastro.** Quando o guia mandar decidir um desses pedidos, clique em **Reprovar** e escreva o motivo: **"teste do fluxo — dado real não muda"**. O custo de pessoal é diferente: aprovar não altera dado, só libera a competência (o guia do DP explica). |
 | **Dúvidas** | Pelo Teams, para o Bruno, com o **número do passo** e um **print** da tela. Antes de mandar o print, cubra CPF e valores. |
 | **Resultado** | Marque **Sim** ou **Não** em cada passo. Se for **Não**, anote o que apareceu no quadro do fim. |
 | **Menu esperado** | Início, Aprovações, Pessoas (Colaboradores), Estrutura (Organograma) e Trocar senha |

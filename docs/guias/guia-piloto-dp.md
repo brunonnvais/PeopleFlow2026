@@ -12,7 +12,7 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 | **Aviso do certificado** | Na primeira vez, o navegador mostra "Sua conexão não é particular". É esperado: o sistema de teste usa um certificado de teste. Clique em **Avançado** e depois em **Continuar para 10.100.2.52 (não seguro)**. |
 | **Faixas no topo** | Em todas as telas aparecem duas faixas: "HOMOLOGAÇÃO — ambiente de teste" e, em vermelho, "Conexão com certificado de teste. Use só na rede interna.". É o ambiente de teste, não o definitivo. |
 | **Seu acesso** | Você recebeu o e-mail "Seu acesso ao PeopleFlow" com o link para criar a sua senha. A senha é só sua: não anote neste guia nem mande por mensagem. Se não recebeu o e-mail, avise o Bruno pelo Teams. |
-| **Regra de ouro** | Os dados são reais. **Não aprove nada**, a não ser o que este guia indicar pelo nome da pessoa. Quando o guia mandar decidir um pedido, clique em **Reprovar** e escreva o motivo: **"teste do fluxo — dado real não muda"**. |
+| **Regra de ouro** | Os dados são reais. **Não aprove pedidos de alteração de cadastro.** Quando o guia mandar decidir um desses pedidos, clique em **Reprovar** e escreva o motivo: **"teste do fluxo — dado real não muda"**. O custo de pessoal é diferente: aprovar não altera dado, só libera a competência (o guia do DP explica). |
 | **Dúvidas** | Pelo Teams, para o Bruno, com o **número do passo** e um **print** da tela. Antes de mandar o print, cubra CPF e valores. |
 | **Resultado** | Marque **Sim** ou **Não** em cada passo. Se for **Não**, anote o que apareceu no quadro do fim. |
 | **Menu esperado** | Início, Aprovações, Pessoas, Estrutura, Departamento Pessoal (Checagem eSocial e Custo de pessoal · eSocial) e Trocar senha |
@@ -28,7 +28,7 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 
 ## 2. Custo de pessoal · eSocial (competência 08/2026)
 
-> A T.I. já importou os arquivos de agosto. Você **confere** tudo. **Só a Meire** aprova, e só a competência 08/2026 (combinado com o Bruno): quem importou (a T.I.) não aprova. Nenhum outro pedido é aprovado.
+> A T.I. já importou os arquivos de agosto. A regra "não aprove" vale para pedidos de alteração de cadastro. **No custo, a Meire confere e, se bater, clica em "Aprovar e liberar"**: aprovar o custo não altera dado, só libera a competência. Quem importou (a T.I.) não aprova.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
@@ -37,7 +37,7 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 | 2.3 | Clique na aba **Rubricas** | As rubricas de agosto com código, descrição, natureza, incidências (INSS · FGTS) e coluna. O título da aba mostra quantas estão pendentes (o esperado é nenhuma) | ☐ Sim ☐ Não |
 | 2.4 | Clique na aba **Conferência e aprovação** | Por empresa: rubricas × retorno do eSocial × diferença; as diferenças acima de R$ 0,01 em destaque. Anote no quadro do fim as diferenças que você não reconhece | ☐ Sim ☐ Não |
 | 2.5 | Ainda na **Conferência e aprovação**, abra os blocos **Fora do cadastro** e **Rubricas sem classificação** (se houver) | A lista de quem está no eSocial mas não no cadastro (desligados ou admitidos depois da carga) e das rubricas sem classe | ☐ Sim ☐ Não |
-| 2.6 | Desça até **Aprovar e liberar**. **Só a Meire**, depois de conferir os passos 2.2 a 2.5: clique em **Aprovar e liberar**. As outras pessoas do DP **não clicam** | Para a Meire: a mensagem "Competência 08/2026 aprovada e liberada" e o selo **Aprovado por (login) em (data, hora)**. Se o botão estiver bloqueado, o motivo aparece logo acima: anote e avise o Bruno | ☐ Sim ☐ Não |
+| 2.6 | Desça até **Aprovar e liberar**. **Meire:** se a conferência dos passos 2.2 a 2.5 bater, clique em **Aprovar e liberar**; se não bater, não clique e avise o Bruno. As outras pessoas do DP **não clicam** | Para a Meire: a mensagem "Competência 08/2026 aprovada e liberada" e o selo **Aprovado por (login) em (data, hora)**. Se o botão estiver bloqueado, o motivo aparece logo acima: anote e avise o Bruno | ☐ Sim ☐ Não |
 | 2.7 | Clique na aba **Tabela por funcionário** | Uma linha por pessoa, com a coluna **Verbas rescisórias** e as linhas **Total** e **Média por pessoa** | ☐ Sim ☐ Não |
 | 2.8 | Use os filtros: **Buscar nome ou matrícula**, **Empresa**, **Departamento**, **Centro de custo**, **Cargo** e **Só fora do cadastro**; depois **Limpar filtros** | A tabela e o Total mudam com cada filtro; **Limpar filtros** volta tudo | ☐ Sim ☐ Não |
 | 2.9 | Clique no título da coluna **Nome** | A tabela é ordenada por nome; clicando de novo, inverte | ☐ Sim ☐ Não |
