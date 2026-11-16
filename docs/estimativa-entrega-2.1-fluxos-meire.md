@@ -32,7 +32,7 @@ documentos; esta é a primeira por item.* **Só estimativa: nada foi desenvolvid
 | a5 | LGPD dos dados novos (dependentes, dados bancários): base legal, sigilo por grupo e trilha de acesso | M | 8 – 16 | Registro LGPD (Tadeu / Jurídico) |
 | **Troca de horário (P-157)** | | | | |
 | t1 | Cadastro da lista fechada de turnos (pela tela ou carga das escalas) | M | 8 – 16 | Origem da lista (P-157) |
-| t2 | Pedido do gestor, já aprovado, e a fila de execução do DP (feito / não feito), com a trilha | M | 8 – 16 | P-157 (exceção à D10) |
+| t2 | Pedido do gestor na fila; o DP aprova (conferindo jornada e escala) e executa; quem pede não aprova (D10/D51, Tadeu 16/11); trilha | M | 8 – 16 | Escopo na 2.1 (P-157) |
 
 ## Totais
 
@@ -44,7 +44,8 @@ documentos; esta é a primeira por item.* **Só estimativa: nada foi desenvolvid
 
 - **O maior item é o acesso do colaborador (a1).** Sem a resposta da P-158, o autoatendimento não tem como começar.
 - **Os anexos (d3) servem ao desligamento e ao autoatendimento.** São a primeira peça a construir.
-- **A troca de horário (t1 e t2) só entra com a P-157 respondida**, porque não está na v2.4 e pede uma exceção à D10.
+- **A troca de horário (t1 e t2)** segue a D10 (o DP aprova, Tadeu 16/11), mas só entra com o escopo confirmado (P-157),
+  porque não está na v2.4. As horas não mudam: a etapa de aprovação usa a fila que já existe.
 - **O resto da 2.1** (vagas, perfil da vaga com IA, admissão digital, background check, gestão de ativos e motor de
   tarefas) **não foi reestimado** aqui.
 
