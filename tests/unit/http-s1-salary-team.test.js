@@ -11,6 +11,8 @@ const TEAM = '01.02.02.04'; // centro de custo dos colaboradores fictícios do s
 test('S1-TC-020 T-16: o Gestor vê o salário de quem é da equipe (na trilha); sem "Salário da minha equipe × ver", o campo nem vem; Cargos e salários fechado', async () => {
   await withCollaboratorServer(
     async ({ get, store, world, managerStore }) => {
+      // AG-6 (Tadeu, 16/11): o alcance de equipe vem de um grupo próprio; aqui é dado ao GESTOR explicitamente
+      await world.store.addGrant({ profileId: world.profileIds.get('GESTOR'), module: 'salary-team', action: 'view' });
       await managerStore.save({ costCenter: TEAM, userId: USERS.gestor.id, version: 1 }, 0);
       const current = await store.findById('c1');
       await store.update({ ...current, salary: 4500, version: 2 }, collaboratorKey(current), 1);
