@@ -147,10 +147,10 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('GESTOR_AREA', 'job-titles', ['view'], 'S8; P-131 (assunção)'),
   // 1.1-D (01, G10 [DEF]): o organograma geral é visível a todos os grupos.
   ...['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA'].flatMap((profile) => grants(profile, 'org-chart', ['view'], 'G10')),
-  // "Salário × ver" (S1). Q-T4 (decisão do Tadeu, 19/10): alcance total para RH, DP, Diretoria e Administrador. T-16
-  // (Tadeu, 19/10): o Gestor vê o salário só da equipe ("Salário da minha equipe × ver").
+  // "Salário × ver" (S1). Q-T4 (decisão do Tadeu, 19/10): alcance total para RH, DP, Diretoria e Administrador.
+  // AG-6 (Tadeu, 16/11/2026; substitui a T-16): ver salário NÃO vem de estar no grupo Gestor. O seed não dá "Salário da minha
+  // equipe × ver" a ninguém; quem vê o salário da equipe entra num grupo próprio (ex.: "Visualiza salário"), pela tela Grupos.
   ...['RH', 'DP', 'DIRETORIA', 'ADMIN'].flatMap((profile) => grants(profile, 'salary', ['view'], 'Q-T4; T-03 (Tadeu, 19/10)')),
-  ...grants('GESTOR', 'salary-team', ['view'], 'T-16 (Tadeu, 19/10)'),
   // 1.1-A10 (Q2, Bruno 19/10): o DP mantém o DE → PARA; o RH vê (e aprova pela fila, etapa RH).
   ...grants('DP', 'cost-center-mapping', ['view', 'edit', 'export'], 'Q2 (Bruno, 19/10)'),
   ...grants('RH', 'cost-center-mapping', ['view', 'export'], 'Q2 (Bruno, 19/10)'),

@@ -19,9 +19,14 @@ const TEAM = 'FIC.02.001';
 const OUTSIDE = 'FIC.03.001';
 const removeGrant = (world, profile, module, action = 'view') =>
   world.store.removeGrant({ profileId: world.profileIds.get(profile), module, action });
+// AG-6 (Tadeu, 16/11): o seed não dá mais "Salário da minha equipe × ver" ao GESTOR; estes testes o dão explicitamente, como
+// o grupo "Visualiza salário" daria, para continuar cobrindo o alcance de equipe (T-16).
+const grantTeamSalary = (world) =>
+  world.store.addGrant({ profileId: world.profileIds.get('GESTOR'), module: 'salary-team', action: 'view' });
 
 test('S1-TC-001 T-16: alcance total vê todos; alcance equipe só os centros de custo de que é gestor; sem permissão, ninguém', async () => {
   const { world, as } = await createApprovalWorld();
+  await grantTeamSalary(world);
   const access = createSalaryAccess({
     authorizer: world.authorizer,
     teamCostCenters: async (userId) => (userId === USERS.gestor.id ? [TEAM] : []),
@@ -70,6 +75,7 @@ async function salaryRequest(env, costCenter, requestedBy = 'rh') {
 
 test('S1-TC-002 T-16: o gestor do centro de custo decide a etapa de salário da equipe; sem o alcance, aguarda; sem gestor, só o alcance total', async () => {
   const env = await createApprovalWorld();
+  await grantTeamSalary(env.world);
   await env.managerStore.save({ costCenter: TEAM, userId: USERS.gestor.id, version: 1 }, 0);
   const id = await salaryRequest(env, TEAM);
   assert.ok(id, 'pedido criado');

@@ -92,7 +92,8 @@ for (const { login, profile, extraGroups = [] } of FICTITIOUS_USERS) {
       salaryViewers.includes(profile) || extraGroups.includes('SALARIO_TESTE'),
       'ver salário',
     );
-    assert.equal(body.permissions.includes('salary-team:view'), profile === 'GESTOR', 'ver salário da equipe (T-16)');
+    // AG-6 (Tadeu, 16/11): ver salário não vem do grupo Gestor; o seed não dá "Salário da minha equipe × ver" a ninguém
+    assert.equal(body.permissions.includes('salary-team:view'), false, 'ver salário da equipe (AG-6)');
     assert.equal(body.permissions.includes('collaborators:export'), ['DP', 'RH'].includes(profile), 'exportar colaboradores (T-13)');
 
     const logout = await fetch(`${base}/api/logout`, { method: 'POST', headers: { cookie, origin: base } });

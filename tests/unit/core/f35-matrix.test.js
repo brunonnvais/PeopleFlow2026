@@ -154,7 +154,6 @@ test('F35-TC-033 salvar sem mudança não grava (nem trilha nem versão); versã
     [
       { module: 'org-chart', action: 'view' }, // 1.1-D (G10)
       { module: 'collaborators-team', action: 'view' }, // 1.1-A1 (Q-T2)
-      { module: 'salary-team', action: 'view' }, // 1.1-S1 (T-16)
       { module: 'holiday-bridge-forms', action: 'edit' }, // 1.1-C4.2 (45)
       { module: 'manager-delegations', action: 'create' }, // 1.1-C4 parte 3 (47)
     ],

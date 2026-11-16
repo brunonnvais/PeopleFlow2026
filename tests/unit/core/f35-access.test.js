@@ -342,19 +342,14 @@ test('F35-TC-021 "Salário × ver" (S1; Q-T4): o seed dá o alcance total a RH, 
   const total = ['admin', 'rh', 'rh2', 'dp', 'diretoria'];
   for (const key of Object.keys(USERS)) {
     assert.equal(await world.authorizer.can(world.identity(key), 'salary', 'view'), total.includes(key), key);
-    assert.equal(await world.authorizer.can(world.identity(key), 'salary-team', 'view'), key === 'gestor', key);
+    // AG-6 (Tadeu, 16/11): ninguém recebe "Salário da minha equipe × ver" no seed (nem o GESTOR)
+    assert.equal(await world.authorizer.can(world.identity(key), 'salary-team', 'view'), false, key);
   }
 
   const salaryGrants = (await world.store.listGrants()).filter((grant) => ['salary', 'salary-team'].includes(grant.module));
   const holders = [];
   for (const grant of salaryGrants) holders.push(`${(await world.store.getProfile(grant.profileId)).code}:${grant.module}:${grant.action}`);
-  assert.deepEqual(holders.sort(), [
-    'ADMIN:salary:view',
-    'DIRETORIA:salary:view',
-    'DP:salary:view',
-    'GESTOR:salary-team:view',
-    'RH:salary:view',
-  ]);
+  assert.deepEqual(holders.sort(), ['ADMIN:salary:view', 'DIRETORIA:salary:view', 'DP:salary:view', 'RH:salary:view']);
 
   // A segregação da P-87 saiu (Q-T4): o ADMIN administra grupos E vê salário, mesmo somando grupos.
   const salaryGroup = 'profile-salario';

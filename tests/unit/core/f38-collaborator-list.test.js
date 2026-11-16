@@ -250,8 +250,7 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
     'collaborators-team:view', // 1.1-A1 (Q-T2)
     'holiday-bridge-forms:edit', // 1.1-C4.2 (45)
     'manager-delegations:create', // 1.1-C4 parte 3 (47; 6.5 PC1)
-    'org-chart:view', // 1.1-D (G10)
-    'salary-team:view', // 1.1-S1 (T-16)
+    'org-chart:view', // 1.1-D (G10); sem "Salário da minha equipe" (AG-6, Tadeu 16/11)
   ]);
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), [
     'collaborators:view',
