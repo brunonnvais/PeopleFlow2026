@@ -115,7 +115,7 @@ coloque CPF nem salário nas anotações**: use a matrícula.
 
 *Para a equipe (não vai para os participantes): cópia de segurança (`copia-agora`) antes e depois do teste. Pré-requisitos:
 carga do Vértice no 8443 (plano do item 6); usuários criados pelo Bruno pela tela, com aprovação, até 06/11 — Antonio
-Augusto (averucci@serbom.com.br, DIRETORIA) e o gestor da área piloto (a definir pela Ivonilda, GESTOR; AF-2) — com o
+Augusto (<login do piloto>, DIRETORIA) e o gestor da área piloto (a definir pela Ivonilda, GESTOR; AF-2) — com o
 acesso reenviado no dia;
 o Tadeu de volta a ADMIN + GESTOR_AREA antes de 09/11 (pela tela, com aprovação; a Diretoria do teste é o Antonio
 Augusto); a correção real da seção 5 trazida pela Ivonilda em 06/11, conferida com a Meire. Pontos de cuidado: [C1] só o

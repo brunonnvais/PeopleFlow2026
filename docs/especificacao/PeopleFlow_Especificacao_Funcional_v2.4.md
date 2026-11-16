@@ -46,7 +46,7 @@ Regra de construção: só entra aqui o que está nas duas fontes oficiais (Seç
 
 | Marcação | Significado |
 |---|---|
-| [AAV] | Requisito do e-mail de Antonio Augusto Verucci (25/06/2026) ou da planilha da emenda de feriados (Seção 4.1). |
+| [AAV] | Requisito do e-mail de AAV (Diretoria) (25/06/2026) ou da planilha da emenda de feriados (Seção 4.1). |
 | [IVONILDA] | Requisito da Especificação Funcional elaborada pela coordenação de RH (set/2026). |
 | [DEF] | Decisão tomada por Antonio Tadeu entre 22/09 e 14/10/2026. |
 | [PROPOSTA] | Sugestão da equipe de Inovação — precisa de validação antes de virar requisito. |
@@ -63,8 +63,8 @@ Regra de construção: só entra aqui o que está nas duas fontes oficiais (Seç
 
 | Fonte | Data | Conteúdo |
 |---|---|---|
-| E-mail "Sistema RH" — Antonio Augusto Verucci para Antonio Tadeu | 25/06/2026 | 6 diretrizes (Seção 4) e anexos com dados de entrada (Seção 5). |
-| Planilha "Sisteminha para Aprovações e Divulgação para Emenda de Feriados" — Antonio Augusto Verucci | Analisada em 14/10/2026 | Modelo da emenda de feriados (tela de aprovação e resumo) e a pergunta sobre a árvore de hierarquias (Seção 4.1). |
+| E-mail "Sistema RH" — AAV (Diretoria) para Antonio Tadeu | 25/06/2026 | 6 diretrizes (Seção 4) e anexos com dados de entrada (Seção 5). |
+| Planilha "Sisteminha para Aprovações e Divulgação para Emenda de Feriados" — AAV (Diretoria) | Analisada em 14/10/2026 | Modelo da emenda de feriados (tela de aprovação e resumo) e a pergunta sobre a árvore de hierarquias (Seção 4.1). |
 | Perguntas urgentes para o Tadeu — Bruno Novais (13/10/2026) | Respondidas por Antonio Tadeu em 13 e 14/10/2026 | Decisões D51 a D57: aprovações, carga inicial, acesso, sigilo salarial, eSocial e cronograma (Seções 6.6 a 6.9). |
 | Especificação Funcional "Sistema de Apoio às Demandas de RH" — coordenação de RH (Ivonilda) | Set/2026 | 21 módulos + 2.1 Uniforme + 11.1 Background Check, com perfis, campos, fluxos, status, regras, notificações e auditoria. É o detalhe funcional dos módulos do RH; este documento não o repete. |
 | Decisões de Antonio Tadeu | 22/09 a 14/10/2026 | Registradas como [DEF] e consolidadas na Seção 10. |
