@@ -132,6 +132,8 @@ test('1. ADMIN importa (Substituir, com rescisões): progresso, resumo em blocos
   await openTab(page, 'Importar');
   await expect(page.getByRole('button', { name: 'Substituir' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Incluir verbas rescisórias (S-2299)')).toBeChecked();
+  // Meire (DP), 16/11: a rescisão entra na competência do desligamento (o texto de ajuda diz isso)
+  await expect(page.getByText('A rescisão entra na competência do desligamento')).toBeVisible();
   await page.setInputFiles('#pf-custo-arquivos', {
     name: 'pacote-junho.zip',
     mimeType: 'application/zip',

@@ -404,7 +404,10 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
         el('div', { class: 'pf-cost-segs', role: 'group', 'aria-label': 'Modo' }, modeButtons),
         muted(MODE_HELP[state.mode]),
         el('label', { class: 'pf-cost-check', for: 'pf-custo-rescisao' }, [rescission, ' Incluir verbas rescisórias (S-2299)']),
-        muted('Rescisões pagas no mês entram numa coluna própria. Em decisão com o DP.'),
+        // Meire (DP), 16/11/2026: a rescisão entra na competência do desligamento, mesmo paga no mês seguinte.
+        muted(
+          'A rescisão entra na competência do desligamento (a data do desligamento no S-2299), mesmo que seja paga no mês seguinte. Fica numa coluna própria.',
+        ),
         el('div', { class: 'pf-cost-row' }, [go, el('span', { class: 'pf-muted' }, ['Importar de novo cancela a aprovação já dada.'])]),
         progress,
         confirmBox,
