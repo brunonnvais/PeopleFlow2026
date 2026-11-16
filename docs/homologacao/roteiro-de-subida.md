@@ -533,7 +533,7 @@ quando a verificação do passo atual der o resultado esperado. Nenhum passo mex
    - 0 rejeitados; 465 S-1200 e 32 S-2299 vigentes; 0 retornos órfãos.
    - "fora do cadastro" com os desligados; diferenças conhecidas em destaque.
    - Aviso "valores individuais SINTÉTICOS".
-3. A Meire (`froliveira@serbom.com.br`, grupo DP) abre a conferência, confere e aprova o pedido "Aprovar e liberar" em
+3. A Meire (`<login do piloto>`, grupo DP) abre a conferência, confere e aprova o pedido "Aprovar e liberar" em
    **Aprovações**. O ADMIN que importou não aprova (D51).
 4. **Verificação:** situação "Aprovada" com o login e a hora; o Excel da tabela sai com o rodapé "Aprovado por … em …".
 

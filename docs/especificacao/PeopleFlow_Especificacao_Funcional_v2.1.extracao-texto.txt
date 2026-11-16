@@ -17,7 +17,7 @@ A numeração de 01 a 38 é a mesma da apresentação de validação ao AAV e n�
 06/10/2026. Toda referência a funcionalidade, aqui e nos próximos documentos (protótipos, histórias, testes), usa esse número.
 2. Convenções
 Marcação Significado
-[AAV] Requisito do e-mail de Antonio Augusto Verucci (25/06/2026).
+[AAV] Requisito do e-mail de AAV (Diretoria) (25/06/2026).
 [IVONILDA] Requisito da Especificação Funcional elaborada pela coordenação de RH (set/2026).
 [DEF] Decisão tomada por Antonio Tadeu entre 22/09 e 06/10/2026.
 [PROPOSTA] Sugestão da equipe de Inovação — precisa de validação antes de virar requisito.
@@ -34,8 +34,7 @@ Vértice Nome definido do ERP interno do Grupo Serbom (antes chamado de Ativa 2.
 SAP SuccessFactors Referência de boas práticas apenas. Não é fonte de requisito nem opção de compra.
 3. Fontes oficiais
 Fonte Data Conteúdo
-E-mail “Sistema RH” — Antonio Augusto
-Verucci para Antonio Tadeu
+E-mail “Sistema RH” — AAV (Diretoria) para Antonio Tadeu
 25/06/2026 6 diretrizes (Seção 4) e anexos com dados de entrada
 (Seção 5).
 Especificação Funcional “Sistema de Apoio
