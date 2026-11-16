@@ -728,6 +728,9 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
 
   // Só a resposta do pedido mais recente é desenhada (uma resposta antiga que chega depois não sobrescreve a nova).
   let tableRequest = 0;
+  // Um só contador da busca (atraso de 350 ms) para a página: um redesenho da tabela não o perde, e "Limpar filtros" sempre o
+  // cancela (antes, a busca atrasada voltava depois de limpar).
+  let searchTimer = null;
 
   async function loadTable(first = false) {
     const panel = panels.get('tabela');
@@ -798,10 +801,11 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
       return el('label', { class: 'pf-cost-field', for: id }, [label, control]);
     };
     const search = el('input', { id: 'pf-custo-busca', type: 'search', value: filters.busca, placeholder: 'Ex.: Ana' });
-    let timer = null;
     search.addEventListener('input', () => {
-      clearTimeout(timer);
-      timer = setTimeout(async () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(async () => {
+        searchTimer = null;
+        if (!search.isConnected) return; // o campo já foi redesenhado (ex.: limparam os filtros)
         state.filters.busca = search.value;
         await loadTable();
         const again = panel.querySelector('#pf-custo-busca');
@@ -816,7 +820,8 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
     });
     const clear = button('Limpar filtros');
     clear.addEventListener('click', () => {
-      clearTimeout(timer); // a busca que ainda ia sair não volta depois de limpar
+      clearTimeout(searchTimer); // a busca que ainda ia sair não volta depois de limpar
+      searchTimer = null;
       state.filters = EMPTY_FILTERS();
       loadTable();
     });

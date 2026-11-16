@@ -232,9 +232,12 @@ test('6. DP filtra (busca e "Só fora do cadastro") e exporta o Excel com o roda
   await expect(table).toContainText('Total (1 pessoas)');
   await expect(table.locator('.pf-cost-badge')).toHaveText('Fora do cadastro');
   await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(table).toContainText('Total (4 pessoas)'); // a tabela voltou antes de buscar (sem aproveitar o Total do filtro anterior)
   await page.getByLabel('Buscar nome ou matrícula').fill('Fictícia 002');
   await expect(table).toContainText('Total (1 pessoas)');
   await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(table).toContainText('Total (4 pessoas)');
+  await page.waitForTimeout(500); // depois do atraso da busca (350 ms): nada volta depois de limpar
   await expect(table).toContainText('Total (4 pessoas)');
   // F38: toda coluna ordenável (clicar de novo inverte)
   await table.getByRole('button', { name: 'Nome' }).click();
