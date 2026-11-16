@@ -39,6 +39,11 @@ export default async function globalSetup() {
 
   const prisma = createPrismaClient({ environment: 'test', database });
   try {
+    // A trilha do banco de TESTE recomeça a cada execução (aprovado pelo Bruno, 16/11): acumulada entre execuções, deixava
+    // lenta a lista "Acessos a dados restritos" e derrubava os testes da LGPD. TRUNCATE porque o DELETE é recusado pelo
+    // trigger de trilha append-only (F37), que continua valendo em todos os outros bancos; aqui o banco já foi conferido
+    // como de teste (assertDatabaseMatchesEnvironment acima).
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE `audit_entries`');
     // b1: a fila e o registro de gestores recomeçam a cada execução (pedido pendente antigo trava o registro — P-92).
     for (const table of [
       'approval_requests',

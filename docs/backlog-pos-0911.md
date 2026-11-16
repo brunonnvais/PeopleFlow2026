@@ -5,6 +5,7 @@ Itens novos pedidos durante a 1.1 que ficam para depois do teste dos gestores e 
 | # | Item | Origem | Estimativa | Depende de |
 |---|---|---|---|---|
 | BP-1 | **Importar feriados nacionais do ano** (Cadastros do RH › Feriados) | Ideia do Bruno, 22/10/2026 | **2,9 – 5,9 h** | Decidido sem API externa (Bruno, 22/10); a abrangência "todo o Grupo" (proposta abaixo) |
+| BP-2 | **Lentidão de "Acessos a dados restritos" (LGPD) com a trilha grande** | Bruno, 16/11/2026 (achado na CI) | **3 – 5 h** | — |
 
 ## BP-1 — Importar feriados nacionais do ano
 
@@ -39,3 +40,27 @@ os novos (como a planilha do DE → PARA, A10); outra pessoa do RH aprova (P-125
 **Perguntas antes de codar:**
 - **Abrangência "todo o Grupo"** (proposta acima): confirmar.
 - Feriado nacional criado por lei nova (ex.: 20/11, desde 2024): a lista de fixos é mantida no código (muda com uma entrega) — confirmar.
+
+## BP-2 — Lentidão de "Acessos a dados restritos" com a trilha grande
+
+**Achado (16/11/2026):**
+- No banco de teste do E2E, com cerca de 161 mil linhas em `audit_entries`, a lista "Acessos a dados restritos" (tela LGPD)
+  passou de 5 s para carregar e derrubou testes três vezes na CI.
+- Com isso, a preparação do E2E passou a zerar a trilha a cada execução (`fix/e2e-limpa-trilha`).
+- **No 8443 ainda não se nota:** a trilha é pequena. Mas ela cresce a cada consulta de CPF ou salário, e a trilha da
+  produção não é apagada.
+
+**Causa:**
+- `src/server/core/lgpd/restricted-access.js` lê **todas** as entradas de acesso restrito
+  (`audit.list({ entityType })`) para a memória do servidor.
+- Só depois filtra, ordena e pagina (F38).
+- O índice `(entity_type, entity_id)` ajuda a achar as linhas, mas não evita trazer todas.
+
+**Proposta:**
+- Filtro, ordenação e paginação na consulta ao banco (como as listas grandes do F38).
+- Um índice `(entity_type, occurred_at)` para a ordem por data.
+- O CSV continua em blocos, sem carregar tudo de uma vez.
+- Medir antes e depois com uma trilha fictícia de 200 mil linhas.
+- Não muda a regra: o valor visto continua sem registro, e a trilha continua append-only.
+
+**Quando:** antes de a trilha do 8443 passar de alguns milhares de acessos. Hoje não bloqueia o piloto.
