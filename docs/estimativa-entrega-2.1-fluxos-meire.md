@@ -24,6 +24,7 @@ documentos; esta é a primeira por item.* **Só estimativa: nada foi desenvolvid
 | d3 | **Anexos** (novo no sistema): o DP disponibiliza os documentos ao gestor e depois anexa o termo assinado e digitalizado; guarda segura, tamanho e tipo de arquivo, quem vê o quê, retenção pela LGPD | G | 16 – 32 | Retenção dos documentos (registro LGPD) |
 | d4 | Situações intermediárias até "Desligado" (pedido, aprovado, documentos emitidos, comunicado, assinado, finalizado), com a trilha e a ligação com o cadastro (39) | M | 8 – 16 | — |
 | d5 | *Se continuar na 2.1 (P-155):* checklist de ativos e acessos, posição volta a vaga, alerta de prazo da rescisão, pesquisa de desligamento | G | 16 – 32 | Resposta da P-155; o bloqueio no P2P depende da API do P2P (D27) e fica fora |
+| d6 | Validação do DP antes de emitir os documentos (AH-1a, Ivonilda 16/11): confirmação de estabilidades e períodos com multa, com observação e trilha. Só o registro; mostrar os dados exige a resposta da P-164 | P | 4 – 8 | P-164 |
 | **Autoatendimento (14)** | | | | |
 | a1 | **Acesso do colaborador** (hoje só há usuário com e-mail corporativo, criado pelo TI): forma de entrar, primeiro acesso, celular (P2), para até 493 pessoas | GG | 32 – 56 | **P-158** (como entra quem não tem e-mail corporativo) |
 | a2 | Pedido de alteração: endereço, dependentes com data de nascimento (cadastro novo, vários por pessoa), telefone, e-mail pessoal, estado civil e dados bancários; comprovante anexado (usa os anexos de d3) | G | 16 – 32 | — |
@@ -38,9 +39,9 @@ documentos; esta é a primeira por item.* **Só estimativa: nada foi desenvolvid
 
 | Cenário | Sem d5 | Com d5 |
 |---|---|---|
-| Escala (conservador) | 120 – 232 h | 136 – 264 h |
-| Ritmo observado (× 0,0915) | 11 – 21 h | 12 – 24 h |
-| **Principal (× 0,183)** | **22 – 42 h** | **25 – 48 h** |
+| Escala (conservador) | 124 – 240 h | 140 – 272 h |
+| Ritmo observado (× 0,0915) | 11 – 22 h | 13 – 25 h |
+| **Principal (× 0,183)** | **23 – 44 h** | **26 – 50 h** |
 
 - **O maior item é o acesso do colaborador (a1).** Sem a resposta da P-158, o autoatendimento não tem como começar.
 - **Os anexos (d3) servem ao desligamento e ao autoatendimento.** São a primeira peça a construir.
