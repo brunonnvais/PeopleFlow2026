@@ -282,7 +282,7 @@ test('11. linha do grupo aberto (Bruno, 18/11): 2 px sob a seta, do primeiro ao 
     return {
       width: line.width,
       color: line.backgroundColor,
-      border: toRgb(css.getPropertyValue('--pf-shell-border')),
+      border: toRgb(css.getPropertyValue('--pf-menu-rail')),
       accent: toRgb(css.getPropertyValue('--pf-accent-text')),
       lineX: box.left + parseFloat(line.left) + 1,
       arrowX: arrow.left + arrow.width / 2,

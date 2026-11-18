@@ -305,7 +305,7 @@ button.pf-theme-toggle {
   left: var(--pf-menu-rail-x);
   width: 2px;
   border-radius: 1px;
-  background: var(--pf-shell-border);
+  background: var(--pf-menu-rail);
   pointer-events: none;
 }
 
