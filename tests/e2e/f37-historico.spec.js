@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
-import { openSession } from './e2e-approvals.js';
+import { openSession, trackRequests } from './e2e-approvals.js';
 
 const errors = new WeakMap();
 /** 1.1-A1 (T-11): o DP (outra sessão) aprova os pedidos gerados pelo RH. */
@@ -20,6 +20,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   page.on('console', (message) => {
     const where = `${message.text()} ${message.location().url}`;
@@ -94,7 +95,7 @@ test('RH edita pela tela e vê o item novo no topo do histórico (o DP aprova); 
   await page.getByRole('button', { name: 'Salvar alterações' }).click();
   await expect(page.locator('.pf-flash')).toBeVisible();
   await expect(page.locator('.pf-history-item')).toHaveCount(1); // pedido: o histórico só muda depois de aprovado
-  await dp.approveAll();
+  await dp.approveOwn();
   await page.reload();
   const top = page.locator('.pf-history-item').first();
   await expect(top).toContainText('Alteração');

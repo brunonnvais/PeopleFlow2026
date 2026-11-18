@@ -3,12 +3,49 @@
 // o navegador o envia em http://127.0.0.1. Usuários FICTÍCIOS do setup global (senha aleatória da execução).
 import { expect } from '@playwright/test';
 
+// Pedidos do teste atual (fix/e2e-aprovacoes-isoladas, 18/11): cada teste aprova só o que ele mesmo criou. No E2E
+// completo, outras specs deixam pedidos esperando as mesmas pessoas; aprovar "todos os pendentes" (até 25 por página)
+// passava do tempo do teste, nem chegava ao pedido certo ou decidia pedidos de outra spec.
+let reads = [];
+
+function listen(context) {
+  context.on('response', (response) => {
+    // 202 = a gravação virou pedido (approval-responses.js). Só esse corpo é lido: o de outras respostas (ex.: o POST do
+    // login, que navega) pode nunca ficar disponível; e a leitura tem limite para nunca prender o teste.
+    if (response.status() !== 202 || !(response.headers()['content-type'] ?? '').includes('json')) return;
+    reads.push(
+      Promise.race([
+        response.json().then(
+          (body) => (typeof body?.aprovacao === 'string' ? body.aprovacao : null),
+          () => null,
+        ),
+        new Promise((resolve) => setTimeout(() => resolve(null), 2000)),
+      ]),
+    );
+  });
+}
+
+/**
+ * Começa a contar os pedidos de um teste (chamar no beforeEach com page.context()). As sessões de openSession já
+ * entram no rastreio; qualquer gravação delas ou da página do teste que vire pedido (resposta 202 com "aprovacao") conta.
+ */
+export function trackRequests(context) {
+  reads = [];
+  listen(context);
+}
+
+/** Números dos pedidos que o teste atual criou até agora. */
+export async function ownRequestIds() {
+  return [...new Set((await Promise.all(reads)).filter(Boolean))];
+}
+
 /**
  * Sessão de outra pessoa (ex.: 'e2e.rh'), num contexto separado do navegador. O contexto criado à mão não herda o
  * baseURL do projeto: quem chama passa testInfo.project.use.baseURL.
  */
 export async function openSession(browser, login, baseURL) {
   const context = await browser.newContext({ baseURL });
+  listen(context);
   const page = await context.newPage();
   await page.goto('/login');
   await page.getByLabel('E-mail', { exact: true }).fill(login);
@@ -39,12 +76,20 @@ export async function openSession(browser, login, baseURL) {
     return page.evaluate(async () => (await (await fetch('/api/aprovacoes/decidir?tamanho=25')).json()).itens.map((item) => item.id));
   }
 
-  /** Aprova todos os pedidos que estão esperando esta pessoa. */
-  async function approveAll() {
-    for (const id of await pendingIds()) await decide(id);
+  /** Esta pessoa pode decidir a etapa atual do pedido? */
+  async function canDecide(requestId) {
+    return page.evaluate(async (id) => {
+      const response = await fetch(`/api/aprovacoes/${id}`);
+      return response.ok && (await response.json()).podeDecidir === true;
+    }, requestId);
   }
 
-  return { page, decide, pendingIds, approveAll, close: () => context.close() };
+  /** Aprova os pedidos do teste atual que estão esperando esta pessoa (nunca os de outro teste). */
+  async function approveOwn() {
+    for (const id of await ownRequestIds()) if (await canDecide(id)) await decide(id);
+  }
+
+  return { page, decide, pendingIds, approveOwn, close: () => context.close() };
 }
 
 /**

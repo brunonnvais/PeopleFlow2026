@@ -4,7 +4,7 @@
 // DIRETORIA veem a tela. Dados FICTÍCIOS. Sem retry.
 import { test, expect } from '@playwright/test';
 import { importSamples } from '../../scripts/lib/import-samples.js';
-import { openSession } from './e2e-approvals.js';
+import { openSession, trackRequests } from './e2e-approvals.js';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
 import { openFromMenu } from './e2e-menu.js';
 
@@ -18,6 +18,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   expected.set(page, ['/api/usuarios/me', 'status of 403', 'status of 422']);
   page.on('console', (message) => {
@@ -67,7 +68,7 @@ test('1. registro: encarregado e IA da carga; incompleto; o ADMIN registra a bas
 
   const diretoria = await openSession(browser, 'e2e.diretoria', testInfo.project.use.baseURL);
   try {
-    await diretoria.approveAll();
+    await diretoria.approveOwn();
     await diretoria.page.goto('/lgpd');
     await expect(diretoria.page.locator('#pf-lgpd-collaborators')).toContainText('Confirmada por e2e.diretoria');
     await expect(diretoria.page.locator('#pf-lgpd-collaborators')).toContainText('art. 7º, II');

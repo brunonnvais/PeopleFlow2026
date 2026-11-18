@@ -4,7 +4,7 @@
 // "Escalonar agora" nas Ferramentas de teste. Linhas da matriz e pedidos apagados no fim. Sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
-import { openSession } from './e2e-approvals.js';
+import { openSession, trackRequests } from './e2e-approvals.js';
 
 const errors = new WeakMap();
 
@@ -13,6 +13,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   page.on('console', (message) => {
     const where = `${message.text()} ${message.location().url}`;
@@ -71,7 +72,7 @@ test('celular (360 px): o RH define a sequência do desligamento, outro RH aprov
     await expect(page.locator('.pf-flash')).toHaveText(
       'Enviado para aprovação (outra pessoa do RH aprova). A matriz só muda depois de aprovada, e vale para pedidos novos.',
     );
-    await rh2.approveAll();
+    await rh2.approveOwn();
     await page.reload();
     await expect(card('Desligamento').first()).toContainText('Gestor do centro de custo (aprovador padrão) → RH → DP');
     await expect(card('Desligamento').first()).toContainText('Matriz');
@@ -84,7 +85,7 @@ test('celular (360 px): o RH define a sequência do desligamento, outro RH aprov
     await expect(page.locator('dialog[open]').getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await page.locator('dialog[open]').getByRole('button', { name: 'Voltar ao padrão' }).click();
     await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação');
-    await rh2.approveAll();
+    await rh2.approveOwn();
     await page.reload();
     await expect(card('Desligamento').first()).toContainText('Padrão do sistema');
   } finally {

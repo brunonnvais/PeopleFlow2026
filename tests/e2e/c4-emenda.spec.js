@@ -4,7 +4,7 @@
 // formulário aprovado. Dados FICTÍCIOS (feriado e colaborador E2E-C42-…; colaboradores apagados no fim). Sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
-import { openSession, submitViaApi } from './e2e-approvals.js';
+import { openSession, submitViaApi, trackRequests } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 import { openFromMenu } from './e2e-menu.js';
 
@@ -16,6 +16,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   page.on('console', (message) => {
     const where = `${message.text()} ${message.location().url}`;
@@ -66,7 +67,7 @@ test('o RH abre a campanha, o gestor preenche no celular, RH e Diretoria aprovam
         usuario: itens.find((item) => item.login === 'e2e.gestor').usuario,
         versao: current.versao,
       });
-      await rh2.approveAll();
+      await rh2.approveOwn();
     }
 
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -79,7 +80,7 @@ test('o RH abre a campanha, o gestor preenche no celular, RH e Diretoria aprovam
       vinculo: 'CLT',
       situacao: 'ativo',
     });
-    for (let round = 0; round < 2; round += 1) for (const session of [gestor, dp]) await session.approveAll();
+    for (let round = 0; round < 2; round += 1) for (const session of [gestor, dp]) await session.approveOwn();
 
     // calendário fictício pela API (o RH pede, outro RH aprova): tipo de feriado, feriado numa terça e o tipo de efeito
     const created = async (path, body) => (await rh2.decide(await submitViaApi(page, 'POST', path, body))).registro;
@@ -108,7 +109,7 @@ test('o RH abre a campanha, o gestor preenche no celular, RH e Diretoria aprovam
     await expect(page.locator('.pf-flash')).toHaveText(
       'Campanha enviada para aprovação (outra pessoa do RH). Os formulários vão aos gestores depois de aprovada.',
     );
-    await rh2.approveAll();
+    await rh2.approveOwn();
 
     // 2. o gestor, no celular: aba "Emenda (n)" na Central, preenche com os totais ao vivo e envia
     await gestor.page.setViewportSize({ width: 360, height: 780 });

@@ -4,7 +4,7 @@
 // ao terminar (os outros specs dependem dele). UM clique = UM clique; sem retry.
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
-import { openSession } from './e2e-approvals.js';
+import { openSession, trackRequests } from './e2e-approvals.js';
 import { openFromMenu } from './e2e-menu.js';
 
 const SENT = 'Enviado para aprovação. A mudança só vale depois de aprovada (acompanhe em "Aprovações").';
@@ -20,6 +20,7 @@ const errors = new WeakMap();
 const expected = new WeakMap();
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   expected.set(page, ['/api/usuarios/me']);
   page.on('console', (message) => {
@@ -66,7 +67,7 @@ const granted = (detail) =>
 
 /** Devolve a matriz original do grupo: decide o que estiver pendente e, se ainda diferente, pede e aprova a volta. */
 async function restore(page, code, original) {
-  await rh.approveAll();
+  await rh.approveOwn();
   const current = await profileByCode(page, code);
   const sent = await api(page, 'PUT', `/api/grupos/${current.id}/permissoes`, { permissoes: granted(original), versao: current.versao });
   if (sent.status === 202) await rh.decide(sent.body.aprovacao);
@@ -177,13 +178,13 @@ test.describe('ADMIN administra grupos', () => {
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
       await expect(page.locator('.pf-flash')).toHaveText(SENT);
       await expect(menuItem).toHaveCount(1); // ainda não aprovado
-      await rh.approveAll();
+      await rh.approveOwn();
       await page.reload();
       await expect(menuItem).toHaveCount(0);
       await page.getByLabel('Cadastro de colaboradores — ver').check();
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
       await expect(page.locator('.pf-flash')).toHaveText(SENT);
-      await rh.approveAll();
+      await rh.approveOwn();
       await page.reload();
       await expect(menuItem).toHaveCount(1);
     } finally {
@@ -234,14 +235,14 @@ test.describe('ADMIN administra grupos', () => {
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
       await expect(page.locator('.pf-flash')).toHaveText(SENT);
       expect(await csvStatus()).toBe(200); // pedido: ainda vale
-      await rh.approveAll();
+      await rh.approveOwn();
       expect(await csvStatus()).toBe(403); // a mesma sessão do DP, sem novo login
 
       await page.reload();
       await page.getByLabel('Cadastro de colaboradores — exportar').check();
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
       await expect(page.locator('.pf-flash')).toHaveText(SENT);
-      await rh.approveAll();
+      await rh.approveOwn();
       await page.reload();
       await expect(page.locator('.pf-history-item').first()).toContainText('Permissão concedida');
       expect(await csvStatus()).toBe(200);
@@ -284,7 +285,7 @@ test.describe('ADMIN administra grupos', () => {
       other.getByText('Já existe uma alteração deste registro esperando aprovação. Aguarde a decisão antes de enviar outra.'),
     ).toBeVisible();
     await other.close();
-    await rh.approveAll();
+    await rh.approveOwn();
   });
 
   test('inativar um grupo criado: confirmação (Esc cancela e devolve o foco) e situação "Inativo"', async ({ page }) => {
@@ -302,7 +303,7 @@ test.describe('ADMIN administra grupos', () => {
     await page.locator('dialog[open]').getByRole('button', { name: 'Inativar' }).click();
     await expect(page.locator('.pf-flash')).toHaveText(SENT);
     await expect(page.locator('.pf-details')).toContainText('Ativo');
-    await rh.approveAll();
+    await rh.approveOwn();
     await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Inativo');
     await expect(page.getByRole('button', { name: 'Ativar grupo' })).toBeVisible();

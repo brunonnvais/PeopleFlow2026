@@ -4,7 +4,7 @@
 // aprova. Dados FICTÍCIOS (colaboradores E2E-PROC-…, procurações e pedidos apagados no fim). Sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
-import { openSession, submitViaApi } from './e2e-approvals.js';
+import { openSession, submitViaApi, trackRequests } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 
 const COST_CENTER = '02.01.01.03'; // o mesmo centro de custo ativo da cópia usado na C4.1 (simulador fictício)
@@ -15,6 +15,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   page.on('console', (message) => {
     const where = `${message.text()} ${message.location().url}`;
@@ -69,7 +70,7 @@ test('celular (360 px): o gestor pede, o RH aprova; o desligamento passa ao proc
         usuario: itens.find((item) => item.login === 'e2e.gestor').usuario,
         versao: current.versao,
       });
-      await rh2.approveAll();
+      await rh2.approveOwn();
     }
 
     // colaborador do teste (o RH cadastra; o gestor e o DP aprovam) e o desligamento aberto antes da procuração
@@ -116,7 +117,7 @@ test('celular (360 px): o gestor pede, o RH aprova; o desligamento passa ao proc
     await noSideScroll(page);
     await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
     await expect(page.locator('.pf-flash')).toHaveText('Procuração enviada para aprovação (RH). Ela só vale depois de aprovada.');
-    await rh2.approveAll();
+    await rh2.approveOwn();
     await page.reload();
     const row = page.locator('.pf-grid tr, .pf-grid li', { has: page.getByRole('link', { name: /Abrir a procuração de e2e\.gestor/ }) });
     await expect(row.first()).toContainText('Vigente');
@@ -149,7 +150,7 @@ test('celular (360 px): o gestor pede, o RH aprova; o desligamento passa ao proc
     await dialog.getByRole('button', { name: 'Encerrar' }).click();
     await expect(page.locator('.pf-flash')).toHaveText('Pedido enviado para aprovação (RH). A procuração só muda depois de aprovado.');
     await expect(page.getByText(/Aguardando aprovação/)).toBeVisible();
-    await rh2.approveAll();
+    await rh2.approveOwn();
     await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Encerrada');
     await expect(page.locator('.pf-details')).toContainText('(encerrada antes)');

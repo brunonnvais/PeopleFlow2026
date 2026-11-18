@@ -4,7 +4,7 @@
 // voltando à etapa do gestor do centro de custo. Dados FICTÍCIOS (colaboradores E2E-C4-…, apagados no fim). Sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
-import { openSession, submitViaApi } from './e2e-approvals.js';
+import { openSession, submitViaApi, trackRequests } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 import { openFromMenu } from './e2e-menu.js';
 
@@ -16,6 +16,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   page.on('console', (message) => {
     const where = `${message.text()} ${message.location().url}`;
@@ -138,7 +139,7 @@ test('celular (360 px): o RH reprova voltando à etapa do gestor do centro de cu
         usuario: itens.find((item) => item.login === 'e2e.gestor').usuario,
         versao: current.versao,
       });
-      await rh2.approveAll();
+      await rh2.approveOwn();
     }
 
     // colaborador próprio do teste (o RH cadastra; o gestor e o DP aprovam, em sequência)
@@ -152,7 +153,7 @@ test('celular (360 px): o RH reprova voltando à etapa do gestor do centro de cu
       vinculo: 'CLT',
       situacao: 'ativo',
     });
-    for (let round = 0; round < 2; round += 1) for (const session of [gestor, dp]) await session.approveAll();
+    for (let round = 0; round < 2; round += 1) for (const session of [gestor, dp]) await session.approveOwn();
     const { registro } = await json({ page }, `/api/aprovacoes/${createId}`);
 
     // o DP pede o desligamento; o gestor aprova a 1ª etapa; o RH (2ª) reprova voltando ao gestor, pelo celular

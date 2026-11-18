@@ -4,7 +4,7 @@
 // colaboradores E2E-B1-…, apagados no fim, no centro de custo 02.01.01.03 da cópia (simulador fictício, 1.1-C). Sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
-import { openSession, submitViaApi } from './e2e-approvals.js';
+import { openSession, submitViaApi, trackRequests } from './e2e-approvals.js';
 import { payrollApiFields } from '../helpers/collaborator-fixtures.js';
 import { openFromMenu } from './e2e-menu.js';
 
@@ -18,6 +18,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   expected.set(page, ['/api/usuarios/me']);
   page.on('console', (message) => {
@@ -155,7 +156,7 @@ test('desligamento (o DP pede) vai ao gestor do centro de custo e ao RH (A2 + Q-
     await expect(admin.page.locator('.pf-flash')).toHaveText(
       'Enviado para aprovação (outra pessoa do RH aprova). O gestor só muda depois de aprovado.',
     );
-    await rh.approveAll();
+    await rh.approveOwn();
     await admin.page.reload();
     await expect(admin.page.locator('.pf-details')).toContainText('e2e.gestor');
 
@@ -207,7 +208,7 @@ test('pessoas do grupo Gestor de área: incluir vai para "acesso sensível" (DIR
     // Volta ao estado inicial (também pela fila): tirar a pessoa do grupo.
     await page.locator('.pf-members li', { hasText: 'e2e.gestor' }).getByRole('button', { name: /Tirar/ }).click();
     await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação.');
-    await diretoria.approveAll();
+    await diretoria.approveOwn();
     await page.reload();
     await expect(page.locator('.pf-members')).not.toContainText('e2e.gestor');
   } finally {

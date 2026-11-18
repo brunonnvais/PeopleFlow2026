@@ -5,7 +5,7 @@
 import { cnpjCheckDigits, formatCnpj } from '../../src/server/core/companies/inscriptions.js';
 import { test, expect } from '@playwright/test';
 import { esocialSamples } from '../../scripts/lib/esocial-samples.js';
-import { openSession } from './e2e-approvals.js';
+import { openSession, trackRequests } from './e2e-approvals.js';
 import { openFromMenu } from './e2e-menu.js';
 
 /** 1.1-A14: filial FICTÍCIA da FIC-01 (mesma raiz, outro estabelecimento). */
@@ -19,6 +19,7 @@ const expected = new WeakMap();
 test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   expected.set(page, ['/api/usuarios/me', 'status of 400', 'status of 422']);
   page.on('console', (message) => {
@@ -80,7 +81,7 @@ test('1. Empresas do grupo: o DP vê FIC-01 e FIC-02, inclui a FIC-03 (vira pedi
 
   const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
   try {
-    await rh.approveAll();
+    await rh.approveOwn();
   } finally {
     await rh.close();
   }
@@ -143,7 +144,7 @@ test('5. 1.1-A15 (P-146): CNPJ alfanumérico pela tela, no celular — minúscul
 
   const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
   try {
-    await rh.approveAll();
+    await rh.approveOwn();
   } finally {
     await rh.close();
   }

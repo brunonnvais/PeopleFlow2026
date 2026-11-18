@@ -4,7 +4,7 @@
 // fim. UM clique = UM clique; sem retry.
 import { test, expect } from '@playwright/test';
 import { deleteE2ECollaborators } from './e2e-cleanup.js';
-import { openSession, submitViaApi } from './e2e-approvals.js';
+import { openSession, submitViaApi, trackRequests } from './e2e-approvals.js';
 import { fictitiousCpf } from '../helpers/collaborator-fixtures.js';
 
 const errors = new WeakMap();
@@ -24,6 +24,7 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
+  trackRequests(page.context()); // cada teste aprova só os pedidos que ele criou
   errors.set(page, []);
   expected.set(page, ['/api/usuarios/me']); // 401 ao verificar a sessão antes do login
   page.on('console', (message) => {
@@ -170,7 +171,7 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await expect(page.getByText('Alteração esperando aprovação.')).toBeVisible();
     await expect(page.locator('.pf-details')).toContainText('Ativo'); // ainda não mudou
     await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0); // P-92: outra só depois da decisão
-    await dp.approveAll();
+    await dp.approveOwn();
     await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Afastado');
     await expect(page.locator('.pf-details')).toContainText('Porteiro');
@@ -186,7 +187,7 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await page.getByLabel('Nível (opcional)').selectOption('Pleno');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.locator('.pf-flash')).toHaveText(SENT);
-    await dp.approveAll();
+    await dp.approveOwn();
     await page.reload();
     await expect(page.locator('.pf-details')).toContainText('Pleno');
   });
@@ -224,7 +225,7 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await expect(page.locator('.pf-details')).toContainText('Ativo');
     const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
     try {
-      await rh.approveAll(); // sem gestor no centro de custo, o desligamento vai só ao RH (P-134)
+      await rh.approveOwn(); // sem gestor no centro de custo, o desligamento vai só ao RH (P-134)
       await page.reload();
       await expect(page.locator('.pf-details')).toContainText('Desligado');
       await expect(page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' })).toHaveCount(0);
@@ -272,7 +273,7 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await other.getByRole('link', { name: 'Ver o pedido pendente' }).click();
     await expect(other.locator('main')).toContainText('Porteiro');
     await other.close();
-    await dp.approveAll();
+    await dp.approveOwn();
   });
 
   test('colaborador inexistente: "não encontrado" com volta à lista', async ({ page }) => {
