@@ -478,3 +478,70 @@ for (const [width, height] of [
     }
   });
 }
+
+// ui-login-ajustes — a arte vai até a borda direita da tela, sem o corte reto na borda da caixa (coluna + 360 px): o SVG
+// desenha fora da própria caixa (overflow visível) e as curvas seguem para a direita; quem recorta é a tela. O véu diagonal
+// continua por cima, cobrindo a direita.
+for (const [width, height] of [
+  [1440, 900],
+  [1920, 1080],
+  [2560, 1440],
+]) {
+  test(`19. ${width} px: a arte vai até a borda direita da tela, sem corte reto na borda da caixa`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openLogin(page, { width, height });
+    const art = await page.evaluate(() =>
+      ['pf-arte--fundo', 'pf-arte--movimento'].map((name) => {
+        const svg = document.querySelector(`.${name}`);
+        const drawing = svg.getBBox();
+        const matrix = svg.getScreenCTM();
+        return {
+          name,
+          overflow: getComputedStyle(svg).overflow,
+          box: svg.getBoundingClientRect().right,
+          drawingRight: (drawing.x + drawing.width) * matrix.a + matrix.e,
+        };
+      }),
+    );
+    for (const layer of art) {
+      expect(layer.overflow, layer.name).toBe('visible');
+      expect(layer.box, layer.name).toBeLessThan(width); // a caixa termina antes da borda…
+      expect(layer.drawingRight, layer.name).toBeGreaterThanOrEqual(width); // …mas o desenho chega até ela
+    }
+    // a tela recorta: nada de rolagem horizontal; o véu diagonal continua na tela toda
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.pf-entrada'), '::before').backgroundImage)).toContain(
+      '126deg',
+    );
+  });
+}
+
+// ui-login-ajustes — 390 px: a faixa da homologação cabe na largura (sem "— ambiente de teste"; a versão termina em "…" se
+// faltar espaço). O texto inteiro continua no DOM e no title; nas telas largas, a faixa mostra tudo.
+test('20. faixa da homologação: no celular cabe na tela; nas telas largas, o texto inteiro', async ({ page }) => {
+  for (const [width, height, shortened] of [
+    [390, 844, true],
+    [1440, 900, false],
+  ]) {
+    await page.unrouteAll();
+    await openLogin(page, { homologation: true, width, height });
+    const banner = page.locator('.pf-env-banner');
+    await expect(banner).toHaveText(`HOMOLOGAÇÃO — ambiente de teste · versão ${HOMOLOG.versao}`);
+    await expect(banner).toHaveAttribute('title', `HOMOLOGAÇÃO — ambiente de teste · versão ${HOMOLOG.versao}`);
+    const fit = await page.evaluate(() => {
+      const text = document.querySelector('.pf-env-banner-texto');
+      const box = text.getBoundingClientRect();
+      return {
+        inside: box.left >= 0 && box.right <= innerWidth,
+        cut: text.scrollWidth > text.clientWidth,
+        ellipsis: getComputedStyle(text).textOverflow,
+      };
+    });
+    expect(fit.inside, `${width} px`).toBe(true);
+    expect(fit.ellipsis).toBe('ellipsis');
+    await expect(page.locator('.pf-env-banner-detalhe')).toBeVisible({ visible: !shortened });
+    if (!shortened) expect(fit.cut).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    await page.screenshot({ path: `${PRINTS}/login-${width}-faixa.png`, fullPage: width < 1000 });
+  }
+});

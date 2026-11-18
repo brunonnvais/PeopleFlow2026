@@ -6,11 +6,13 @@
 // "Custo — visão individual × ver/exportar" (sensível).
 import { randomUUID } from 'node:crypto';
 import { applyChange } from '../shared/apply-change.js';
+import { caseInsensitiveKey } from '../shared/values.js';
 import { NotFoundError, PendingApprovalError, PendingDecisionError, ValidationError } from '../shared/errors.js';
 import { assembleCompetence, competenceOf, ROW_AMOUNTS } from './cost-package.js';
 import { COST_CLASSES, TOLERANCE_CENTS } from './cost-rules.js';
 import { maskAmounts } from './cost-values.js';
 import { companyResolver, registryMatcher } from './cost-registry.js';
+import { RESTRICTED_ACCESS_ENTITY } from '../lgpd/restricted-access.js';
 
 const MODULE = 'personnel-cost';
 const INDIVIDUAL = 'personnel-cost-individual';
@@ -95,6 +97,8 @@ export function createCostService(deps) {
       description: item.rubric?.description ?? null,
       nature: item.rubric?.nature ?? null,
       type: item.rubric?.type ?? null,
+      cpIncidence: item.rubric?.cpIncidence ?? null,
+      fgtsIncidence: item.rubric?.fgtsIncidence ?? null,
       automatic: item.class,
       override: overrides.get(item.key)?.costClass ?? null,
       items: item.items,
@@ -258,7 +262,15 @@ export function createCostService(deps) {
         entityType: 'cost-import',
         entityId: record.id,
         before: null,
-        after: { competence, packages: record.packages, counts: summary.counts, workers: summary.workers, masked: record.masked },
+        after: {
+          competence,
+          packages: record.packages,
+          counts: summary.counts,
+          workers: summary.workers,
+          masked: record.masked,
+          mode: job.mode,
+          includeRescission: job.includeRescission,
+        },
         correlationId,
         context: job.identity.login ? { actorLogin: job.identity.login } : {},
       });
@@ -433,8 +445,22 @@ export function createCostService(deps) {
       jobFunction: text(filter.jobFunction),
       approvedOnly: !(await seesPending(identity)),
     });
+    const search = text(filter.search)?.toLocaleLowerCase('pt-BR');
+    const outsideOnly = filter.outsideOnly === true;
+    const matches = (row) =>
+      (!outsideOnly || !row.inRegistry) &&
+      (!search ||
+        String(row.name ?? '')
+          .toLocaleLowerCase('pt-BR')
+          .includes(search) ||
+        String(row.registration ?? '')
+          .toLocaleLowerCase('pt-BR')
+          .includes(search) ||
+        String(row.esocialRegistration ?? '')
+          .toLocaleLowerCase('pt-BR')
+          .includes(search));
     return {
-      rows: rows.map(openRow),
+      rows: rows.map(openRow).filter(matches),
       filters: {
         from,
         to,
@@ -442,6 +468,8 @@ export function createCostService(deps) {
         department: text(filter.department),
         costCenter: text(filter.costCenter),
         jobFunction: text(filter.jobFunction),
+        ...(search ? { search } : {}),
+        ...(outsideOnly ? { outsideOnly: true } : {}),
       },
     };
   }
@@ -505,6 +533,24 @@ export function createCostService(deps) {
     }
 
     return notes;
+  }
+
+  /** Pode aprovar agora? Senão, por quê: 'approved' | 'not-pending' | 'not-allowed' | 'self-imported' | 'unclassified'. */
+  async function approvalStateOf(identity, record, unclassifiedCount) {
+    const canApprove = await authorizer.can(identity, MODULE, 'approve');
+    const blockedBy =
+      record.status === 'approved'
+        ? 'approved'
+        : record.status !== 'pending'
+          ? 'not-pending'
+          : !canApprove
+            ? 'not-allowed'
+            : record.importedBy === identity.userId
+              ? 'self-imported'
+              : unclassifiedCount > 0
+                ? 'unclassified'
+                : null;
+    return { blockedBy, unclassified: unclassifiedCount, requestId: record.approvalRequestId };
   }
 
   async function requireImport(id) {
@@ -668,7 +714,44 @@ export function createCostService(deps) {
         })),
         outsideRegistry: outside,
         canApprove: await authorizer.can(identity, MODULE, 'approve'),
+        approval: await approvalStateOf(identity, record, unclassified.length),
       };
+    },
+
+    /**
+     * Histórico da competência a partir da trilha (37), só leitura: importações (e o modo), cancelamentos, aprovação, de/para
+     * das rubricas usadas e as consultas/exportações da tabela individual. Mais recente primeiro.
+     */
+    async history(identity, importId) {
+      await authorizer.ensure(identity, MODULE, 'view');
+      const record = await requireImport(importId);
+      if (record.status !== 'approved' && !(await seesPending(identity))) throw new NotFoundError();
+      const imports = (await store.listImports()).filter((item) => item.competence === record.competence);
+      const entries = [];
+      for (const item of imports) {
+        for (const entry of await audit.list({ entityType: 'cost-import', entityId: item.id })) entries.push(entry);
+        if (item.approvalRequestId) {
+          for (const entry of await audit.list({ entityType: 'approval-request', entityId: item.approvalRequestId })) {
+            if (entry.context?.cancelled || entry.after?.status === 'rejected') entries.push(entry);
+          }
+        }
+      }
+
+      const keys = new Set(imports.flatMap((item) => (item.summary.rubrics ?? []).map((rubric) => rubric.key)));
+      for (const entry of await audit.list({ entityType: 'cost-rubric-override' })) if (keys.has(entry.entityId)) entries.push(entry);
+      for (const entry of await audit.list({ entityType: RESTRICTED_ACCESS_ENTITY })) {
+        if (
+          String(entry.after?.where ?? '').startsWith('Custo de pessoal') &&
+          coversCompetence(entry.after?.recordLabel, record.competence)
+        ) {
+          entries.push(entry);
+        }
+      }
+
+      return entries
+        .map((entry) => describeEntry(entry))
+        .filter(Boolean)
+        .sort((a, b) => (a.at < b.at ? 1 : -1));
     },
 
     /** Tabela por funcionário (visão individual): filtros, totais e média do rodapé. Cada abertura entra na trilha LGPD. */
@@ -711,8 +794,12 @@ export function createCostService(deps) {
       const record = await requireImport(importId);
       const overrides = await store.overrides();
       const pending = new Map();
-      for (const request of (await approvals.pendingOfModule(MODULE)).filter((item) => item.lockKey.startsWith('cost-rubric:'))) {
-        pending.set(request.lockKey.slice('cost-rubric:'.length), request.id);
+      // a fila guarda a chave normalizada (caseInsensitiveKey: maiúsculas) — compara do mesmo jeito
+      const prefix = caseInsensitiveKey('cost-rubric:');
+      for (const request of (await approvals.pendingOfModule(MODULE)).filter((item) =>
+        caseInsensitiveKey(item.lockKey).startsWith(prefix),
+      )) {
+        pending.set(caseInsensitiveKey(request.lockKey).slice(prefix.length), request.id);
       }
 
       return {
@@ -721,7 +808,7 @@ export function createCostService(deps) {
           ...item,
           override: overrides.get(item.key)?.costClass ?? null,
           version: overrides.get(item.key)?.version ?? 0,
-          pendingRequestId: pending.get(item.key) ?? null,
+          pendingRequestId: pending.get(caseInsensitiveKey(item.key)) ?? null,
         })),
         canEdit: await authorizer.can(identity, MODULE, 'edit'),
       };
@@ -828,6 +915,65 @@ export function createCostService(deps) {
     },
   });
   return service;
+}
+
+/** A consulta/exportação (filtros gravados em JSON) cobre a competência? Sem período = todas. */
+export function coversCompetence(label, competence) {
+  let filters;
+  try {
+    filters = JSON.parse(label ?? '{}');
+  } catch {
+    return false;
+  }
+
+  return (!filters.from || filters.from <= competence) && (!filters.to || filters.to >= competence);
+}
+
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+/** Entrada da trilha → linha do Histórico (hora, quem, ação). Desconhecida = fora. */
+export function describeEntry(entry) {
+  const who = entry.context?.actorLogin ?? null;
+  const at = entry.occurredAt;
+  const after = entry.after ?? {};
+  if (entry.entityType === 'cost-import' && entry.operation === 'create') {
+    const how = after.mode === 'complement' ? 'complemento' : 'substituição';
+    const rescission = after.includeRescission === false ? ', sem rescisões' : after.includeRescission ? ', com rescisões' : '';
+    return {
+      at,
+      who,
+      action: `Importou ${plural(after.packages?.length ?? 0, 'pacote', 'pacotes')} (${how}${rescission}): ${plural(after.workers ?? 0, 'trabalhador', 'trabalhadores')}`,
+    };
+  }
+
+  if (entry.entityType === 'cost-import' && after.status === 'approved') {
+    return { at, who: entry.context?.approvedBy ?? who, action: 'Aprovou e liberou a competência' };
+  }
+
+  if (entry.entityType === 'cost-import' && after.status === 'replaced') {
+    const verb = after.mode === 'complement' ? 'Complementou a importação' : 'Importou de novo (substituição)';
+    return { at, who, action: after.approvalCancelled ? `${verb}: a aprovação anterior foi cancelada` : verb };
+  }
+
+  if (entry.entityType === 'approval-request' && entry.context?.cancelled)
+    return { at, who, action: 'Pedido "Aprovar e liberar" cancelado pela nova importação' };
+  if (entry.entityType === 'approval-request') return { at, who, action: 'Reprovou o pedido "Aprovar e liberar"' };
+  if (entry.entityType === 'cost-rubric-override') {
+    const by = entry.context?.approvedBy ? ` (aprovado por ${entry.context.approvedBy})` : '';
+    // a trilha grava { key, costClass } (o que foi aplicado); o pedido usava { rubrica, classe }
+    const code = after.rubrica ?? String(after.key ?? entry.entityId ?? '').split('|')[2] ?? '';
+    const label = after.classe ?? COST_CLASSES[after.costClass] ?? after.costClass ?? '';
+    return { at, who, action: `Classificou a rubrica ${code} como "${label}"${by}` };
+  }
+
+  if (entry.entityType === RESTRICTED_ACCESS_ENTITY) {
+    const lines = plural(after.count ?? 0, 'linha', 'linhas');
+    if (String(after.where).includes('exportação')) return { at, who, action: `Exportou o Excel (${lines})` };
+    if (String(after.where).includes('fora do cadastro')) return { at, who, action: 'Viu a lista "fora do cadastro"' };
+    return { at, who, action: `Consultou a tabela por funcionário (${lines})` };
+  }
+
+  return null;
 }
 
 /** Executor da fila para o módulo do custo de pessoal (registrado na composição). */
