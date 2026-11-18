@@ -30,7 +30,7 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 2.1 | No menu, abra **Pessoas** › **Colaboradores** | A lista com os colaboradores das áreas do piloto (TI/PROJETOS, AUTOMAÇÃO, DP e CONTÁBIL/FISCAL). Pessoas de outras áreas não aparecem | ☐ Sim ☐ Não |
+| 2.1 | No menu, abra **Pessoas** › **Colaboradores** | A lista com os colaboradores das áreas do piloto (TI/PROJETOS, AUTOMAÇÃO, DP e CONTÁBIL/FISCAL). Pessoas de outras áreas não aparecem. **Por enquanto, a AUTOMAÇÃO ainda não aparece**: ela depende de um ajuste do DP no cadastro, em espera. Não precisa anotar | ☐ Sim ☐ Não |
 | 2.2 | No campo de busca, digite o nome de alguém da sua equipe | A lista mostra só quem tem esse nome | ☐ Sim ☐ Não |
 | 2.3 | Clique em **Visualizar** na linha dessa pessoa | A ficha do colaborador: empresa, função, centro de custo e o CPF com parte escondida | ☐ Sim ☐ Não |
 | 2.4 | Na ficha, procure o salário | O salário aparece, porque você está no grupo de quem vê salário. Anote no quadro do fim se ele **não** aparecer | ☐ Sim ☐ Não |
@@ -42,7 +42,7 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 |---|---|---|---|
 | 3.1 | No menu, abra **Estrutura** › **Organograma** | O quadro em cascata, com as áreas e os gestores | ☐ Sim ☐ Não |
 | 3.2 | Clique numa das áreas do piloto | As pessoas daquela área, com função | ☐ Sim ☐ Não |
-| 3.3 | Confira se você aparece como gestor das quatro áreas do piloto | O seu nome como gestor de TI/PROJETOS, AUTOMAÇÃO, DP e CONTÁBIL/FISCAL. Anote se faltar alguma | ☐ Sim ☐ Não |
+| 3.3 | Confira se você aparece como gestor das áreas do piloto | O seu nome como gestor de TI/PROJETOS, DP e CONTÁBIL/FISCAL. A AUTOMAÇÃO entra depois do ajuste do DP (em espera). Anote se faltar alguma das três | ☐ Sim ☐ Não |
 
 ## 4. Aprovações: reprovar um pedido de teste
 
