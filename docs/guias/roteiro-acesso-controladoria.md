@@ -6,26 +6,25 @@ Decisão do Bruno (17/11/2026): grupo **CONTROLADORIA** com **Custo de pessoal (
 
 | | |
 |---|---|
-| **Ordem** | 1 Finalidade (LGPD) → 2 Grupo → 3 Permissões → 4 Usuário → 5 Conferência. A ordem importa: o usuário só pode ser criado com o grupo já aprovado. Se o grupo ainda não tiver a visão individual, o pedido do usuário vai para o RH em vez de ir para a aprovação de acesso sensível. |
+| **Ordem** | 1 Base legal (LGPD) → 2 Grupo → 3 Permissões → 4 Usuário → 5 Conferência. A ordem importa: o usuário só pode ser criado com o grupo já aprovado. Se o grupo ainda não tiver a visão individual, o pedido do usuário vai para o RH em vez de ir para a aprovação de acesso sensível. |
 | **Quem pede** | O **Bruno** (grupo ADMIN). Ele **não** pode estar no grupo CONTROLADORIA: quem pede não dá permissão sensível a um grupo do qual faz parte (Q-T4). |
 | **Quem aprova** | **RH** (5 pessoas ativas): a criação do grupo. **DIRETORIA** (3 pessoas ativas): as permissões, o usuário e o LGPD. Quem pede nunca aprova o próprio pedido. |
 | **Onde se aprova** | **Aprovações** › aba **Para eu decidir** › abrir o pedido › **Aprovar** (ou **Reprovar**, com motivo). |
 | **Depende de** | O Germano só vê agosto depois que a **Meire aprovar a competência 08/2026** (Custo de pessoal · eSocial › Conferência e aprovação › **Aprovar e liberar**). Hoje a importação está pendente. |
 | **E-mail** | O e-mail corporativo **pessoal** do Germano. Caixa compartilhada não serve de login. |
 
-## 1. Finalidade no LGPD (encarregado: Tadeu)
+## 1. Base legal no LGPD (confirma: Tadeu, encarregado)
 
-> **Limite da tela:** a tela **LGPD** registra só a **base legal** e a **retenção** de cada tratamento. A **finalidade** é um texto fixo no sistema. O item **Remuneração** hoje diz que a visão individual é "só para o DP e a DIRETORIA". **A finalidade "revisão do budget da Controladoria" não pode ser escrita pela tela.** Sem desenvolvimento, ela fica registrada por escrito (1.1) e na base legal (1.2 a 1.5). Atualizar o texto do sistema é um ajuste pequeno, que depende da sua autorização.
+> **Já registrado:** a finalidade **revisão do budget da Controladoria** é decisão do Bruno (17/11). A base legal de **Remuneração** já foi registrada pela tela em **18/11, às 10:32**, pelo **admin.qa**: de "art. 7º, II" para "**art. 7º, II + art. 7º, IX (legítimo interesse)**". O pedido (`ca676b8b-…`) aguarda a confirmação do Tadeu em **Aprovações**. Não há e-mail ao Tadeu.
+>
+> **Limite da tela:** a tela **LGPD** registra só a base legal e a retenção. A finalidade é um texto fixo no sistema; o ajuste que inclui a Controladoria está pronto na `feature/finalidade-controladoria` e só entra depois da confirmação do Tadeu e do "Pode mergear".
 
 | # | Quem | O que fazer | O que deve aparecer |
 |---|---|---|---|
-| 1.1 | Tadeu | Responder por e-mail ao Bruno: aprova a finalidade **revisão do budget da Controladoria** para o grupo CONTROLADORIA, com visão individual e exportação, e escolhe a **base legal** (art. 7º; a escolha é dele, o sistema não sugere). O Bruno registra a resposta no `decisoes-em-aberto.md` (AA-18) | O e-mail do Tadeu com a finalidade e a base legal |
-| 1.2 | Bruno | No menu, abra **Segurança** › **LGPD** | O **Encarregado (D56)** e a seção **Tratamentos e base legal** |
-| 1.3 | Bruno | No item **Remuneração**, abra **Registrar base legal e retenção**. Mantenha a base que já está marcada (**Cumprimento de obrigação legal ou regulatória (art. 7º, II)**) e marque a que o Tadeu escolheu no 1.1. Não mexa na retenção. Clique em **Enviar para confirmação** | "Enviado para confirmação do encarregado (dupla checagem)…" e, no item, **Aguardando confirmação (pedido de … por …)** |
-| 1.4 | Tadeu (DIRETORIA) | **Aprovações** › **Para eu decidir** › o pedido do LGPD › confira o "de → para" da base legal › **Aprovar** | O pedido sai de **Para eu decidir** |
-| 1.5 | Bruno | Volte a **Segurança** › **LGPD** | Em **Remuneração**, a nova base legal e **Situação: Confirmada por (login do Tadeu) em (data)** |
+| 1.1 | Tadeu (DIRETORIA) | **Aprovações** › **Para eu decidir** › o pedido do LGPD de **Remuneração** (`ca676b8b-…`) › confira o "de → para" (de "art. 7º, II" para "art. 7º, II + art. 7º, IX") › **Aprovar** | O pedido sai de **Para eu decidir** |
+| 1.2 | Bruno | No menu, abra **Segurança** › **LGPD** e confira o item **Remuneração** | A base legal **art. 7º, II + art. 7º, IX** e **Situação: Confirmada por (login do Tadeu) em (data)** |
 
-> **Atenção:** hoje a base legal de **Remuneração** está confirmada pelo **usuário de teste da Diretoria** (30/10), e não pelo Tadeu. Os passos 1.3 a 1.5 corrigem isso, porque a confirmação passa a ser dele.
+> **Atenção:** até a confirmação, a base legal de **Remuneração** continua a confirmada em 30/10 pelo **usuário de teste da Diretoria**. O passo 1.1 corrige isso, porque a confirmação passa a ser do Tadeu.
 
 ## 2. Criar o grupo (pede: Bruno · aprova: RH)
 
