@@ -266,9 +266,16 @@ test('6. inativar o usuário: vira pedido; aprovado, a sessão dele cai na próx
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Inativar usuário' })).toBeFocused();
     await page.getByRole('button', { name: 'Inativar usuário' }).click();
+    const sent = page.waitForResponse(
+      (response) => response.request().method() === 'PUT' && new URL(response.url()).pathname.endsWith('/situacao'),
+    );
     await page.locator('dialog[open]').getByRole('button', { name: 'Inativar' }).click();
     await expect(page.locator('.pf-flash')).toContainText('Enviado para aprovação');
-    await rh.approveAll();
+    // Aprova só o pedido deste teste: no E2E completo, outras specs deixam pedidos esperando a Diretoria, e o
+    // approveAll (até 25) passava dos 30 s ou nem chegava a este pedido (fix/e2e-inativar-usuario, 18/11).
+    const response = await sent;
+    expect(response.status()).toBe(202);
+    await rh.decide((await response.json()).aprovacao);
 
     await openFromMenu(user.page, 'Aprovações');
     await expect(user.page).toHaveURL(/\/login$/);
