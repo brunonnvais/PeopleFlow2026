@@ -51,12 +51,13 @@ export function createSideMenu(container) {
   }
 
   function groupNode(node, depth, searching, openBySearch) {
+    const onPath = currentGroups(MENU, route).includes(node.id); // o grupo da tela atual: título realçado (só CSS)
     const expanded = searching ? openBySearch.has(node.id) && !closedInSearch.has(node.id) : opened.has(node.id);
     const toggle = el(
       'button',
       {
         type: 'button',
-        class: 'pf-menu-group-toggle',
+        class: onPath ? 'pf-menu-group-toggle pf-menu-group-toggle--current' : 'pf-menu-group-toggle',
         'aria-expanded': String(expanded),
         'aria-controls': groupId(node.id),
         'data-group': node.id,

@@ -253,3 +253,80 @@ test('10. sem armazenamento (localStorage bloqueado), o ☰ continua funcionando
   await menuButton(page).click();
   await expect(page.locator('#pf-sidebar')).toBeVisible();
 });
+
+test('11. linha do grupo aberto (Bruno, 18/11): 2 px sob a seta, do primeiro ao último filho; no item atual, cor de destaque; título do grupo atual realçado mesmo fechado; só decoração', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page);
+  await page.goto('/sobre');
+  const security = group(page, 'Segurança');
+  await security.click();
+  const rail = await page.evaluate(() => {
+    const css = getComputedStyle(document.documentElement);
+    const toRgb = (value) => {
+      const probe = document.createElement('span');
+      probe.style.color = value;
+      document.body.append(probe);
+      const rgb = getComputedStyle(probe).color;
+      probe.remove();
+      return rgb;
+    };
+    const list = document.querySelector('#pf-menu-grupo-seguranca');
+    const line = getComputedStyle(list, '::before');
+    const box = list.getBoundingClientRect();
+    const items = [...list.querySelectorAll(':scope > li')].map((li) => li.getBoundingClientRect());
+    const arrow = document.querySelector('[data-group="seguranca"] .pf-menu-arrow').getBoundingClientRect();
+    const current = document.querySelector('.pf-menu-link[aria-current="page"]');
+    const currentToggle = document.querySelector('[data-group="sistema"]');
+    return {
+      width: line.width,
+      color: line.backgroundColor,
+      border: toRgb(css.getPropertyValue('--pf-menu-rail')),
+      accent: toRgb(css.getPropertyValue('--pf-accent-text')),
+      lineX: box.left + parseFloat(line.left) + 1,
+      arrowX: arrow.left + arrow.width / 2,
+      top: box.top + parseFloat(line.top),
+      bottom: box.bottom - parseFloat(line.bottom),
+      firstTop: items[0].top,
+      lastBottom: items[items.length - 1].bottom,
+      linkStart: list.querySelector('.pf-menu-link').getBoundingClientRect().left,
+      marker: getComputedStyle(current, '::before').backgroundColor,
+      markerWidth: getComputedStyle(current, '::before').width,
+      currentBg: getComputedStyle(current).backgroundColor,
+      toggleColor: getComputedStyle(currentToggle).color,
+      toggleWeight: getComputedStyle(currentToggle).fontWeight,
+      otherColor: getComputedStyle(document.querySelector('[data-group="seguranca"]')).color,
+      nav: toRgb(css.getPropertyValue('--pf-nav-text')),
+      active: toRgb(css.getPropertyValue('--pf-brand-active')),
+    };
+  });
+  expect(rail.width).toBe('2px');
+  expect(rail.color).toBe(rail.border);
+  expect(Math.abs(rail.lineX - rail.arrowX)).toBeLessThanOrEqual(1.5); // logo abaixo da seta
+  expect(Math.abs(rail.top - rail.firstTop)).toBeLessThanOrEqual(1); // do primeiro filho…
+  expect(rail.lastBottom - rail.bottom).toBeGreaterThanOrEqual(0); // …ao último (sem passar da margem dele)
+  expect(rail.linkStart).toBeGreaterThan(rail.lineX + 1); // os filhos começam depois da linha
+  expect(rail.marker).toBe(rail.accent); // no item atual, a linha fica na cor de destaque
+  expect(rail.markerWidth).toBe('2px');
+  expect(rail.currentBg).toBe(rail.active); // o destaque do item atual não muda
+  expect(rail.toggleColor).toBe(rail.accent);
+  expect(rail.toggleWeight).toBe('700');
+  expect(rail.otherColor).toBe(rail.nav);
+
+  // fechado, o título do grupo da tela atual continua realçado
+  const system = group(page, 'Sistema');
+  await system.click();
+  await expect(system).toHaveAttribute('aria-expanded', 'false');
+  await expect(system).toHaveClass(/pf-menu-group-toggle--current/);
+  // só decoração: nome acessível e ordem do teclado de sempre
+  await expect(system).toHaveAccessibleName('Sistema');
+  await security.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(mainMenu(page).getByRole('link', { name: 'Usuários', exact: true })).toBeFocused();
+
+  // na pesquisa, a linha aparece nos grupos abertos pelo resultado
+  await page.getByLabel('Pesquisar no menu').fill('gru');
+  const width = await page.evaluate(() => getComputedStyle(document.querySelector('#pf-menu-grupo-seguranca'), '::before').width);
+  expect(width).toBe('2px');
+});

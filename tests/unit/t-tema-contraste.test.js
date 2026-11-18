@@ -112,6 +112,14 @@ for (const theme of Object.keys(themes)) {
   });
 }
 
+for (const theme of Object.keys(themes)) {
+  test(`T-TC-007 tema ${theme}: a linha do grupo no menu se vê (≥ 3:1 sobre o Sidebar) sem passar do destaque do item atual`, () => {
+    const rail = ratio(theme, 'menu-rail', 'bg-shell');
+    assert.ok(rail >= 3, `menu-rail sobre bg-shell: ${rail.toFixed(2)}`);
+    assert.ok(rail < ratio(theme, 'accent-text', 'bg-shell'), 'a linha fica abaixo do destaque');
+  });
+}
+
 test('T-TC-004 base.css não tem cor fixa fora da lista (cor nova entra como token, com o par no teste de contraste)', () => {
   const base = readFileSync(new URL('../../src/web/css/base.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   // legíveis nos dois temas: aviso e informação do login (fundo claro fixo) e a faixa da homologação (branco sobre âmbar)
