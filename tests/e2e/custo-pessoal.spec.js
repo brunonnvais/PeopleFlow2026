@@ -160,6 +160,7 @@ test('1. ADMIN importa (Substituir, com rescisões): progresso, resumo em blocos
   await expect(
     page.getByText('Você não tem permissão para ver valores por funcionário. A T.I. vê só os totais da conferência.'),
   ).toBeVisible();
+  await expect(page.getByText('A tabela por funcionário é vista pelo DP, pela Diretoria e pela Controladoria.')).toBeVisible();
   await printAllTabs(page, 'admin');
 });
 
@@ -167,9 +168,9 @@ test('2. DIRETORIA antes da aprovação: só vê competências aprovadas; não i
   const page = board.page;
   await page.goto('/custo-pessoal');
   await openTab(page, 'Tabela por funcionário');
-  await expect(page.getByText(/A Diretoria só vê competências aprovadas/)).toBeVisible();
+  await expect(page.getByText(/Quem só consulta vê apenas competências aprovadas/)).toBeVisible();
   await openTab(page, 'Importar');
-  await expect(page.getByText('A Diretoria só consulta. A importação é feita pela T.I. ou pelo DP.')).toBeVisible();
+  await expect(page.getByText('A Diretoria e a Controladoria só consultam. A importação é feita pela T.I. ou pelo DP.')).toBeVisible();
   await print(page, 'diretoria-antes', 'Tabela por funcionário');
 });
 
@@ -219,7 +220,7 @@ test('5. DIRETORIA depois da aprovação: consulta a tabela (Total e Média), se
   await expect(table).toContainText('Total (4 pessoas)');
   await expect(table).toContainText('Média por pessoa');
   await expect(page.getByRole('link', { name: 'Baixar Excel' })).toHaveCount(0);
-  await expect(page.getByText('A Diretoria consulta a tabela; a exportação fica com o DP.')).toBeVisible();
+  await expect(page.getByText('Você consulta a tabela; a exportação fica com o DP e a Controladoria.')).toBeVisible();
   await printAllTabs(page, 'diretoria');
 });
 

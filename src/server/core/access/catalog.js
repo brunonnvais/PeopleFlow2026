@@ -141,6 +141,7 @@ export const MODULES = Object.freeze({
   }),
   // A visão individual (nome, CPF, verbas por matrícula): "ver" (consultar a tabela) e "exportar" (.xlsx) são ações separadas.
   // AA-18 (Diretoria, 12/11/2026): ver = DP e DIRETORIA; exportar = só o DP; o ADMIN fica sem a visão individual.
+  // AA-18a (Bruno, 17/11/2026): a CONTROLADORIA (grupo criado pela tela) ver e exportar, para a revisão do budget.
   'personnel-cost-individual': Object.freeze({
     label: 'Custo de pessoal — visão individual',
     feature: 'AA-18',

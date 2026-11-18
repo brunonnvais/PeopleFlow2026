@@ -63,3 +63,12 @@ test('VZ-TC-004 a tela do registro recebe o texto da configuração em execuçã
     assert.equal(masked.find((item) => item.key === key).data, data, key);
   }
 });
+
+test('VZ-TC-005 AA-18a (Bruno, 17/11): a finalidade de "Remuneração" inclui a Controladoria (revisão do budget), com exportação; o ADMIN continua sem visão individual', () => {
+  const purpose = LGPD_TREATMENTS.find((item) => item.key === 'salary').purpose;
+  assert.match(purpose, /só para o DP e a DIRETORIA \(AA-18, Diretoria, 12\/11\/2026\) e para a CONTROLADORIA/);
+  assert.match(purpose, /finalidade de revisão do budget da Controladoria \(AA-18a\)/);
+  assert.match(purpose, /exportar, só o DP e a CONTROLADORIA/);
+  assert.match(purpose, /o ADMIN vê só a conferência agregada/);
+  assert.doesNotMatch(purpose, /exportar, só o DP;/);
+});

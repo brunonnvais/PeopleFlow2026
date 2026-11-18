@@ -226,7 +226,10 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
     const panel = panels.get('importar');
     if (!can(user, 'personnel-cost:create')) {
       panel.replaceChildren(
-        card([el('h2', {}, ['Importar']), note('info', 'A Diretoria só consulta. A importação é feita pela T.I. ou pelo DP.')]),
+        card([
+          el('h2', {}, ['Importar']),
+          note('info', 'A Diretoria e a Controladoria só consultam. A importação é feita pela T.I. ou pelo DP.'),
+        ]),
         summaryCard(),
       );
       return;
@@ -540,7 +543,9 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
       case 'not-allowed':
         return {
           kind: 'warn',
-          text: can(user, 'personnel-cost-individual:view') ? 'A Diretoria consulta a conferência; quem aprova é o DP.' : 'Só o DP aprova.',
+          text: can(user, 'personnel-cost-individual:view')
+            ? 'A Diretoria e a Controladoria consultam a conferência; quem aprova é o DP.'
+            : 'Só o DP aprova.',
         };
       case 'self-imported':
         return {
@@ -758,17 +763,17 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
       panel.replaceChildren(
         card([
           note('bad', 'Você não tem permissão para ver valores por funcionário. A T.I. vê só os totais da conferência.'),
-          muted('Pela decisão da Diretoria, a tabela por funcionário é vista pelo DP e pela Diretoria.'),
+          muted('A tabela por funcionário é vista pelo DP, pela Diretoria e pela Controladoria.'),
         ]),
       );
       return;
     }
 
-    // quem só consulta (Diretoria) nem enxerga a competência antes da aprovação: a regra é dita, e não "sem importação"
+    // quem só consulta (Diretoria, Controladoria) nem enxerga a competência antes da aprovação: a regra é dita, e não "sem importação"
     const consultsOnly = !can(user, 'personnel-cost:create') && !can(user, 'personnel-cost:approve');
     if (!state.conference && consultsOnly) {
       panel.replaceChildren(
-        card([note('warn', 'A Diretoria só vê competências aprovadas. Ainda não há competência aprovada para consultar.')]),
+        card([note('warn', 'Quem só consulta vê apenas competências aprovadas. Ainda não há competência aprovada para consultar.')]),
       );
       return;
     }
@@ -779,7 +784,9 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
     }
 
     if (!tableAllowed()) {
-      panel.replaceChildren(card([note('warn', 'A Diretoria só vê competências aprovadas. Esta ainda aguarda a aprovação do DP.')]));
+      panel.replaceChildren(
+        card([note('warn', 'Quem só consulta vê apenas competências aprovadas. Esta ainda aguarda a aprovação do DP.')]),
+      );
       return;
     }
 
@@ -911,7 +918,7 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
         ]),
         el('p', { class: 'pf-muted pf-cost-muted', role: 'status' }, [
           !canExport
-            ? 'A Diretoria consulta a tabela; a exportação fica com o DP.'
+            ? 'Você consulta a tabela; a exportação fica com o DP e a Controladoria.'
             : approved
               ? `O Excel sai com o rodapé "Aprovado por ${state.conference.aprovadoPor ?? '—'}".`
               : 'O Excel sai com o rodapé "NÃO APROVADO" até o DP aprovar.',
