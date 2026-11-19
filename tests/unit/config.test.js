@@ -145,3 +145,16 @@ test('AUTH-TC-013 1.2.2: limites por IP configuráveis (PF_LIMITE_IP_*); vazio =
     assert.throws(() => loadConfig({ ...base, PF_LIMITE_IP_LOGIN: value }), /PF_LIMITE_IP_LOGIN deve ser um número inteiro/);
   }
 });
+
+test('N8 (revisão do Thiago, 18/11) PF_COST_MAX_UPLOAD_MB: número de 1 a 1024 vale (em MB); vazio = 250 MB; fora disso, recusado', () => {
+  const base = { PF_ENV: 'test', PF_DB_NAME: 'peopleflow_test' };
+  const MB = 1024 * 1024;
+  assert.equal(loadConfig(base).costMaxUploadBytes, 250 * MB);
+  assert.equal(loadConfig({ ...base, PF_COST_MAX_UPLOAD_MB: '' }).costMaxUploadBytes, 250 * MB);
+  assert.equal(loadConfig({ ...base, PF_COST_MAX_UPLOAD_MB: '1' }).costMaxUploadBytes, MB);
+  assert.equal(loadConfig({ ...base, PF_COST_MAX_UPLOAD_MB: '100' }).costMaxUploadBytes, 100 * MB);
+  assert.equal(loadConfig({ ...base, PF_COST_MAX_UPLOAD_MB: '1024' }).costMaxUploadBytes, 1024 * MB);
+  for (const value of ['0', '1025', '9999', 'd', 'ddd', '12.5', '-5', ' 100', '100 ', '1e3', '10000']) {
+    assert.throws(() => loadConfig({ ...base, PF_COST_MAX_UPLOAD_MB: value }), /PF_COST_MAX_UPLOAD_MB/, value);
+  }
+});

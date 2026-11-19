@@ -193,8 +193,22 @@ test('3. DP classifica a rubrica pendente pela fila; outra pessoa do DP aprova; 
   await expect(page.locator('tr', { hasText: '7777' }).locator('.pf-cost-badge')).toHaveCount(0);
 });
 
-test('4. DP confere e aprova ("Aprovar e liberar"): selo "Aprovado por", histórico registra', async () => {
+test('4. DP confere e aprova ("Aprovar e liberar"): de/para depois da importação pede importar de novo; selo "Aprovado por", histórico registra', async () => {
   const page = dp.page;
+  // revisão do Thiago (18/11, N1): a rubrica classificada DEPOIS da importação não está nos valores gravados
+  await page.goto('/custo-pessoal?aba=conferencia');
+  await expect(page.locator('[data-motivo="reimport"]')).toContainText('Importe de novo');
+  await expect(page.getByRole('button', { name: 'Aprovar e liberar' })).toBeDisabled();
+  const importer = admin.page;
+  await importer.goto('/custo-pessoal');
+  await openTab(importer, 'Importar');
+  await importer.setInputFiles('#pf-custo-arquivos', {
+    name: 'pacote-junho.zip',
+    mimeType: 'application/zip',
+    buffer: packageOf('2026-06', 6100),
+  });
+  await importer.getByRole('button', { name: 'Importar', exact: true }).click();
+  await expect(importer.getByText(/^Importação concluída\./)).toBeVisible({ timeout: 60_000 });
   await page.goto('/custo-pessoal?aba=conferencia');
   await expect(page.getByRole('table', { name: /Totais por empresa/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Notas para a conferência' })).toBeVisible();
@@ -294,4 +308,44 @@ test('8. celular (360 px) e tema claro: sem rolagem horizontal na página (só a
   await print(page, 'dp-tema-claro', 'Conferência e aprovação');
   await openTab(page, 'Tabela por funcionário');
   await print(page, 'dp-tema-claro', 'Tabela por funcionário');
+});
+
+test('9. pacote com duas competências: "Cancelar importação" desiste sem gravar e libera o próximo envio (revisão do Thiago, 18/11, N3)', async () => {
+  const page = admin.page;
+  const mixed = zipOf(
+    [
+      [1, '2026-04'],
+      [2, '2026-04'],
+      [4, '2026-03'],
+    ].map(([n, period], index) => ({
+      name: `S-1200-${n}-${period}.xml`,
+      text: s1200({
+        cpf: fictitiousCpf(n),
+        registration: `ES-${n}`,
+        items: [{ rubric: RUBRICS.salario, cents: 300000 }],
+        period,
+        root: ROOT,
+        receipt: receiptOf(6900 + index),
+        establishment: ESTABLISHMENT,
+      }),
+    })),
+  );
+  await page.goto('/custo-pessoal');
+  await openTab(page, 'Importar');
+  await page.setInputFiles('#pf-custo-arquivos', { name: 'pacote-misturado.zip', mimeType: 'application/zip', buffer: mixed });
+  await page.getByRole('button', { name: 'Importar', exact: true }).click();
+  await expect(page.getByText('O pacote mistura competências. Escolha qual importar:')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('Sem escolha em 30 minutos, a importação expira e nada é gravado.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancelar importação' }).click();
+  await expect(page.getByText('Importação cancelada. Nada foi gravado.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirmar competência' })).toHaveCount(0);
+  const competences = await page.evaluate(async () =>
+    (await (await fetch('/api/custo-pessoal/importacoes')).json()).itens.map((item) => item.competence),
+  );
+  expect(competences.filter((item) => item === '2026-04' || item === '2026-03')).toEqual([]);
+  // a trava foi liberada: o envio seguinte é aceito
+  await page.getByRole('button', { name: 'Importar', exact: true }).click();
+  await expect(page.getByText('O pacote mistura competências. Escolha qual importar:')).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Cancelar importação' }).click();
+  await expect(page.getByText('Importação cancelada. Nada foi gravado.')).toBeVisible();
 });

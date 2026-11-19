@@ -104,7 +104,7 @@ function parseCostKey(environment, value) {
 /** 1.2-esocial-custo: limite do envio do pacote do eSocial (MB), configurável; padrão 250 MB, máximo 1.024 MB. */
 function parseCostMaxUpload(value) {
   if (value === undefined || value === '') return 250 * 1024 * 1024;
-  if (!/^d{1,4}$/.test(value) || Number(value) < 1 || Number(value) > 1024) {
+  if (!/^\d{1,4}$/.test(value) || Number(value) < 1 || Number(value) > 1024) {
     throw new Error('PF_COST_MAX_UPLOAD_MB deve ser um número de 1 a 1024.');
   }
 

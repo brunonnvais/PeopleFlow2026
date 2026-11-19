@@ -18,6 +18,15 @@ const MODULE = 'personnel-cost';
 const INDIVIDUAL = 'personnel-cost-individual';
 /** [DECISÃO TÉCNICA] tarefas de importação ficam na memória por 30 min (o resultado lido espera a confirmação da competência). */
 const JOB_TTL_MS = 30 * 60 * 1000;
+/** Revisão do Thiago (18/11, N3): a tarefa que espera a escolha da competência expira em 30 min e libera o "um envio por vez". */
+export const CONFIRM_TTL_MS = 30 * 60 * 1000;
+export const EXPIRED_MESSAGE = 'A escolha da competência expirou (30 min). Nada foi gravado. Envie o pacote de novo.';
+export const CANCELLED_MESSAGE = 'Importação cancelada. Nada foi gravado.';
+/** N1: o de/para aprovado depois da importação não muda as linhas já gravadas. */
+export const REIMPORT_MESSAGE = (count) =>
+  `O de/para de ${count} rubrica${count > 1 ? 's' : ''} desta importação mudou depois dela: os valores gravados não o incluem. Importe de novo para aplicar.`;
+const BUSY_MESSAGE = 'Outro pacote está sendo processado. Tente de novo em instantes.';
+const RUNNING = new Set(['lendo', 'gravando']);
 export const competenceLabel = (month) => `${month.slice(5, 7)}/${month.slice(0, 4)}`;
 const COMPETENCE = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** O gov.br não publica mais o XSD do leiaute S-1.2: o evento entra, lido pela estrutura, e a tela diz isso. */
@@ -50,10 +59,49 @@ export function createCostService(deps) {
   const jobs = new Map();
   let busy = false;
 
+  /** Encerra a tarefa que esperava a competência (expirou ou foi cancelada): solta o resultado lido e libera a trava. */
+  const release = (job, state, message) => {
+    job.state = state;
+    job.error = message;
+    job.read = null;
+    job.endedAt = clock().getTime();
+    busy = false;
+  };
+
+  /** N3: antes de testar a trava — a espera vencida expira (liberando a trava); tarefa encerrada há 30 min sai da memória. */
   const sweep = () => {
     const now = clock().getTime();
-    for (const [id, job] of jobs) if (now - job.createdAt > JOB_TTL_MS) jobs.delete(id);
+    for (const [id, job] of jobs) {
+      if (job.state === 'confirmar' && now - job.waitingSince > CONFIRM_TTL_MS) release(job, 'expirada', EXPIRED_MESSAGE);
+      if (!RUNNING.has(job.state) && job.state !== 'confirmar' && now - (job.endedAt ?? job.createdAt) > JOB_TTL_MS) jobs.delete(id);
+    }
   };
+
+  /**
+   * N2: a trava "um envio por vez" é pega ANTES de ler o corpo (como a rota da checagem do eSocial). A rota devolve a reserva
+   * se a leitura falhar; startImport a consome.
+   */
+  async function reserveUpload(identity) {
+    await ensureCanImport(identity);
+    sweep();
+    if (busy) throw new ValidationError('busy', BUSY_MESSAGE, { field: 'arquivo' });
+    busy = true;
+    let held = true;
+    return {
+      get held() {
+        return held;
+      },
+      take() {
+        if (!held) throw new ValidationError('busy', BUSY_MESSAGE, { field: 'arquivo' });
+        held = false;
+      },
+      release() {
+        if (!held) return;
+        held = false;
+        busy = false;
+      },
+    };
+  }
 
   /** Antes de ler o corpo: permissão e registro LGPD (o XML do portal é dado real — D56/b7). */
   async function ensureCanImport(identity) {
@@ -335,6 +383,7 @@ export function createCostService(deps) {
       if (mixed && !job.competence) {
         job.state = 'confirmar';
         job.suggested = predominant;
+        job.waitingSince = clock().getTime();
         return;
       }
 
@@ -347,7 +396,8 @@ export function createCostService(deps) {
         logger.warn('Custo de pessoal: importação falhou.', { error: error?.name, correlationId: job.correlationId });
     } finally {
       if (job.state !== 'confirmar') {
-        job.read = job.state === 'concluida' ? null : job.read;
+        job.read = null; // concluída ou falhou: nada a confirmar depois
+        job.endedAt = clock().getTime();
         busy = false;
       }
     }
@@ -535,8 +585,11 @@ export function createCostService(deps) {
     return notes;
   }
 
-  /** Pode aprovar agora? Senão, por quê: 'approved' | 'not-pending' | 'not-allowed' | 'self-imported' | 'unclassified'. */
-  async function approvalStateOf(identity, record, unclassifiedCount) {
+  /**
+   * Pode aprovar agora? Senão, por quê: 'approved' | 'not-pending' | 'not-allowed' | 'self-imported' | 'unclassified' |
+   * 'reimport' (de/para mudou depois da importação, N1).
+   */
+  async function approvalStateOf(identity, record, unclassifiedCount, staleCount = 0) {
     const canApprove = await authorizer.can(identity, MODULE, 'approve');
     const blockedBy =
       record.status === 'approved'
@@ -549,8 +602,10 @@ export function createCostService(deps) {
               ? 'self-imported'
               : unclassifiedCount > 0
                 ? 'unclassified'
-                : null;
-    return { blockedBy, unclassified: unclassifiedCount, requestId: record.approvalRequestId };
+                : staleCount > 0
+                  ? 'reimport'
+                  : null;
+    return { blockedBy, unclassified: unclassifiedCount, stale: staleCount, requestId: record.approvalRequestId };
   }
 
   async function requireImport(id) {
@@ -559,32 +614,62 @@ export function createCostService(deps) {
     return record;
   }
 
-  /** Rubricas sem classificação AGORA (o de/para aprovado depois da importação vale). */
+  /** Rubricas sem classificação AGORA (nem na importação, nem por de/para aprovado depois). */
   async function unclassifiedOf(record) {
     const overrides = await store.overrides();
     return record.summary.rubrics.filter((item) => !item.automatic && !overrides.has(item.key));
   }
 
+  /**
+   * Revisão do Thiago (18/11, N1): rubricas da importação cujo de/para aprovado DEPOIS dela mudou a classe. As linhas guardadas
+   * foram montadas com a classe da importação (a rubrica sem classe ficou fora dos totais): só uma nova importação aplica.
+   * No resumo, `automatic` é a classe aplicada na importação (já com o de/para da época) e `override`, o de/para da época.
+   */
+  async function staleRubricsOf(record) {
+    const overrides = await store.overrides();
+    return record.summary.rubrics.filter((item) => {
+      const now = overrides.get(item.key)?.costClass ?? null;
+      return now !== null && now !== (item.override ?? item.automatic ?? null);
+    });
+  }
+
   const service = Object.freeze({
     ensureCanImport,
+    reserveUpload,
+    /** N2: limite do envio (bytes), conferido pela rota antes de ler o corpo. */
+    maxUploadBytes,
 
     /**
      * Começa a importação (tarefa em segundo plano, com progresso). Um envio por vez no servidor.
      * @param {{ name: string, bytes: Buffer }[]} uploads
      * @param {{ competence?: string|null, correlationId: string }} options
      */
-    async startImport(identity, uploads, { competence = null, mode = 'replace', includeRescission = true, correlationId }) {
-      await ensureCanImport(identity);
-      if (competence !== null && !COMPETENCE.test(competence)) {
-        throw new ValidationError('invalid-competence', 'Competência inválida (AAAA-MM).', { field: 'competencia' });
+    async startImport(
+      identity,
+      uploads,
+      { competence = null, mode = 'replace', includeRescission = true, correlationId, reservation = null },
+    ) {
+      try {
+        await ensureCanImport(identity);
+        if (competence !== null && !COMPETENCE.test(competence)) {
+          throw new ValidationError('invalid-competence', 'Competência inválida (AAAA-MM).', { field: 'competencia' });
+        }
+
+        if (!Object.hasOwn(IMPORT_MODES, mode))
+          throw new ValidationError('invalid-mode', 'Escolha Substituir ou Complementar.', { field: 'modo' });
+      } catch (error) {
+        reservation?.release();
+        throw error;
       }
 
-      if (!Object.hasOwn(IMPORT_MODES, mode))
-        throw new ValidationError('invalid-mode', 'Escolha Substituir ou Complementar.', { field: 'modo' });
+      if (reservation)
+        reservation.take(); // a trava já foi pega antes de ler o corpo (N2)
+      else {
+        sweep();
+        if (busy) throw new ValidationError('busy', BUSY_MESSAGE, { field: 'arquivo' });
+        busy = true;
+      }
 
-      if (busy) throw new ValidationError('busy', 'Outro pacote está sendo processado. Tente de novo em instantes.', { field: 'arquivo' });
-      sweep();
-      busy = true;
       const job = {
         id: newId(),
         identity: { userId: identity.userId, login: identity.login ?? null },
@@ -638,9 +723,22 @@ export function createCostService(deps) {
           job.error = error instanceof ValidationError ? error.message : 'Erro ao gravar a competência.';
         } finally {
           job.read = null;
+          job.endedAt = clock().getTime();
           busy = false;
         }
       })();
+      return jobView(job);
+    },
+
+    /** N3: quem enviou desiste da escolha da competência — nada é gravado e a trava é liberada. */
+    async cancelJob(identity, id) {
+      await authorizer.ensure(identity, MODULE, 'create');
+      const job = requireJob(identity, id);
+      if (job.state !== 'confirmar')
+        throw new ValidationError('not-waiting', 'Só a importação que espera a escolha da competência pode ser cancelada.', {
+          field: 'tarefa',
+        });
+      release(job, 'cancelada', CANCELLED_MESSAGE);
       return jobView(job);
     },
 
@@ -714,7 +812,7 @@ export function createCostService(deps) {
         })),
         outsideRegistry: outside,
         canApprove: await authorizer.can(identity, MODULE, 'approve'),
-        approval: await approvalStateOf(identity, record, unclassified.length),
+        approval: await approvalStateOf(identity, record, unclassified.length, (await staleRubricsOf(record)).length),
       };
     },
 
@@ -905,6 +1003,11 @@ export function createCostService(deps) {
           `Há ${missing.length} rubrica(s) sem classificação. Classifique no de/para de rubricas antes de aprovar.`,
           { field: 'rubricas' },
         );
+      }
+
+      const stale = await staleRubricsOf(record);
+      if (stale.length > 0) {
+        throw new ValidationError('reimport-required', REIMPORT_MESSAGE(stale.length), { field: 'rubricas' });
       }
     },
 

@@ -28,7 +28,7 @@ Histórico: a v2.0 e o protótipo .NET (repositório `C:\Projetos\PeopleFlow`, t
 |---|---|---|
 | Front-end | **JavaScript puro + CSS**, sem framework (React/Vue/MUI proibidos), reproduzindo o padrão visual do ImobGest | v2.1 P1/D30 [DEF]; F-02 (DV-R12) |
 | Back-end | **Node.js 24 + Express 5.2.1** | Padrão da casa (D30 a formalizar com o Tadeu) |
-| Banco | **MySQL 8.4** (Docker local, porta 3310) + **Prisma 6.19.1** e migrations do Prisma | v2.1 [DEF]; casa usa SQL Server (DV-R13) |
+| Banco | **MySQL 8.4** (Docker local, porta 3310) + **Prisma 6.19.3** (19/11/2026; plano do 7: `docs/planos/1.2.2-prisma-7.md`) e migrations do Prisma | v2.1 [DEF]; casa usa SQL Server (DV-R13) |
 | Login | Próprio, usuário/senha; **JWT em cookie `__Host-pf_session` HttpOnly/Secure/SameSite=Strict** | F-01, F-03; ADR 0008 |
 | Testes | `node:test` (unitário), MySQL real (integração, bancos descartáveis `pf_test_*`), Playwright + Edge (E2E), ESLint, Prettier, varredura de segredos, `npm audit` | ADR 0005 |
 | Deploy (futuro) | Nginx + PM2 + Cloudflare Tunnel | Padrão da casa |
