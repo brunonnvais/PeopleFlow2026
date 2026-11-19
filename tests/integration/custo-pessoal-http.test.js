@@ -5,7 +5,7 @@
 // exportação .xlsx com rodapé e trilha LGPD, e as permissões.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
 import * as XLSX from 'xlsx';
 import { createTestDatabase } from '../helpers/test-database.js';
@@ -154,8 +154,39 @@ async function withApp(run, { maskSalary = false } = {}) {
 
     throw new Error('a tarefa não terminou');
   };
+  /** N2: envia SÓ os cabeçalhos do envio (o corpo nunca chega) e devolve a resposta — o servidor tem de responder sem ler. */
+  const rawHeaders = async (login, headers) => {
+    const cookie = await cookieOf(login);
+    return new Promise((resolve, reject) => {
+      const sent = httpRequest(`${base}/api/custo-pessoal/importacoes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/zip', origin: base, cookie, ...headers },
+      });
+      const timer = setTimeout(() => {
+        sent.destroy();
+        reject(new Error('o servidor esperou o corpo'));
+      }, 5000);
+      sent.on('response', (response) => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk) => {
+          text += chunk;
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          sent.destroy();
+          resolve({ status: response.statusCode, body: text ? JSON.parse(text) : null });
+        });
+      });
+      sent.on('error', (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+      sent.flushHeaders();
+    });
+  };
   try {
-    await run({ call, decide, decideWithVersionFrom, importZip, waitJob });
+    await run({ call, decide, decideWithVersionFrom, importZip, waitJob, rawHeaders });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -313,7 +344,125 @@ test('CP-TC-031 MySQL: rubrica sem classificação bloqueia a aprovação; o de/
     // rubrica de custo é assunto do DP: sem "Custo × aprovar", o Gestor de área (e qualquer outro grupo) recebe 403
     assert.equal((await app.decideWithVersionFrom('gestor-area.ficticio', aprovacao, 'dp.ficticio')).status, 403);
     assert.equal((await app.decide('rh3.ficticio', aprovacao)).status, 200, 'outra pessoa do DP aprova');
-    assert.equal((await app.decide('dp.ficticio', conference.pedido)).status, 200);
+
+    // Revisão do Thiago (18/11, N1): as linhas gravadas NÃO têm a rubrica (ficou fora na importação) — aprovar agora
+    // liberaria o mês com R$ 50,00 faltando. A aprovação fica bloqueada até importar de novo.
+    const rowOf = async () =>
+      (await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2026-04&ate=2026-04')).json()).itens.find(
+        (row) => row.matriculaEsocial === 'M511',
+      );
+    const before = await rowOf();
+    assert.deepEqual([before.valores.base, before.valores.otherEarnings, before.valores.earnings], [2000, 0, 2000]);
+    const stale = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
+    assert.deepEqual(
+      [stale.aprovacao.bloqueio, stale.aprovacao.desatualizadas, stale.semClassificacao.length],
+      ['reimport', 1, 0],
+      'classificada, mas o valor não está na importação',
+    );
+    const refused = await app.decide('dp.ficticio', conference.pedido);
+    assert.equal(refused.status, 400);
+    assert.match((await refused.json()).error, /Importe de novo para aplicar/);
+
+    // importar de novo aplica o de/para: o VALOR entra na coluna e nos proventos; aí a competência é aprovada
+    const again = (await app.importZip('admin.ficticio', files)).body;
+    assert.equal(again.situacao, 'concluida', again.erro);
+    const after = await rowOf();
+    assert.deepEqual([after.valores.base, after.valores.otherEarnings, after.valores.earnings], [2000, 50, 2050]);
+    assert.equal(after.valores.totalEsocial - before.valores.totalEsocial >= 50, true, 'o Total eSocial passa a ter os R$ 50,00');
+    const fresh = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${again.importacao}`)).json();
+    assert.deepEqual([fresh.aprovacao.bloqueio, fresh.aprovacao.desatualizadas], [null, 0]);
+    assert.equal((await app.decide('dp.ficticio', fresh.pedido)).status, 200);
+  });
+});
+
+test('CP-TC-031b MySQL (revisão do Thiago, 18/11, N1): trocar a classe de uma rubrica JÁ classificada depois da importação também bloqueia a aprovação até importar de novo', async () => {
+  await withApp(async (app) => {
+    await completeLgpd(app);
+    const cpf = fakeCpf(512);
+    const files = [
+      {
+        name: 'a.xml',
+        text: s1200({
+          cpf,
+          registration: 'M512',
+          period: '2026-06',
+          items: [
+            { rubric: RUBRICS.salario, cents: 300000 },
+            { rubric: RUBRICS.premio, cents: 7000 },
+          ],
+          receipt: receiptOf(512),
+        }),
+      },
+    ];
+    const job = (await app.importZip('admin.ficticio', files)).body;
+    assert.equal(job.situacao, 'concluida', job.erro);
+    const rubrics = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}/rubricas`)).json();
+    const premio = rubrics.rubrics.find((item) => item.code === RUBRICS.premio.code);
+    assert.ok(premio.automatic, 'o prêmio já vem classificado');
+    const target = Object.keys(rubrics.classes).find((klass) => klass !== premio.automatic && klass !== 'deductions');
+    const sent = await app.call('dp.ficticio', 'PUT', '/api/custo-pessoal/rubricas', {
+      chave: premio.key,
+      classe: target,
+      versao: premio.version,
+    });
+    assert.equal(sent.status, 202);
+    assert.equal((await app.decide('rh3.ficticio', (await sent.json()).aprovacao)).status, 200);
+
+    const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
+    assert.equal(conference.aprovacao.bloqueio, 'reimport');
+    assert.equal((await app.decide('dp.ficticio', conference.pedido)).status, 400);
+    const again = (await app.importZip('admin.ficticio', files)).body;
+    const row = (await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2026-06&ate=2026-06')).json()).itens.find(
+      (item) => item.matriculaEsocial === 'M512',
+    );
+    assert.equal(row.valores[target], target === 'base' ? 3070 : 70, 'o prêmio está na classe nova');
+    const fresh = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${again.importacao}`)).json();
+    assert.equal(fresh.aprovacao.bloqueio, null);
+  });
+});
+
+test('CP-TC-037 MySQL (revisão do Thiago, 18/11, N2/N3): limite e trava conferidos ANTES de ler o corpo; a tarefa que espera a competência pode ser cancelada e libera a trava', async () => {
+  await withApp(async (app) => {
+    await completeLgpd(app);
+    // N2: só os cabeçalhos — o servidor responde sem esperar o corpo (Content-Length declarado, nada enviado)
+    const headersOnly = (headers) => app.rawHeaders('admin.ficticio', headers);
+    const big = await headersOnly({ 'content-length': String(60 * 1024 * 1024), 'x-tamanhos': String(60 * 1024 * 1024) });
+    assert.equal(big.status, 413);
+    assert.match(big.body.error, /limite 50 MB/);
+    const many = Array.from({ length: 21 }, () => '10');
+    const tooMany = await headersOnly({ 'content-length': '210', 'x-tamanhos': many.join(',') });
+    assert.equal(tooMany.status, 400, 'a expressão do X-Tamanhos já limita a 20 arquivos');
+
+    // N3: pacote com duas competências fica esperando a escolha (e segura a trava)
+    const mixed = (
+      await app.importZip('admin.ficticio', [
+        ...worker(531, { period: '2025-08' }).files,
+        ...worker(532, { period: '2025-08' }).files,
+        ...worker(533, { period: '2025-07' }).files,
+      ])
+    ).body;
+    assert.equal(mixed.situacao, 'confirmar');
+    // N2: com a trava ligada, o próximo envio é recusado (429) antes de o corpo ser lido
+    const busy = await headersOnly({ 'content-length': String(10 * 1024 * 1024), 'x-tamanhos': String(10 * 1024 * 1024) });
+    assert.equal(busy.status, 429);
+    // só quem enviou cancela
+    assert.equal((await app.call('dp.ficticio', 'POST', `/api/custo-pessoal/tarefas/${mixed.id}/cancelar`)).status, 404);
+    const cancelled = await app.call('admin.ficticio', 'POST', `/api/custo-pessoal/tarefas/${mixed.id}/cancelar`);
+    assert.equal(cancelled.status, 200);
+    assert.deepEqual(
+      [(await cancelled.json()).situacao, (await app.waitJob('admin.ficticio', mixed.id)).erro],
+      ['cancelada', 'Importação cancelada. Nada foi gravado.'],
+    );
+    assert.equal((await app.call('admin.ficticio', 'POST', `/api/custo-pessoal/tarefas/${mixed.id}/cancelar`)).status, 400, 'já cancelada');
+    const confirmLater = await app.call('admin.ficticio', 'POST', `/api/custo-pessoal/tarefas/${mixed.id}/competencia`, {
+      competencia: '2025-08',
+    });
+    assert.equal(confirmLater.status, 400, 'cancelada não grava');
+    const [{ n }] = await query("SELECT COUNT(*) AS n FROM `cost_imports` WHERE `competence` IN ('2025-07', '2025-08')");
+    assert.equal(Number(n), 0, 'nada gravado');
+    // a trava foi liberada: o próximo envio passa
+    const next = (await app.importZip('admin.ficticio', worker(534, { period: '2025-07' }).files)).body;
+    assert.equal(next.situacao, 'concluida', next.erro);
   });
 });
 

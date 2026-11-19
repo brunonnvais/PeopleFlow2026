@@ -3,6 +3,7 @@
 //                                               X-Nomes-Arquivos (JSON); Content-Length obrigatório; devolve a tarefa (202)
 // - GET  /api/custo-pessoal/tarefas/:id        andamento da tarefa (progresso, competência a confirmar, resultado)
 // - POST /api/custo-pessoal/tarefas/:id/competencia   { competencia } — pacote com competências misturadas
+// - POST /api/custo-pessoal/tarefas/:id/cancelar      desiste da escolha da competência (nada gravado; libera a trava — N3)
 // - GET  /api/custo-pessoal/importacoes        importações (competência, situação, quem importou e aprovou)
 // - GET  /api/custo-pessoal/importacoes/:id    conferência (totais por empresa × retornos, rejeitados, sem classificação…)
 // - GET  /api/custo-pessoal/importacoes/:id/rubricas    de/para de rubricas da importação
@@ -15,6 +16,8 @@ import { ROW_AMOUNTS } from '../core/personnel-cost/cost-package.js';
 import { COST_CLASSES } from '../core/personnel-cost/cost-rules.js';
 import { competenceLabel } from '../core/personnel-cost/cost-service.js';
 import { safeFileName } from '../core/import/input-contract.js';
+import { COST_PACKAGE_LIMITS } from '../adapters/esocial-xml/esocial-cost-package.js';
+import { formatCount, formatMegabytes } from '../adapters/zip/zip-reader.js';
 import {
   AccessDeniedError,
   ConcurrencyError,
@@ -159,6 +162,23 @@ export function createCostRoutes({ costService, logger }) {
       throw new ValidationError('invalid-body', 'Requisição inválida.', { field: 'arquivo' });
     }
 
+    // Revisão do Thiago (18/11, N2): quantidade e tamanho ANTES de receber o corpo (como a rota da checagem do eSocial)
+    if (sizes.length > COST_PACKAGE_LIMITS.files) {
+      throw new ValidationError(
+        'package-limit',
+        `O envio tem ${formatCount(sizes.length)} arquivos; limite ${formatCount(COST_PACKAGE_LIMITS.files)} (.zip ou XML).`,
+        { field: 'arquivo' },
+      );
+    }
+
+    if (length > costService.maxUploadBytes) {
+      throw new ValidationError(
+        'package-limit',
+        `O envio tem ${formatMegabytes(length)}; limite ${formatMegabytes(costService.maxUploadBytes)}.`,
+        { field: 'arquivo' },
+      );
+    }
+
     let names = [];
     try {
       names = JSON.parse(decodeURIComponent(String(request.headers['x-nomes-arquivos'] ?? '[]')));
@@ -170,19 +190,36 @@ export function createCostRoutes({ costService, logger }) {
     const mode = request.headers['x-modo'] === 'complementar' ? 'complement' : 'replace'; // Substituir (padrão) ou Complementar
     const includeRescission = request.headers['x-verbas-rescisorias'] !== 'nao'; // opção por competência; padrão: incluir
     if (connectionLost(request)) throw new ValidationError('upload-aborted', 'A conexão caiu durante o envio.', { field: 'arquivo' });
-    const body = await readRequestBody(request, length);
-    let offset = 0;
-    const uploads = sizes.map((size, index) => {
-      const bytes = body.subarray(offset, offset + size);
-      offset += size;
-      return { name: safeFileName(String((Array.isArray(names) ? names[index] : null) ?? `arquivo-${index + 1}`)), bytes };
-    });
-    const job = await costService.startImport(identity, uploads, {
-      competence,
-      mode,
-      includeRescission,
-      correlationId: response.locals.correlationId,
-    });
+    // N2: a trava "um envio por vez" ANTES de ler o corpo; ocupado = descarta o corpo (dentro do limite) e responde 429
+    let reservation;
+    try {
+      reservation = await costService.reserveUpload(identity);
+    } catch (error) {
+      if (error instanceof ValidationError && error.code === 'busy') request.resume();
+      throw error;
+    }
+
+    let job;
+    let uploads;
+    try {
+      const body = await readRequestBody(request, length);
+      let offset = 0;
+      uploads = sizes.map((size, index) => {
+        const bytes = body.subarray(offset, offset + size);
+        offset += size;
+        return { name: safeFileName(String((Array.isArray(names) ? names[index] : null) ?? `arquivo-${index + 1}`)), bytes };
+      });
+      job = await costService.startImport(identity, uploads, {
+        competence,
+        mode,
+        includeRescission,
+        correlationId: response.locals.correlationId,
+        reservation,
+      });
+    } finally {
+      reservation.release(); // sem efeito se a tarefa já ficou com a trava
+    }
+
     logger.info('Custo de pessoal: pacote recebido.', {
       userId: identity.userId,
       arquivos: uploads.length,
@@ -249,6 +286,7 @@ export function createCostRoutes({ costService, logger }) {
     aprovacao: {
       bloqueio: data.approval?.blockedBy ?? null,
       semClassificacao: data.approval?.unclassified ?? 0,
+      desatualizadas: data.approval?.stale ?? 0,
       pedido: data.approval?.requestId ?? null,
     },
   });
@@ -300,6 +338,11 @@ export function createCostRoutes({ costService, logger }) {
         );
         sendJson(res, 202, jobOf(await costService.confirmCompetence(id, jobId, String(req.body?.competencia ?? ''))));
       },
+    ],
+    [
+      'POST',
+      /^\/api\/custo-pessoal\/tarefas\/([\w-]{1,64})\/cancelar$/,
+      async (_req, res, id, [jobId]) => sendJson(res, 200, jobOf(await costService.cancelJob(id, jobId))),
     ],
     [
       'PUT',
