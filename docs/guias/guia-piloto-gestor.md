@@ -40,9 +40,9 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 3.1 | No menu, abra **Estrutura** › **Organograma** | O quadro em cascata, com as áreas e os gestores | ☐ Sim ☐ Não |
-| 3.2 | Clique numa das áreas do piloto | As pessoas daquela área, com função | ☐ Sim ☐ Não |
-| 3.3 | Confira se você aparece como gestor das áreas do piloto | O seu nome como gestor de TI/PROJETOS, DP e CONTÁBIL/FISCAL. A AUTOMAÇÃO entra depois do ajuste do DP (em espera). Anote se faltar alguma das três | ☐ Sim ☐ Não |
+| 3.1 | No menu, abra **Estrutura** › **Organograma** | O quadro em cascata, com o texto "Cada pessoa fica abaixo do gestor do centro de custo dela". **Você aparece numa das caixas do topo**, com o seu nome e a sua função | ☐ Sim ☐ Não |
+| 3.2 | Clique no **+** da sua caixa | Abaixo de você, as pessoas dos centros de custo em que você é gestor, com nome e função. **Hoje aparece só CONTÁBIL/FISCAL**: TI/PROJETOS, DP e AUTOMAÇÃO entram quando o DP ligar os departamentos delas no DE → PARA (em espera). Não precisa anotar | ☐ Sim ☐ Não |
+| 3.3 | Confira o aviso acima do quadro | "… colaboradores ativos ficam fora do quadro": são pessoas de centros de custo que ainda não têm gestor carregado. É esperado | ☐ Sim ☐ Não |
 
 ## 4. Aprovações: reprovar um pedido de teste
 
