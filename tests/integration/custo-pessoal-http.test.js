@@ -552,7 +552,10 @@ test('CP-TC-033 MySQL (P-161, Bruno 23/11: PF_MASCARAR_SALARIO=sim vale só para
       assert.equal(tableInss, people[0].discount + people[1].discount, 'total da tabela = total do XML');
       const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
       assert.equal(conference.mascarado, false);
-      assert.ok(conference.empresas[0].linhas.every((line) => line.destaque === false), 'conferência sem diferença');
+      assert.ok(
+        conference.empresas[0].linhas.every((line) => line.destaque === false),
+        'conferência sem diferença',
+      );
       const xlsx = await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas.xlsx?de=2025-08&ate=2025-08');
       assert.equal(xlsx.status, 200);
       const sheet = XLSX.read(Buffer.from(await xlsx.arrayBuffer()), { type: 'buffer' }).Sheets['Custo eSocial'];

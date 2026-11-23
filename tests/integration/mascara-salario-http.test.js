@@ -263,7 +263,10 @@ test('MS-TC-052 MySQL (P-161, Bruno 23/11): com a máscara ligada, a FICHA mostr
       // custo de agosto: valores reais, cifrados; nada sintético
       const job = await app.importCost('admin.ficticio', person.files);
       assert.equal(job.situacao, 'concluida', job.erro);
-      const rows = await query('SELECT `amounts`, `sealed`, `in_registry` AS inRegistry FROM `cost_rows` WHERE `import_id` = ?', job.importacao);
+      const rows = await query(
+        'SELECT `amounts`, `sealed`, `in_registry` AS inRegistry FROM `cost_rows` WHERE `import_id` = ?',
+        job.importacao,
+      );
       assert.equal(rows.length, 1);
       assert.ok(rows[0].amounts === null && rows[0].sealed.startsWith('v1:'), 'cifrado, não sintético');
       assert.equal(Number(rows[0].inRegistry), 1, 'casou com o cadastro (CPF + empresa)');
@@ -276,7 +279,10 @@ test('MS-TC-052 MySQL (P-161, Bruno 23/11): com a máscara ligada, a FICHA mostr
       const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
       assert.equal(conference.mascarado, false);
       assert.equal(conference.resumo.trabalhadores, 1);
-      assert.ok(conference.empresas[0].linhas.every((entry) => entry.destaque === false), 'totais reais: a conferência fecha');
+      assert.ok(
+        conference.empresas[0].linhas.every((entry) => entry.destaque === false),
+        'totais reais: a conferência fecha',
+      );
     },
     { maskSalary: true },
   );
