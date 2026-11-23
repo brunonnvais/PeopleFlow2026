@@ -80,6 +80,7 @@ import { createJobTitleRoutes } from './http/job-title-routes.js';
 import { createJobTitleService, jobTitleExecutor } from './core/job-titles/job-title-service.js';
 import { createOrgChartService } from './core/org-chart/org-chart-service.js';
 import { createFictitiousOrgChartSource } from './adapters/org-chart/fictitious-org-chart-source.js';
+import { COST_CENTER_ORG_SOURCE, createCostCenterOrgChartSource } from './core/org-chart/cost-center-hierarchy.js';
 import { createParameterService, parameterExecutor } from './core/parameters/parameter-service.js';
 import { CENTRAL_DEADLINE_DAYS, ORG_CHART_CUT_LEVEL, PARAMETER_CATALOG } from './core/parameters/parameter-definitions.js';
 import { createParameterRoutes } from './http/parameter-routes.js';
@@ -521,10 +522,20 @@ export function composeApp({ prisma, logger, config }) {
     currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
   });
   approvals.registerExecutor('job-titles', jobTitleExecutor(jobTitleService));
-  // 1.1-D (01): árvore do organograma. A hierarquia vem de uma fonte trocável (PF_ORG_SOURCE; por enquanto só a fictícia,
-  // até a P-78); nome, função e regime vêm do cadastro; o nível de corte é o parâmetro da G6.
+  // 1.1-D (01): árvore do organograma. A hierarquia vem de uma fonte trocável (PF_ORG_SOURCE): a fictícia em
+  // desenvolvimento e teste; nos demais, a do gestor do centro de custo (P-78 decidida). Nome, função e regime vêm do
+  // cadastro; o nível de corte é o parâmetro da G6.
+  const orgChartSources = {
+    ficticia: () => createFictitiousOrgChartSource(),
+    [COST_CENTER_ORG_SOURCE]: () =>
+      createCostCenterOrgChartSource({
+        collaborators: collaboratorStore,
+        managers: costCenterManagerStore,
+        userOf: (userId) => accessStore.getUser(userId),
+      }),
+  };
   const orgChartService = createOrgChartService({
-    source: config.orgChartSource === 'ficticia' ? createFictitiousOrgChartSource() : null,
+    source: orgChartSources[config.orgChartSource]?.() ?? null,
     collaborators: collaboratorStore,
     authorizer,
     cutLevel: {

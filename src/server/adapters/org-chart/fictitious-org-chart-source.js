@@ -1,6 +1,6 @@
 // 1.1-D (01) — FONTE FICTÍCIA da hierarquia da árvore: quem fica abaixo de quem, pelas matrículas dos 30 colaboradores
 // fictícios do seed (F-0001 a F-0030, scripts/lib/fictitious-collaborators.js). Não é a estrutura do Grupo Serbom: a fonte
-// real depende da P-78 (superior imediato × gestor do centro de custo) e da E3 ([PROPOSTA]). Nome, função e regime vêm do
+// real (P-78 decidida: gestor do centro de custo) é a de core/org-chart/cost-center-hierarchy.js. Nome, função e regime vêm do
 // cadastro; aqui só a posição, o superior e, na posição vaga, a função. Nunca em produção (config.js, PF_ORG_SOURCE).
 //
 // Montada para mostrar no QA: corte até coordenador (nível 4), funções repetidas sob o mesmo superior (× 2, inclusive PJ e

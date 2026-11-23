@@ -166,7 +166,12 @@ test('D-TC-008 sem fonte configurada: a árvore vem vazia e diz que não há fon
     /PF_ORG_SOURCE=ficticia não é permitido em produção/,
   );
   assert.equal(loadConfig({ PF_ENV: 'test', PF_DB_NAME: 'pf_test' }).orgChartSource, 'ficticia');
-  assert.equal(loadConfig({ PF_ENV: 'homologacao', PF_DB_NAME: 'pf_homolog', PF_PUBLIC_ORIGIN: 'https://x.interno' }).orgChartSource, null);
+  // P-78 decidida: fora de desenvolvimento e teste, o padrão é a fonte do gestor do centro de custo; "nenhuma" desliga
+  const homolog = { PF_ENV: 'homologacao', PF_DB_NAME: 'pf_homolog', PF_PUBLIC_ORIGIN: 'https://x.interno' };
+  assert.equal(loadConfig(homolog).orgChartSource, 'centro-de-custo');
+  assert.equal(loadConfig({ PF_ENV: 'production', PF_DB_NAME: 'peopleflow' }).orgChartSource, 'centro-de-custo');
+  assert.equal(loadConfig({ ...homolog, PF_ORG_SOURCE: 'nenhuma' }).orgChartSource, null);
+  assert.equal(loadConfig({ PF_ENV: 'test', PF_DB_NAME: 'pf_test', PF_ORG_SOURCE: 'centro-de-custo' }).orgChartSource, 'centro-de-custo');
   assert.throws(() => loadConfig({ PF_ENV: 'test', PF_DB_NAME: 'pf_test', PF_ORG_SOURCE: 'real' }), /PF_ORG_SOURCE inválida/);
 });
 

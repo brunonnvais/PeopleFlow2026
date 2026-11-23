@@ -212,8 +212,29 @@ export function orgChartPage({ navigate, takeFlash }) {
     }
 
     if (!data.configurado) {
+      body.replaceChildren(stateView('empty', 'O organograma está desligado neste ambiente (PF_ORG_SOURCE=nenhuma).'));
+      return;
+    }
+
+    // P-78 (gestor do centro de custo): sem nenhum gestor com colaborador ligado, ainda não há quadro.
+    const outsideNote =
+      data.fonte === 'centro-de-custo' && data.foraDoQuadro > 0
+        ? [
+            el('p', { class: 'pf-note', role: 'note', 'data-fora-do-quadro': String(data.foraDoQuadro) }, [
+              el('strong', {}, [
+                `${data.foraDoQuadro.toLocaleString('pt-BR')} ${data.foraDoQuadro === 1 ? 'colaborador ativo fica' : 'colaboradores ativos ficam'} fora do quadro: `,
+              ]),
+              'centro de custo sem gestor (Estrutura › Gestores de centro de custo) ou gestor cujo usuário não está ligado ao cadastro dele.',
+            ]),
+          ]
+        : [];
+    if (data.fonte === 'centro-de-custo' && data.raizes.length === 0) {
       body.replaceChildren(
-        stateView('empty', 'O organograma ainda não tem a fonte da hierarquia (quem fica abaixo de quem). Ela depende da P-78.'),
+        ...outsideNote,
+        stateView(
+          'empty',
+          'Nenhum gestor de centro de custo com o usuário ligado ao cadastro ainda: o quadro aparece quando o RH carregar os gestores.',
+        ),
       );
       return;
     }
@@ -233,10 +254,14 @@ export function orgChartPage({ navigate, takeFlash }) {
         ? [
             el('p', { class: 'pf-note', role: 'note' }, [
               el('strong', {}, ['Estrutura de demonstração: ']),
-              'a hierarquia é fictícia (pessoas do cadastro fictício). A fonte real depende da P-78.',
+              'a hierarquia é fictícia (pessoas do cadastro fictício). Fora do desenvolvimento e do teste, cada pessoa fica abaixo do gestor do centro de custo dela (P-78).',
             ]),
           ]
         : []),
+      ...(data.fonte === 'centro-de-custo'
+        ? [el('p', { class: 'pf-muted' }, ['Cada pessoa fica abaixo do gestor do centro de custo dela (P-78).'])]
+        : []),
+      ...outsideNote,
       el('p', { class: 'pf-muted' }, [
         `Até o nível ${cut}, a caixa mostra o nome. Abaixo, a função e a quantidade. `,
         data.podeAbrir ? 'Clique numa caixa para abrir o cadastro ou a lista das pessoas.' : '',

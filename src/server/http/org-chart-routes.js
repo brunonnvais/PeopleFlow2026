@@ -50,6 +50,7 @@ export function createOrgChartRoutes({ orgChartService, logger = { info() {}, er
     sendJson(response, 200, {
       configurado: result.configured,
       fonte: result.source,
+      foraDoQuadro: result.outside, // P-78
       quadro: result.view, // 1.1-C1
       quadroFicticio: result.fictitiousQuadro, // Q-T6
       nivelCorte: result.cut,
