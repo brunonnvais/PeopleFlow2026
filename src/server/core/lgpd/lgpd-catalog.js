@@ -45,7 +45,7 @@ export const LGPD_TREATMENTS = Object.freeze([
     // 1.1-ajustes-visualizacao: o texto depende da configuração do ambiente (salaryDataText); este é o neutro.
     data: 'Salário (S-1200 do eSocial na checagem; salário do colaborador vindo da carga da folha; cargos, salários e faixas a partir da 1.1).',
     purpose:
-      'Conferência do cadastro com o eSocial (41) e política salarial (02, 48), com acesso só por "Salário × ver". Custo de pessoal pelo eSocial (AA-18): verbas por matrícula lidas do S-1200 e dos retornos S-5001/S-5003/S-5011, sem guardar o XML; visão individual (tabela por funcionário) só para o DP e a DIRETORIA (AA-18, Diretoria, 12/11/2026; exportar, só o DP; o ADMIN vê só a conferência agregada), com toda abertura e exportação na trilha. Na homologação com PF_MASCARAR_SALARIO=sim (AA-17), os valores individuais gravados são sintéticos (HMAC do CPF com a chave do servidor, proporcionais entre as verbas), irreversíveis, e o real nunca é gravado; os totais reais por empresa ficam à parte, só para a conferência. Sem a máscara, os valores individuais são gravados cifrados (AES-256-GCM).',
+      'Conferência do cadastro com o eSocial (41) e política salarial (02, 48), com acesso só por "Salário × ver". Custo de pessoal pelo eSocial (AA-18): verbas por matrícula lidas do S-1200 e dos retornos S-5001/S-5003/S-5011, sem guardar o XML; visão individual (tabela por funcionário) só para o DP e a DIRETORIA (AA-18, Diretoria, 12/11/2026; exportar, só o DP; o ADMIN vê só a conferência agregada), com toda abertura e exportação na trilha. Os valores individuais do custo são os reais, gravados cifrados (AES-256-GCM), inclusive na homologação com a máscara do salário ligada: a máscara (AA-17) vale só para o salário do cadastro (P-161, Bruno, 23/11/2026), porque o DP e a Controladoria conferem valores reais.',
     origin: 'v2.4: 41, 02, 48; S1; P4',
   }),
   Object.freeze({
@@ -69,7 +69,7 @@ export function salaryDataText({ environment = null, scrambleRealData = true, ma
     'Salário (S-1200 do eSocial na checagem; salário do colaborador vindo da carga da folha; cargos, salários e faixas a partir da 1.1).';
   if (environment === 'production' || environment === null) return base;
   if (maskSalary) {
-    return `${base} Neste ambiente (homologação, PF_MASCARAR_SALARIO=sim, decisão AA-17): o salário exibido é sintético — calculado na leitura da carga a partir do CPF e da chave do servidor (HMAC), entre R$ 1.500,00 e R$ 15.000,00 —, irreversível e sem relação com o valor do arquivo; o salário real nunca é gravado. CPF e nome seguem reais (decisão AA-2, PF_EMBARALHAR_DADO_REAL=nao).`;
+    return `${base} Neste ambiente (homologação, PF_MASCARAR_SALARIO=sim, decisão AA-17): o salário do cadastro (ficha, listas, exportação do cadastro e cargos e salários) é sintético — calculado na leitura da carga a partir do CPF e da chave do servidor (HMAC), entre R$ 1.500,00 e R$ 15.000,00 —, irreversível e sem relação com o valor do arquivo; o salário real do cadastro nunca é gravado. O custo de pessoal do eSocial não é mascarado: continua com os valores reais, cifrados (P-161). CPF e nome seguem reais (decisão AA-2, PF_EMBARALHAR_DADO_REAL=nao).`;
   }
   if (scrambleRealData === false) {
     return `${base} Neste ambiente (homologação, decisão AA-2, PF_EMBARALHAR_DADO_REAL=nao): o salário entra real, como está no arquivo, e CPF e nome também; a máscara do salário (PF_MASCARAR_SALARIO, decisão AA-17) está desligada.`;

@@ -137,7 +137,7 @@ export function costWorkbook({ rows, footer }) {
     '',
   ];
   const notes = approvalFooter(rows);
-  if (rows.some((row) => row.masked)) notes.push('Valores individuais SINTÉTICOS (homologação, AA-17): não são os do eSocial.');
+  if (rows.some((row) => row.masked)) notes.push('Valores individuais SINTÉTICOS (dado real embaralhado, P-112): não são os do eSocial.');
   if (rows.length === 0) notes.push('Nenhuma linha com os filtros escolhidos.');
   const sheet = XLSX.utils.aoa_to_sheet([header, ...body, totals, [], ...notes.map((note) => [note])]);
   const book = XLSX.utils.book_new();
