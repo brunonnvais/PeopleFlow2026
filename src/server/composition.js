@@ -202,13 +202,14 @@ export function composeApp({ prisma, logger, config }) {
   // a não ser com PF_EMBARALHAR_DADO_REAL=nao (1.1-E, AA-2: homologação com CPF e salário reais).
   const scrambling = scramblingFor(config);
   // 1.2-esocial-custo (AA-18): custo de pessoal pelo eSocial. Valores individuais: dado real fora de produção embaralhado (P-112,
-  // CPF e valores); na homologação com a máscara (AA-17) só os valores, sintéticos; senão, reais e cifrados (PF_COST_KEY).
+  // CPF e valores); senão, reais e cifrados (PF_COST_KEY). P-161 (Bruno, 23/11): a máscara (AA-17) vale só para o salário do
+  // cadastro; com ela ligada, o custo continua real e cifrado (a Meire e a Controladoria conferem valores reais).
   const costSealerFor = ({ costKey, environment }) => {
     const key = costKey === undefined ? (['development', 'test'].includes(environment) ? DEV_COST_KEY : null) : costKey;
     return key ? createSealer(key) : null;
   };
   const costValuePolicy = Object.freeze({
-    mode: scrambling.required || scrambling.salaryOnly ? 'masked' : 'sealed',
+    mode: scrambling.required ? 'masked' : 'sealed',
     scrambleCpf: scrambling.required,
     scrambler: scrambling.scrambler,
     sealer: costSealerFor(config),

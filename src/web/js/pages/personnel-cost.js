@@ -925,7 +925,7 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
         ? [
             note(
               'warn',
-              'Valores individuais SINTÉTICOS (homologação, AA-17): não são os do eSocial. Os totais reais estão na conferência.',
+              'Valores individuais SINTÉTICOS (dado real embaralhado, P-112): não são os do eSocial. Os totais reais estão na conferência.',
             ),
           ]
         : []),

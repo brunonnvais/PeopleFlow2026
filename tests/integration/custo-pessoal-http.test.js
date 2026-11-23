@@ -1,6 +1,6 @@
 // 1.2-esocial-custo (AA-18) — Custo de pessoal pelo eSocial sobre a composição REAL, Prisma e MySQL 8.4 (banco descartável
 // pf_test_*; nunca Development). Pacotes SINTÉTICOS (tests/helpers/esocial-cost-samples.js). Cobre: importação em tarefa,
-// conferência, fora do cadastro, valores cifrados (sem máscara) ou sintéticos (AA-17), aprovação por outra pessoa (D51),
+// conferência, fora do cadastro, valores cifrados (também com a máscara do salário ligada, P-161), aprovação por outra pessoa (D51),
 // rubrica sem classificação bloqueando, de/para pela fila, reimportação cancelando a aprovação, competência mista,
 // exportação .xlsx com rodapé e trilha LGPD, e as permissões.
 import { after, before, test } from 'node:test';
@@ -518,11 +518,12 @@ test('CP-TC-032 MySQL: reimportar a mesma competência substitui a anterior e CA
   });
 });
 
-test('CP-TC-033 MySQL (AA-17, PF_MASCARAR_SALARIO=sim): nenhum valor individual igual ao do XML é gravado; os totais reais por empresa ficam à parte; tela e Excel avisam', async () => {
+test('CP-TC-033 MySQL (P-161, Bruno 23/11: PF_MASCARAR_SALARIO=sim vale só para o salário do cadastro): o custo de agosto continua REAL e cifrado — tabela, conferência e Excel com os valores do XML, sem aviso de sintético', async () => {
   await withApp(
     async (app) => {
       await completeLgpd(app);
-      const people = [worker(531, { period: '2025-12' }), worker(532, { period: '2025-12' })];
+      // agosto (2025-08: competência só deste teste, para não cruzar com as outras importações do arquivo)
+      const people = [worker(531, { period: '2025-08' }), worker(532, { period: '2025-08' })];
       const job = (
         await app.importZip(
           'admin.ficticio',
@@ -530,22 +531,35 @@ test('CP-TC-033 MySQL (AA-17, PF_MASCARAR_SALARIO=sim): nenhum valor individual 
         )
       ).body;
       assert.equal(job.situacao, 'concluida', job.erro);
-      const real = new Set(
-        people.flatMap((person) => [...person.items.map((item) => item.cents), person.base, person.discount, person.fgtsBase, person.fgts]),
+      const rows = await query('SELECT `amounts`, `sealed` FROM `cost_rows` WHERE `import_id` = ?', job.importacao);
+      assert.equal(rows.length, 2);
+      assert.ok(
+        rows.every((row) => row.amounts === null && row.sealed.startsWith('v1:')),
+        'valores individuais cifrados, como sem a máscara (nada sintético)',
       );
-      const rows = await query('SELECT CAST(`amounts` AS CHAR) AS a, `sealed` FROM `cost_rows` WHERE `import_id` = ?', job.importacao);
-      for (const row of rows) {
-        assert.equal(row.sealed, null);
-        for (const value of Object.values(JSON.parse(row.a))) if (value !== 0) assert.ok(!real.has(value), `valor real gravado: ${value}`);
-      }
 
       const [{ t }] = await query('SELECT CAST(`totals` AS CHAR) AS t FROM `cost_imports` WHERE `id` = ?', job.importacao);
-      const totals = JSON.parse(t)[0];
-      assert.equal(totals.inssBase.rubrics, people[0].base + people[1].base, 'total real à parte');
-      const table = await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2025-12&ate=2025-12')).json();
-      assert.equal(table.mascarado, true);
+      assert.equal(JSON.parse(t)[0].inssBase.rubrics, people[0].base + people[1].base, 'total real');
+      const table = await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2025-08&ate=2025-08')).json();
+      assert.equal(table.mascarado, false);
+      assert.equal(table.itens.length, 2);
+      for (const person of people) {
+        const line = table.itens.find((item) => item.matriculaEsocial === person.registration);
+        assert.equal(line.valores.base, person.items[0].cents / 100, 'salário-base do eSocial, real');
+        assert.equal(line.valores.inss, person.discount / 100, 'INSS real');
+      }
+      const tableInss = table.itens.reduce((sum, item) => sum + Math.round(item.valores.inss * 100), 0);
+      assert.equal(tableInss, people[0].discount + people[1].discount, 'total da tabela = total do XML');
       const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
-      assert.equal(conference.mascarado, true);
+      assert.equal(conference.mascarado, false);
+      assert.ok(
+        conference.empresas[0].linhas.every((line) => line.destaque === false),
+        'conferência sem diferença',
+      );
+      const xlsx = await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas.xlsx?de=2025-08&ate=2025-08');
+      assert.equal(xlsx.status, 200);
+      const sheet = XLSX.read(Buffer.from(await xlsx.arrayBuffer()), { type: 'buffer' }).Sheets['Custo eSocial'];
+      assert.ok(!JSON.stringify(XLSX.utils.sheet_to_json(sheet, { header: 1 })).includes('SINTÉTICOS'), 'o Excel não fala em sintético');
     },
     { maskSalary: true },
   );

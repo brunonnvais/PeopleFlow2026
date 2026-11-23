@@ -119,7 +119,7 @@ export function createCostService(deps) {
       throw new PendingDecisionError(
         'scramble-key-missing',
         'Falta a chave do embaralhamento no servidor para mascarar os valores.',
-        'AA-17',
+        'P-112',
       );
     }
 
@@ -405,7 +405,7 @@ export function createCostService(deps) {
 
   /**
    * Complementar: a competência precisa existir, e o envio tem de trazer de novo TODOS os pacotes dela (conferidos pelo SHA-256)
-   * mais algum pacote novo. Motivo: o XML não é guardado e, com a máscara (AA-17), os valores reais da importação anterior não
+   * mais algum pacote novo. Motivo: o XML não é guardado e, com os valores embaralhados (P-112), os valores reais da importação anterior não
    * existem no banco — só a união dos pacotes permite somar sem duplicar e sem gravar o real.
    */
   async function requirePreviousPackages(job, competence) {
