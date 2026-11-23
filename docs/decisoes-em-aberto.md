@@ -691,3 +691,33 @@ Só registro. Nada foi desenvolvido nem carregado a partir delas.
 | # | Pergunta | Situação |
 |---|---|---|
 | P-165 | **Gestor único do CC 01.01.01.01:** pelo DE → PARA, esse centro de custo reúne **42 departamentos e 271 pessoas**. Um gestor só para todos, ou o centro de custo precisa ser dividido (ou o gestor definido por departamento)? | **Respondida (Bruno, 18/11): ver AJ-3.** Gestor único: o responsável da GERENCIA OP. LOGISTICA (0151) |
+
+## AI. Salário da ficha do colaborador vindo do eSocial (Bruno, 16/11/2026)
+
+Só registro e plano: **nada foi desenvolvido** até o Bruno aprovar o plano. Branch `feature/decisao-salario-esocial`.
+Números da análise de 16/11, só totais, com o pacote de agosto e os 494 ativos do 8443 (consulta só leitura):
+
+| Fonte | O que é | Ativos do 8443 cobertos pelo pacote de agosto |
+|---|---|---|
+| S-2200 (`vrSalFx`, `undSalFixo`) | Salário contratual na admissão | 17 (28 eventos de 26 pessoas; todos por mês, `undSalFixo` = 5) |
+| S-2206 (`vrSalFx`, `undSalFixo`) | Salário contratual depois de uma alteração do contrato | 69 (152 eventos de 90 pessoas; todos por mês) |
+| S-2200 ou S-2206 | Contratual, o mais recente | **82 de 494**: o pacote mensal só traz quem foi admitido ou teve o contrato alterado no mês |
+| S-1200, rubrica de natureza 1000 (1 rubrica, vencimento) | **Remuneração do mês**, não o contratual | 404 de 494; 60 ativos sem nenhum S-1200 em agosto. Dos 71 que têm as duas fontes, a rubrica difere do contrato em 18 (proporcional, admissão ou alteração no mês) |
+
+Hoje o pacote do custo ignora o S-2200 e o S-2206 (estão entre os 3.857 ignorados), e a checagem do eSocial descarta o
+`vrSalFx` logo após a leitura (P-72).
+
+| # | Decisão | Situação |
+|---|---|---|
+| AI-1 | **O salário da ficha do colaborador passa a vir do eSocial, importado pelo DP (Meire), e não mais da planilha de carga.** Altera a **P-72** (o salário contratual do S-2200 e do S-2206 deixa de ser descartado e passa a preencher a ficha) e a **M6-4/Q-T3** (o salário deixa de entrar só pela carga). | **Decidida (Bruno, 16/11). Plano aprovado (Bruno, 17/11)**; desenvolvimento na `feature/salario-esocial`, PR para a develop, sem subir sem o "Pode mergear" |
+| AI-2 | **Proposta de fonte:** o salário contratual vem do **S-2200 e do S-2206** (`vrSalFx` com `undSalFixo`), o evento mais recente por data de efeito. O S-1200 **não** preenche a ficha: é a remuneração do mês (proporcional, faltas, admissão no mês). | **Aprovada (Bruno, 17/11)** |
+| AI-3 | **Proposta de atualização:** quem não vem no pacote mantém o salário que tem (o pacote é incremental). Uma alteração (reajuste, dissídio, promoção) chega por um S-2206 e vira pedido de alteração (D10), com o antes e o depois. Retificação (`indRetif` = 2) substitui o evento original, e o S-3000 o exclui. Desligado (S-2299) não é alterado. | **Aprovada (Bruno, 17/11)**; a T-12 fica para a Fase 2 (P-162) |
+| AI-4 | **Máscara (AA-17):** com `PF_MASCARAR_SALARIO=sim`, **o custo também é mascarado**: o código atual usa a mesma chave para os dois, então o custo não fica real e lacrado. Ficha sintética com o custo real e lacrado exige uma mudança no código (configuração separada). | [DECISÃO NECESSÁRIA] — aguardando o Tadeu (encarregado LGPD), P-161. **Não implementar a máscara separada ainda (Bruno, 17/11)** |
+
+| # | Pergunta | Situação |
+|---|---|---|
+| P-159 | **Carga inicial:** o pacote mensal traz o contratual de só 82 dos 494 ativos. Para os outros 412: (a) o DP baixa no portal do eSocial o S-2200 e os S-2206 de todos os ativos (o histórico inteiro); (b) uma carga inicial pela planilha da folha com a coluna "salário" (a M6-4 continua só para essa primeira vez); ou (c) quem não tem evento fica sem salário até o próximo S-2206? | **Respondida (Bruno, 17/11): opção (b).** Carga inicial pela planilha da folha com a coluna "salário", **uma vez só**, pela tela de importação de colaboradores. Depois, o S-2200 e o S-2206 do pacote mensal mantêm a ficha atualizada |
+| P-160 | **Quem aprova (D51):** a Meire importa; aprova outra pessoa com "Salário × ver" e a permissão de aprovar dessa importação. Só outra pessoa do DP, ou também o RH (a D51 dá ao RH a aprovação de dados cadastrais)? | **Respondida (Bruno, 17/11):** aprova **outra pessoa do DP** (D51) |
+| P-161 | **Máscara × custo:** na homologação, ficha sintética e custo real e lacrado (exige mudança), ou os dois sintéticos como hoje? | [EM ABERTO] — aguardando o Tadeu (encarregado LGPD). Até a resposta, vale a regra atual: com a máscara, ficha e custo sintéticos |
+| P-162 | **T-12 × AI-1:** a T-12 diz que toda variação de salário é registrada no PeopleFlow em 3 fluxos com aprovações (promoção, dissídio, ajuste). Quando o S-2206 chega depois da alteração já feita na folha, ele cumpre a T-12, ou os 3 fluxos vêm antes (o pedido nasce no PeopleFlow) e o S-2206 só confere? | **Respondida (Bruno, 17/11):** o S-2206 **só confere** os fluxos da T-12. Os fluxos ficam para a **Fase 2** |
+| P-163 | **Checagem do eSocial (41):** se o salário da ficha vem do próprio eSocial, comparar "salário diferente" entre a ficha e o eSocial perde o sentido. A comparação fica só com as faixas (48, D55), como diz a v2.4 (F1)? | **Respondida (Bruno, 17/11):** a checagem do eSocial **deixa de comparar** o salário da ficha (a comparação com as faixas, 48/D55, segue como está na v2.4) |
