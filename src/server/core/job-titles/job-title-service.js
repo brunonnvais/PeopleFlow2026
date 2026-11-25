@@ -30,9 +30,11 @@ import {
   jobTitleKey,
   jobTitleSnapshot,
   parseJobTitle,
+  parseMoney,
   presentJobTitleChanges,
   salaryShownIn,
 } from './job-title-definitions.js';
+import { NO_SALARY_MASK } from '../lgpd/salary-read-mask.js';
 
 /** 1.1-A13: colunas da tabela de funções do Alterdata, lidas pelo nome (como no importador, F40). */
 const FUNCTION_COLUMNS = Object.freeze([
@@ -126,7 +128,9 @@ export function createJobTitleService({
   restrictedAccess,
   currentLoginOf,
   newId = randomUUID,
+  salaryMask = NO_SALARY_MASK, // 1.2.8 (AA-17 na leitura): o "Salário praticado" sai mascarado na homologação
 }) {
+  const shownSalary = (record) => salaryMask.jobTitle(record.data.salary ?? null, record.id);
   const canSeeSalary = (identity) => authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action);
   const columnsFor = (identity) => visibleColumns(JOB_TITLE_GRID, (module, action) => authorizer.can(identity, module, action));
 
@@ -137,10 +141,25 @@ export function createJobTitleService({
       name: record.name,
       levelLabel: record.data.level ?? NO_LEVEL,
       alterdataCode: record.data.alterdataCode ?? null,
-      salary: record.data.salary ?? null,
+      salary: shownSalary(record), // 1.2.8: lista, ordenação, filtro e CSV já com o valor mascarado
       marketAverage: record.data.marketAverage ?? null,
       status: record.active ? 'ativo' : 'inativo',
     }));
+  }
+
+  /**
+   * 1.2.8: a tela devolve o salário que mostrou. Com a máscara ligada, o valor mascarado igual ao mostrado quer dizer "não
+   * mudou": o salário gravado continua (sem isso, editar o nível trocaria o salário pelo mascarado e pediria aprovação de
+   * salário).
+   */
+  function withoutShownSalary(input, existing) {
+    if (!salaryMask.active || !existing || input.salario === undefined || (existing.data.salary ?? null) === null) return input;
+    const errors = [];
+    const typed = parseMoney(input.salario, 'salario', 'Salário praticado', errors);
+    if (errors.length > 0 || typed !== shownSalary(existing)) return input;
+    const rest = { ...input };
+    delete rest.salario;
+    return rest;
   }
 
   async function findOrThrow(id) {
@@ -205,7 +224,10 @@ export function createJobTitleService({
     exists: async (id) => (await store.get(id))?.register === REGISTER,
     allowWithoutAudit: (identity) => authorizer.can(identity, MODULE, 'edit'), // quem mantém vê o histórico (como P-125)
     canSeeSensitive: canSeeSalary, // o salário na trilha, só para quem vê salário
-    viewerContext: async (identity) => ({ canSeeSalary: await canSeeSalary(identity) }),
+    viewerContext: async (identity, id) => ({
+      canSeeSalary: await canSeeSalary(identity),
+      ...(salaryMask.active ? { salaryValue: (value) => salaryMask.jobTitle(value, id) } : {}),
+    }),
     present: (entry, who, viewer, raw) => {
       const before = entry.before ?? null;
       const after = entry.after ?? null;
@@ -269,7 +291,7 @@ export function createJobTitleService({
       await authorizer.ensure(identity, MODULE, 'view');
       const record = await findOrThrow(id);
       const seesSalary = await canSeeSalary(identity);
-      const salary = record.data.salary ?? null;
+      const salary = shownSalary(record);
       if (seesSalary && salary !== null) {
         await recordSalaryView(identity, WHERE.detail, 1, correlationId, { entityId: record.id, label: labelOf(record) });
       }
@@ -310,7 +332,10 @@ export function createJobTitleService({
       await authorizer.ensure(identity, MODULE, 'edit');
       const existing = id ? await findOrThrow(id) : null;
       if (existing && existing.version !== expectedVersion) throw new ConcurrencyError();
-      const parsed = parseJobTitle(input ?? {}, { salaryAllowed: await canSeeSalary(identity), keepSalary: existing?.data.salary ?? null });
+      const parsed = parseJobTitle(withoutShownSalary(input ?? {}, existing), {
+        salaryAllowed: await canSeeSalary(identity),
+        keepSalary: existing?.data.salary ?? null,
+      });
       const candidate = {
         id: existing?.id ?? recordId ?? newId(),
         register: REGISTER,

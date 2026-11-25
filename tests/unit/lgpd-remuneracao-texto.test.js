@@ -15,9 +15,11 @@ test('VZ-TC-001 homologação com a máscara ligada (AA-17): salário sintético
   assert.match(text, /HMAC/);
   assert.match(text, /R\$ 1\.500,00 e R\$ 15\.000,00/);
   assert.match(text, /irreversível/);
-  assert.match(text, /salário real do cadastro nunca é gravado/);
+  assert.match(text, /carga com a máscara ligada nunca grava o salário real/);
+  // 1.2.8 (Bruno, 24/11): o gravado antes de 23/11 sai mascarado na leitura
+  assert.match(text, /gravado antes de a máscara ser ligada \(23\/11\) continua no banco, mas sai sempre mascarado/);
   // P-161 (Bruno, 23/11): a máscara vale só para o salário do cadastro; o custo de pessoal do eSocial continua real e cifrado
-  assert.match(text, /ficha, listas, exportação do cadastro e cargos e salários/);
+  assert.match(text, /ficha, histórico, pedidos, prévia e conferência das cargas e o salário praticado de Cargos e salários/);
   assert.match(text, /custo de pessoal do eSocial não é mascarado: continua com os valores reais, cifrados \(P-161\)/);
   assert.match(text, /CPF e nome seguem reais \(decisão AA-2/);
   assert.doesNotMatch(text, /o salário entra real/);

@@ -216,7 +216,9 @@ export function presentChanges(request, viewer = {}) {
     ];
   }
 
-  if (request.module === JOB_TITLE_MODULE) return presentJobTitleChanges(before, after, { canSeeSalary: viewer.canSeeSalary === true });
+  if (request.module === JOB_TITLE_MODULE) {
+    return presentJobTitleChanges(before, after, { canSeeSalary: viewer.canSeeSalary === true, salaryValue: viewer.salaryValue ?? null });
+  }
 
   // 1.1-C4.2 (45): campanha da emenda (os valores já vêm em texto de tela) e o formulário do gestor (totais e cada pessoa).
   if (request.module === 'holiday-bridge') {

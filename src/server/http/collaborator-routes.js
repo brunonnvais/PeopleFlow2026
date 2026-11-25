@@ -27,6 +27,7 @@ import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
 import { CPF_PERMISSION } from '../core/collaborators/collaborator-grid.js';
 import { formatCpf, maskCpf } from '../core/shared/values.js';
 import { formatMoney, salaryShownIn } from '../core/job-titles/job-title-definitions.js';
+import { NO_SALARY_MASK } from '../core/lgpd/salary-read-mask.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
@@ -85,7 +86,7 @@ const toApiColumn = (column) => ({
 });
 
 /** Registro do núcleo → detalhe no contrato da API. */
-const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false, canSeeSalary = false) => ({
+const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false, canSeeSalary = false, salaryMask = NO_SALARY_MASK) => ({
   id: record.id,
   // CPF sem máscara só para quem tem "CPF do colaborador × ver" (P-83); para os demais, só o miolo.
   cpf: record.cpf ? (canSeeCpf ? formatCpf(record.cpf) : maskCpf(record.cpf)) : null,
@@ -104,11 +105,14 @@ const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false, canSeeSal
   prestadora: record.provider ?? null, // 1.1-F2
   situacao: COLLABORATOR_STATUS[record.status] ?? null,
   // 1.1-A6: o salário (vindo da carga) só para quem tem "Salário × ver"; para os demais, o campo nem vem.
-  ...(canSeeSalary ? { salario: record.salary === null || record.salary === undefined ? null : formatMoney(record.salary) } : {}),
+  // 1.2.8 (AA-17 na leitura): com a máscara ligada, o valor mascarado — também o gravado antes de 23/11.
+  ...(canSeeSalary ? { salario: moneyOrNull(salaryMask.collaborator(record.salary ?? null, record.cpf)) } : {}),
   versao: record.version,
   podeEditar: canEdit,
   podeDesligar: canTerminate, // 1.1-A1 (Q-T1): o DP desliga; o RH cadastra e altera
 });
+
+const moneyOrNull = (value) => (value === null || value === undefined ? null : formatMoney(value));
 
 class UnsupportedMediaError extends Error {}
 
@@ -158,7 +162,8 @@ export function createCollaboratorRoutes({
   historyService = null,
   approvals = null,
   restrictedAccess = NO_ACCESS_LOG,
-  salaryMasked = false, // AA-17: na homologação com PF_MASCARAR_SALARIO=sim, a ficha avisa que o salário é mascarado
+  // AA-17 (1.2.8: na leitura): na homologação com PF_MASCARAR_SALARIO=sim, todo salário sai mascarado e a ficha avisa
+  salaryMask = NO_SALARY_MASK,
   authorizer,
   logger,
 }) {
@@ -309,8 +314,8 @@ export function createCollaboratorRoutes({
     // b1: há alteração deste colaborador esperando aprovação? (a tela avisa; uma nova alteração seria recusada — P-92)
     const pending = approvals ? await approvals.pendingFor(`collaborator:${id}`) : null;
     sendJson(response, 200, {
-      ...toApiDetail(record, canEdit, canSeeCpf, canTerminate, canSeeSalary),
-      ...(salaryMasked && canSeeSalary && record.salary !== null && record.salary !== undefined ? { salarioMascarado: true } : {}),
+      ...toApiDetail(record, canEdit, canSeeCpf, canTerminate, canSeeSalary, salaryMask),
+      ...(salaryMask.active && canSeeSalary && record.salary !== null && record.salary !== undefined ? { salarioMascarado: true } : {}),
       aprovacaoPendente: pending ? pending.id : null,
     });
   }

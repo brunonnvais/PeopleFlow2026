@@ -37,6 +37,7 @@ import { createLgpdService, lgpdExecutor } from './core/lgpd/lgpd-service.js';
 import { createRestrictedAccessListService, createRestrictedAccessLog } from './core/lgpd/restricted-access.js';
 import { createRetentionJob } from './core/lgpd/retention.js';
 import { scramblingFor } from './core/lgpd/scrambler.js';
+import { createSalaryReadMask } from './core/lgpd/salary-read-mask.js';
 import { createLgpdRoutes } from './http/lgpd-routes.js';
 import { companyExecutor, createCompanyService } from './core/companies/company-service.js';
 import { createCompanyRoutes } from './http/company-routes.js';
@@ -202,6 +203,9 @@ export function composeApp({ prisma, logger, config }) {
   // 1.1-A5 (P-112, Q-T3): fora de produção, dado real só entra embaralhado (chave PF_SCRAMBLE_KEY; sem ela, recusa) —
   // a não ser com PF_EMBARALHAR_DADO_REAL=nao (1.1-E, AA-2: homologação com CPF e salário reais).
   const scrambling = scramblingFor(config);
+  // 1.2.8 (AA-17 na leitura; Bruno, 24/11): com a máscara ligada, todo salário do cadastro sai mascarado, inclusive o gravado
+  // antes de 23/11. O custo de pessoal do eSocial não usa esta máscara (P-161).
+  const salaryMask = createSalaryReadMask(scrambling);
   // 1.2-esocial-custo (AA-18): custo de pessoal pelo eSocial. Valores individuais: dado real fora de produção embaralhado (P-112,
   // CPF e valores); senão, reais e cifrados (PF_COST_KEY). P-161 (Bruno, 23/11): a máscara (AA-17) vale só para o salário do
   // cadastro; com ela ligada, o custo continua real e cifrado (a Meire e a Controladoria conferem valores reais).
@@ -520,6 +524,7 @@ export function composeApp({ prisma, logger, config }) {
     transaction: context.transaction,
     restrictedAccess,
     currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
+    salaryMask,
   });
   approvals.registerExecutor('job-titles', jobTitleExecutor(jobTitleService));
   // 1.1-D (01): árvore do organograma. A hierarquia vem de uma fonte trocável (PF_ORG_SOURCE): a fictícia em
@@ -569,7 +574,7 @@ export function composeApp({ prisma, logger, config }) {
     trustProxy: config.trustProxy,
     apiRoutes: [
       createCollaboratorRoutes({
-        salaryMasked: scrambling.salaryOnly, // AA-17
+        salaryMask, // AA-17 (1.2.8: na leitura)
         restrictedAccess,
         // 1.1-S1 (T-16): o salário por alcance (total ou da equipe), o mesmo para o detalhe e o histórico.
         // 1.1-B (QA): o filtro "Regime" lista CLT e todas as etiquetas (ativas e inativas).
@@ -589,6 +594,7 @@ export function composeApp({ prisma, logger, config }) {
           authorizer,
           currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
           salaryAccess,
+          salaryMask,
         }),
         authorizer,
         logger,
@@ -612,6 +618,7 @@ export function composeApp({ prisma, logger, config }) {
         logger,
         restrictedAccess,
         realDataReadiness: noticeReadiness, // 1.1-E (AA-Q2): aviso da tela
+        salaryMask,
       }),
       createCompanyRoutes({ companyService, authorizer, logger }),
       // 1.1-A9 (P-118, T-08): pendências da Central provisória, calculadas do cadastro e da cópia dos centros de custo.
@@ -664,6 +671,7 @@ export function composeApp({ prisma, logger, config }) {
         accessEmailStatus, // QA da A7: aprovar a criação de usuário diz se o e-mail já saiu
         restrictedAccess,
         salaryAccess,
+        salaryMask,
         listService: createApprovalListService({ approvals }),
         managers: costCenterManagers,
         authorizer,

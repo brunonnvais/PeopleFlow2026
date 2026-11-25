@@ -163,24 +163,26 @@ export const jobTitleSnapshot = (record) => ({
     : {}),
 });
 
-const salaryText = (value, canSeeSalary) => {
+const salaryText = (value, canSeeSalary, salaryValue = null) => {
   if (value === null || value === undefined) return EMPTY;
   if (!canSeeSalary || value === MASK) return RESTRICTED;
-  return formatMoney(value);
+  // 1.2.8 (AA-17 na leitura): com a máscara ligada, o valor mascarado; sem como calcular (falha fechada), restrito
+  const shown = salaryValue ? salaryValue(value) : value;
+  return shown === null || shown === undefined ? RESTRICTED : formatMoney(shown);
 };
 
 /**
  * Mudanças "campo: de → para" (pedido e histórico); no cadastro, os valores iniciais. `raw`: o registro sem máscara, para
  * decidir o que mudou quando o salário vem mascarado ("valor restrito → valor restrito" ainda é uma mudança).
  */
-export function presentJobTitleChanges(before, after, { canSeeSalary }, raw = null) {
+export function presentJobTitleChanges(before, after, { canSeeSalary, salaryValue = null }, raw = null) {
   const changedBefore = raw ? (raw.before ?? null) : before;
   const changedAfter = raw ? (raw.after ?? null) : after;
   const fields = [
     ['department', 'Departamento', (value) => (value ? String(value) : NO_DEPARTMENT)],
     ['name', 'Cargo', (value) => (value ? String(value) : EMPTY)],
     ['level', 'Nível', (value) => value ?? NO_LEVEL],
-    ['salary', 'Salário praticado', (value) => salaryText(value, canSeeSalary)],
+    ['salary', 'Salário praticado', (value) => salaryText(value, canSeeSalary, salaryValue)],
     ['marketAverage', 'Média de mercado', formatMoney],
     ['active', 'Situação', (value) => (value === true ? 'Ativo' : value === false ? 'Inativo' : EMPTY)],
     // 1.1-A13: código, nome e CBO do Alterdata (só aparecem quando o cargo veio da tabela de funções)

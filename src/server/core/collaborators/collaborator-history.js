@@ -10,6 +10,7 @@ import { CPF_PERMISSION } from './collaborator-grid.js';
 import { formatCpf, maskCpf } from '../shared/values.js';
 import { RESTRICTED, formatMoney } from '../job-titles/job-title-definitions.js';
 import { createSalaryAccess } from './salary-access.js';
+import { NO_SALARY_MASK } from '../lgpd/salary-read-mask.js';
 
 export { formatDateTime, HISTORY_PAGE_SIZE } from '../audit/entity-history.js';
 
@@ -38,7 +39,12 @@ const EMPTY = '—';
 function display(value, type, viewer = {}) {
   if (value === null || value === undefined || value === '') return EMPTY;
   // 1.1-A6: salário só para quem tem "Salário × ver" (mascarado na trilha para os demais); nunca o número sem a permissão.
-  if (type === 'money') return viewer.canSeeSalary && value !== MASK ? formatMoney(Number(value)) : RESTRICTED;
+  if (type === 'money') {
+    if (!viewer.canSeeSalary || value === MASK) return RESTRICTED;
+    // 1.2.8 (AA-17 na leitura): com a máscara ligada, o valor mascarado; sem como calcular (falha fechada), restrito
+    const shown = viewer.salaryValue ? viewer.salaryValue(value) : value;
+    return shown === null || shown === undefined ? RESTRICTED : formatMoney(Number(shown));
+  }
   if (value === MASK) return 'Valor sigiloso';
   // CPF: sem máscara só para quem tem "CPF do colaborador × ver" (P-83); a trilha gravada não muda.
   if (type === 'cpf') return (viewer.canSeeCpf ? formatCpf(value) : maskCpf(value)) ?? EMPTY;
@@ -88,9 +94,14 @@ export function createCollaboratorHistoryService({
   authorizer,
   currentLoginOf,
   salaryAccess = createSalaryAccess({ authorizer }),
+  salaryMask = NO_SALARY_MASK, // 1.2.8 (AA-17 na leitura)
 }) {
   // 1.1-S1 (T-16): o salário deste colaborador — alcance total, ou de equipe se ele é da equipe de quem vê.
   const canSeeSalary = async (identity, id) => salaryAccess.ofCollaborator(identity, await collaborators.findById(id));
+  const salaryValueOf = async (id) => {
+    const cpf = (await collaborators.findById(id))?.cpf ?? null;
+    return (value) => salaryMask.collaborator(value, cpf);
+  };
   return createEntityHistoryService({
     audit,
     authorizer,
@@ -104,6 +115,8 @@ export function createCollaboratorHistoryService({
     viewerContext: async (identity, id) => ({
       canSeeCpf: await authorizer.can(identity, CPF_PERMISSION.module, CPF_PERMISSION.action),
       canSeeSalary: await canSeeSalary(identity, id),
+      // 1.2.8: o salário da trilha (inclusive o gravado antes da máscara) sai mascarado, pelo CPF de hoje do colaborador
+      ...(salaryMask.active ? { salaryValue: await salaryValueOf(id) } : {}),
     }),
   });
 }
