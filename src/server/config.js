@@ -64,6 +64,7 @@ export function loadConfig(env = process.env) {
   const costKey = parseCostKey(environment, env.PF_COST_KEY);
   const costMaxUploadBytes = parseCostMaxUpload(env.PF_COST_MAX_UPLOAD_MB);
   const ipLimits = parseIpLimits(env);
+  const p2p = parseP2p(environment, env);
   return Object.freeze({
     environment,
     port,
@@ -82,7 +83,59 @@ export function loadConfig(env = process.env) {
     costKey,
     costMaxUploadBytes,
     ipLimits,
+    p2p,
   });
+}
+
+/**
+ * AK-4 (Bruno, 26/11): leitura dos eventos de acesso do P2P (API v1, D27). Sem PF_P2P_SOURCE (ou 'nenhuma'), desligada — é o
+ * padrão em todos os ambientes: a API lê a unidade 27 de PRODUÇÃO (dados reais, AK-1) e só pode ser ligada depois de o
+ * encarregado aprovar o tratamento pela tela (AK-6). 'simulador' (dados fictícios) só fora de produção. 'api' exige o endereço,
+ * a chave e a unidade; a mensagem diz a variável, nunca o valor. [DECISÃO TÉCNICA DE SEGURANÇA]
+ * Esta etapa só valida as variáveis: nada da composição lê o P2P ainda (o resto vem depois do aceite da Onda 1).
+ */
+export const P2P_DEFAULTS = Object.freeze({ intervalMinutes: 10, initialDays: 7 });
+function parseP2p(environment, env) {
+  const source = (env.PF_P2P_SOURCE ?? '').trim().toLowerCase();
+  if (source === '' || source === 'nenhuma') return null;
+  const local = environment === 'development' || environment === 'test';
+  const intervalMinutes = boundedInteger(env.PF_P2P_INTERVALO_MINUTOS, 'PF_P2P_INTERVALO_MINUTOS', 1, 1440, P2P_DEFAULTS.intervalMinutes);
+  const initialDays = boundedInteger(env.PF_P2P_DIAS_INICIAIS, 'PF_P2P_DIAS_INICIAIS', 1, 7, P2P_DEFAULTS.initialDays);
+  if (source === 'simulador') {
+    if (environment === 'production') throw new Error('PF_P2P_SOURCE=simulador não é permitido em produção (dados fictícios).');
+    return Object.freeze({ source, baseUrl: null, token: null, unitId: null, intervalMinutes, initialDays });
+  }
+
+  if (source !== 'api') throw new Error('PF_P2P_SOURCE inválida: use api, simulador, nenhuma ou deixe vazia.');
+  let url;
+  try {
+    url = new URL((env.PF_P2P_URL ?? '').trim());
+  } catch {
+    throw new Error('PF_P2P_URL ausente ou inválida (o endereço base da API, terminando em /v1).');
+  }
+
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('PF_P2P_URL precisa ser https://.');
+  if (url.username !== '' || url.password !== '' || url.search !== '') {
+    throw new Error('PF_P2P_URL não pode ter usuário, senha nem parâmetros: a chave vai só em PF_P2P_TOKEN.');
+  }
+
+  const token = (env.PF_P2P_TOKEN ?? '').trim();
+  if (token === '') throw new Error('Com PF_P2P_SOURCE=api, preencha PF_P2P_TOKEN.');
+  if (!/^[\x21-\x7e]{1,4096}$/.test(token)) {
+    throw new Error('PF_P2P_TOKEN inválida: sem espaços nem caracteres especiais de controle, até 4.096 caracteres.');
+  }
+
+  const unitId = (env.PF_P2P_UNIDADE ?? '').trim();
+  if (!/^\d{1,20}$/.test(unitId)) throw new Error('PF_P2P_UNIDADE ausente ou inválida (só números, ex.: o código da unidade).');
+  const baseUrl = `${url.origin}${url.pathname.replace(/\/$/, '')}`;
+  return Object.freeze({ source, baseUrl, token, unitId, intervalMinutes, initialDays });
+}
+
+function boundedInteger(value, name, min, max, fallback) {
+  if (value === undefined || String(value).trim() === '') return fallback;
+  const number = Number(String(value).trim());
+  if (!Number.isInteger(number) || number < min || number > max) throw new Error(`${name} deve ser um número inteiro de ${min} a ${max}.`);
+  return number;
 }
 
 /**
