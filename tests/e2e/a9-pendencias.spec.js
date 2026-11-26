@@ -79,7 +79,7 @@ test('1. o RH vê a aba "Pendências" com o número; a pendência "Sem centro de
   await expect(row).toContainText('Colaborador sem centro de custo: informe o centro de custo.');
   await row.getByRole('link', { name: /Abrir o colaborador/ }).click();
   await expect(page).toHaveURL(/\/colaboradores\/[A-Za-z0-9-]+$/);
-  await expect(page.locator('.pf-details')).toContainText(REGISTRATION);
+  await expect(page.locator('.pf-ficha')).toContainText(REGISTRATION);
 });
 
 test('2. o DP não vê a aba; o endereço direto diz "sem permissão"', async ({ page }) => {

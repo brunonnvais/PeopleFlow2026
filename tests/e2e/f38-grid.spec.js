@@ -60,8 +60,8 @@ test.describe('lista de colaboradores (DP)', () => {
   });
 
   test('cabeçalho ordena no servidor, indica a ordem (aria-sort) e mantém o foco; teclado funciona', async ({ page }) => {
-    // QA da A9: entre 769 e 1.280 px a lista de 12 colunas não cabe e vira cartões (ordena pelo seletor); a tabela é a partir daí.
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // QA da A9 + regra do zoom (Tadeu, 26/11): a lista de 12 colunas só cabe como tabela a partir de ~2.100 px; abaixo vira cartões.
+    await page.setViewportSize({ width: 2200, height: 900 });
     await openList(page);
     const header = page.getByRole('button', { name: /^Nome/ });
     await header.click();

@@ -5,6 +5,7 @@ import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { requestJson } from '../api.js';
+import { provisionalOrgChart } from '../components/provisional-org-chart.js';
 
 const SENT = 'Enviado para aprovação (outra pessoa do RH aprova). O nível de corte só muda depois de aprovado.';
 const formatDay = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
@@ -198,7 +199,115 @@ export function orgChartPage({ navigate, takeFlash }) {
     ]);
   }
 
+  /**
+   * Organograma provisório (Tadeu, 26/11): para quem tem "Organograma provisório × editar" (o ADMIN), carregar uma versão
+   * (arquivo JSON) e trocar a fonte. As duas coisas viram pedido; a Diretoria aprova. Nada muda antes da aprovação.
+   */
+  function provisionalPanel(provisional) {
+    const region = createStatusRegion();
+    const here = `/organograma${window.location.search}`;
+    const pending = provisional.pendente
+      ? el('p', { class: 'pf-note', role: 'note' }, [
+          `Aguardando a Diretoria: ${provisional.pendente.rotulo ?? 'pedido do organograma'} (pedido de ${formatDay(provisional.pendente.pedidoEm)} por ${provisional.pendente.pedidoPor ?? '—'}). `,
+          el('a', { href: `/aprovacoes/${encodeURIComponent(provisional.pendente.aprovacao)}`, 'data-link': '' }, ['Ver o pedido']),
+        ])
+      : null;
+    const file = el('input', {
+      id: 'pf-prov-arquivo',
+      type: 'file',
+      accept: '.json,application/json',
+      'aria-describedby': 'pf-prov-arquivo-dica',
+    });
+    const send = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Enviar para aprovação']);
+    const problems = el('ul', { class: 'pf-prov-problems' });
+    const form = el('form', { class: 'pf-form', novalidate: '' }, [
+      el('div', { class: 'pf-field' }, [
+        el('label', { for: file.id }, ['Arquivo da nova versão (JSON)']),
+        el('p', { id: 'pf-prov-arquivo-dica', class: 'pf-field-hint' }, [
+          'Áreas, responsáveis (texto), empresas/ramos e cores. A versão nova só vale depois que a Diretoria aprovar; quem pede não aprova.',
+        ]),
+        file,
+      ]),
+      el('div', { class: 'pf-form-actions' }, [send]),
+      region.node,
+      problems,
+    ]);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      region.clear();
+      problems.replaceChildren();
+      const chosen = file.files?.[0];
+      if (!chosen) return region.error('Escolha o arquivo JSON do organograma.');
+      let documento;
+      try {
+        documento = JSON.parse(await chosen.text());
+      } catch {
+        return region.error('O arquivo não é um JSON válido.');
+      }
+
+      send.disabled = true;
+      const { status: code, body: result } = await requestJson('PUT', '/api/organograma/provisorio', {
+        documento,
+        versao: provisional.versao,
+      });
+      send.disabled = false;
+      if (code === 202)
+        return navigate(here, { notice: 'Versão enviada para aprovação da Diretoria. O organograma só muda depois de aprovado.' });
+      region.error(code === 0 ? 'Não foi possível conectar ao servidor. Nada foi enviado.' : (result?.error ?? 'Não foi possível enviar.'));
+      for (const problem of result?.problemas ?? []) problems.append(el('li', {}, [`${problem.campo}: ${problem.mensagem}`]));
+      return undefined;
+    });
+
+    const toAutomatic = provisional.fonteEscolhida !== 'automatico';
+    const switchButton = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, [
+      toAutomatic ? 'Usar o organograma automático (P-78)' : 'Voltar ao organograma provisório',
+    ]);
+    const switchRegion = createStatusRegion();
+    switchButton.disabled = Boolean(pending) || (toAutomatic && provisional.automaticoDisponivel !== true);
+    switchButton.addEventListener('click', async () => {
+      switchRegion.clear();
+      switchButton.disabled = true;
+      const { status: code, body: result } = await requestJson('PUT', '/api/organograma/fonte', {
+        fonte: toAutomatic ? 'automatico' : 'provisorio',
+        versao: provisional.versao,
+      });
+      switchButton.disabled = false;
+      if (code === 202) return navigate(here, { notice: 'Troca enviada para aprovação da Diretoria.' });
+      switchRegion.error(code === 0 ? 'Não foi possível conectar ao servidor.' : (result?.error ?? 'Não foi possível enviar.'));
+      return undefined;
+    });
+
+    return el('section', { class: 'pf-block pf-prov-admin', 'aria-labelledby': 'pf-prov-admin-titulo' }, [
+      el('h2', { id: 'pf-prov-admin-titulo' }, ['Organograma provisório (administração)']),
+      el('p', { class: 'pf-muted' }, [
+        provisional.carregado
+          ? `Versão em vigor: ${provisional.versaoRotulo ?? '—'}.`
+          : 'Nenhuma versão carregada: a tela mostra o organograma automático.',
+        ' ',
+        provisional.fonteEscolhida === 'automatico' ? 'Fonte escolhida: automático (P-78).' : 'Fonte escolhida: provisório.',
+      ]),
+      ...(pending ? [pending] : [form]),
+      el('div', { class: 'pf-form-actions' }, [switchButton]),
+      ...(toAutomatic && provisional.automaticoDisponivel !== true
+        ? [
+            el('p', { class: 'pf-field-hint' }, [
+              'O automático fica disponível quando houver gestor de centro de custo com o usuário ligado à ficha (P-78).',
+            ]),
+          ]
+        : []),
+      switchRegion.node,
+    ]);
+  }
+
   async function load() {
+    // Organograma provisório (Tadeu, 26/11): quando vale, é o que a tela mostra; o automático fica atrás da troca aprovada.
+    const { status: provisionalCode, body: provisional } = await requestJson('GET', '/api/organograma/provisorio');
+    const admin = provisionalCode === 200 && provisional.podeEditar ? [provisionalPanel(provisional)] : [];
+    if (provisionalCode === 200 && provisional.fonteEmVigor === 'provisorio' && provisional.documento) {
+      body.replaceChildren(...provisionalOrgChart(provisional), ...admin);
+      return;
+    }
+
     // 1.1-C1: o filtro fica no endereço (recarregar volta igual)
     const wanted = new URLSearchParams(window.location.search).get('quadro') === 'aprovado' ? 'aprovado' : 'ocupadas';
     const { status: code, body: data } = await requestJson('GET', `/api/organograma?quadro=${wanted}`);
@@ -235,6 +344,7 @@ export function orgChartPage({ navigate, takeFlash }) {
           'empty',
           'Nenhum gestor de centro de custo com o usuário ligado ao cadastro ainda: o quadro aparece quando o RH carregar os gestores.',
         ),
+        ...admin,
       );
       return;
     }
@@ -288,6 +398,7 @@ export function orgChartPage({ navigate, takeFlash }) {
       ),
       el('div', { class: 'pf-org-scroll' }, [tree]),
       ...(data.podeAlterarCorte ? [el('section', { class: 'pf-block', 'aria-label': 'Nível de corte' }, [cutControl(data)])] : []),
+      ...admin,
     );
   }
 

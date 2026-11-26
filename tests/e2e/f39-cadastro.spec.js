@@ -151,9 +151,9 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await page.getByRole('link', { name: 'Abrir o colaborador' }).click();
     await expect(page.locator('h1')).toHaveText(`Colaborador Pessoa ${registration}`);
     // O RH vê o CPF formatado (P-83).
-    await expect(page.locator('.pf-details')).toContainText(`${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`);
+    await expect(page.locator('.pf-ficha')).toContainText(`${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`);
     await expect(page).toHaveTitle('Colaborador · PeopleFlow'); // a aba nunca repete o id
-    await expect(page.locator('.pf-details')).toContainText('10/03/2025');
+    await expect(page.locator('.pf-ficha')).toContainText('10/03/2025');
     await page.getByRole('link', { name: '‹ Voltar à lista' }).click();
     await expect(page).toHaveURL(/\/colaboradores\?filtro\.situacao=afastado$/);
   });
@@ -168,12 +168,12 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.locator('.pf-flash')).toHaveText(SENT);
     await expect(page.getByText('Alteração esperando aprovação.')).toBeVisible();
-    await expect(page.locator('.pf-details')).toContainText('Ativo'); // ainda não mudou
+    await expect(page.locator('.pf-ficha')).toContainText('Ativo'); // ainda não mudou
     await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0); // P-92: outra só depois da decisão
     await dp.approveAll();
     await page.reload();
-    await expect(page.locator('.pf-details')).toContainText('Afastado');
-    await expect(page.locator('.pf-details')).toContainText('Porteiro');
+    await expect(page.locator('.pf-ficha')).toContainText('Afastado');
+    await expect(page.locator('.pf-ficha')).toContainText('Porteiro');
   });
 
   test('1.1-C2 (Q-T5): o Nível no cadastro — escolhido no formulário, vai para aprovação como a função e aparece no detalhe', async ({
@@ -181,14 +181,14 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
   }) => {
     const created = await createViaApi(page);
     await page.goto(`/colaboradores/${created.id}`);
-    await expect(page.locator('.pf-details')).toContainText('Sem nível');
+    await expect(page.locator('.pf-ficha')).toContainText('Sem nível');
     await page.getByRole('link', { name: 'Editar' }).click();
     await page.getByLabel('Nível (opcional)').selectOption('Pleno');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.locator('.pf-flash')).toHaveText(SENT);
     await dp.approveAll();
     await page.reload();
-    await expect(page.locator('.pf-details')).toContainText('Pleno');
+    await expect(page.locator('.pf-ficha')).toContainText('Pleno');
   });
 
   test('desligar (o DP pede, o RH aprova — Q-T1): confirmação (Esc cancela e devolve o foco); depois sem "Desligar"', async ({
@@ -221,16 +221,16 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await open.click();
     await page.locator('dialog[open]').getByRole('button', { name: 'Desligar' }).click();
     await expect(page.getByText('Desligamento enviado para aprovação. O cadastro só muda depois de aprovado.')).toBeVisible();
-    await expect(page.locator('.pf-details')).toContainText('Ativo');
+    await expect(page.locator('.pf-ficha')).toContainText('Ativo');
     const rh = await openSession(browser, 'e2e.rh', testInfo.project.use.baseURL);
     try {
       await rh.approveAll(); // sem gestor no centro de custo, o desligamento vai só ao RH (P-134)
       await page.reload();
-      await expect(page.locator('.pf-details')).toContainText('Desligado');
+      await expect(page.locator('.pf-ficha')).toContainText('Desligado');
       await expect(page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' })).toHaveCount(0);
       // QA da A1 (d): o RH, que edita o cadastro, não vê "Editar"; o endereço direto e a API recusam (409).
       await rh.page.goto(`/colaboradores/${created.id}`);
-      await expect(rh.page.locator('.pf-details')).toContainText('Desligado');
+      await expect(rh.page.locator('.pf-ficha')).toContainText('Desligado');
       await expect(rh.page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
       await rh.page.goto(`/colaboradores/${created.id}/editar`);
       await expect(rh.page.getByText('Colaborador desligado não pode ser alterado.')).toBeVisible();
@@ -310,7 +310,7 @@ test.describe('permissões do cadastro (F39, P-51)', () => {
     await page.goto(`/colaboradores/${created.id}`);
     const digits = created.cpf.replace(/\D/g, '');
     const masked = `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`;
-    await expect(page.locator('.pf-details')).toContainText(masked);
+    await expect(page.locator('.pf-ficha')).toContainText(masked);
     await expect(page.locator('main')).not.toContainText(digits.slice(0, 3) + '.' + digits.slice(3, 6));
     await page.goto(`/colaboradores?busca=${encodeURIComponent(created.registration)}`);
     await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(1);
@@ -365,14 +365,14 @@ test.describe('celular 390×844', () => {
 
     const created = await createViaApi(page, { funcao: 'Coordenadora de Logística e Planejamento Operacional Regional' });
     await page.goto(`/colaboradores/${created.id}`);
-    await expect(page.locator('.pf-details')).toBeVisible();
-    // Detalhe em uma coluna: rótulo e valor um embaixo do outro.
-    expect(await layout(page, '.pf-details dt, .pf-details dd')).toEqual({ overflow: false, small: 0, columns: 1 });
+    await expect(page.locator('.pf-ficha')).toBeVisible();
+    // Detalhe em uma coluna (ficha em blocos, Tadeu 26/11): um campo embaixo do outro.
+    expect(await layout(page, '.pf-ficha .pf-campo')).toEqual({ overflow: false, small: 0, columns: 1 });
   });
 });
 
 test.describe('lista a 1140 px com texto longo (QA de 09/10/2026; QA da A9)', () => {
-  test('em 1.140 px vira cartões (12 colunas não cabem); em 1.440 px, tabela: datas, cabeçalhos e botão não quebram; sem rolagem na página; paginação inteira', async ({
+  test('em 1.140 px e em 1.440 px vira cartões (12 colunas não cabem; regra do zoom, Tadeu 26/11); em 2.200 px, tabela: datas, cabeçalhos e botão não quebram; sem rolagem na página; paginação inteira', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1140, height: 900 });
@@ -384,6 +384,8 @@ test.describe('lista a 1140 px com texto longo (QA de 09/10/2026; QA da A9)', ()
     await expect(page.locator('.pf-grid')).toHaveClass(/pf-grid--cards/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator('.pf-grid')).toHaveClass(/pf-grid--cards/); // a coluna Ações fixa não cobre mais as últimas colunas
+    await page.setViewportSize({ width: 2200, height: 900 });
     await expect(page.locator('.pf-grid')).not.toHaveClass(/pf-grid--cards/);
     const report = await page.evaluate(() => {
       const lines = (node) => {
@@ -427,10 +429,10 @@ test.describe('1.1-F2: Prestadora só para PJ e Terceiro', () => {
 
     const third = await createViaApi(page, { vinculo: 'Terceiro', prestadora: 'Prestadora Fictícia E2E' });
     await page.goto(`/colaboradores/${third.id}`);
-    await expect(page.locator('.pf-details dt:has-text("Prestadora") + dd')).toHaveText('Prestadora Fictícia E2E');
+    await expect(page.locator('.pf-ficha dt:has-text("Prestadora") + dd')).toHaveText('Prestadora Fictícia E2E');
     const clt = await createViaApi(page);
     await page.goto(`/colaboradores/${clt.id}`);
-    await expect(page.locator('.pf-details')).toContainText('Regime de contratação');
-    await expect(page.locator('.pf-details dt', { hasText: 'Prestadora' })).toHaveCount(0);
+    await expect(page.locator('.pf-ficha')).toContainText('Regime de contratação');
+    await expect(page.locator('.pf-ficha dt', { hasText: 'Prestadora' })).toHaveCount(0);
   });
 });

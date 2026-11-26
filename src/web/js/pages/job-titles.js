@@ -1,6 +1,7 @@
 // 1.1-F8 (02) — Cargos e salários: lista (F38), formulário (novo e alteração) e detalhe com histórico. O salário praticado
 // só aparece (e só se digita) com "Salário × ver"; quem decide é sempre o servidor — aqui só se esconde o campo de quem não
 // tem a permissão. Toda alteração vira pedido; outra pessoa do RH aprova (P-131). Sem regra aqui.
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -258,7 +259,7 @@ export function jobTitleDetailPage(id, { navigate, takeFlash }) {
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
     toggle.addEventListener('click', () => {
-      dialog.showModal();
+      openInline(dialog);
       cancel.focus();
     });
     cancel.addEventListener('click', () => dialog.close());

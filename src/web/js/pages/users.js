@@ -1,6 +1,7 @@
 // b5 — Usuários (L1: o TI cria o login; ADMIN). Lista (grid F38), novo usuário e detalhe. Criar, inativar/reativar e
 // trocar o vínculo viram pedidos de aprovação (P-97): a tela leva ao pedido. O colaborador é escolhido pela busca da
 // lista (nome, matrícula), nunca pelo CPF digitado (P-98); o CPF aparece como o servidor manda (mascarado para o ADMIN).
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -242,7 +243,7 @@ export function userDetailPage(id, { navigate, takeFlash }) {
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
     open.addEventListener('click', () => {
-      dialog.showModal();
+      openInline(dialog);
       cancel.focus();
     });
     cancel.addEventListener('click', () => dialog.close());
@@ -329,7 +330,7 @@ export function userDetailPage(id, { navigate, takeFlash }) {
         el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
       ]);
       toggle.addEventListener('click', () => {
-        dialog.showModal();
+        openInline(dialog);
         cancel.focus();
       });
       cancel.addEventListener('click', () => dialog.close());

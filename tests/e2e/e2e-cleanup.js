@@ -24,6 +24,7 @@ export async function deleteE2ECollaborators() {
     await connection.query('DELETE FROM `cost_center_managers`');
     await connection.query('DELETE FROM `manager_delegations`'); // 1.1-C4 parte 3: procurações dos testes
     await connection.query('DELETE FROM `approval_matrix_rows`'); // 1.1-C4 parte 4: linhas da matriz dos testes
+    await connection.query('DELETE FROM `provisional_org_charts`'); // Tadeu (26/11): o organograma provisório dos testes
   } finally {
     await connection.end();
   }

@@ -436,3 +436,15 @@ model CostRubricOverride {
 
   @@map("cost_rubric_overrides")
 }
+
+/// Organograma provisório (pedido do Tadeu, 26/11): uma linha só ("atual") com o documento carregado pela tela (áreas,
+/// responsáveis em texto, ramos e cores), a fonte escolhida (provisorio | automatico) e a data da versão aprovada.
+model ProvisionalOrgChart {
+  id        String    @id @db.VarChar(36)
+  document  Json?
+  source    String    @db.VarChar(16)
+  appliedAt DateTime? @map("applied_at") @db.DateTime(3)
+  version   Int
+
+  @@map("provisional_org_charts")
+}

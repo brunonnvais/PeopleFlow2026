@@ -749,6 +749,7 @@ body[data-layout='login'] .pf-main {
 
 .pf-grid-search {
   display: flex;
+  flex-wrap: wrap; /* regra do zoom (Tadeu, 26/11): em 375 px a 150% o "Filtrar" desce em vez de sair da tela */
   gap: 0.5rem;
 }
 
@@ -766,7 +767,7 @@ body[data-layout='login'] .pf-main {
 }
 
 .pf-grid-search input {
-  flex: 1;
+  flex: 1 1 8rem;
   min-width: 0;
 }
 
@@ -975,6 +976,7 @@ body[data-layout='login'] .pf-main {
   }
 
   .pf-grid-table thead {
+    display: block; /* regra do zoom: como grupo de cabeçalho, o overflow não vale e os ícones alargavam a página */
     position: absolute;
     width: 1px;
     height: 1px;
@@ -999,8 +1001,9 @@ body[data-layout='login'] .pf-main {
 
   .pf-grid-table td {
     display: flex;
+    flex-wrap: wrap; /* regra do zoom (Tadeu, 26/11): em 375 px a 150%, rótulo e valor quebram em vez de alargar a página */
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.25rem 1rem;
     padding: 0.35rem 0;
     border-top: 0;
     text-align: right;
@@ -1753,6 +1756,12 @@ body[data-layout='login'] .pf-main {
   }
 }
 
+/* Regra do zoom (Tadeu, 26/11): acima de 1.280 px, se a tabela não couber, primeiro saem as colunas secundárias (como na faixa
+   média); só se ainda não couber, vira cartões. Assim a coluna Ações fixa nunca cobre as outras. */
+.pf-grid--compact .pf-grid-table .pf-grid-secondary {
+  display: none;
+}
+
 /* QA da A9 (janela de ~1.060 px): na faixa média do computador (769–1.280 px), a lista cuja tabela não cabe na área vira cartões (classe posta pelo grid
    quando mede que a tabela não cabe, mesmo sem as colunas secundárias) — o mesmo cartão do celular, com o "Ordenar por". */
 .pf-grid.pf-grid--cards .pf-grid-mobile-sort {
@@ -1765,6 +1774,7 @@ body[data-layout='login'] .pf-main {
 }
 
 .pf-grid--cards .pf-grid-table thead {
+  display: block;
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1789,8 +1799,9 @@ body[data-layout='login'] .pf-main {
 .pf-grid--cards .pf-grid-table td,
 .pf-grid--cards .pf-grid-table td.pf-grid-secondary {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.25rem 1rem;
   padding: 0.35rem 0;
   border-top: 0;
   text-align: right;
@@ -3308,5 +3319,658 @@ body[data-page='login'] .pf-main {
 
   .pf-entrada::before {
     background: var(--pf-entrada-veu-vertical);
+  }
+}
+
+/* Ficha em blocos (pedido do Tadeu, 26/11; estrutura da referência VERT_REF-153, identidade do PeopleFlow de 13/11).
+   Um cartão por assunto; campos numa grade de 12 colunas, caixa contornada com o rótulo sobre a borda; texto de ajuda curto.
+   Abaixo de 960 px a grade cai para 2 colunas; abaixo de 600 px, para 1. Nada sobreposto nem cortado (regra do item 2). */
+.pf-ficha {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  min-width: 0;
+}
+
+.pf-bloco {
+  min-width: 0;
+  margin: 0;
+  padding: 1rem 1.25rem 1.1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
+.pf-ficha .pf-history {
+  margin-top: 0;
+}
+
+.pf-bloco-titulo,
+.pf-ficha .pf-history h2 {
+  margin: 0 0 1.1rem;
+  font-family: var(--pf-font-display);
+  font-size: 1.05rem;
+}
+
+.pf-bloco-ajuda {
+  margin: 0.85rem 0 0;
+  color: var(--pf-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.pf-grade {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+  margin: 0;
+}
+
+.pf-col-3 {
+  grid-column: span 3;
+}
+.pf-col-4 {
+  grid-column: span 4;
+}
+.pf-col-6 {
+  grid-column: span 6;
+}
+.pf-col-8 {
+  grid-column: span 8;
+}
+.pf-col-12 {
+  grid-column: 1 / -1;
+}
+
+.pf-campo {
+  position: relative;
+  min-width: 0;
+  min-height: 3.25rem;
+  margin: 0;
+  padding: 0.95rem 0.875rem 0.6rem;
+  border: 1px solid var(--pf-field-border);
+  border-radius: var(--pf-radius-control);
+}
+
+.pf-campo-rotulo {
+  position: absolute;
+  top: 0;
+  left: 0.6rem;
+  max-width: calc(100% - 1.2rem);
+  overflow: hidden;
+  padding: 0 0.3rem;
+  transform: translateY(-50%);
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-campo-valor {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pf-campo-nota {
+  margin: 0.25rem 0 0;
+  color: var(--pf-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.pf-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.1rem 0.65rem;
+  border: 1px solid var(--pf-field-border);
+  border-radius: 999px;
+  color: var(--pf-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pf-chip--positive {
+  border-color: var(--pf-positive);
+  background: color-mix(in srgb, var(--pf-positive) 16%, transparent);
+}
+
+.pf-chip--warning {
+  border-color: var(--pf-warning);
+  background: color-mix(in srgb, var(--pf-warning) 16%, transparent);
+}
+
+.pf-chip--danger {
+  border-color: var(--pf-danger);
+  background: color-mix(in srgb, var(--pf-danger) 16%, transparent);
+}
+
+.pf-ficha-rodape {
+  justify-content: flex-end;
+}
+
+@media (max-width: 60rem) {
+  .pf-grade {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pf-col-3,
+  .pf-col-4,
+  .pf-col-6 {
+    grid-column: span 1;
+  }
+
+  .pf-col-8 {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 37.5rem) {
+  .pf-grade {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-col-3,
+  .pf-col-4,
+  .pf-col-6,
+  .pf-col-8 {
+    grid-column: 1 / -1;
+  }
+
+  .pf-bloco {
+    padding: 0.9rem 0.9rem 1rem;
+  }
+}
+
+/* Organograma provisório (pedido do Tadeu, 26/11): comportamento da referência, cores da paleta do organograma do PeopleFlow
+   (--pf-org-*), não as do HTML de origem. Árvore de cima para baixo com linhas de ligação; abaixo de 720 px, lista recuada. */
+[data-cor='vermelho'] {
+  --pf-prov-cor: var(--pf-org-1);
+}
+[data-cor='azul'] {
+  --pf-prov-cor: var(--pf-org-2);
+}
+[data-cor='verde'] {
+  --pf-prov-cor: var(--pf-org-3);
+}
+[data-cor='laranja'] {
+  --pf-prov-cor: var(--pf-org-4);
+}
+[data-cor='cinza'] {
+  --pf-prov-cor: var(--pf-org-5);
+}
+
+.pf-prov-banner {
+  border-left-color: var(--pf-view);
+}
+
+.pf-prov-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin: 0 0 0.5rem;
+}
+
+.pf-prov-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pf-prov-level {
+  color: var(--pf-text-secondary);
+  font-size: 0.875rem;
+}
+
+.pf-prov-search {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  flex: 0 1 20rem;
+  min-width: min(100%, 14rem);
+}
+
+.pf-prov-search label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pf-prov-search-input {
+  min-height: var(--pf-touch);
+  padding: 0 0.75rem;
+  border: 1px solid var(--pf-field-border);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-primary);
+  font: inherit;
+}
+
+.pf-prov-results {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  max-height: 20rem;
+  overflow-y: auto;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-paper);
+  box-shadow: var(--pf-menu-shadow);
+  list-style: none;
+}
+
+.pf-prov-results[hidden] {
+  display: none;
+}
+
+.pf-prov-results button {
+  width: 100%;
+  min-height: var(--pf-touch);
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: var(--pf-radius-control);
+  background: none;
+  color: var(--pf-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pf-prov-results button:hover,
+.pf-prov-results button:focus-visible {
+  background: var(--pf-hover);
+}
+
+.pf-prov-results small {
+  color: var(--pf-text-secondary);
+}
+
+.pf-prov-stage {
+  overflow: auto;
+  margin: 0.5rem 0 1rem;
+  padding: 1rem 0.5rem 1.25rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
+/* Árvore: cada nível é uma linha de caixas centralizadas; as linhas de ligação são bordas dos itens (sem sobreposição). */
+.pf-prov-tree,
+.pf-prov-children {
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-prov-tree {
+  width: max-content;
+  min-width: 100%;
+}
+
+.pf-prov-children[hidden] {
+  display: none;
+}
+
+.pf-prov-children {
+  position: relative;
+  padding-top: 1.25rem;
+}
+
+.pf-prov-children::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 1.25rem;
+  border-left: 1px solid var(--pf-field-border);
+  content: '';
+}
+
+.pf-prov-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.25rem 0.5rem 0;
+}
+
+.pf-prov-tree > .pf-prov-item {
+  padding-top: 0;
+}
+
+.pf-prov-children > .pf-prov-item::before,
+.pf-prov-children > .pf-prov-item::after {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 1.25rem;
+  border-top: 1px solid var(--pf-field-border);
+  content: '';
+}
+
+.pf-prov-children > .pf-prov-item::before {
+  right: 50%;
+}
+
+.pf-prov-children > .pf-prov-item::after {
+  left: 50%;
+  border-left: 1px solid var(--pf-field-border);
+}
+
+.pf-prov-children > .pf-prov-item:first-child::before,
+.pf-prov-children > .pf-prov-item:last-child::after {
+  border-top: 0;
+}
+
+.pf-prov-children > .pf-prov-item:last-child::before {
+  border-right: 1px solid var(--pf-field-border);
+}
+
+.pf-prov-children > .pf-prov-item:last-child::after {
+  border-left: 0;
+}
+
+.pf-prov-children > .pf-prov-item:only-child::before {
+  border-right: 0;
+}
+
+.pf-prov-children > .pf-prov-item:only-child::after {
+  border-left: 1px solid var(--pf-field-border);
+}
+
+.pf-prov-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.pf-prov-box {
+  display: grid;
+  gap: 0.2rem;
+  width: 11rem;
+  min-height: 3.5rem;
+  padding: 0.6rem 0.65rem;
+  border: 1px solid var(--pf-shell-border);
+  border-top: 4px solid var(--pf-prov-cor, var(--pf-field-border));
+  border-radius: var(--pf-radius-control);
+  background: var(--pf-bg-page);
+  color: var(--pf-text-primary);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pf-prov-box:hover {
+  background: var(--pf-hover);
+}
+
+.pf-prov-box--apoio {
+  border: 2px dashed var(--pf-prov-cor, var(--pf-field-border));
+}
+
+.pf-prov-box--achada {
+  outline: 3px solid var(--pf-focus);
+  outline-offset: 2px;
+}
+
+.pf-prov-title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+
+.pf-prov-people,
+.pf-prov-note {
+  color: var(--pf-text-secondary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.pf-prov-toggle {
+  min-width: var(--pf-touch);
+  min-height: 2rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--pf-prov-cor, var(--pf-field-border));
+  border-radius: 999px;
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pf-prov-toggle:hover {
+  background: var(--pf-hover);
+}
+
+.pf-prov-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  color: var(--pf-text-secondary);
+  font-size: 0.875rem;
+  list-style: none;
+}
+
+.pf-prov-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pf-prov-swatch {
+  width: 1rem;
+  height: 0.75rem;
+  border-top: 4px solid var(--pf-prov-cor);
+  border-radius: 2px;
+  background: var(--pf-bg-surface);
+}
+
+.pf-prov-swatch--apoio {
+  border: 2px dashed var(--pf-field-border);
+}
+
+/* Ficha da área (diálogo). */
+.pf-prov-sheet {
+  width: min(36rem, calc(100vw - 2rem));
+}
+
+.pf-prov-kicker {
+  margin: 0;
+  color: var(--pf-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pf-prov-sheet h2 {
+  margin: 0.15rem 0 0.75rem;
+}
+
+.pf-prov-people-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.pf-prov-person {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-control);
+}
+
+.pf-prov-person > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.pf-prov-avatar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid var(--pf-prov-cor);
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.pf-prov-details {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.pf-prov-details dt {
+  color: var(--pf-text-secondary);
+}
+
+.pf-prov-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pf-prov-section h3 {
+  margin: 0 0 0.4rem;
+  color: var(--pf-text-secondary);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pf-prov-section {
+  margin: 0 0 0.9rem;
+}
+
+.pf-prov-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pf-prov-chip {
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding: 0.2rem 0.75rem;
+  border: 1px solid var(--pf-prov-cor, var(--pf-field-border));
+  border-radius: 999px;
+  background: none;
+  color: var(--pf-text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pf-prov-chip small {
+  color: var(--pf-text-secondary);
+}
+
+.pf-prov-problems {
+  margin: 0.5rem 0 0;
+  color: var(--pf-danger-text);
+}
+
+/* Abaixo de 720 px: lista recuada, como na referência (cada nível um pouco mais à direita). */
+@media (max-width: 45rem) {
+  .pf-prov-stage {
+    overflow: visible;
+    padding: 0.75rem;
+  }
+
+  .pf-prov-tree,
+  .pf-prov-children {
+    display: block;
+    width: auto;
+    min-width: 0;
+  }
+
+  .pf-prov-children {
+    margin-left: 0.75rem;
+    padding: 0 0 0 0.75rem;
+    border-left: 1px solid var(--pf-field-border);
+  }
+
+  .pf-prov-children::before,
+  .pf-prov-children > .pf-prov-item::before,
+  .pf-prov-children > .pf-prov-item::after {
+    display: none;
+  }
+
+  .pf-prov-item,
+  .pf-prov-tree > .pf-prov-item {
+    display: block;
+    padding: 0.5rem 0 0;
+  }
+
+  .pf-prov-node {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .pf-prov-toggle {
+    align-self: center;
+  }
+
+  .pf-prov-box {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .pf-prov-search {
+    flex-basis: 100%;
+  }
+}
+
+/* Regra do padrão visual (Tadeu, 26/11): as caixas de confirmação abrem no fluxo, abaixo do botão, dentro do cartão. */
+.pf-dialog--inline {
+  position: static;
+  flex: 1 0 100%; /* linha inteira: sempre abaixo do botão que a abriu */
+  width: 100%;
+  max-width: 100%;
+  margin: 0.75rem 0 0;
+  box-shadow: var(--pf-shadow);
+}
+
+.pf-detail-actions > span:has(> dialog[open]),
+.pf-form-actions > span:has(> dialog[open]) {
+  display: contents;
+}
+
+/* Regra do zoom (Tadeu, 26/11): abaixo de 360 px em CSS (375 px a 125% ou 150%), o Header mostra só o símbolo do PeopleFlow
+   (a parte esquerda do logo) e esconde o nome do usuário, para o "Sair" caber. Em 360 px (celular de referência) nada muda. */
+@media (max-width: 22.4375rem) {
+  .pf-brand-logo {
+    width: 32px;
+    object-fit: cover;
+    object-position: left center;
+  }
+
+  .pf-user-name {
+    display: none;
   }
 }

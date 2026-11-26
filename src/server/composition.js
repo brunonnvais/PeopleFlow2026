@@ -80,6 +80,8 @@ import { createOrgChartRoutes } from './http/org-chart-routes.js';
 import { createJobTitleRoutes } from './http/job-title-routes.js';
 import { createJobTitleService, jobTitleExecutor } from './core/job-titles/job-title-service.js';
 import { createOrgChartService } from './core/org-chart/org-chart-service.js';
+import { createProvisionalOrgChartService, provisionalOrgChartExecutor } from './core/org-chart/provisional-org-chart-service.js';
+import { createPrismaProvisionalOrgChartStore } from './adapters/prisma/prisma-provisional-org-chart-store.js';
 import { createFictitiousOrgChartSource } from './adapters/org-chart/fictitious-org-chart-source.js';
 import { COST_CENTER_ORG_SOURCE, createCostCenterOrgChartSource } from './core/org-chart/cost-center-hierarchy.js';
 import { createParameterService, parameterExecutor } from './core/parameters/parameter-service.js';
@@ -539,8 +541,9 @@ export function composeApp({ prisma, logger, config }) {
         userOf: (userId) => accessStore.getUser(userId),
       }),
   };
+  const orgChartSource = orgChartSources[config.orgChartSource]?.() ?? null;
   const orgChartService = createOrgChartService({
-    source: orgChartSources[config.orgChartSource]?.() ?? null,
+    source: orgChartSource,
     collaborators: collaboratorStore,
     authorizer,
     cutLevel: {
@@ -550,6 +553,23 @@ export function composeApp({ prisma, logger, config }) {
     },
     pendingFor: (lockKey) => approvals.pendingFor(lockKey),
   });
+  // Organograma provisório (Tadeu, 26/11): o de áreas da Diretoria, até os gestores e os PJ estarem completos. O automático
+  // (P-78) só pode ser escolhido com pelo menos uma caixa no topo (gestor de centro de custo com o usuário ligado à ficha).
+  const provisionalOrgChart = createProvisionalOrgChartService({
+    store: createPrismaProvisionalOrgChartStore(context),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+    automaticAvailable: async () => {
+      if (!orgChartSource) return false;
+      const loaded = await orgChartSource.positions();
+      const positions = Array.isArray(loaded) ? loaded : loaded.positions;
+      return positions.some((position) => position.parentKey === null);
+    },
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+  });
+  approvals.registerExecutor('org-chart-provisional', provisionalOrgChartExecutor(provisionalOrgChart));
   const hrHistoryServices = Object.fromEntries(
     HR_REGISTER_MODULES.map((module) => [
       module,
@@ -633,7 +653,7 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createAwaitingRoutes({ hrRegisterService }), // 1.1-F1 (AA-15): avisos "Aguardando" das telas
-      createOrgChartRoutes({ orgChartService, logger }),
+      createOrgChartRoutes({ orgChartService, provisionalService: provisionalOrgChart, logger }),
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste

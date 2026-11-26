@@ -66,7 +66,9 @@ export const lastListKey = (label) => `pf:lista:${label}`;
  * Faixa média do computador (a mesma em que as colunas secundárias saem): aqui, a tabela que não cabe vira cartões. Abaixo,
  * já é cartão (celular); acima, a tabela larga rola dentro da própria área, com a coluna Ações fixa (QA do b7).
  */
-const MEDIUM_DESKTOP = '(min-width: 48.0625rem) and (max-width: 80rem)';
+// Regra do zoom (Tadeu, 26/11): em QUALQUER largura do computador, a tabela que não cabe vira cartões (antes só de 769 a 1.280 px;
+// acima disso a coluna Ações fixa cobria as últimas colunas — ex.: Colaboradores em 1.366 px a 100% ou em 1.920 px a 110%).
+const MEDIUM_DESKTOP = '(min-width: 48.0625rem)';
 
 export function createGrid({
   endpoint,
@@ -342,10 +344,13 @@ export function createGrid({
    * largura da área muda (não quando a altura muda: sem laço).
    */
   function fitTable() {
-    root.classList.remove('pf-grid--cards');
+    root.classList.remove('pf-grid--cards', 'pf-grid--compact');
     const wrap = results.querySelector('.pf-grid-table-wrap');
     if (!wrap || !window.matchMedia(MEDIUM_DESKTOP).matches) return;
-    if (wrap.scrollWidth > wrap.clientWidth + 1) root.classList.add('pf-grid--cards');
+    const fits = () => wrap.scrollWidth <= wrap.clientWidth + 1;
+    if (fits()) return;
+    root.classList.add('pf-grid--compact'); // regra do zoom: primeiro sem as colunas secundárias
+    if (!fits()) root.classList.add('pf-grid--cards');
   }
 
   function headerCell(column, sort) {

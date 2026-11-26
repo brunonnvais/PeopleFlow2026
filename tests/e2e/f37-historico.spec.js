@@ -109,7 +109,7 @@ test('RH edita pela tela e vê o item novo no topo do histórico (o DP aprova); 
   await expect(page).toHaveURL(/\/login$/);
   await signIn(page, 'e2e.dp');
   await page.goto(`/colaboradores/${created.id}`);
-  await expect(page.locator('.pf-details')).toContainText('Afastado');
+  await expect(page.locator('.pf-ficha')).toContainText('Afastado');
   // O DP consulta o histórico (P-40), mas não edita o cadastro (T-11): sem "Editar".
   await expect(page.locator('.pf-history .pf-history-item').first()).toContainText('aprovada por e2e.dp');
   await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);

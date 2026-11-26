@@ -290,6 +290,29 @@ export function presentChanges(request, viewer = {}) {
     }));
   }
 
+  // Organograma provisório (Tadeu, 26/11): o resumo da versão (sem os responsáveis) ou a troca de fonte.
+  if (request.module === 'org-chart-provisional') {
+    const list = (value) => (Array.isArray(value) && value.length > 0 ? value.join(', ') : EMPTY);
+    const fields = [
+      ['source', 'Fonte do organograma', text],
+      ['areas', 'Áreas', text],
+      ['levels', 'Níveis', text],
+      ['support', 'Áreas de apoio (tracejadas)', text],
+      ['top', 'Topo', text],
+      ['secondLevel', 'Áreas logo abaixo do topo', list],
+      ['branches', 'Empresas / ramos', list],
+    ];
+    const same = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+    return fields
+      .filter(([field]) => (after && field in after) || (before && field in before))
+      .filter(([field]) => request.replay?.action === 'load' || !same(before?.[field], after?.[field]))
+      .map(([field, label, format]) => ({
+        campo: label,
+        antes: before === null ? null : format(before[field]),
+        depois: format(after?.[field]),
+      }));
+  }
+
   if (request.module === 'parameters') {
     const changes = [];
     if ((before?.value ?? null) !== (after?.value ?? null))
