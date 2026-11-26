@@ -6,6 +6,7 @@ import { createStatusRegion } from '../components/form-status.js';
 import { requestJson } from '../api.js';
 import { themeToggle } from '../components/theme-toggle.js';
 import { withPasswordToggle } from '../components/password-toggle.js';
+import { loginBrand } from '../components/login-brand.js';
 
 const RULES = [
   'De 12 a 200 caracteres.',
@@ -146,6 +147,7 @@ export function forgotPasswordPage() {
 
   return [
     el('section', { class: 'pf-login-card', 'aria-labelledby': 'pf-esqueci-titulo' }, [
+      loginBrand(),
       el('h1', { id: 'pf-esqueci-titulo' }, ['Esqueci a senha']),
       el('p', { class: 'pf-muted' }, [
         'Informe o e-mail do seu acesso. Se ele estiver cadastrado, você recebe um link para criar uma nova senha.',
@@ -218,6 +220,7 @@ export function resetPasswordPage({ navigate }) {
 
   return [
     el('section', { class: 'pf-login-card', 'aria-labelledby': 'pf-redefinir-titulo' }, [
+      loginBrand(),
       el('h1', { id: 'pf-redefinir-titulo' }, ['Criar uma nova senha']),
       content,
       themeToggle('pf-login-theme'), // 1.1-T (revisão)

@@ -545,3 +545,31 @@ test('20. faixa da homologação: no celular cabe na tela; nas telas largas, o t
     await page.screenshot({ path: `${PRINTS}/login-${width}-faixa.png`, fullPage: width < 1000 });
   }
 });
+
+test('21. "Esqueci a senha" e "Criar uma nova senha" mostram o logo, um por tema (pedido do Tadeu, 26/11)', async ({ page }) => {
+  for (const path of ['/esqueci-senha', '/redefinir-senha']) {
+    await page.goto(path);
+    const card = page.locator('.pf-login-card');
+    await expect(card.locator('.pf-login-brand')).toBeVisible();
+    const visibleLogo = card.locator('.pf-login-logo:visible');
+    await expect(visibleLogo).toHaveCount(1);
+    await expect(visibleLogo).toHaveAttribute('src', '/img/peopleflow-logo-horizontal-compacto-escuro.svg');
+    await expect(visibleLogo).toHaveAttribute('alt', 'PeopleFlow');
+    expect(await visibleLogo.evaluate((image) => image.complete && image.naturalWidth > 0), 'a imagem carregou').toBe(true);
+
+    await page.getByRole('button', { name: 'Usar tema claro' }).click();
+    await expect(visibleLogo).toHaveCount(1);
+    await expect(visibleLogo).toHaveAttribute('src', '/img/peopleflow-logo-horizontal-compacto-claro.svg');
+    expect(await visibleLogo.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
+    await page.getByRole('button', { name: 'Usar tema escuro' }).click();
+
+    // o logo fica acima do título, dentro do cartão, e não passa da largura no celular
+    const [logoBox, titleBox] = await Promise.all([visibleLogo.boundingBox(), card.getByRole('heading', { level: 1 }).boundingBox()]);
+    expect(logoBox.y + logoBox.height).toBeLessThanOrEqual(titleBox.y);
+    await page.setViewportSize({ width: 360, height: 740 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    await page.screenshot({ path: `${PRINTS}/logo${path.replace('/', '-')}-360.png` });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({ path: `${PRINTS}/logo${path.replace('/', '-')}-1440.png` });
+  }
+});

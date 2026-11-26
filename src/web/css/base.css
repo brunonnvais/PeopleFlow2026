@@ -667,6 +667,19 @@ body[data-layout='login'] .pf-main {
   box-shadow: var(--pf-login-shadow);
 }
 
+/* Logo no alto do cartão das telas de senha (pedido do Tadeu, 26/11); o tema escolhe a versão (pf-logo-escuro/claro). */
+.pf-login-brand {
+  margin: 0 0 1.5rem;
+}
+
+.pf-login-logo {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 40px;
+  margin: 0 auto;
+}
+
 .pf-login-form {
   display: grid;
   gap: 0.5rem;
