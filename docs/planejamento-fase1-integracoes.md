@@ -74,7 +74,7 @@ uso dos registros pelo PeopleFlow (Seção 11).
 | P2P2 | Simulador de eventos | M | Gera fluxo de eventos fictícios por pessoa e barreira, com repetição, fora de ordem, pessoa desconhecida e queda de conexão; permite "rodar um dia" acelerado | P2P1 |
 | P2P3 | Recepção de eventos e "quem está agora" | G | Recebe sem duplicar (identificador do evento), guarda só o evento, mostra a presença atual; registro de cada recebimento | P2P2 |
 | P2P4 | Bloqueio no desligamento | M | O desligamento aprovado (16; b1) pede o bloqueio ao P2P, com confirmação, nova tentativa e alerta se não confirmar | P2P2 |
-| P2P5 | Ligação com a API do P2P | P | O teste de contrato passa contra a API v1 entregue (unidade 27 de produção, dados reais; não há base com eventos de teste) | **API entregue; usada como entregue (AK-1, Bruno 26/11)** e item do P2P aprovado no registro LGPD (P-167) |
+| P2P5 | Ligação com a API do P2P | P | O teste de contrato passa contra a API v1 entregue (unidade 27 de produção, dados reais; não há base com eventos de teste) | **API entregue; usada como entregue (AK-1, Bruno 26/11)** e item do P2P aprovado pelo encarregado na tela Segurança › LGPD (AK-6) |
 
 ## 3. Estimativa (mesmo fator da estimativa de 16/10)
 
@@ -106,7 +106,7 @@ for estimado.
 | Proposta de contrato do PeopleFlow entregue ao P2P | Bruno | — | **30/10** | P2P1 | — (é nosso) |
 | Contrato do P2P acordado (D27) | Jefferson | 13/11 | **Entregue:** API v1 (seção AK) | P2P3–P2P4 | — |
 | ~~Endpoint do P2P em homologação com eventos de teste~~ | Jefferson | 04/12 | **Não haverá** (AK-1, Bruno 26/11): a API lê a unidade 27 de produção | P2P5 | Testes automatizados seguem com o simulador (P2P2), sempre com dado fictício |
-| Aviso de privacidade citando o uso dos eventos do P2P | Antonio Tadeu (encarregado) | — | Continua exigido (v2.4); **deixou de ser condição para ler evento real** (AK-1) | — | A leitura só começa com o item do P2P aprovado no registro LGPD (P-167) |
+| Aviso de privacidade citando o uso dos eventos do P2P | Antonio Tadeu (encarregado) | — | Continua exigido (v2.4); **deixou de ser condição para ler evento real** (AK-1) | — | A leitura só começa com o item do P2P aprovado pelo encarregado na tela Segurança › LGPD (AK-6) |
 
 "Precisa chegar até" segue a mesma regra de 16/10: a véspera do teste menos os dias úteis para integrar e testar.
 
@@ -115,6 +115,6 @@ for estimado.
 1. **Agora (Onda 1):** CC1 e CC2 com o simulador. CC3 assim que a cópia tiver dados. CC4 em 23/10, quando a homologação
    do Vértice estiver pronta. Em paralelo, entregar a proposta de contrato do P2P (P2P1) até 30/10.
 2. **Onda 2 (a partir de 11/11):** AEJ1 e AEJ2 com arquivos fictícios. AEJ3 depois de 06/11 (exemplos e decisão).
-3. **Onda 3 (a partir de 10/12):** P2P2 a P2P4 com o simulador. P2P5 contra a API v1 entregue (AK-1). A antecipação de
-   parte da leitura para a homologação está em proposta (AK-4, 26/11).
+3. **Onda 3 (a partir de 10/12):** P2P2 a P2P4 com o simulador. P2P5 contra a API v1 entregue (AK-1). Antecipação aprovada
+   (AK-4, 26/11): antes de 04/12, só o adaptador, o simulador e as tabelas, sem ligar na 8443; o resto depois do aceite.
 4. **Refazer esta conta em 23/10**, junto com a revisão da estimativa de 16/10, com as horas reais da semana.
