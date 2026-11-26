@@ -581,3 +581,63 @@ model VacationBalance {
 
   @@map("vacation_balances")
 }
+
+/// AK-4 (Bruno, 26/11): pontos de acesso (faixas) do P2P. Sem dado pessoal.
+model P2pAccessPoint {
+  accessPointId String   @id @map("access_point_id") @db.VarChar(64)
+  unitId        String   @map("unit_id") @db.VarChar(20)
+  code          String   @db.VarChar(200)
+  name          String   @db.VarChar(200)
+  direction     String   @db.VarChar(8)
+  passage       String   @db.VarChar(12)
+  syncedAt      DateTime @map("synced_at") @db.DateTime(3)
+
+  @@map("p2p_access_points")
+}
+
+/// AK-4 (Bruno, 26/11): eventos de acesso do P2P (P4: só o evento; nunca imagem facial, modelo ou vetor biométrico; sem placa,
+/// por minimização). event_id é a chave: o mesmo evento lido de novo não duplica. A matrícula vem sem empresa: a ligação com o
+/// cadastro (collaborator_id) é feita depois, pela matrícula e pelo local da passagem (AK-5); o ambíguo vai para Pendências.
+/// Dado real só depois de o encarregado aprovar o tratamento pela tela (AK-6). Retenção: a definida na aprovação.
+model P2pAccessEvent {
+  eventId            String   @id @map("event_id") @db.VarChar(64)
+  kind               String   @db.VarChar(10)
+  occurredAt         DateTime @map("occurred_at") @db.DateTime(3)
+  p2pPersonId        String?  @map("p2p_person_id") @db.VarChar(40)
+  externalEmployeeId String?  @map("external_employee_id") @db.VarChar(30)
+  unitId             String   @map("unit_id") @db.VarChar(20)
+  local              String?  @db.VarChar(100)
+  accessPointId      String?  @map("access_point_id") @db.VarChar(64)
+  direction          String   @db.VarChar(8)
+  result             String   @db.VarChar(8)
+  passage            String   @db.VarChar(12)
+  collaboratorId     String?  @map("collaborator_id") @db.VarChar(36)
+  linkStatus         String   @default("pending") @map("link_status") @db.VarChar(12)
+  readRunId          String   @map("read_run_id") @db.VarChar(36)
+  receivedAt         DateTime @map("received_at") @db.DateTime(3)
+
+  @@index([occurredAt])
+  @@index([externalEmployeeId])
+  @@index([linkStatus])
+  @@index([collaboratorId])
+  @@map("p2p_access_events")
+}
+
+/// AK-4 (Bruno, 26/11): registro de cada leitura do P2P — janela, quantidades, duração e falhas (event_id e motivo, sem dado
+/// pessoal). Nunca a chave.
+model P2pReadRun {
+  id         String    @id @db.VarChar(36)
+  source     String    @db.VarChar(16)
+  trigger    String    @db.VarChar(16)
+  windowFrom DateTime  @map("window_from") @db.DateTime(3)
+  windowTo   DateTime  @map("window_to") @db.DateTime(3)
+  startedAt  DateTime  @map("started_at") @db.DateTime(3)
+  finishedAt DateTime? @map("finished_at") @db.DateTime(3)
+  status     String    @db.VarChar(16)
+  counts     Json
+  errors     Json
+  message    String?   @db.VarChar(500)
+
+  @@index([startedAt])
+  @@map("p2p_read_runs")
+}
