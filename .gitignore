@@ -37,3 +37,7 @@ Thumbs.db
 .idea/
 # 1.1-A11: pacote montado para o TI (imagens em arquivo)
 dist/
+
+# AK-2 (Bruno, 26/11): a coleção do Postman do P2P traz a chave; nunca entra no Git
+*.postman_collection.json
+*.postman_environment.json

@@ -13,7 +13,7 @@ Fonte: Especificação **v2.4** (Seção 10; vigente desde 14/10/2026, com as re
 | D9 | Elegibilidade de benefícios | Após política de benefícios | F08 (2.3) |
 | D24 | De-para da folha | Adiado; carga traz o dado como está | F40 |
 | D26 | API de centros de custo | **Respondida (Alessandra, 22/10/2026; registrada pelo Bruno):** API do Vértice em homologação `https://corp-hmg-api.serbom.com.br/api/cost-centers/leitura`, token Bearer (POST /api/generate-token, usuário de leitura; o token não expira), `?alteradoDesde=` (horário local, sem fuso), lista completa com inativos, sem paginação, envelope {code, message, data}. Plano e horas da B2 entregues em 22/10; o plano entra no primeiro commit da branch da B2 | F03 (M1) |
-| D27 | API do P2P | Contrato | F06/F07 (M3) |
+| D27 | API do P2P | **Entregue (Jefferson, v1; decisão do Bruno, 26/11):** API só leitura (`/health`, `/units`, `/access-points`, `/access-events`), unidade 27 de produção, dados reais, sem ambiente de teste; 60 chamadas/min; janela de até 7 dias com cursor. Usada como entregue; a chave enviada por e-mail é aceita e fica só no `.env` (`PF_P2P_TOKEN`). Ver seção AK | F06/F07 (M3); antecipação para a homologação em proposta (AK-4) |
 | D28 | Sistema de ponto | **Recomendação (Bruno, 04/11) para a decisão do Tadeu em 06/11:** ControlID/RHiD como fonte do ponto, sem contratar a API do FLIT. Análise dos arquivos de exemplo e perguntas na seção AE (P-150, P-151) | F05 (M2) |
 | D29 | Matriz de aprovadores | Validar Seção 9.1 | F32 (M1) |
 | D30 | Back-end | **Node.js a confirmar** (tarefa 0.1) | Toda a stack |
@@ -722,3 +722,20 @@ Hoje o pacote do custo ignora o S-2200 e o S-2206 (estão entre os 3.857 ignorad
 | P-161 | **Máscara × custo:** na homologação, ficha sintética e custo real e lacrado (exige mudança), ou os dois sintéticos como hoje? | **Respondida (Bruno, 23/11): ficha sintética e custo real e cifrado.** A máscara (AA-17) passa a valer só para o salário do cadastro (ficha, listas, exportação do cadastro e cargos e salários); o custo de pessoal do eSocial continua com os valores reais, cifrados como hoje, porque a Meire e a Controladoria conferem valores reais. Ver AA-17 e AI-4 |
 | P-162 | **T-12 × AI-1:** a T-12 diz que toda variação de salário é registrada no PeopleFlow em 3 fluxos com aprovações (promoção, dissídio, ajuste). Quando o S-2206 chega depois da alteração já feita na folha, ele cumpre a T-12, ou os 3 fluxos vêm antes (o pedido nasce no PeopleFlow) e o S-2206 só confere? | **Respondida (Bruno, 17/11):** o S-2206 **só confere** os fluxos da T-12. Os fluxos ficam para a **Fase 2** |
 | P-163 | **Checagem do eSocial (41):** se o salário da ficha vem do próprio eSocial, comparar "salário diferente" entre a ficha e o eSocial perde o sentido. A comparação fica só com as faixas (48, D55), como diz a v2.4 (F1)? | **Respondida (Bruno, 17/11):** a checagem do eSocial **deixa de comparar** o salário da ficha (a comparação com as faixas, 48/D55, segue como está na v2.4) |
+
+## AK. P2P — API entregue pelo Jefferson (Bruno, 26/11/2026)
+
+Só registro. Nada foi desenvolvido nem lido da API pelo PeopleFlow. A integração na homologação só começa depois do ok à
+proposta (AK-4). A documentação da API (`PEOPLEFLOW.md`) e a coleção do Postman ficam na pasta de entrada, fora do Git.
+
+| # | Decisão | Situação |
+|---|---|---|
+| AK-1 | **A integração usa a API como entregue:** v1, só leitura, unidade **27** de produção, **dados reais**, sem base ou ambiente de teste com eventos fictícios. Substitui, no planejamento das integrações, o "endpoint em homologação com eventos de teste" (P2P5) e o "Sem evento real até o aviso" (dependências). **Continua valendo:** do P2P vem só o evento de acesso, nunca imagem facial, modelo ou vetor biométrico (P4); o aviso de privacidade deve citar o uso dos registros pelo PeopleFlow (v2.4, riscos); e nenhum dado real é carregado sem o registro LGPD completo (CLAUDE.md): a leitura só começa com o item do P2P aprovado pelo encarregado na tela Segurança › LGPD (ver P-167) | **Decidida (Bruno, 26/11)** |
+| AK-2 | **A chave enviada por e-mail é aceita:** sem pedido de chave nova nem de revogação. A chave fica **só** no `.env` (`PF_P2P_TOKEN`), nunca no repositório, em log, em documento ou em mensagem. A coleção do Postman (que também traz a chave) não entra no Git: o `.gitignore` barra `*.postman_collection.json` e `*.postman_environment.json` | **Decidida (Bruno, 26/11)** |
+| AK-3 | **E-mail ao Jefferson (rascunho de 23/11):** com AK-1 e AK-2, saem o pedido 1 (ambiente com eventos fictícios) e o pedido 2 (chave nova). O pedido 3 (homologação em 04/12) perde o objeto: a API já responde. As dúvidas 2 a 8 continuam valendo; a 2 (empresa da matrícula) vira a P-168 | Registro |
+| AK-4 | **Antecipação:** o Bruno quer ver a integração funcionando na homologação já, antes da Onda 3 (entrega 1.3, F06). Escopo mínimo, LGPD, horas, impacto no aceite da Onda 1 (04/12) e variáveis do `.env`: proposta de 26/11, **aguardando o ok** | **Em análise** |
+
+| # | Pergunta | Situação |
+|---|---|---|
+| P-167 | **Evento real antes do aviso de privacidade:** a v2.4 exige que o aviso cite o uso dos registros do P2P pelo PeopleFlow, e AK-1 tira o aviso da condição para ler eventos reais. O encarregado (Tadeu) aprova o tratamento dos eventos de acesso (base legal e retenção, item novo do registro LGPD) antes de o aviso ser publicado? Até essa aprovação, a leitura fica desligada | **[EM ABERTO] — Tadeu (encarregado)** |
+| P-168 | **Matrícula sem empresa:** `external_employee_id` traz só a matrícula, e a matrícula se repete entre empresas (a chave do cadastro é CPF + empresa; P-62). Com a unidade 27 sendo a Serbom, a ligação vale só para as empresas da unidade 27? Qual empresa, ou como desempatar? | **[EM ABERTO] — Jefferson / Bruno** |
