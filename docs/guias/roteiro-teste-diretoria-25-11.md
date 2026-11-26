@@ -1,6 +1,6 @@
 # Roteiro de teste — Diretoria
 
-Organograma e primeira aprovação (Onda 1, entrega 1.1). Teste de 25 e 26/11/2026, para seguir sozinho. Áreas do piloto: TI/PROJETOS, AUTOMAÇÃO, DP e CONTÁBIL/FISCAL. Não há treinamento ao vivo.
+Organograma e primeira aprovação (Onda 1, entrega 1.1). Teste de 26/11/2026, para seguir sozinho. Áreas do piloto: TI/PROJETOS, AUTOMAÇÃO, DP e CONTÁBIL/FISCAL. Não há treinamento ao vivo.
 
 Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque Sim ou Não).
 
@@ -28,7 +28,7 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 
 ## 2. Estrutura: centros de custo
 
-> Os centros de custo vêm do Vértice, que é o dono: aqui só se consulta. A **AUTOMAÇÃO ainda não tem centro de custo** no PeopleFlow: depende de um ajuste do DP no cadastro, em espera. Não precisa anotar.
+> Os centros de custo vêm do Vértice, que é o dono: aqui só se consulta. A **AUTOMAÇÃO continua sem centro de custo** no PeopleFlow: depende de um ajuste do DP no cadastro, em espera. Não precisa anotar.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
@@ -38,16 +38,12 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 
 ## 3. Organograma
 
-> Regra decidida pela Diretoria (19/10): **cada pessoa fica abaixo do gestor do centro de custo dela**. Hoje o quadro tem as áreas cujo centro de custo e gestor já foram carregados: o **gestor das áreas do piloto**, com **CONTÁBIL/FISCAL**, e o **responsável da GERENCIA OP. LOGISTICA**, com a armazenagem da CEAGESP (01.01.01.01). TI/PROJETOS, DP e AUTOMAÇÃO entram quando o DP ligar os departamentos delas (em espera). Não precisa anotar a falta delas.
+> Regra decidida pela Diretoria (19/10): **cada pessoa fica abaixo do gestor do centro de custo dela**. Hoje o quadro **ainda não aparece**: o **gestor das áreas do piloto é PJ** e só entra no cadastro com a carga dos PJ e Terceiros. Até lá, nenhum gestor de centro de custo tem o usuário ligado ao cadastro. É esperado: não precisa anotar. Os passos de abrir as caixas do quadro **ficam para depois**.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 3.1 | No menu, abra **Estrutura** › **Organograma** | O quadro em cascata, com o texto "Cada pessoa fica abaixo do gestor do centro de custo dela (P-78)" e a legenda de cor por nível. No topo, uma caixa para cada gestor carregado, com nome, função e número (1, 2…) | ☐ Sim ☐ Não |
-| 3.2 | Confira o aviso acima do quadro | "… colaboradores ativos ficam fora do quadro": são as pessoas de centros de custo ainda sem gestor. É esperado: o número cai à medida que o RH carrega os gestores | ☐ Sim ☐ Não |
-| 3.3 | Clique no **+** da caixa do gestor das áreas do piloto | Abaixo dele, as pessoas de **CONTÁBIL/FISCAL**, com nome, função e número (1.1, 1.2…) | ☐ Sim ☐ Não |
-| 3.4 | Clique no **+** da caixa do responsável da GERENCIA OP. LOGISTICA (se ela estiver no quadro) | Abaixo dele, a equipe da armazenagem da CEAGESP. Se a caixa não estiver no quadro, o gestor desse centro de custo ainda não foi carregado: anote o passo | ☐ Sim ☐ Não |
-| 3.5 | Clique no nome de uma pessoa do quadro | Abre a ficha dessa pessoa (a Diretoria pode consultar o cadastro). Volte com o botão **Voltar** do navegador | ☐ Sim ☐ Não |
-| 3.6 | Clique em **Expandir tudo** e depois em **Retrair tudo** | O quadro abre inteiro; depois, ficam só as caixas do topo | ☐ Sim ☐ Não |
+| 3.1 | No menu, abra **Estrutura** › **Organograma** | O aviso **"Nenhum gestor de centro de custo com o usuário ligado ao cadastro ainda: o quadro aparece quando o RH carregar os gestores."** Nenhum quadro em cascata aparece | ☐ Sim ☐ Não |
+| 3.2 | Confira o aviso acima dele | **"494 colaboradores ativos ficam fora do quadro: centro de custo sem gestor (…) ou gestor cujo usuário não está ligado ao cadastro dele."** É esperado: o número cai quando os gestores forem carregados | ☐ Sim ☐ Não |
 
 ## 4. Colaboradores e ficha (salário mascarado)
 
@@ -79,13 +75,13 @@ Em cada passo: **O que fazer**, **O que deve aparecer** e **Deu certo?** (marque
 
 | | |
 |---|---|
-| **Antes do teste** | Cópia de segurança (copia-agora e testar-restauracao) antes do primeiro acesso e depois do último dia, sem uso de tela nos 10 minutos anteriores. |
-| **Usuário do diretor** | Conta no grupo **DIRETORIA**, criada pela tela com aprovação. Conferir em **Segurança** › **Usuários** que ela existe e está ativa. Reenviar o e-mail de acesso no dia 24/11 ou 25/11 (o link vale 24 horas). O e-mail de acesso tem de ser o corporativo individual dele. |
+| **Antes do teste** | Cópia de segurança (copia-agora e testar-restauracao) antes do primeiro acesso e depois do teste, sem uso de tela nos 10 minutos anteriores. |
+| **Usuário do diretor** | Conta no grupo **DIRETORIA**, criada pela tela com aprovação. Conferir em **Segurança** › **Usuários** que ela existe e está ativa. Se o primeiro acesso ainda estiver pendente, reenviar o e-mail de acesso no dia 26/11 (o link vale 24 horas). O e-mail de acesso tem de ser o corporativo individual dele. |
 | **Grupo DIRETORIA** | Com as permissões da semente (lista de colaboradores só para ver, salário × ver, centros de custo, organograma, aprovar a lista "Aguardando", LGPD e custo de pessoal só para ver). O diretor **não** deve estar no grupo ADMIN. |
 | **Pedido pendente para ele** | O Bruno (ADMIN), pela tela, em **Pessoas** › **Cadastros do RH** › **Aguardando** › **Novo item**: **O que falta:** "Centro de custo de TI/PROJETOS, DP e AUTOMAÇÃO"; **De quem:** "DP"; **De onde:** "DE → PARA (departamentos sem par)"; **Situação:** Aguardando; **Telas:** Organograma e Colaboradores; **Enviar para aprovação**. Pedir às outras pessoas da DIRETORIA que **não** decidam esse pedido antes do teste. |
-| **Carga do organograma** | Pelas telas, na ordem do relatório de 23/11 (feature/organograma-gestor-cc): DE → PARA dos 48 departamentos (DP pede, RH aprova); reenvio da folha (CEAGESP e ANHANGUERA) para preencher o centro de custo (RH envia, DP confere e aprova); vínculo do usuário do gestor das áreas do piloto com a ficha dele (ADMIN pede, Diretoria aprova); gestor dos centros de custo 01.02.14.29, 01.02.14.30 e 01.02.14.31 (ADMIN pede, RH aprova); usuário e gestor do 01.01.01.01 depois da planilha da Solange. |
-| **Máscara do salário** | Ligada no 8443 desde 23/11 (checkpoint/1.2.6-mascara). Só o salário do cadastro é mascarado; o custo de pessoal continua real e cifrado. |
-| **Depende de terceiros** | **Departamentos de TI/PROJETOS, DP e AUTOMAÇÃO** (entre os 19 sem par, com a Meire): sem eles, essas áreas ficam fora do quadro. **Responsável da GERENCIA OP. LOGISTICA** (planilha da Solange): sem ele, a armazenagem da CEAGESP fica fora do quadro. **Salário na ficha**: só aparece para quem já veio na carga da folha com salário. |
+| **Carga do organograma** | Pelas telas (docs/homologacao/carga-organograma-qa.md). **Feito:** DE → PARA dos 48 departamentos (aprovado em 25/11) e reenvio da folha (`carga-colaboradores.xlsx`), que preencheu 310 centros de custo (aprovado em 26/11). **Fica para depois:** vínculo do usuário do gestor das áreas do piloto com a ficha dele e gestor dos centros de custo 01.02.14.29, 01.02.14.30 e 01.02.14.31 (ele é PJ e entra com a carga dos PJ e Terceiros); usuário e gestor do 01.01.01.01. Por isso o organograma mostra só os avisos (seção 3). |
+| **Máscara do salário** | Ligada no 8443 desde 23/11 (checkpoint/1.2.6-mascara) e, desde 25/11, também na leitura (checkpoint/1.2.8): todo salário do cadastro sai mascarado, inclusive o gravado antes. O custo de pessoal continua real e cifrado. |
+| **Depende de terceiros** | **Planilha dos PJ e Terceiros** (com o DP): sem ela, o gestor das áreas do piloto não tem ficha e o quadro não aparece. **Departamentos de TI/PROJETOS, DP e AUTOMAÇÃO** (entre os 19 sem par, com o DP): sem eles, essas áreas ficam fora do quadro. **Responsável da GERENCIA OP. LOGISTICA**: sem o usuário e o vínculo dele, a armazenagem da CEAGESP fica fora do quadro. **Salário na ficha**: só aparece para quem já veio na carga da folha com salário. |
 | **Depois do teste** | As anotações viram correção de 27/11 a 03/12; o aceite da Onda 1 é em 04/12. |
 
 ## Anotações
