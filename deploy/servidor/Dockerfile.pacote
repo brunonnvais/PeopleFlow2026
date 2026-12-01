@@ -11,9 +11,10 @@ ARG VERSAO=desconhecida
 ENV NODE_ENV=production CHECKPOINT_DISABLE=1
 
 # O Prisma escolhe o motor pela versão do OpenSSL que ACHA no sistema; sem o openssl instalado, cai no 1.1.x, que o Ubuntu
-# 24.04 não tem (o serviço não subiria). Mesmo pino da imagem da 8443 (OpenSSL 3.0, Debian 12).
+# 24.04 não tem (o serviço não subiria). OpenSSL 3.0 do Debian 12, pino atualizado em 01/12 (a 8443 tem o deb12u1, que saiu
+# do espelho; a montagem falha quando o pino some, e o pino é atualizado por nós).
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends openssl=3.0.22-1~deb12u1 ca-certificates=20250419~deb12u2 \
+  && apt-get install -y --no-install-recommends openssl=3.0.22-1~deb12u2 ca-certificates=20250419~deb12u2 \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
