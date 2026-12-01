@@ -1,0 +1,31 @@
+# =============================================================================
+# PeopleFlow — o que o usuário `deploy` pode fazer como root SEM senha no CT101.
+# Instalado em /etc/sudoers.d/90-deploy-peopleflow, modo 440, sempre validado antes com "visudo -c -f".
+#
+# A lista é curta de propósito (modelo do Cadence): a chave SSH que chega aqui mora sem senha no computador do Bruno; se
+# vazar, o estrago para no PeopleFlow, e não vira root na máquina. Os scripts são root:root 755: o deploy não os reescreve.
+# Fica de FORA, de propósito: restaurar.sh carregar (mexe no banco em uso), criar-banco.sh e qualquer apt/configuração —
+# nessas horas se digita a senha do deploy.
+# =============================================================================
+
+# Trocar a versão (e voltar à anterior, com o pacote anterior).
+deploy ALL=(root) NOPASSWD: /opt/peopleflow/instalar.sh /opt/peopleflow/releases/*
+
+# Cópia de segurança sob demanda (antes de uma publicação) e a lista para baixar.
+deploy ALL=(root) NOPASSWD: /opt/peopleflow/backup.sh, /opt/peopleflow/backup.sh *
+deploy ALL=(root) NOPASSWD: /opt/peopleflow/listar-backups.sh, /opt/peopleflow/listar-backups.sh *
+
+# Restauração só de TESTE (banco temporário; não toca no pf_homolog).
+deploy ALL=(root) NOPASSWD: /opt/peopleflow/restaurar.sh testar *
+
+# Conferência (contagens e resumos sha256, sem dado) e medição de memória e disco.
+deploy ALL=(root) NOPASSWD: /opt/peopleflow/conferir-banco.sh pf_homolog
+deploy ALL=(root) NOPASSWD: /opt/peopleflow/medir-recursos.sh
+
+# Operar o serviço. Comandos fechados, sem curinga.
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl start peopleflow
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl stop peopleflow
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart peopleflow
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl status peopleflow
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl is-active peopleflow
+deploy ALL=(root) NOPASSWD: /usr/bin/cat /opt/peopleflow/VERSAO

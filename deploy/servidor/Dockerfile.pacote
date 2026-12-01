@@ -1,0 +1,32 @@
+# Servidor da Lustoza (CT101, sem Docker) — monta o PACOTE da aplicação num container Linux, na máquina de desenvolvimento.
+# O servidor tem 1 GB de memória e 1 CPU: nada é compilado lá. O que viaja é /app pronto, num .tar.gz.
+# Por que num container: o Prisma baixa o motor de consulta do sistema em que roda o "npm ci"; no Windows sairia o motor do
+# Windows. No Debian 12 sai o "debian-openssl-3.0.x", que é o do Ubuntu 22.04/24.04 do CT101 (OpenSSL 3).
+# Mesma base fixa da imagem da 8443 (Node 24.19.0, Debian 12), para o "no ar" ser o mesmo código e as mesmas dependências.
+# Uso (pelo montar-pacote.mjs): docker build -f deploy/servidor/Dockerfile.pacote --target pacote --output type=local,dest=<pasta> .
+FROM node:24.19.0-bookworm-slim@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df AS montagem
+
+ARG COMMIT=desconhecido
+ARG VERSAO=desconhecida
+ENV NODE_ENV=production CHECKPOINT_DISABLE=1
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+RUN npm ci --omit=dev --no-audit --no-fund \
+  && npx prisma generate --no-hints \
+  && npm cache clean --force
+
+COPY src ./src
+COPY deploy/esocial-xsd ./deploy/esocial-xsd
+COPY scripts/db-migrate.js ./scripts/db-migrate.js
+COPY scripts/criar-primeiro-admin.js ./scripts/criar-primeiro-admin.js
+COPY scripts/lib/bootstrap-users.js ./scripts/lib/bootstrap-users.js
+
+# O pacote: a aplicação inteira e o arquivo VERSAO (o que está no ar). Nenhum segredo, nenhum .env, nenhum teste.
+RUN printf 'versao=%s\ncommit=%s\nmontado=%s\n' "$VERSAO" "$COMMIT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /app/VERSAO \
+  && mkdir /saida \
+  && tar -czf /saida/peopleflow.tar.gz -C /app .
+
+FROM scratch AS pacote
+COPY --from=montagem /saida/peopleflow.tar.gz /peopleflow.tar.gz

@@ -1,0 +1,42 @@
+# PeopleFlow — MySQL 8.4 no CT101 da Lustoza (1 GB de memória, 512 MB de swap, 1 CPU, sem Docker).
+# Instalado em /etc/mysql/mysql.conf.d/zz-peopleflow.cnf (lido por último). Revisar se a máquina crescer.
+# A conta: buffer pool 128 MB + sessões (até 30 × ~3 MB no pior caso) + o resto do servidor ≈ 250–300 MB. A aplicação fica
+# com o teto de 480 MB (peopleflow.service) e o sistema com o que sobra.
+[mysqld]
+# só a própria máquina fala com o banco (a aplicação roda ao lado)
+bind-address = 127.0.0.1
+mysqlx = OFF
+skip-name-resolve
+
+# Igual à 8443: o Prisma grava DATETIME em UTC. Em outro fuso, as datas e horas da trilha mudariam 3 horas (o defeito D2 do
+# Cadence, nas datas só de dia, não acontece no PeopleFlow: elas viajam como texto AAAA-MM-DD e são gravadas em UTC).
+default-time-zone = '+00:00'
+character-set-server = utf8mb4
+collation-server = utf8mb4_0900_ai_ci
+
+# Memória
+innodb_buffer_pool_size = 128M
+innodb_log_buffer_size = 8M
+innodb_redo_log_capacity = 128M
+performance_schema = OFF
+max_connections = 30
+thread_cache_size = 8
+table_open_cache = 512
+table_definition_cache = 512
+tmp_table_size = 16M
+max_heap_table_size = 16M
+temptable_max_ram = 64M
+join_buffer_size = 256K
+read_buffer_size = 128K
+read_rnd_buffer_size = 256K
+key_buffer_size = 8M
+# 26/11 (erro 1038 "Out of sort memory" na prévia da carga): a 1.2.9 já ordena só pelo id, mas a ordenação de linhas com
+# colunas JSON grandes precisa de folga. 2 MB só é reservado por sessão na hora de ordenar.
+sort_buffer_size = 2M
+
+# Disco e segurança: sem log binário (não há réplica; a cópia de segurança é o mysqldump diário). Os gatilhos da trilha
+# (append-only) são criados pelas migrações; com o log binário desligado não exigem SUPER, e a opção fica explícita.
+skip-log-bin
+log_bin_trust_function_creators = 1
+innodb_flush_log_at_trx_commit = 1
+sync_binlog = 0
