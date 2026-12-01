@@ -18,7 +18,8 @@ const flag = process.argv.indexOf('--versao');
 const ref = flag > 0 ? process.argv[flag + 1] : 'HEAD';
 if (!/^[A-Za-z0-9._/-]{1,80}$/.test(ref ?? '')) throw new Error('Versão inválida.');
 const commit = output('git', ['rev-parse', '--short', `${ref}^{commit}`]);
-const version = flag > 0 ? ref : output('git', ['describe', '--tags', '--always', ref]);
+// sem --versao: a branch e o commit (o "git describe" pegaria a última tag alcançável, que pode ser de outra linha)
+const version = flag > 0 ? ref : `${output('git', ['rev-parse', '--abbrev-ref', 'HEAD'])}-${commit}`;
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 const name = `peopleflow-${stamp}-${commit}.tar.gz`;
 
