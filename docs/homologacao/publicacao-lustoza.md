@@ -1,0 +1,261 @@
+# Homologação do PeopleFlow no servidor da Lustoza (CT101)
+
+Plano de 01/12/2026, etapa 1: levantamento e plano. **Nada foi instalado nem mudado no CT101, na 8443 ou no CT100.**
+
+- **Branch:** `deploy/servidor-lustoza`, a partir da `checkpoint/1.2.9-previa-ordenacao` (`c7b8f22`), a versão da 8443.
+- **Modelo:** o Cadence no CT100, no repositório `cadence-deploy`, branch `deploy/servidor-lustoza`, arquivos `docs/PUBLICACAO-2026-11.md` e `DEPLOY.md`.
+- **A 1.2.10:** sobe depois, já por este processo.
+
+Este documento é para a equipe do PeopleFlow (Bruno) e para o Henrique, nas partes indicadas.
+
+## 1. O servidor
+
+| | |
+|---|---|
+| Container | **CT101 "PeopleFlow-hmg"**, Ubuntu, sem privilégios, no Proxmox da Lustoza |
+| Endereço | `10.108.0.4` (rede da Lustoza), alcançado **pela VPN da Lustoza** |
+| Recursos | 1 CPU, 1 GB de memória, 512 MB de swap, 19,5 GB de disco. Se faltar, o Henrique aumenta |
+| Acesso de administração | `ssh peopleflow-hmg` (no `~/.ssh/config`: usuário `deploy` e a chave **dedicada** `~/.ssh/id_ed25519_peopleflow`, que não é a do Cadence) |
+
+**Medido em 01/12, pela VPN:**
+- **Portas:** só a 22 (SSH) responde. As portas 80, 443, 3000, 3306, 5080, 8080 e 8443 estão fechadas.
+- **Login:** nenhuma das chaves entra (`deploy` e `root` recusam). Falta o acesso, que é o primeiro pedido ao Henrique (seção 11).
+- **Chaves do servidor**, para conferir com o Henrique antes de aceitar:
+  - ED25519 `SHA256:0MUyUFbbfRmzAm/H7cetQBcByDhCYBvjbysdlQWBLDk`
+  - ECDSA `SHA256:yAESXDsjcy19I9hKeQcEs09Cj1rWDuKLVaJSDE7ncmI`
+  - RSA `SHA256:EEdAR3yzhcfR1Epi2yQx3xZkiLRulXfndiVua8QyJGE`
+- **Ainda não medidos**, porque dependem do login: a versão do Ubuntu, a memória e o disco livres, e as saídas para a internet.
+
+**Nada do PeopleFlow fica no CT100 do Cadence**: nem aplicação, nem banco, nem cópias, nem segredos, nem usuários. O CT100 não é tocado.
+
+## 2. Como fica montado (sem Docker, como o Cadence)
+
+```
+/opt/peopleflow/
+  app/              a aplicação (Node 24) — é o que o systemd executa
+  app.anterior/     a versão de antes (voltar = instalar o pacote anterior)
+  releases/         pacotes recebidos por scp (os 3 mais novos), com o .sha256 ao lado
+  segredos/         backup_key e backup.cnf (root, 700)
+  .env              segredos da aplicação (dono peopleflow, 600)
+  VERSAO            versão e commit no ar
+  instalar.sh  backup.sh  restaurar.sh  conferir-banco.sh  criar-banco.sh  medir-recursos.sh  listar-backups.sh
+/var/backups/peopleflow/   cópias cifradas (root, 700), as 14 mais novas
+```
+
+| Serviço | O quê |
+|---|---|
+| `peopleflow.service` | a aplicação, com o usuário `peopleflow` (sem shell), na porta **5090**. Teto de memória: 480 MB; heap do Node: 256 MB |
+| `mysql.service` | MySQL **8.4 LTS** (o mesmo ramo da 8443), só em `127.0.0.1` |
+| `cron` | a cópia de segurança, todo dia às 02:00, em Brasília |
+
+**Os scripts estão em `deploy/servidor/`.** Os `.sh` foram conferidos com `bash -n`. Os ensaios estão na seção 12.
+
+| Script | Onde roda | Para quê |
+|---|---|---|
+| `montar-pacote.mjs` + `Dockerfile.pacote` | no meu computador | monta o pacote a partir de um **commit** (git archive), num container Linux, e gera o `.sha256` |
+| `enviar.ps1` | no meu computador | monta (ou reaproveita) o pacote, envia por `scp` e chama o `instalar.sh` |
+| `preparar-servidor.sh` | CT101, uma vez | fuso de Brasília, MySQL 8.4 (repositório da Oracle), Node 24 (NodeSource), usuário, pastas, systemd e cron |
+| `criar-banco.sh` | CT101, uma vez | cria o banco `pf_homolog` e as contas `pf_app` e `pf_backup` (só `localhost`) com as senhas do `.env` |
+| `instalar.sh` | CT101 | confere o sha256, roda **só `prisma migrate deploy`**, troca a aplicação, sobe, confere `/health/live` e guarda 3 pacotes |
+| `backup.sh` | CT101 (cron e à mão) | cópia cifrada com HMAC, no **mesmo formato da 8443**; guarda as 14 mais novas |
+| `restaurar.sh` | CT101 | `testar` (banco temporário, apagado no fim) ou `carregar` (só em banco **vazio**, com o serviço parado e `--confirmo`) |
+| `conferir-banco.sh` | CT101, 8443 e cópia local | contagem e sha256 por tabela e um sha256 geral; **nunca mostra dado** |
+| `medir-recursos.sh` | CT101 | memória, swap e disco, com aviso acima de 80% |
+| `listar-backups.sh` + `baixar-backups.ps1` | CT101 e meu computador | baixa as cópias para `C:\Users\bsnovais\peopleflow-backups\servidor\` e confere o sha256 |
+| `gerar-env-servidor.ps1` | no meu computador | gera os segredos do CT101 em `~/.segredos/peopleflow-servidor/`, sem mostrar nenhum |
+| `sudoers-deploy` | CT101 | o sudo curto do `deploy` |
+
+## 3. Ajustes para 1 GB
+
+- **Nada é compilado no servidor.** O pacote chega pronto (cerca de 90 MB), montado no meu computador sobre a mesma base fixa da imagem da 8443 (Node 24.19.0, Debian 12), com o motor do Prisma para **OpenSSL 3**. A montagem confere o motor e falha se vier o do OpenSSL 1.1, que não existe no Ubuntu 24.04 e impediria o serviço de subir. Isso já aconteceu no primeiro pacote e foi corrigido.
+- **MySQL 8.4** (`mysql-peopleflow.cnf`):
+  - `innodb_buffer_pool_size=128M`;
+  - `performance_schema=OFF`, que economiza perto de 200 MB;
+  - `max_connections=30`;
+  - tabelas temporárias de 16 a 64 MB;
+  - sem log binário;
+  - só em `127.0.0.1`.
+- **Erro 1038** ("Out of sort memory", de 26/11): a 1.2.9 já ordena só pelo id, e o `sort_buffer_size` é de **2 MB**, oito vezes o padrão. Esse espaço só é reservado na hora de ordenar.
+- **Aplicação:** heap de 256 MB, `MemoryHigh=380M` e `MemoryMax=480M`. Se o processo estourar, o systemd o reinicia, mas não derruba o MySQL.
+- **Medido no ensaio, em repouso:** MySQL 145 MB e aplicação cerca de 115 MB, cerca de 260 MB juntos.
+- **Risco a medir na etapa 2:** o pacote do eSocial chega a até 250 MB e o processamento leva até 15 minutos. Se a memória passar de 80% num pacote real, peço mais ao Henrique (seção 11).
+- **Disco:** o banco tem poucos MB; as cópias, cerca de 0,6 MB cada × 14; os pacotes, cerca de 90 MB × 3. Folga grande nos 19,5 GB.
+
+## 4. Como o pacote sobe e como volta
+
+**Subir:**
+
+```powershell
+# no meu computador, na pasta wt-deploy-lustoza (ou na branch de deploy)
+ssh peopleflow-hmg 'sudo /opt/peopleflow/backup.sh antes-1.2.10'      # cópia ANTES, com rótulo
+.\deploy\servidor\baixar-backups.ps1                                   # cópia no meu computador, sha256 conferido
+.\deploy\servidor\enviar.ps1 -Versao checkpoint/1.2.10-...            # monta, envia, migra e troca
+ssh peopleflow-hmg 'sudo /opt/peopleflow/backup.sh depois-1.2.10'     # cópia DEPOIS
+.\deploy\servidor\baixar-backups.ps1
+```
+
+Antes de começar: sem uso da tela nos 10 minutos anteriores (`journalctl -u peopleflow --since "10 min ago" | grep '"path":"/api/'`).
+
+**Voltar só o código** (primeira opção; o banco não é tocado):
+
+```bash
+ssh peopleflow-hmg 'sudo /opt/peopleflow/instalar.sh /opt/peopleflow/releases/<pacote anterior>.tar.gz'
+```
+
+As migrações só acrescentam. Com as novas já aplicadas, o `migrate deploy` do pacote antigo responde "No pending migrations to apply" e a versão anterior volta. Isso é ensaiado na etapa 2, item 10.
+
+**Voltar o banco** (só com ordem do Bruno): parar o serviço, apagar e recriar o `pf_homolog` à mão (com a senha do `deploy`), e depois `restaurar.sh carregar <cópia> --confirmo`.
+
+**Nunca `migrate dev` nem `db push`:** alteram o banco por conta própria a partir do schema.
+
+## 5. Usuários e permissões
+
+| Quem | Como |
+|---|---|
+| `root` | do Henrique. Não usamos |
+| `deploy` | login só por chave (`id_ed25519_peopleflow`). Sudo sem senha **só** para a lista de `sudoers-deploy`: instalar um pacote de `releases/`, cópia, restauração **de teste**, conferência, medição e os cinco verbos do serviço. Para o resto, inclusive `restaurar.sh carregar` e `criar-banco.sh`, digita-se a senha do `deploy` |
+| `peopleflow` | usuário de sistema, sem shell e sem senha. Roda a aplicação. Dono do `.env` (600) |
+| MySQL `root` | só pelo socket (`auth_socket`), de dentro da máquina |
+| MySQL `pf_app@localhost` | a aplicação, com todas as permissões só no `pf_homolog` |
+| MySQL `pf_backup@localhost` | a cópia: leitura do `pf_homolog` e o banco temporário da restauração |
+
+## 6. Segredos
+
+- **Onde ficam:** no CT101 e numa cópia em `C:\Users\bsnovais\.segredos\peopleflow-servidor\`. Em lugar nenhum do Git, nunca no chat.
+- **No CT101:**
+  - `/opt/peopleflow/.env` (dono `peopleflow`, 600);
+  - `/opt/peopleflow/segredos/backup_key` e `backup.cnf` (root, 600).
+- **Gerados pelo `gerar-env-servidor.ps1`**, que recusa sobrescrever:
+  - **novos**: as senhas `pf_app` e `pf_backup` e a assinatura da sessão (`PF_JWT_SECRET`). Consequência: todos entram de novo depois da mudança;
+  - **trazidos da 8443**, porque sem eles o dado não abre do outro lado:
+    - `cost_key` → `PF_COST_KEY` (custo de pessoal cifrado);
+    - `scramble_key` → `PF_SCRAMBLE_KEY` (máscara do salário, AA-17);
+    - `backup_key` (a cópia da 8443 só restaura com ela).
+
+    São lidos do volume `pf-homologacao_segredos` por um container descartável, direto para arquivo;
+  - **do `.env` da 8443:** `PF_VERTICE_URL`, `PF_VERTICE_CHAVE`, `PF_EMBARALHAR_DADO_REAL` e `PF_MASCARAR_SALARIO`;
+  - **do `.env` de desenvolvimento:** `PF_P2P_TOKEN`, só no servidor. A leitura do P2P continua desligada (`PF_P2P_SOURCE` vazio, AK-6).
+- **Envio ao CT101** (etapa 2): `scp` para `/tmp`, depois `sudo install -m 600` no lugar certo e o arquivo de `/tmp` apagado. Nenhum valor aparece na tela.
+
+## 7. Cópia de segurança com rotação
+
+- **Quando:** todo dia às 02:00 e antes e depois de cada publicação (com rótulo).
+- **Formato:** `mysqldump` consistente → gzip → AES-256 → `.hmac`, igual ao da 8443. Uma cópia da 8443 restaura no CT101 e vice-versa (ensaiado).
+- **No servidor:** as **14 mais novas** em `/var/backups/peopleflow/`, por quantidade e não por idade: uma semana sem cópia não apaga as antigas. Uma cópia que falha não ganha o nome final nem apaga nada.
+- **No meu computador:** `baixar-backups.ps1` copia para `C:\Users\bsnovais\peopleflow-backups\servidor\` e confere o sha256 de cada uma contra o do servidor.
+- **Teste de restauração:** `sudo /opt/peopleflow/restaurar.sh testar <cópia>`, num banco temporário que é apagado no fim.
+
+## 8. Endereço público, cookie seguro e acesso pela VPN
+
+**Como funciona:**
+1. **TLS:** o HTTPS é feito pelo **firewall da Lustoza** (Henrique), como no Cadence (`openresty`, Let's Encrypt e HSTS). Ele repassa para `http://10.108.0.4:5090`.
+2. **DNS:** o nome público é um **CNAME para `lustoza-vpn.ddns.com.br`** (nunca o IP, que é dinâmico), em **dois lugares**:
+   - no DNS público (Registro.br);
+   - no DNS interno da Serbom (`SRVANG-AD01`, 192.168.1.5).
+
+   Sem o interno, quem está na empresa não acessa. É a lição do Cadence.
+3. **A aplicação** recebe `PF_PUBLIC_ORIGIN=https://<nome>`.
+
+**A proteção continua igual:**
+- O login só aceita a origem exata (esquema, nome e porta). Qualquer outra, como o IP, o nome da máquina ou o Tailscale, recebe 403. Testado no ensaio: o login vindo de `http://10.108.0.4:5090` dá **403**.
+- O cookie é `__Host-pf_session` (Secure, HttpOnly, SameSite=Strict). O navegador o aceita porque fala HTTPS com o firewall; o trecho firewall → CT101 é a rede interna da Lustoza.
+- **O PeopleFlow não tem opção "sem HTTPS"**, e não foi criada nenhuma. A homologação recusa subir sem `https://` no endereço (`config.js`).
+
+**Administração pela VPN:** é **SSH** (`ssh peopleflow-hmg`), não a tela.
+- **Para usar a tela:** usa-se o endereço público, como todo mundo.
+- **Para conferir sem tela:** o `curl` em `127.0.0.1:5090` por dentro do SSH (`/health/live`, `/api/ambiente`).
+- **Uma segunda origem para a VPN** (por exemplo `https://10.108.0.4:8443`, com certificado interno) exigiria mudar o código para aceitar uma lista de origens só `https://`. **Não está feito**; seria uma decisão sua.
+
+**Pedidos ao Henrique sobre o firewall:**
+- **`PF_TRUST_PROXY`:** é o IP do firewall como o CT101 o vê. Só o `X-Forwarded-For` vindo dele vale. Com isso, os limites por IP do login, hoje desligados por causa do Docker da 8443, podem ser ligados.
+- **Porta 5090:** deve aceitar só o firewall (e a VPN, se quiser). Os pedidos estão na seção 11.
+
+## 9. E-mail (SMTP)
+
+- **Hoje:** os e-mails da 8443 caem no **Mailpit**, um servidor de teste local. Ninguém recebe de verdade.
+- **No CT101:** o caminho é o do Cadence, autenticando numa caixa do **Microsoft 365** do próprio domínio. O SPF de `serbom.com.br` é `-all` e só autoriza a Microsoft. Enviar direto do servidor cairia no spam ou seria recusado.
+
+```
+PF_SMTP_HOST=smtp.office365.com
+PF_SMTP_PORT=587
+PF_SMTP_SECURITY=starttls
+PF_SMTP_USER=<a caixa, e-mail completo>
+PF_SMTP_PASSWORD=<a senha dela — só no .env do servidor>
+PF_SMTP_FROM="PeopleFlow <a-mesma-caixa@serbom.com.br>"
+```
+
+**Do administrador do Microsoft 365:**
+1. Uma **caixa licenciada** (sugestão: `peopleflow@serbom.com.br`). A caixa compartilhada sem licença não autentica.
+2. **SMTP autenticado ligado** nessa caixa.
+3. **Exclusão do MFA** (Acesso Condicional) para ela. Com MFA, o erro é `535`.
+4. O `FROM` tem de ser a mesma caixa (`SendAsDenied`).
+
+**Do Henrique:** a saída **TCP 587** do CT101 para `smtp.office365.com`. No CT100 ela estava aberta; no CT101 ainda não foi medida.
+
+**Prazo:** a Microsoft desliga por padrão a autenticação básica no SMTP no fim de **dezembro de 2026**. O administrador pode religar, mas é um item com data. A saída definitiva é OAuth no SMTP (mudança de código) ou um serviço de envio num subdomínio próprio.
+
+## 10. Diferenças do PeopleFlow em relação ao Cadence
+
+- **Banco:** MySQL 8.4, não Postgres. A conferência é por contagem e sha256 por tabela, e a restauração tira os `DEFINER` e o `;` do corpo dos gatilhos da trilha, como no teste da 8443. Os gatilhos append-only voltam funcionando (ensaiado).
+- **Dados reais de RH** (fichas, DE→PARA, salário e CPF):
+  - nada de dado no relatório, só totais e resumos sha256;
+  - a cópia é cifrada;
+  - os segredos ficam no servidor e no meu cofre local.
+- **Origem única e cookie `__Host-` Secure:** ver a seção 8.
+- **P2P:** só a chave vai para o `.env` do servidor (seção 6).
+- **D2 do Cadence** (data só de dia vira o dia anterior em Brasília): **o PeopleFlow não tem esse defeito.**
+  - As datas só de dia (admissão, feriados) viajam como texto `AAAA-MM-DD` e são gravadas em UTC (`T00:00:00.000Z`), dos dois lados.
+  - As telas usam `timeZone: 'America/Sao_Paulo'` ou `T12:00:00Z` de propósito.
+  - **Condição:** o MySQL tem de ficar em `+00:00`, como na 8443, ou as datas e horas da trilha mudam 3 horas. Isso está no `mysql-peopleflow.cnf` e foi conferido no ensaio.
+- **Vértice** (`corp-dev-api.gruposerbom.com.br`, endereço público): precisa responder a partir do CT101.
+  - Se o Vértice só aceitar o IP da Serbom, a sincronização dos centros de custo para (o resto do sistema funciona).
+  - A primeira medição no CT101, na etapa 2, é essa.
+- **Saídas para a internet do CT101:** `repo.mysql.com`, `deb.nodesource.com` e o espelho do Ubuntu (instalação); `smtp.office365.com:587`; o Vértice na 443.
+
+## 11. Mudança dos dados da 8443 para o CT101
+
+**Pré-requisitos:**
+- o CT101 preparado (`preparar-servidor.sh` e `criar-banco.sh`), com o banco `pf_homolog` **vazio**;
+- os segredos enviados;
+- o pacote montado;
+- a 8443 **no ar**. Em 01/12 ela estava parada desde 30/11, por volta das 19h. A última cópia automática é de 28/11, 02:00; nas noites de 29 e 30/11 não houve cópia, porque a máquina estava desligada.
+
+| # | Onde | O quê | Prova |
+|---|---|---|---|
+| 1 | 8443 | Sem uso da tela nos 10 minutos anteriores (log do app) | 0 chamadas `/api/` |
+| 2 | 8443 | Cópia **antes**: `copia-agora` e `testar-restauracao` (sem `-f`) | nome do arquivo, HMAC e restauração OK |
+| 3 | 8443 | `conferir-banco.sh` dentro do container do banco | tabelas, linhas e sha256 geral **A** |
+| 4 | meu computador | Cópia da cópia em `C:\Users\bsnovais\peopleflow-backups\servidor\` | sha256 do arquivo |
+| 5 | meu computador | Restaurar a mesma cópia num **MySQL 8.4.11 em Docker**, rodar `conferir-banco.sh` e **apagar** o container e o volume | sha256 geral **igual a A** |
+| 6 | CT101 | `scp` da cópia e do `.hmac` para `/tmp` e `sha256sum` | o mesmo sha256 do passo 4 |
+| 7 | CT101 | `restaurar.sh testar` e depois `restaurar.sh carregar <cópia> --confirmo` (serviço parado, banco vazio) | sha256 geral **igual a A** |
+| 8 | CT101 | `enviar.ps1`: o `migrate deploy` responde "No pending migrations" (a 1.2.9 é a mesma versão) e o serviço sobe | `/health/live` 200 |
+| 9 | CT101 | Cópia **depois** (`backup.sh depois-mudanca`) e `baixar-backups.ps1` | sha256 igual nos dois lados |
+| 10 | 8443 | Cópia **depois** (o dado não mudou) | igual ao passo 2 |
+| 11 | relatório | Contagens antes e depois, lado a lado, só totais | — |
+
+**Regras:**
+- **Nada digitado no banco.** O dado só entra pela restauração da cópia.
+- **A 8443 fica no ar, sem uso, até o seu aceite do CT101**, para não haver duas bases recebendo dados. Depois do aceite, a 8443 é desligada (sem apagar volume nem cópia). Se o CT101 for recusado, volta-se para a 8443, que continua intacta.
+- **Os usuários entram de novo:** a sessão é nova e o endereço muda.
+
+**Tempo:**
+- da parada de uso da 8443 ao CT101 liberado: **cerca de 1 hora**, sendo 10 minutos de espera, uns 20 de cópia, conferência, transferência e carga, e 30 de conferência das telas;
+- reserva: **1 h 30**.
+
+## 12. Ensaios feitos em 01/12, no meu computador, com dados fictícios
+
+- **Pacote:** montado do commit; motor `debian-openssl-3.0.x`; sem `.env`, testes nem cache; cerca de 90 MB.
+- **Ubuntu 24.04.5 + Node 24 + MySQL 8.4.11 com o `mysql-peopleflow.cnf`:**
+  - as 24 migrações aplicadas num banco vazio, e a segunda rodada dá "No pending migrations";
+  - `/health/live`, `/login` e `/api/ambiente` respondem 200; `/api/colaboradores` sem sessão, 401; login de outra origem, 403;
+  - memória em repouso: MySQL 145 MB, aplicação cerca de 115 MB;
+  - configuração em vigor: fuso `+00:00`, `performance_schema` OFF, 128 MB de buffer pool, 2 MB de sort, sem log binário, 30 conexões e 127.0.0.1.
+- **Cópia → restauração de teste → carga num banco vazio:**
+  - o mesmo sha256 geral nos três;
+  - o gatilho append-only voltou funcionando;
+  - recusou carregar sem `--confirmo`, por cima de um banco com tabelas e uma cópia alterada (HMAC).
+- **Achados:**
+  - o pino do `openssl` da imagem da 8443 (`deb12u1`) saiu do espelho do Debian. O pacote do servidor usa o `deb12u2`; a imagem Docker da 8443 só monta hoje pelo cache local;
+  - o MySQL ignora um `.cnf` gravável por todos. Por isso o `preparar-servidor.sh` instala com modo 644.
+- **Limpeza:** os containers e volumes dos ensaios foram apagados; os outros volumes da máquina não foram tocados.
