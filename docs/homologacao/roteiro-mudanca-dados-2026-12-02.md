@@ -63,7 +63,7 @@ nslookup peopleflow-hmg.serbom.com.br 192.168.1.5
 curl.exe -sS -o NUL -w "%{http_code} %{ssl_verify_result}`n" https://peopleflow-hmg.serbom.com.br/health/live
 curl.exe -sS https://peopleflow-hmg.serbom.com.br/api/ambiente
 # Login com credencial fictícia: tem de dar 401 (403 = o firewall muda a origem ou o nome)
-curl.exe -sS -X POST https://peopleflow-hmg.serbom.com.br/api/login -H "Origin: https://peopleflow-hmg.serbom.com.br" -H "Content-Type: application/json" -d '{\"login\":\"qa.inexistente@exemplo.invalid\",\"senha\":\"errada-ficticia\"}'
+curl.exe -sS -X POST https://peopleflow-hmg.serbom.com.br/api/login -H "Origin: https://peopleflow-hmg.serbom.com.br" -H "Content-Type: application/json" -d '{\"login\":\"qa.inexistente@exemplo.invalid\",\"password\":\"errada-ficticia\"}'
 # Cabeçalhos: HSTS e o cookie não aparecem em resposta de erro; conferir só o HSTS
 curl.exe -sSI https://peopleflow-hmg.serbom.com.br/login | findstr /i "strict-transport"
 # Upload grande e tempo: ficam para o teste do eSocial (250 MB, 15 min) depois da mudança
