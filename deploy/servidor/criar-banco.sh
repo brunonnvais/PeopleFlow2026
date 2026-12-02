@@ -4,7 +4,8 @@
 #
 #   sudo /opt/peopleflow/criar-banco.sh
 #
-# - pf_app@localhost: a aplicação (todas as permissões só no pf_homolog). Senha: PF_DB_PASSWORD do /opt/peopleflow/.env.
+# - pf_app@'127.0.0.1': a aplicação (todas as permissões só no pf_homolog), por TCP no 127.0.0.1 — o cnf tem skip-name-resolve,
+#   então 127.0.0.1 NÃO casa com 'localhost' (02/12/2026). Senha: PF_DB_PASSWORD do /opt/peopleflow/.env.
 # - pf_backup@localhost: a cópia de segurança (leitura do pf_homolog). Senha: /opt/peopleflow/segredos/backup.cnf.
 # As senhas são NOVAS (geradas pelo gerar-env-servidor.ps1), não as da 8443: servidor novo não herda credencial.
 # O root do MySQL entra só pelo socket (auth_socket), sem senha, e só de dentro da máquina.
@@ -32,11 +33,11 @@ fi
 
 mysql <<SQL
 CREATE DATABASE \`pf_homolog\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-CREATE USER 'pf_app'@'localhost' IDENTIFIED BY '${APP_PASSWORD}';
-GRANT ALL PRIVILEGES ON \`pf_homolog\`.* TO 'pf_app'@'localhost';
+CREATE USER 'pf_app'@'127.0.0.1' IDENTIFIED BY '${APP_PASSWORD}';
+GRANT ALL PRIVILEGES ON \`pf_homolog\`.* TO 'pf_app'@'127.0.0.1';
 CREATE USER 'pf_backup'@'localhost' IDENTIFIED BY '${BACKUP_PASSWORD}';
 GRANT SELECT, SHOW VIEW, TRIGGER, EVENT, LOCK TABLES ON \`pf_homolog\`.* TO 'pf_backup'@'localhost';
 GRANT ALL PRIVILEGES ON \`pf_homolog_restauracao\`.* TO 'pf_backup'@'localhost';
 FLUSH PRIVILEGES;
 SQL
-echo "Banco pf_homolog e contas pf_app e pf_backup criados (só em localhost)."
+echo "Banco pf_homolog e contas pf_app e pf_backup criados (pf_app em 127.0.0.1, pf_backup em localhost)."

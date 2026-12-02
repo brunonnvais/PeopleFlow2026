@@ -6,7 +6,7 @@
 #   A. preparar-servidor.sh (fuso, MySQL 8.4, Node 24, usuário peopleflow, pastas, systemd, cron das 02:00)
 #   -  portão: B em diante só com o MySQL 8.4 instalado e respondendo
 #   B. .env e segredos da cópia nos lugares certos (dono e modo), e as cópias de chegada apagadas
-#   C. criar-banco.sh (pf_homolog VAZIO, contas pf_app e pf_backup só em localhost)
+#   C. criar-banco.sh (pf_homolog VAZIO, pf_app@127.0.0.1 e pf_backup@localhost)
 #   D. sudoers-deploy (validado com visudo -c antes): depois disso o enviar.ps1 instala sem senha
 # PODE RODAR DE NOVO (02/12/2026: a 1ª rodada parou no MySQL pela chave vencida): cada passo vê o que já está feito e
 # segue; nada é sobrescrito nem recriado. Estado ambíguo (ex.: .env no lugar E outro .env chegando) → PARA, sem mexer.
@@ -62,9 +62,16 @@ fi
 ls -l "$APP_DIR/.env" "$APP_DIR/segredos/"
 
 echo "######## C. Banco vazio ########"
+conta() { mysql -N -e "SELECT COUNT(*) FROM mysql.user WHERE user='$1' AND host='$2'"; }
 if mysql -N -e "SHOW DATABASES LIKE 'pf_homolog'" | grep -qx pf_homolog; then
-  contas=$(mysql -N -e "SELECT COUNT(*) FROM mysql.user WHERE host='localhost' AND user IN ('pf_app','pf_backup')")
-  [[ "$contas" == 2 ]] || { echo "PARADO: pf_homolog existe mas faltam contas ($contas de 2). D não rodou." >&2; exit 1; }
+  # 2ª rodada de 02/12/2026: a 1ª criou pf_app@'localhost', que não casa com a conexão TCP do app (skip-name-resolve). O
+  # RENAME mantém senha e permissões; não recria nada.
+  if [[ "$(conta pf_app localhost)" == 1 && "$(conta pf_app 127.0.0.1)" == 0 ]]; then
+    mysql -e "RENAME USER 'pf_app'@'localhost' TO 'pf_app'@'127.0.0.1'"
+    echo "Conta pf_app passou de 'localhost' para '127.0.0.1' (mesma senha e permissões)."
+  fi
+  [[ "$(conta pf_app 127.0.0.1)" == 1 && "$(conta pf_backup localhost)" == 1 ]] \
+    || { echo "PARADO: pf_homolog existe mas faltam as contas pf_app@127.0.0.1 e/ou pf_backup@localhost. D não rodou." >&2; exit 1; }
   echo "pf_homolog e as contas pf_app e pf_backup já existiam (rodada anterior); nada mudou."
 else
   "$APP_DIR/criar-banco.sh"
