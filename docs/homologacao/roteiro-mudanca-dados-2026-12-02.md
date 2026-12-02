@@ -53,6 +53,20 @@
 
 Única diferença: `cost_center_sync_runs` +28 (sincronizações automáticas do Vértice). As outras **24 tabelas são idênticas** (linhas e sha256), inclusive auditoria, usuários e solicitações: **29 e 30/11 não mudaram dado de negócio, nem login registrado.** Na hora da mudança, o passo 0 é repetido para pegar o que mudar até lá.
 
+## Execução — 02/12, 16h13–16h29 (antecipada por ordem do Bruno, depois do firewall pronto)
+
+| Passo | Resultado (só totais) |
+|---|---|
+| 10 min sem uso na 8443 | leituras 16h13 e 16h23: as 25 tabelas iguais (5037 linhas, sha256 `4a886e06…`). O app da 8443 não registra requisições: a prova é o banco parado. |
+| 1. Cópia antes (8443) | `pf_homolog-20261202-162315` (608K), HMAC e restauração OK (5037 = 5037) |
+| 2. Conferência | MySQL 8.4.11 descartável: sha256 `4a886e06…` igual ao banco em uso; descartável apagado |
+| 3. Transferência | arquivo `a1b75243…` e `.hmac` `ca6adcd9…` iguais nos dois lados; `restaurar.sh testar` no CT101: `4a886e06…` |
+| 4. Carga (Bruno, com senha: `carga-0212.sh`) | `restaurar.sh` novo, `PF_TRUST_PROXY=10.210.0.4` (o IP do proxy do firewall, visto com `ss`), carga com `--recriar-instalado`: 25 tabelas, 5037 linhas, `4a886e06…` |
+| 5. Subida | `instalar.sh` do pacote `c7b8f22` em 11 s; endereço público: 200, certificado válido, 1.2.9, login fictício 401. Depois: 5038 linhas (+1 sincronização do Vértice) |
+| 6. Cópia depois (CT101) | `pf_homolog-20261202-162901-depois-mudanca` (619008 bytes, `85d802f4…`, HMAC `9c78e4f3…`), baixada e conferida em `peopleflow-backups\servidor\`; restauração de teste OK (5039 linhas: +1 auditoria do login fictício do passo 5) |
+
+**Fila de e-mails herdada da 8443** (`email_outbox` 22 linhas, `password_reset_tokens` 3): na 1.2.9, com SMTP configurado, o entregador manda ao subir e a cada 30 s tudo o que estiver `pending` com prazo vencido, e devolve a `pending` o que ficou `sending`. Sem SMTP (o CT101 hoje) não existe entregador. **Antes de pôr o SMTP no `.env` do CT101**, as pendências antigas precisam ser canceladas pela aplicação (proposta ao Bruno, aguarda ok).
+
 ## Verificação do firewall e do DNS (quando o Bruno avisar que ficaram prontos)
 
 ```powershell
