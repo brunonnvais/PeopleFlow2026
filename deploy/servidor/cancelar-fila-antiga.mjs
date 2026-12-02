@@ -26,18 +26,18 @@ const NOTA = 'cancelado: fila herdada da 8443 (02/12/2026)';
 const ABERTOS = ['pending', 'sending'];
 
 const modo = process.argv.includes('--confirmo') ? 'confirmo' : process.argv.includes('--trava') ? 'trava' : 'simular';
-const appDir = process.env.PF_APP_DIR || process.cwd();
-const { loadConfig } = await import(pathToFileURL(join(appDir, 'src/server/config.js')).href);
-const { createPrismaClient } = await import(pathToFileURL(join(appDir, 'src/server/adapters/prisma/prisma-context.js')).href);
-
 const smtpLigado = Boolean(process.env.PF_SMTP_HOST);
-let prisma = null;
-
 // Sem SMTP não há entregador: a trava passa sem abrir o banco (não atrasa nem derruba a subida do serviço).
 if (modo === 'trava' && !smtpLigado) {
   console.log('Fila de e-mails: SMTP desligado, nada a travar.');
   process.exit(0);
 }
+
+const appDir = process.env.PF_APP_DIR || process.cwd();
+const { loadConfig } = await import(pathToFileURL(join(appDir, 'src/server/config.js')).href);
+const { createPrismaClient } = await import(pathToFileURL(join(appDir, 'src/server/adapters/prisma/prisma-context.js')).href);
+
+let prisma = null;
 
 async function totais(rotulo) {
   const grupos = await prisma.emailOutbox.groupBy({ by: ['status'], _count: { _all: true }, orderBy: { status: 'asc' } });
