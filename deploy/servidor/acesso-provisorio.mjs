@@ -7,7 +7,7 @@
 // ARQUIVO (600). Ela nunca aparece na tela, no log nem na trilha.
 //
 // Rodar no CT101, com a senha do deploy (root lê o .env da aplicação):
-//   cd /opt/peopleflow/app && sudo node --env-file=/opt/peopleflow/.env /tmp/acesso-provisorio.mjs \
+//   cd /opt/peopleflow/app && sudo node --env-file=/opt/peopleflow/.env /tmp/acesso-provisorio.mjs [--conferir] \
 //      --login <e-mail da pessoa> --autor <e-mail de quem gera (ADMIN)> --saida /home/deploy/acesso-provisorio.txt
 // 1º mostra só sim/não (conta existe, ativa, grupo Diretoria, 1º acesso pendente; autor ativo com "usuários × editar").
 // Depois pede para digitar GERAR. Sem isso, nada muda.
@@ -25,11 +25,13 @@ const arg = (name) => {
 const alvoLogin = arg('--login');
 const autorLogin = arg('--autor');
 const saida = arg('--saida');
-if (!alvoLogin || !autorLogin || !saida) {
+// --conferir: só as linhas sim/não (ex.: o 1º acesso foi concluído?) e sai. Nada muda, nada é gravado.
+const soConferir = process.argv.includes('--conferir');
+if (!alvoLogin || !autorLogin || (!saida && !soConferir)) {
   console.error('Uso: acesso-provisorio.mjs --login <e-mail> --autor <e-mail do ADMIN> --saida <arquivo>');
   process.exit(1);
 }
-if (existsSync(saida)) {
+if (saida && existsSync(saida)) {
   console.error(`PARADO: ${saida} já existe (de uma rodada anterior?). Nada foi feito.`);
   process.exit(1);
 }
@@ -76,7 +78,9 @@ try {
   console.log(`1º acesso pendente (trocar a senha): ${simNao(conta?.mustChangePassword === true)}`);
   console.log(`Autor ativo e com "usuários × editar": ${simNao(autorPode)}`);
   console.log(`Endereço no arquivo: ${origin}`);
-  if (!alvo || alvo.active !== true || !diretoria || conta.mustChangePassword !== true || !autorPode || !origin) {
+  if (soConferir) {
+    console.log('CONFERÊNCIA: nada foi alterado.');
+  } else if (!alvo || alvo.active !== true || !diretoria || conta.mustChangePassword !== true || !autorPode || !origin) {
     console.error('PARADO: alguma conferência deu NÃO. Nada foi alterado.');
     process.exitCode = 1;
   } else {

@@ -290,3 +290,18 @@ Simulação de 02/12 (16h40, pela aplicação, só leitura, na tabela idêntica 
 - **Causa:** o script baixava `RPM-GPG-KEY-mysql-2023`, que traz a chave com validade até **22/10/2025**. A Oracle renovou a **mesma** chave (impressão digital `BCA43417C3B485DD128EC6D4B7B3B788A8D3785C`) até **23/10/2027** e publicou em `RPM-GPG-KEY-mysql-2025`. Conferido no CT101, sem sudo: o arquivo novo e o `keyserver.ubuntu.com` trazem a mesma impressão digital e a mesma validade, e o `gpgv` dá "Good signature" no `InRelease` de `noble` (de 25/11/2026) com ela.
 - **Correção:** `chave-mysql.sh` (impressão digital fixa + validade com folga de 30 dias; vencida ou diferente → para) e `primeira-vez.sh` idempotente, com portão "MySQL 8.4 respondendo" antes de segredos, banco e sudoers.
 - **Lembrete:** a chave vence de novo em **23/10/2027**; o script avisa a partir de 23/09/2027.
+
+## Registro — mudança da 8443 para o CT101 (02/12/2026)
+
+Antecipada para a tarde por ordem do Bruno, depois do firewall e do DNS público prontos (o DNS interno do `SRVANG-AD01` ainda não respondia às 16h). Detalhe passo a passo: `roteiro-mudanca-dados-2026-12-02.md`.
+
+- **Endereço:** https://peopleflow-hmg.serbom.com.br → firewall do Henrique (HTTPS, certificado válido) → `10.108.0.4:5090`. Versão `checkpoint/1.2.9-previa-ordenacao`.
+- **Sem uso na 8443:** duas leituras com 10 min de intervalo (16h13 e 16h23), as 25 tabelas iguais (5037 linhas, sha256 `4a886e06…`).
+- **Cópia antes (8443):** `pf_homolog-20261202-162315` (608K), HMAC e restauração OK; conferida num MySQL descartável (sha256 igual ao banco em uso); mesmo sha256 nos dois lados da transferência.
+- **Carga (Bruno, com senha, `carga-0212.sh`):** `restaurar.sh` com `--recriar-instalado`, resultado 25 tabelas, 5037 linhas, `4a886e06…` (igual à 8443).
+- **Cópia depois (CT101):** `pf_homolog-20261202-162901-depois-mudanca` (619008 bytes, sha256 `85d802f4…`, HMAC `9c78e4f3…`), baixada para `peopleflow-backups\servidor\` com o mesmo sha256; restauração de teste OK.
+- **`PF_TRUST_PROXY=10.210.0.4`:** o IP do proxy do firewall, visto com `ss` no CT101 durante acessos pelo endereço público. Com ele, os limites de login por IP contam o IP de cada pessoa (antes: `loopback`, todos como um IP só).
+- **Fila de e-mails herdada:** 22 linhas, todas `sent`, nenhuma com texto, **0 pendentes** (simulação pela aplicação, 16h40). O `cancelar-fila-antiga.mjs` e a trava do `systemd` (`peopleflow-trava-fila.conf`) entram no passo do SMTP (seção 9), antes da senha da caixa. `PF_SMTP_HOST` continua vazio até a caixa `peopleflow@serbom.com.br` existir.
+- **Acesso provisório sem e-mail:** `acesso-provisorio.mjs` usa o `resendAccess` da própria aplicação (confere ativo, 1º acesso pendente e grupo; gera a provisória pela política do app; hash, "trocar no 1º acesso", sessões derrubadas e trilha com o autor, origem `resend-access-script`, exceção U-1). A senha vai só para um arquivo 600; nunca na tela, no log nem na trilha. Ensaiado em banco descartável com usuários fictícios. Usado em 02/12 para um usuário da Diretoria (provisória de 24 h); o arquivo foi apagado com `shred` depois da entrega.
+- **Memória na hora de testes (16h29–17h30, medição a cada minuto):** pico de **PICO_MEM** de 1024 MB; swap 2 MB; disco 13% (2.4G de 20G). MySQL ~288 MB, app ~60 MB.
+- **8443:** antiga, **sem uso**, no ar até a decisão do Bruno (depois do aceite de 04/12). Nada foi apagado lá.
