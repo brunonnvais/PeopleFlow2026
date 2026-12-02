@@ -38,7 +38,8 @@ try {
       'build',
       '--pull=false',
       '-f',
-      'deploy/servidor/Dockerfile.pacote',
+      // o Dockerfile vem DESTA branch (deploy), não do commit empacotado: versões anteriores a ela (ex.: 1.2.9) não o têm
+      join(root, 'deploy', 'servidor', 'Dockerfile.pacote'),
       '--target',
       'pacote',
       '--build-arg',
