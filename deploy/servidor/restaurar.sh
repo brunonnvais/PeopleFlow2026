@@ -6,7 +6,7 @@
 #       Restaura num banco TEMPORÁRIO (pf_homolog_restauracao), mostra as contagens e o sha256 por tabela
 #       (conferir-banco.sh) e apaga o temporário. Não toca no pf_homolog. Pode rodar com o sistema no ar.
 #
-#   sudo /opt/peopleflow/restaurar.sh carregar <cópia.sql.gz.enc> --confirmo
+#   sudo /opt/peopleflow/restaurar.sh carregar <cópia.sql.gz.enc> --confirmo [--recriar-instalado]
 #       Carrega a cópia NO pf_homolog. Só com o serviço parado e o banco VAZIO (a mudança da 8443 para cá) — recusa se o
 #       pf_homolog já tiver tabelas. Restaurar por cima de um banco em uso é outra decisão, só com ordem do Bruno, e é
 #       feita apagando e recriando o banco à mão (docs/homologacao/publicacao-lustoza.md, "Voltar").
@@ -58,7 +58,23 @@ fi
 [[ "${3:-}" == --confirmo ]] || { echo "Carregar no $DB exige --confirmo." >&2; exit 1; }
 if systemctl is-active --quiet peopleflow; then echo "Pare o serviço antes: sudo systemctl stop peopleflow" >&2; exit 1; fi
 TABELAS=$(mysql -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB'")
-[[ "$TABELAS" == 0 ]] || { echo "O $DB já tem $TABELAS tabelas. Não carrego por cima (ver o roteiro de volta)." >&2; exit 1; }
+if [[ "$TABELAS" != 0 ]]; then
+  # 02/12/2026: a instalação (enviar.ps1) cria as tabelas das migrações e, ao subir, o app sincroniza os centros de custo
+  # do Vértice. Esse banco "recém-instalado" não tem dado da 8443 e pode ser recriado vazio — só com --recriar-instalado e
+  # só se NENHUMA tabela fora das que a instalação preenche tiver linha (nenhum usuário, ficha, importação, pedido...).
+  [[ "${4:-}" == --recriar-instalado ]] \
+    || { echo "O $DB já tem $TABELAS tabelas. Não carrego por cima. Se for o banco recém-instalado, acrescente --recriar-instalado." >&2; exit 1; }
+  DA_INSTALACAO="'_prisma_migrations','cost_centers','cost_center_sync_runs','audit_entries'"
+  COM_DADO=$(mysql -N -e "SELECT table_name FROM information_schema.tables WHERE table_schema='$DB' AND table_type='BASE TABLE' AND table_name NOT IN ($DA_INSTALACAO)" \
+    | while read -r t; do n=$(mysql -N -e "SELECT COUNT(*) FROM \`$DB\`.\`$t\`"); [[ "$n" == 0 ]] || echo "$t=$n"; done)
+  if [[ -n "$COM_DADO" ]]; then
+    echo "RECUSADO: o $DB tem dado além da instalação ($(echo $COM_DADO)). Nada foi apagado. Só com ordem do Bruno." >&2
+    exit 1
+  fi
+  # As permissões das contas são por nome do banco (mysql.db) e continuam valendo depois do DROP/CREATE.
+  mysql -e "DROP DATABASE \`$DB\`; CREATE DATABASE \`$DB\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+  echo "O $DB recém-instalado (sem dado da 8443) foi recriado vazio."
+fi
 carregar_em "$DB"
 echo "Cópia carregada no $DB."
 /opt/peopleflow/conferir-banco.sh "$DB"
