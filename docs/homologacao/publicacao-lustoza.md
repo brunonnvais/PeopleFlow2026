@@ -54,7 +54,9 @@ Este documento é para a equipe do PeopleFlow (Bruno) e para o Henrique, nas par
 |---|---|---|
 | `montar-pacote.mjs` + `Dockerfile.pacote` | no meu computador | monta o pacote a partir de um **commit** (git archive), num container Linux, e gera o `.sha256` |
 | `enviar.ps1` | no meu computador | monta (ou reaproveita) o pacote, envia por `scp` e chama o `instalar.sh` |
-| `preparar-servidor.sh` | CT101, uma vez | fuso de Brasília, MySQL 8.4 (repositório da Oracle), Node 24 (NodeSource), usuário, pastas, systemd e cron |
+| `primeira-vez.sh` | CT101, com a senha do deploy | chave da Oracle → `preparar-servidor.sh` → (só com o MySQL 8.4 respondendo) `.env` e segredos → `criar-banco.sh` → sudoers. Pode rodar de novo: pula o que já está feito |
+| `chave-mysql.sh` | CT101 | baixa a chave do repositório da Oracle (`RPM-GPG-KEY-mysql-2025`), aceita só a impressão digital `BCA4 3417 C3B4 85DD 128E C6D4 B7B3 B788 A8D3 785C` dentro da validade e grava em `/etc/apt/keyrings/mysql.gpg` (`signed-by`). Vencida: **para**. A verificação de assinatura nunca é desligada |
+| `preparar-servidor.sh` | CT101 (pelo `primeira-vez.sh`) | fuso de Brasília, MySQL 8.4 (repositório da Oracle), Node 24 (NodeSource), usuário, pastas, systemd e cron |
 | `criar-banco.sh` | CT101, uma vez | cria o banco `pf_homolog` e as contas `pf_app` e `pf_backup` (só `localhost`) com as senhas do `.env` |
 | `instalar.sh` | CT101 | confere o sha256, roda **só `prisma migrate deploy`**, troca a aplicação, sobe, confere `/health/live` e guarda 3 pacotes |
 | `backup.sh` | CT101 (cron e à mão) | cópia cifrada com HMAC, no **mesmo formato da 8443**; guarda as 14 mais novas |
@@ -259,3 +261,10 @@ PF_SMTP_FROM="PeopleFlow <a-mesma-caixa@serbom.com.br>"
   - o pino do `openssl` da imagem da 8443 (`deb12u1`) saiu do espelho do Debian. O pacote do servidor usa o `deb12u2`; a imagem Docker da 8443 só monta hoje pelo cache local;
   - o MySQL ignora um `.cnf` gravável por todos. Por isso o `preparar-servidor.sh` instala com modo 644.
 - **Limpeza:** os containers e volumes dos ensaios foram apagados; os outros volumes da máquina não foram tocados.
+
+## Registro — chave da Oracle vencida (02/12/2026)
+
+- **Sintoma:** 1ª rodada do `primeira-vez.sh` parou no passo 3/8: `EXPKEYSIG B7B3B788A8D3785C MySQL Release Engineering`, "repository … noble InRelease is not signed". Fuso e pacotes básicos rodaram; `.env`, segredos, banco e sudoers não foram tocados.
+- **Causa:** o script baixava `RPM-GPG-KEY-mysql-2023`, que traz a chave com validade até **22/10/2025**. A Oracle renovou a **mesma** chave (impressão digital `BCA43417C3B485DD128EC6D4B7B3B788A8D3785C`) até **23/10/2027** e publicou em `RPM-GPG-KEY-mysql-2025`. Conferido no CT101, sem sudo: o arquivo novo e o `keyserver.ubuntu.com` trazem a mesma impressão digital e a mesma validade, e o `gpgv` dá "Good signature" no `InRelease` de `noble` (de 25/11/2026) com ela.
+- **Correção:** `chave-mysql.sh` (impressão digital fixa + validade com folga de 30 dias; vencida ou diferente → para) e `primeira-vez.sh` idempotente, com portão "MySQL 8.4 respondendo" antes de segredos, banco e sudoers.
+- **Lembrete:** a chave vence de novo em **23/10/2027**; o script avisa a partir de 23/09/2027.

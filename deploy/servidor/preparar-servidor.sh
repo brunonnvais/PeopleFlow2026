@@ -2,7 +2,7 @@
 # =============================================================================
 # PeopleFlow — preparação do CT101 da Lustoza (roda UMA vez, como root ou com sudo)
 #
-#   scp deploy/servidor/{preparar-servidor.sh,mysql-peopleflow.cnf,criar-banco.sh,instalar.sh,backup.sh,restaurar.sh,conferir-banco.sh,medir-recursos.sh,listar-backups.sh} peopleflow-hmg:/tmp/
+#   scp deploy/servidor/{preparar-servidor.sh,chave-mysql.sh,mysql-peopleflow.cnf,criar-banco.sh,instalar.sh,backup.sh,restaurar.sh,conferir-banco.sh,medir-recursos.sh,listar-backups.sh} peopleflow-hmg:/tmp/
 #   ssh -t peopleflow-hmg 'sudo bash /tmp/preparar-servidor.sh'
 #
 # Instala o MySQL 8.4 LTS (o mesmo ramo da 8443) e o Node 24, cria o usuário do serviço, as pastas, a unidade do systemd e
@@ -24,28 +24,32 @@ timedatectl set-timezone America/Sao_Paulo
 
 echo "== 2/8 Pacotes básicos =="
 export DEBIAN_FRONTEND=noninteractive
+# Segunda rodada: a lista da Oracle já existe; com a chave vencida no lugar, o apt-get update falharia aqui (02/12/2026).
+[[ ! -e /etc/apt/sources.list.d/mysql.list ]] || bash "$(dirname "$0")/chave-mysql.sh"
 apt-get update -qq
 apt-get install -y --no-install-recommends ca-certificates curl gnupg openssl gzip lsb-release
 
 echo "== 3/8 MySQL 8.4 LTS (repositório oficial da Oracle) =="
 # O Ubuntu traz o MySQL 8.0; a 8443 roda o 8.4. O mesmo ramo LTS evita surpresa na restauração do dump.
+# Chave conferida (impressão digital fixa e validade) e lista sempre reescrita: rodar de novo não quebra nem duplica.
+bash "$(dirname "$0")/chave-mysql.sh"
+echo "deb [signed-by=/etc/apt/keyrings/mysql.gpg] http://repo.mysql.com/apt/ubuntu $(lsb_release -cs) mysql-8.4-lts" \
+  > /etc/apt/sources.list.d/mysql.list
+apt-get update -qq
 if ! command -v mysqld >/dev/null 2>&1; then
-  install -d -m 0755 /etc/apt/keyrings
-  curl -fsSL https://repo.mysql.com/RPM-GPG-KEY-mysql-2023 | gpg --dearmor -o /etc/apt/keyrings/mysql.gpg
-  echo "deb [signed-by=/etc/apt/keyrings/mysql.gpg] http://repo.mysql.com/apt/ubuntu $(lsb_release -cs) mysql-8.4-lts" \
-    > /etc/apt/sources.list.d/mysql.list
-  apt-get update -qq
   apt-get install -y --no-install-recommends mysql-server mysql-client
 fi
 install -m 0644 -o root -g root /tmp/mysql-peopleflow.cnf /etc/mysql/mysql.conf.d/zz-peopleflow.cnf
 systemctl enable mysql
 systemctl restart mysql
+for _ in $(seq 1 30); do mysqladmin ping --silent 2>/dev/null && break; sleep 2; done
+mysqladmin ping --silent || { echo "PARADO: o MySQL não respondeu em 60 s (journalctl -u mysql)." >&2; exit 1; }
 mysql -N -e "SELECT VERSION(), @@time_zone, @@innodb_buffer_pool_size DIV 1048576, @@performance_schema"
 
 echo "== 4/8 Node 24 LTS (NodeSource) =="
 # A mesma linha do Node em que o pacote foi montado (24); o Ubuntu traz um Node antigo.
 if ! command -v node >/dev/null 2>&1; then
-  curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
+  curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
   echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" \
     > /etc/apt/sources.list.d/nodesource.list
   apt-get update -qq
