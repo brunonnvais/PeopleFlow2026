@@ -192,6 +192,28 @@ PF_SMTP_FROM="PeopleFlow <a-mesma-caixa@serbom.com.br>"
 3. **Exclusão do MFA** (Acesso Condicional) para ela. Com MFA, o erro é `535`.
 4. O `FROM` tem de ser a mesma caixa (`SendAsDenied`).
 
+**Passo do SMTP no CT101 (só depois que a caixa existir; com a senha do deploy, Bruno digita):**
+
+A fila `email_outbox` veio da 8443 na mudança de 02/12. Com SMTP, a 1.2.9 manda ao subir e a cada 30 s tudo o que estiver `pending` (e devolve `sending` a `pending`). Por isso a trava vem **antes** da senha da caixa:
+
+```bash
+# do meu computador
+scp deploy/servidor/{cancelar-fila-antiga.mjs,peopleflow-trava-fila.conf} peopleflow-srv:/tmp/
+# no CT101 (ssh -t peopleflow-srv)
+sudo install -m 0755 -o root -g root /tmp/cancelar-fila-antiga.mjs /opt/peopleflow/cancelar-fila-antiga.mjs
+sudo install -d -m 0755 /etc/systemd/system/peopleflow.service.d
+sudo install -m 0644 -o root -g root /tmp/peopleflow-trava-fila.conf /etc/systemd/system/peopleflow.service.d/trava-fila.conf
+sudo systemctl daemon-reload
+cd /opt/peopleflow/app && sudo -u peopleflow node --env-file=/opt/peopleflow/.env /opt/peopleflow/cancelar-fila-antiga.mjs --simular
+#   só se "pending/sending de antes do corte" for maior que 0, e com o ok do Bruno:
+#   ... cancelar-fila-antiga.mjs --confirmo        (pending/sending → superseded, texto apagado; totais antes e depois)
+# só então: PF_SMTP_* no /opt/peopleflow/.env e sudo systemctl restart peopleflow
+```
+
+A trava (`ExecStartPre … --trava`) roda a cada subida: com SMTP ligado e pendência antiga, **o serviço não sobe** e o motivo fica em `systemctl status peopleflow`. Sem SMTP, passa sem abrir o banco. Os links de recuperação (`password_reset_tokens`) ficam como estão: vencem sozinhos.
+
+Simulação de 02/12 (16h40, pela aplicação, só leitura, na tabela idêntica à do CT101, sha256 `26af112e…`): `sent=22`, 0 com texto guardado, **0 pendentes de antes do corte**. O `--confirmo` não tem o que cancelar hoje; a trava continua valendo para qualquer recarga futura de cópia antiga.
+
 **Do Henrique:** a saída **TCP 587** do CT101 para `smtp.office365.com`. No CT100 ela estava aberta; no CT101 ainda não foi medida.
 
 **Prazo:** a Microsoft desliga por padrão a autenticação básica no SMTP no fim de **dezembro de 2026**. O administrador pode religar, mas é um item com data. A saída definitiva é OAuth no SMTP (mudança de código) ou um serviço de envio num subdomínio próprio.
