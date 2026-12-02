@@ -23,7 +23,7 @@
 | 18h10 | Claude | **1. Cópia antes na 8443:** `copia-agora` e `testar-restauracao` (sem `-f`). | nome, HMAC e restauração OK |
 | 18h15 | Claude | **2. Conferência da cópia:** restaurar a cópia do passo 1 no MySQL descartável e `conferir-banco.sh`; apagar o descartável. | sha256 geral **igual a A** |
 | 18h25 | Claude | **3. Transferência:** cópia e `.hmac` para o CT101, `sha256sum` dos dois lados. | sha256 igual |
-| 18h30 | Claude | **4. Carga no CT101:** `restaurar.sh testar`; serviço parado; `restaurar.sh carregar <cópia> --confirmo` (banco vazio); `conferir-banco.sh pf_homolog`. **O `carregar` pede a senha do deploy: o Bruno digita no terminal.** | sha256 geral **igual a A** |
+| 18h30 | Claude + **Bruno** | **4. Carga no CT101:** `restaurar.sh testar`; serviço parado; com a senha do deploy (Bruno digita): `sudo install -m 0755 /tmp/restaurar.sh /opt/peopleflow/restaurar.sh` e `restaurar.sh carregar <cópia> --confirmo --recriar-instalado` (o `pf_homolog` recém-instalado tem as 25 tabelas, os centros do Vértice e as sincronizações; qualquer outro dado faz recusar); `conferir-banco.sh pf_homolog` **antes** de subir o serviço (ao subir, o app grava uma sincronização nova). | sha256 geral **igual a A** |
 | 18h45 | Claude | **5. Subida:** `instalar.sh` do mesmo pacote 1.2.9 (migrações: "No pending migrations"); `/health/live` 200. | contagens CT101 × 8443 lado a lado |
 | 18h50 | Claude | **6. Cópia depois no CT101** (`backup.sh depois-mudanca`) e baixar para `C:\Users\bsnovais\peopleflow-backups\servidor\`. | sha256 igual nos dois lados |
 | 18h55 | **Bruno** | **7. Telas pelo endereço público** (pela internet e pela VPN): login dos usuários de QA, e-mail de acesso (se a caixa já existir), DE→PARA, ficha, prévia, aprovação, organograma. Prints mascarados ou fictícios. | ok do Bruno |
@@ -41,3 +41,32 @@
 - A 8443 fica **desligada sem apagar** volume nem cópias (decisão do Bruno sobre quando).
 - A cópia automática do CT101 às 02:00 é conferida na manhã seguinte.
 - `MAPA-DOS-PROJETOS` e `docs/status-implementacao.md` são atualizados.
+
+## Passo 0 — feito em 02/12, 10h50 (adiantado, a pedido do Bruno)
+
+8443 em uso × cópia de 28/11 02:00 (HMAC conferido; restaurada num MySQL 8.4.11 descartável, apagado em seguida):
+
+| | Tabelas | Linhas | sha256 geral (16 primeiros) |
+|---|---|---|---|
+| Cópia de 28/11 | 25 | 5004 | `1b748ff8950d2467` |
+| 8443 em uso (02/12) | 25 | 5032 | `7a33900cbf7e7d0b` |
+
+Única diferença: `cost_center_sync_runs` +28 (sincronizações automáticas do Vértice). As outras **24 tabelas são idênticas** (linhas e sha256), inclusive auditoria, usuários e solicitações: **29 e 30/11 não mudaram dado de negócio, nem login registrado.** Na hora da mudança, o passo 0 é repetido para pegar o que mudar até lá.
+
+## Verificação do firewall e do DNS (quando o Bruno avisar que ficaram prontos)
+
+```powershell
+# DNS público e interno (os dois devem dar CNAME para lustoza-vpn.ddns.com.br)
+nslookup peopleflow-hmg.serbom.com.br 8.8.8.8
+nslookup peopleflow-hmg.serbom.com.br 192.168.1.5
+# HTTPS de ponta a ponta (certificado válido, sem -k) e a versão no ar
+curl.exe -sS -o NUL -w "%{http_code} %{ssl_verify_result}`n" https://peopleflow-hmg.serbom.com.br/health/live
+curl.exe -sS https://peopleflow-hmg.serbom.com.br/api/ambiente
+# Login com credencial fictícia: tem de dar 401 (403 = o firewall muda a origem ou o nome)
+curl.exe -sS -X POST https://peopleflow-hmg.serbom.com.br/api/login -H "Origin: https://peopleflow-hmg.serbom.com.br" -H "Content-Type: application/json" -d '{\"login\":\"qa.inexistente@exemplo.invalid\",\"senha\":\"errada-ficticia\"}'
+# Cabeçalhos: HSTS e o cookie não aparecem em resposta de erro; conferir só o HSTS
+curl.exe -sSI https://peopleflow-hmg.serbom.com.br/login | findstr /i "strict-transport"
+# Upload grande e tempo: ficam para o teste do eSocial (250 MB, 15 min) depois da mudança
+```
+
+O IP de origem para o `PF_TRUST_PROXY` é conferido por dentro do CT101 (`ss -tn sport = :5090` durante um acesso pelo endereço público), sem abrir log de dado.
