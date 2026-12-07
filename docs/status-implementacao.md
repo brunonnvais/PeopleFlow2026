@@ -39,6 +39,8 @@
 | Regra de VA, refeição e VT (D5) e origem da cobrança do fornecedor (P-119) | Ivonilda e Meire | 30/10 (venceu; novo prazo no ClickUp: 18/12) | Relatório VA/VT × presença (F08, D41) |
 | Gestores da Ceagesp e do Agro | Solange | 18/11 (planilha enviada) | Gestor por ficha nesses centros de custo (sai o nome provisório) |
 | Planilha dos PJ e terceiros; departamentos sem par no DE→PARA | Meire | 26/11 (PJ); 17/11 (19 departamentos) | Ficha dos PJ (troca do nome provisório pela ficha, com aprovação); DE→PARA completo; a faixa "provisório" sai do quadro |
+| Planilha da folha com a coluna "salário", uma vez só (P-159 b); aprova outra pessoa do DP (P-160) | Meire (DP) | a confirmar (P-159 respondida em 17/11; a carga de 28/10 veio sem a coluna) | Salário na ficha e teste da máscara (AA-17) na homologação |
+| Grafia das funções repetidas (lista `funcoes-repetidas-para-RH-DP-07-12.xlsx`, fora do Git; revisão da Priscila de 04/12) | RH e DP | 07/12 | Tabela de funções sem repetição; a lista fechada da ficha fica limpa |
 | Planilha de saldos iniciais de férias; valores do limite de acúmulo e do alerta | Meire (DP) e RH/DP | a confirmar | Carga de saldos e alertas (B4 da Onda 2) |
 | Exportação AEJ completa do RHiD (o exemplo cobre só 21 e 22/10) | DP / Control iD | 04/11 (P-150a) | Leitura do AEJ (o AFD já serve para as batidas) |
 | Caixa "não responda" no Microsoft 365 (SMTP autenticado, sem MFA) | Administrador do Microsoft 365 | 02/12 | E-mails de acesso e "Esqueci a senha" no CT101 (seção 9 do runbook, com a trava da fila) |
