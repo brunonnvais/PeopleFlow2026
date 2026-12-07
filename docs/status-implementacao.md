@@ -16,6 +16,13 @@
 - **Firewall:** limite de IPs, 250 MB e 15 min a confirmar com o Henrique (o upload grande fica para o teste do eSocial).
 - **Cópia diária às 02:00 no CT101:** conferir na manhã seguinte e baixar para `peopleflow-backups\servidor\`.
 
+## Datas e decisões que o repositório segue (07/12)
+
+- **Onda 2 — Férias e ponto: 07/12/2026 a 27/01/2027** (ClickUp: construção até 14/01, Meire 15/01, Ivonilda 18/01, gestores 20/01, reteste 26/01, aceite 27/01). **[DIVERGÊNCIA DOCUMENTAL]**: a Especificação v2.4 (§12.3, D43) e o Registro de Responsáveis dizem Onda 2 de 11/11 a 10/12; vale o ClickUp (Bruno, 07/12). A especificação não é alterada.
+- **Aceite da Onda 1:** venceu em 04/12; nova data proposta: sex 11/12 (aguarda o Tadeu).
+- **D28 (fonte do ponto): decidida — ControlID/RHiD** (Tadeu, 09/11, registrado no ClickUp). Itens 2 a 5 da D28 continuam em aberto (abaixo).
+- **Feriados, faixas salariais e tipos de efeito:** valem os valores iniciais do sistema (AG-2, Tadeu, 16/11); a emenda e os tipos de efeito **não** passam pelo Jurídico (P-123/T-09, Tadeu, 19/10). Saiu de "Aguardando terceiros" em 07/12.
+
 ## Aguardando terceiros
 
 > Regra de andamento (Bruno, 07/12): o que depende só do time é feito já; o que depende de outra pessoa não trava, fica aqui e o trabalho segue. "Desde" = data do pedido registrada (ou do arquivo enviado); "a confirmar" quando não há registro.
@@ -27,7 +34,7 @@
 | Aprovação por pessoa ou por papel | Tadeu | a confirmar | Matriz de aprovação (D29) e pedidos de teste da Diretoria |
 | Ponto: itens 2–5 da D28 (API do FLIT, fim da convivência P-152, Onda 2 só com AFD P-150b, registro LGPD do ponto P-151) | Tadeu | 09/11 (D28 decidida: ControlID) | Ponto com arquivo real (B2), batidas e faltas (B5), ponte do FLIT (B6) |
 | Escopo do pedido da Ivonilda de 03/12 (atestado pelo colaborador, relatório de faltas) e acesso do colaborador (P-158) | Tadeu | 03/12 | Solicitação pelo colaborador (B3) e faltas D+1 (B5) |
-| Feriados, tipos de efeito e faixas salariais (valores) | RH/DP e Jurídico | 30/10 (D55) | Valores reais nos cadastros. **[DIVERGÊNCIA DOCUMENTAL]**: AG-2 (Tadeu, 16/11) diz "valem os valores iniciais do sistema" e T-09/P-123 dizem que a emenda não passa pelo Jurídico — confirmar se ainda há algo a esperar |
+| Base legal da finalidade "Remuneração" com a Controladoria (AA-18a, AJ-2): confirmação como encarregado | Tadeu | 18/11 (pedido no 8443, 10:32) | PR da `feature/finalidade-controladoria` (fica fora dos PRs até a confirmação) |
 | Teste do RH (roteiro da Onda 1) | Ivonilda | 04/12 | Aceite da Onda 1 |
 | Regra de VA, refeição e VT (D5) e origem da cobrança do fornecedor (P-119) | Ivonilda e Meire | 30/10 (venceu; novo prazo no ClickUp: 18/12) | Relatório VA/VT × presença (F08, D41) |
 | Gestores da Ceagesp e do Agro | Solange | 18/11 (planilha enviada) | Gestor por ficha nesses centros de custo (sai o nome provisório) |
