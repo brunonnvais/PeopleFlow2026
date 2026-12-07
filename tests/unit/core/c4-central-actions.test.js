@@ -77,7 +77,7 @@ test('C4.1-TC-001 etapas em sequência: só a etapa atual é decidida; a seguint
   assert.equal((await env.collaboratorStore.findById('c1')).status, 'terminated');
 });
 
-test('C4.1-TC-002 questionar: quem decide a etapa atual pergunta (só texto) a qualquer usuário ativo; a pessoa vê o pedido e responde uma vez; etapas e prazo não mudam', async () => {
+test('C4.1-TC-002 questionar: quem decide a etapa atual pergunta (só texto) a quem participa do pedido ou decide alguma etapa (P-169); a pessoa vê o pedido e responde uma vez; etapas e prazo não mudam', async () => {
   const { env } = await setup();
   const id = await terminate(env);
   await assert.rejects(env.approvals.get(env.as('diretoria'), id), NotFoundError); // antes da pergunta, não vê
@@ -85,13 +85,13 @@ test('C4.1-TC-002 questionar: quem decide a etapa atual pergunta (só texto) a q
   // quem não decide a etapa atual (o RH, 2ª etapa) e quem gerou não perguntam
   for (const key of ['rh', 'dp']) {
     await assert.rejects(
-      env.approvals.ask(env.as(key), id, { toUserId: 'u-diretoria', text: 'Pode?', expectedVersion: await version(env, id) }, 'c'),
+      env.approvals.ask(env.as(key), id, { toUserId: 'u-rh', text: 'Pode?', expectedVersion: await version(env, id) }, 'c'),
       AccessDeniedError,
     );
   }
 
   const v = await version(env, id);
-  await assert.rejects(env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-diretoria', text: '  ', expectedVersion: v }, 'c'), {
+  await assert.rejects(env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-rh', text: '  ', expectedVersion: v }, 'c'), {
     code: 'text-required',
   });
   await assert.rejects(env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-gestor', text: 'Eu?', expectedVersion: v }, 'c'), {
@@ -101,15 +101,21 @@ test('C4.1-TC-002 questionar: quem decide a etapa atual pergunta (só texto) a q
     code: 'invalid-recipient',
   });
   await assert.rejects(
-    env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-diretoria', text: 'x'.repeat(1001), expectedVersion: v }, 'c'),
+    env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-rh', text: 'x'.repeat(1001), expectedVersion: v }, 'c'),
     { code: 'too-long' },
   );
+  // P-169: a Diretoria não participa deste desligamento nem decide etapa dele: a pergunta é recusada no servidor
+  await assert.rejects(env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-diretoria', text: 'Oi', expectedVersion: v }, 'c'), {
+    code: 'recipient-outside-request',
+  });
+  // e a lista "Para quem" só traz quem participa ou decide alguma etapa: quem pediu (DP) e as pessoas do RH (2ª etapa)
+  assert.deepEqual((await env.approvals.askCandidates(env.as('gestor'), id)).map((user) => user.userId).sort(), ['u-dp', 'u-rh', 'u-rh2']);
 
   const before = await env.approvalStore.get(id);
   const asked = await env.approvals.ask(
     env.as('gestor'),
     id,
-    { toUserId: 'u-diretoria', text: '  Confirma   o último dia? ', expectedVersion: v },
+    { toUserId: 'u-rh', text: '  Confirma   o último dia? ', expectedVersion: v },
     'corr-q',
   );
   assert.equal(asked.status, 'pending');
@@ -118,18 +124,18 @@ test('C4.1-TC-002 questionar: quem decide a etapa atual pergunta (só texto) a q
   const [question] = asked.questions;
   assert.deepEqual(
     [question.askedByLogin, question.toLogin, question.text, question.answer],
-    ['gestor.ficticio', 'diretoria.ficticio', 'Confirma o último dia?', null],
+    ['gestor.ficticio', 'rh.ficticio', 'Confirma o último dia?', null],
   );
 
   // a pessoa perguntada vê o pedido (sem poder decidir) e responde; outra pessoa não responde
-  const view = await env.approvals.get(env.as('diretoria'), id);
+  const view = await env.approvals.get(env.as('rh'), id);
   assert.deepEqual([view.canDecide, view.canAnswer], [false, [question.id]]);
   await assert.rejects(
     env.approvals.answer(env.as('gestor'), id, question.id, { text: 'Sim', expectedVersion: await version(env, id) }, 'c'),
     AccessDeniedError,
   );
   const answered = await env.approvals.answer(
-    env.as('diretoria'),
+    env.as('rh'),
     id,
     question.id,
     { text: 'Sim, dia 31.', expectedVersion: await version(env, id) },
@@ -137,7 +143,7 @@ test('C4.1-TC-002 questionar: quem decide a etapa atual pergunta (só texto) a q
   );
   assert.equal(answered.questions[0].answer, 'Sim, dia 31.');
   await assert.rejects(
-    env.approvals.answer(env.as('diretoria'), id, question.id, { text: 'De novo', expectedVersion: await version(env, id) }, 'c'),
+    env.approvals.answer(env.as('rh'), id, question.id, { text: 'De novo', expectedVersion: await version(env, id) }, 'c'),
     { code: 'already-answered' },
   );
 
@@ -341,7 +347,7 @@ test('C4.1-TC-008 (revisão) aprovado depois de uma volta de etapa não guarda "
     await fresh.approvals.ask(
       fresh.as('dp'),
       other,
-      { toUserId: 'u-diretoria', text: `P${n}`, expectedVersion: await version(fresh, other) },
+      { toUserId: 'u-rh', text: `P${n}`, expectedVersion: await version(fresh, other) },
       'c',
     );
   }
@@ -350,13 +356,13 @@ test('C4.1-TC-008 (revisão) aprovado depois de uma volta de etapa não guarda "
     fresh.approvals.ask(
       fresh.as('dp'),
       other,
-      { toUserId: 'u-diretoria', text: 'Mais', expectedVersion: await version(fresh, other) },
+      { toUserId: 'u-rh', text: 'Mais', expectedVersion: await version(fresh, other) },
       'c',
     ),
     { code: 'too-many-questions' },
   );
   assert.deepEqual(
-    (await fresh.approvals.listQuestionsFor(fresh.as('diretoria'))).map((request) => request.id),
+    (await fresh.approvals.listQuestionsFor(fresh.as('rh'))).map((request) => request.id),
     [other],
   );
 });

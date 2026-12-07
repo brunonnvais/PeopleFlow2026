@@ -45,7 +45,6 @@ test('parâmetro do prazo → Vista, Perguntar/Responder pela tela e Revisar; "D
   await page.setViewportSize({ width: 1280, height: 900 });
   const baseURL = testInfo.project.use.baseURL;
   const rh2 = await openSession(browser, 'e2e.rh2', baseURL);
-  const diretoria = await openSession(browser, 'e2e.diretoria', baseURL);
   try {
     await signIn(page, 'e2e.rh');
     await openFromMenu(page, 'Parâmetros');
@@ -60,31 +59,31 @@ test('parâmetro do prazo → Vista, Perguntar/Responder pela tela e Revisar; "D
     await expect(block.getByText(/Há um pedido de troca esperando aprovação/)).toBeVisible();
     const requestId = (await block.getByRole('link', { name: 'Ver o pedido' }).getAttribute('href')).split('/').at(-1);
 
-    // outro RH abre: a etapa fica "Vista" e ele pergunta à Diretoria (o pedido continua na fila)
+    // outro RH abre: a etapa fica "Vista" e ele pergunta a quem pediu (P-169: só quem participa ou decide alguma etapa)
     await rh2.page.goto(`/aprovacoes/${requestId}`);
     await expect(rh2.page.locator('.pf-approval-steps .pf-status--vista')).toHaveText('Vista');
     await expect(rh2.page.locator('.pf-details')).toContainText('Prazo da etapa atual');
     await rh2.page.getByRole('button', { name: 'Perguntar' }).click();
     const askDialog = rh2.page.locator('dialog[open]');
     await expect(askDialog.getByLabel('Para quem')).toBeFocused();
-    await askDialog.getByLabel('Para quem').selectOption({ label: 'e2e.diretoria' });
+    await expect(askDialog.getByLabel('Para quem').locator('option', { hasText: 'e2e.diretoria' })).toHaveCount(0);
+    await askDialog.getByLabel('Para quem').selectOption({ label: 'e2e.rh' });
     await askDialog.getByLabel('Pergunta').fill('O prazo de 3 dias foi combinado com a Diretoria?');
     await askDialog.getByRole('button', { name: 'Enviar a pergunta' }).click();
     await expect(rh2.page.locator('.pf-flash')).toHaveText('Pergunta enviada.');
     await expect(rh2.page.locator('.pf-approval-questions')).toContainText('Sem resposta ainda.');
 
-    // a Diretoria vê o pedido (não decide) e responde
-    // ela acha o pedido na aba "Perguntas para mim"
-    await diretoria.page.goto('/aprovacoes');
-    await expect(diretoria.page.getByRole('link', { name: 'Perguntas para mim (1)' })).toBeVisible(); // QA da C4.1: com o número
-    await diretoria.page.getByRole('link', { name: 'Perguntas para mim (1)' }).click();
-    await diretoria.page.locator(`a[href="/aprovacoes/${requestId}"]`).first().click();
-    await expect(diretoria.page).toHaveURL(new RegExp(`/aprovacoes/${requestId}$`));
-    await expect(diretoria.page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
-    await diretoria.page.getByRole('button', { name: 'Responder' }).click();
-    await diretoria.page.locator('dialog[open]').getByLabel('Sua resposta').fill('Sim, combinado.');
-    await diretoria.page.locator('dialog[open]').getByRole('button', { name: 'Enviar a resposta' }).click();
-    await expect(diretoria.page.locator('.pf-flash')).toHaveText('Resposta enviada.');
+    // quem pediu vê a pergunta (não decide o próprio pedido, D51) e responde; acha o pedido na aba "Perguntas para mim"
+    await page.goto('/aprovacoes');
+    await expect(page.getByRole('link', { name: 'Perguntas para mim (1)' })).toBeVisible(); // QA da C4.1: com o número
+    await page.getByRole('link', { name: 'Perguntas para mim (1)' }).click();
+    await page.locator(`a[href="/aprovacoes/${requestId}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`/aprovacoes/${requestId}$`));
+    await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Responder' }).click();
+    await page.locator('dialog[open]').getByLabel('Sua resposta').fill('Sim, combinado.');
+    await page.locator('dialog[open]').getByRole('button', { name: 'Enviar a resposta' }).click();
+    await expect(page.locator('.pf-flash')).toHaveText('Resposta enviada.');
 
     // o RH vê a resposta e devolve para revisão (motivo obrigatório)
     await rh2.page.reload();
@@ -107,7 +106,7 @@ test('parâmetro do prazo → Vista, Perguntar/Responder pela tela e Revisar; "D
     await expect(block.getByRole('button', { name: 'Enviar para aprovação' })).toBeVisible();
     await expect(block.locator('.pf-details')).toContainText('2');
   } finally {
-    await Promise.all([rh2.close(), diretoria.close()]);
+    await rh2.close();
   }
 });
 
