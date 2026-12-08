@@ -103,30 +103,31 @@ model ParameterValue {
 // functional_key usa a collation utf8mb4_0900_as_ci (migração 20261009120000): única SEM diferenciar maiúsculas.
 // O Prisma não representa collation de coluna no schema; ela vem da migração.
 model Collaborator {
-  id            String   @id @db.VarChar(36)
-  functionalKey String   @unique @map("functional_key") @db.VarChar(255)
+  id                 String                    @id @db.VarChar(36)
+  functionalKey      String                    @unique @map("functional_key") @db.VarChar(255)
   // b2 (v2.4): campos da folha. Vazios só nos registros antigos; a aplicação exige (P-84). CPF só com os dígitos.
-  cpf           String?  @db.Char(11)
-  companyCode   String?  @map("company_code") @db.VarChar(20)
-  name          String?  @db.VarChar(200)
-  registration  String   @db.VarChar(200)
-  admissionDate DateTime @map("admission_date") @db.Date
-  jobFunction   String   @map("job_function") @db.VarChar(200)
+  cpf                String?                   @db.Char(11)
+  companyCode        String?                   @map("company_code") @db.VarChar(20)
+  name               String?                   @db.VarChar(200)
+  registration       String                    @db.VarChar(200)
+  admissionDate      DateTime                  @map("admission_date") @db.Date
+  jobFunction        String                    @map("job_function") @db.VarChar(200)
   /// 1.1-C2 (Q-T5): Júnior, Pleno, Sênior ou vazio
-  level         String?  @db.VarChar(16)
+  level              String?                   @db.VarChar(16)
   // 1.1-B (46): o regime vem só das etiquetas do RH ("sem segunda fonte"); NULL = CLT, o padrão, sem etiqueta.
   // A lista lê o nome pela visão collaborators_list (migração 20261018100000).
-  regimeTagId   String?  @map("regime_tag_id") @db.VarChar(36)
-  costCenter    String?  @map("cost_center") @db.VarChar(200)
-  department    String?  @db.VarChar(200)
-  shift         String?  @db.VarChar(200)
-  unit          String?  @db.VarChar(200)
+  regimeTagId        String?                   @map("regime_tag_id") @db.VarChar(36)
+  costCenter         String?                   @map("cost_center") @db.VarChar(200)
+  department         String?                   @db.VarChar(200)
+  shift              String?                   @db.VarChar(200)
+  unit               String?                   @db.VarChar(200)
   /// 1.1-F2 (AA-13, AA-15): empresa prestadora — opcional, só para PJ e Terceiro
-  provider      String?  @db.VarChar(200)
-  status        String   @db.VarChar(16)
+  provider           String?                   @db.VarChar(200)
+  status             String                    @db.VarChar(16)
   // 1.1-A6 (Q-T3): salário vindo da carga da folha (embaralhado nos testes, P-112); visto só com "Salário × ver".
-  salary        Decimal? @db.Decimal(12, 2)
-  version       Int
+  salary             Decimal?                  @db.Decimal(12, 2)
+  version            Int
+  managedCostCenters CostCenterManagerPerson[]
 
   @@index([regimeTagId])
   @@map("collaborators")
@@ -201,6 +202,21 @@ model CostCenterManager {
   version       Int
 
   @@map("cost_center_managers")
+}
+
+/// 1.2.10 (Bruno, 07/12): a PESSOA gestora de cada centro de custo (quadro "Gestores" do organograma): a ficha do
+/// colaborador ou só o nome provisório (sem cadastro) — nunca os dois (CHECK no banco). O usuário que aprova continua em
+/// cost_center_managers. Só acréscimo.
+model CostCenterManagerPerson {
+  costCenterKey   String        @id @map("cost_center_key") @db.VarChar(200)
+  costCenter      String        @map("cost_center") @db.VarChar(200)
+  collaboratorId  String?       @map("collaborator_id") @db.VarChar(36)
+  collaborator    Collaborator? @relation(fields: [collaboratorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  provisionalName String?       @map("provisional_name") @db.VarChar(200)
+  version         Int
+
+  @@index([collaboratorId])
+  @@map("cost_center_manager_people")
 }
 
 /// b5 (L5): link de "esqueci a senha" — só o hash SHA-256 do token; uso único (used_at) e validade curta (P-95).
@@ -386,25 +402,25 @@ model CostImport {
 /// cifrados (AES-256-GCM, chave PF_COST_KEY fora do banco). department/costCenter/jobFunction/name: do cadastro, na importação.
 /// extra: colunas de outras origens (fase 2), por origem — a tabela recebe a segunda importação sem refazer a estrutura.
 model CostRow {
-  id             String     @id @db.VarChar(36)
-  importId       String     @map("import_id") @db.VarChar(36)
-  competence     String     @db.Char(7)
-  employer       String     @db.VarChar(20)
-  companyCode    String?    @map("company_code") @db.VarChar(20)
-  cpf            String     @db.Char(11)
-  registration   String?    @db.VarChar(30)
+  id                  String     @id @db.VarChar(36)
+  importId            String     @map("import_id") @db.VarChar(36)
+  competence          String     @db.Char(7)
+  employer            String     @db.VarChar(20)
+  companyCode         String?    @map("company_code") @db.VarChar(20)
+  cpf                 String     @db.Char(11)
+  registration        String?    @db.VarChar(30)
   /// a matrícula como veio no eSocial (atributo da linha; a ligação com o cadastro é CPF + empresa, D55)
-  esocialRegistration String? @map("esocial_registration") @db.VarChar(40)
-  inRegistry     Boolean    @map("in_registry")
-  collaboratorId String?    @map("collaborator_id") @db.VarChar(36)
-  name           String?    @db.VarChar(200)
-  department     String?    @db.VarChar(200)
-  costCenter     String?    @map("cost_center") @db.VarChar(200)
-  jobFunction    String?    @map("job_function") @db.VarChar(200)
-  amounts        Json?
-  sealed         String?    @db.Text
-  extra          Json?
-  costImport     CostImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+  esocialRegistration String?    @map("esocial_registration") @db.VarChar(40)
+  inRegistry          Boolean    @map("in_registry")
+  collaboratorId      String?    @map("collaborator_id") @db.VarChar(36)
+  name                String?    @db.VarChar(200)
+  department          String?    @db.VarChar(200)
+  costCenter          String?    @map("cost_center") @db.VarChar(200)
+  jobFunction         String?    @map("job_function") @db.VarChar(200)
+  amounts             Json?
+  sealed              String?    @db.Text
+  extra               Json?
+  costImport          CostImport @relation(fields: [importId], references: [id], onDelete: Restrict)
 
   @@index([importId])
   @@index([competence])
@@ -430,9 +446,9 @@ model CostRubric {
 
 /// 1.2-esocial-custo: de/para de rubricas — a classe escolhida pelo DP sobrescreve a automática (D10/D51: vale depois de aprovada).
 model CostRubricOverride {
-  key        String @id @db.VarChar(80)
-  costClass  String @map("cost_class") @db.VarChar(20)
-  version    Int
+  key       String @id @db.VarChar(80)
+  costClass String @map("cost_class") @db.VarChar(20)
+  version   Int
 
   @@map("cost_rubric_overrides")
 }

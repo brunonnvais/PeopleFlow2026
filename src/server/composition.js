@@ -82,6 +82,8 @@ import { createJobTitleService, jobTitleExecutor } from './core/job-titles/job-t
 import { createOrgChartService } from './core/org-chart/org-chart-service.js';
 import { createProvisionalOrgChartService, provisionalOrgChartExecutor } from './core/org-chart/provisional-org-chart-service.js';
 import { createPrismaProvisionalOrgChartStore } from './adapters/prisma/prisma-provisional-org-chart-store.js';
+import { createManagerPeopleService, managerPeopleExecutor, MANAGER_PEOPLE_QUEUE_MODULE } from './core/org-chart/manager-people-service.js';
+import { createPrismaCostCenterManagerPersonStore } from './adapters/prisma/prisma-cost-center-manager-person-store.js';
 import { createFictitiousOrgChartSource } from './adapters/org-chart/fictitious-org-chart-source.js';
 import { COST_CENTER_ORG_SOURCE, createCostCenterOrgChartSource } from './core/org-chart/cost-center-hierarchy.js';
 import { createParameterService, parameterExecutor } from './core/parameters/parameter-service.js';
@@ -570,6 +572,23 @@ export function composeApp({ prisma, logger, config }) {
     pendingFor: (lockKey) => approvals.pendingFor(lockKey),
   });
   approvals.registerExecutor('org-chart-provisional', provisionalOrgChartExecutor(provisionalOrgChart));
+  // 1.2.10 (Bruno, 07/12): a pessoa gestora de cada centro de custo (ficha ou nome provisório), para o quadro "Gestores".
+  const managerPeople = createManagerPeopleService({
+    store: createPrismaCostCenterManagerPersonStore(context),
+    costCenters: () => costCenterStore.list(),
+    collaborators: collaboratorStore,
+    managers: costCenterManagerStore,
+    userOf: async (userId) => {
+      const user = await accessStore.getUser(userId);
+      return user ? { ...user, login: await credentials.findLoginByUserId(userId) } : null;
+    },
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+  });
+  approvals.registerExecutor(MANAGER_PEOPLE_QUEUE_MODULE, managerPeopleExecutor(managerPeople));
   const hrHistoryServices = Object.fromEntries(
     HR_REGISTER_MODULES.map((module) => [
       module,
@@ -653,7 +672,7 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createAwaitingRoutes({ hrRegisterService }), // 1.1-F1 (AA-15): avisos "Aguardando" das telas
-      createOrgChartRoutes({ orgChartService, provisionalService: provisionalOrgChart, logger }),
+      createOrgChartRoutes({ orgChartService, provisionalService: provisionalOrgChart, managerPeopleService: managerPeople, logger }),
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste

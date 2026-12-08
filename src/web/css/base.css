@@ -3978,3 +3978,104 @@ body[data-page='login'] .pf-main {
     display: none;
   }
 }
+
+/* 1.2.10 (Bruno, 07/12): quadro "Gestores" do organograma — um cartão por centro de custo; no celular, uma coluna. */
+.pf-mgr-section {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.pf-mgr-search {
+  max-width: 28rem;
+}
+
+.pf-mgr-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-mgr-card {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-left: 4px solid var(--pf-positive);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
+.pf-mgr-card--provisorio {
+  border-left-color: var(--pf-warning);
+}
+
+.pf-mgr-card--usuario {
+  border-left-color: var(--pf-accent-text);
+}
+
+.pf-mgr-card--none {
+  border-left-style: dashed;
+  border-left-color: var(--pf-cancel-border);
+}
+
+.pf-mgr-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pf-mgr-code {
+  font-weight: 700;
+}
+
+.pf-mgr-desc {
+  color: var(--pf-text-secondary);
+  font-size: 0.9rem;
+}
+
+.pf-mgr-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.pf-mgr-name--none {
+  color: var(--pf-text-secondary);
+  font-style: italic;
+}
+
+.pf-mgr-tag {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.pf-mgr-tag--provisorio {
+  color: var(--pf-warning-text);
+}
+
+.pf-mgr-edit {
+  justify-self: start;
+}
+
+.pf-mgr-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.pf-mgr-banner {
+  border-left: 4px solid var(--pf-warning);
+}
+
+.pf-mgr-section > * {
+  margin-block: 0;
+}

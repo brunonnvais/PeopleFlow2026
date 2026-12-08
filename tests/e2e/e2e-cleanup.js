@@ -17,6 +17,8 @@ export async function deleteE2ECollaborators() {
   });
   try {
     // b4: as cargas fictícias do npm run import:exemplos (FIC-X-…) também saem; a lista do F38 conta só os 30 do seed.
+    // 1.2.10: a pessoa gestora aponta para a ficha (FK RESTRICT) — sai antes dos colaboradores dos testes
+    await connection.query('DELETE FROM `cost_center_manager_people`');
     await connection.query("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%' OR `registration` LIKE 'FIC-X-%'");
     await connection.query('DELETE FROM `import_executions`');
     // b1: pedidos dos testes (a fila é do banco de TESTE; o histórico de auditoria continua).

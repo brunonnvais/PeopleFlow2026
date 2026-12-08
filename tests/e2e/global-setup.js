@@ -116,6 +116,8 @@ export default async function globalSetup() {
     process.env.PF_E2E_PASSWORD = password;
     // Colaboradores criados pelos testes do F39 (matrícula E2E-...) saem a cada execução; os 30 do seed ficam.
     // b4: também as cargas fictícias do npm run import:exemplos (FIC-X-…) e as prévias/cargas dos testes.
+    // 1.2.10: a pessoa gestora aponta para a ficha (FK RESTRICT) — sai antes dos colaboradores dos testes
+    await prisma.$executeRawUnsafe('DELETE FROM `cost_center_manager_people`');
     await prisma.$executeRawUnsafe("DELETE FROM `collaborators` WHERE `registration` LIKE 'E2E-%' OR `registration` LIKE 'FIC-X-%'");
     await prisma.$executeRawUnsafe('DELETE FROM `import_executions`');
     // 1.2-esocial-custo: o custo de pessoal recomeça vazio (importações, linhas, rubricas e de/para)

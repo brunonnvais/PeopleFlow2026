@@ -6,6 +6,7 @@ import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
 import { requestJson } from '../api.js';
 import { provisionalOrgChart } from '../components/provisional-org-chart.js';
+import { managerBoard } from '../components/manager-board.js';
 
 const SENT = 'Enviado para aprovação (outra pessoa do RH aprova). O nível de corte só muda depois de aprovado.';
 const formatDay = (iso) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
@@ -289,14 +290,33 @@ export function orgChartPage({ navigate, takeFlash }) {
     );
   }
 
-  /** Aba "Gestores": cada pessoa abaixo do gestor do centro de custo dela (P-78). */
+  /**
+   * Aba "Gestores" (1.2.10, Bruno 07/12): primeiro o quadro por centro de custo (ficha, provisório ou sem gestor; a única
+   * faixa da aba é a do provisório); abaixo, quando houver, a árvore automática (cada pessoa abaixo do gestor, P-78).
+   */
   async function loadManagers() {
+    const { status: boardCode, body: board } = await requestJson('GET', '/api/organograma/gestores');
+    const boardNodes =
+      boardCode === 200
+        ? [
+            el('section', { class: 'pf-mgr-section', 'aria-labelledby': 'pf-mgr-titulo' }, [
+              el('h2', { id: 'pf-mgr-titulo' }, ['Gestor de cada centro de custo']),
+              ...managerBoard(board, {
+                // depois do envio, a tela recarrega com o aviso no alto (o quadro só muda quando aprovarem)
+                reload: async () => {},
+                say: (text) => navigate(`/organograma${window.location.search}`, { notice: text }),
+              }),
+            ]),
+          ]
+        : [];
+    const treeTitle = el('h2', { id: 'pf-org-arvore-titulo' }, ['Pessoas abaixo do gestor (automático)']);
 
     // 1.1-C1: o filtro fica no endereço (recarregar volta igual)
     const wanted = new URLSearchParams(window.location.search).get('quadro') === 'aprovado' ? 'aprovado' : 'ocupadas';
     const { status: code, body: data } = await requestJson('GET', `/api/organograma?quadro=${wanted}`);
     if (code !== 200) {
       body.replaceChildren(
+        ...boardNodes,
         code === 403
           ? stateView('denied', 'Você não tem permissão para ver o organograma.')
           : stateView('error', data?.error ?? 'Não foi possível carregar o organograma. Verifique a conexão e tente novamente.'),
@@ -305,7 +325,7 @@ export function orgChartPage({ navigate, takeFlash }) {
     }
 
     if (!data.configurado) {
-      body.replaceChildren(stateView('empty', 'O organograma está desligado neste ambiente (PF_ORG_SOURCE=nenhuma).'));
+      body.replaceChildren(...boardNodes);
       return;
     }
 
@@ -313,7 +333,7 @@ export function orgChartPage({ navigate, takeFlash }) {
     const outsideNote =
       data.fonte === 'centro-de-custo' && data.foraDoQuadro > 0
         ? [
-            el('p', { class: 'pf-note', role: 'note', 'data-fora-do-quadro': String(data.foraDoQuadro) }, [
+            el('p', { class: 'pf-muted', 'data-fora-do-quadro': String(data.foraDoQuadro) }, [
               el('strong', {}, [
                 `${data.foraDoQuadro.toLocaleString('pt-BR')} ${data.foraDoQuadro === 1 ? 'colaborador ativo fica' : 'colaboradores ativos ficam'} fora do quadro: `,
               ]),
@@ -322,13 +342,8 @@ export function orgChartPage({ navigate, takeFlash }) {
           ]
         : [];
     if (data.fonte === 'centro-de-custo' && data.raizes.length === 0) {
-      body.replaceChildren(
-        ...outsideNote,
-        stateView(
-          'empty',
-          'Nenhum gestor de centro de custo com o usuário ligado ao cadastro ainda: o quadro aparece quando o RH carregar os gestores.',
-        ),
-      );
+      // sem árvore automática ainda: só o quadro (uma faixa por aba — nenhuma outra aqui)
+      body.replaceChildren(...boardNodes);
       return;
     }
 
@@ -343,9 +358,11 @@ export function orgChartPage({ navigate, takeFlash }) {
       data.raizes.map((node) => item(node, cut)),
     );
     body.replaceChildren(
+      ...boardNodes,
+      treeTitle,
       ...(data.fonte === 'ficticia'
         ? [
-            el('p', { class: 'pf-note', role: 'note' }, [
+            el('p', { class: 'pf-muted' }, [
               el('strong', {}, ['Estrutura de demonstração: ']),
               'a hierarquia é fictícia (pessoas do cadastro fictício). Fora do desenvolvimento e do teste, cada pessoa fica abaixo do gestor do centro de custo dela (P-78).',
             ]),
@@ -362,7 +379,7 @@ export function orgChartPage({ navigate, takeFlash }) {
       viewFilter(data.quadro),
       ...(data.quadroFicticio
         ? [
-            el('p', { class: 'pf-note', role: 'note' }, [
+            el('p', { class: 'pf-muted' }, [
               el('strong', {}, ['Quadro aprovado fictício: ']),
               'as vagas vêm da fonte de teste até existirem vagas de verdade (entrega 2.1).',
             ]),

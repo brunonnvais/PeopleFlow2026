@@ -87,6 +87,29 @@ export function presentChanges(request, viewer = {}) {
     ].filter((change) => change.antes !== change.depois || change.campo === 'Gestor');
   }
 
+  // 1.2.10 (Bruno, 07/12): a pessoa gestora (ficha ou nome provisório) — a planilha mostra o arquivo, as contagens e cada
+  // centro de custo; o pedido de um centro só mostra o gestor de antes e o novo (e se é provisório). Sem CPF nem matrícula.
+  if (request.module === 'cost-center-manager-people' && request.operation === 'import') {
+    return [
+      { campo: 'Arquivo', antes: null, depois: text(after?.fileName) },
+      { campo: 'Centros de custo novos', antes: null, depois: text(after?.novas) },
+      { campo: 'Centros de custo alterados', antes: null, depois: text(after?.alteradas) },
+      { campo: 'Linhas iguais (nada muda)', antes: null, depois: text(after?.iguais) },
+      { campo: 'Gestores por ficha', antes: null, depois: text(after?.ficha) },
+      { campo: 'Gestores provisórios (falta cadastro)', antes: null, depois: text(after?.provisorio) },
+      ...(after?.items ?? []).map((item) => ({ campo: `Centro de custo ${item.name}`, antes: item.before ?? null, depois: text(item.after) })),
+    ];
+  }
+
+  if (request.module === 'cost-center-manager-people') {
+    const show = (snapshot) =>
+      snapshot ? `${snapshot.manager}${snapshot.kind === 'provisorio' ? ' (provisório: falta cadastro)' : ' (ficha)'}` : null;
+    return [
+      { campo: 'Centro de custo', antes: null, depois: text(after?.costCenter ?? before?.costCenter) },
+      { campo: 'Gestor', antes: show(before), depois: show(after) ?? 'sem gestor' },
+    ];
+  }
+
   if (request.module === 'users') {
     // b5: e-mail, grupos, situação e colaborador (nome e matrícula; nunca o CPF nem a senha).
     const fields = [
