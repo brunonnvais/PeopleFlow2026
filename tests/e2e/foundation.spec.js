@@ -198,6 +198,9 @@ test.describe('com sessão', () => {
     await openFromMenu(page, 'Situação do projeto'); // o menu já existe antes da sessão (lição B10)
     await expect(page).toHaveURL(/\/sobre$/);
     await expect(page.locator('h1')).toHaveText('Situação do projeto');
+    // revisão da Priscila (04/12, item 16): cita a especificação vigente (v2.4), não a v2.1
+    await expect(page.getByText(/Especificação Funcional v2\.4/)).toBeVisible();
+    await expect(page.getByText(/Especificação Funcional v2\.1/)).toHaveCount(0);
     await page.waitForTimeout(300);
     await expect(page).toHaveURL(/\/sobre$/); // continua na tela escolhida depois da verificação
   });

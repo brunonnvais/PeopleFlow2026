@@ -149,6 +149,7 @@ test('1. ADMIN importa (Substituir, com rescisões): progresso, resumo em blocos
   await expect(tiles.filter({ hasText: /^1Fora do cadastro/ })).toBeVisible();
   await expect(tiles.filter({ hasText: 'Rubricas sem classificação' })).toContainText('1');
   await expect(page.getByText(/Importado por e2e\.admin às/)).toBeVisible();
+  await expect(page.getByText(/Importado por e2e\.admin às .*Próximo passo: o DP confere e aprova\./)).toBeVisible();
   await expect(page.getByRole('tab', { name: /Rubricas \(1 pendente\)/ })).toBeVisible();
 
   await openTab(page, 'Rubricas');
@@ -219,6 +220,9 @@ test('4. DP confere e aprova ("Aprovar e liberar"): de/para depois da importaç�
   await approve.click();
   await expect(page.getByText(/Competência 06\/2026 aprovada e liberada/)).toBeVisible();
   await expect(page.locator('[data-situacao]')).toHaveText(/^Aprovado por e2e\.dp em \d{2}\/\d{2}\/\d{4}/);
+  // revisão da Priscila (04/12, item 15): depois de aprovada, o resumo não diz mais "próximo passo: o DP confere e aprova"
+  await expect(page.getByText(/Importado por e2e\.admin às .*Aprovada por e2e\.dp em \d{2}\/\d{2}\/\d{4}/)).toHaveCount(1);
+  await expect(page.getByText(/Próximo passo: o DP confere e aprova/)).toHaveCount(0);
   await openTab(page, 'Histórico');
   await expect(page.locator('.pf-cost-log')).toContainText('Aprovou e liberou a competência');
   await expect(page.locator('.pf-cost-log')).toContainText('Classificou a rubrica 7777 como "Outros proventos"');

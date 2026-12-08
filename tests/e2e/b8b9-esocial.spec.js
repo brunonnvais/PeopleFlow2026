@@ -42,6 +42,9 @@ async function signIn(page, login) {
 
 async function check(page, folder) {
   await page.goto('/esocial');
+  // revisão da Priscila (04/12, item 17): nenhuma instrução de linha de comando na tela
+  await expect(page.locator('#pf-esocial-arquivos-dica')).toHaveText('Escolha juntos todos os .zip do mês (ou os XML soltos).');
+  await expect(page.getByText(/npm run/)).toHaveCount(0);
   await page.getByLabel('Arquivos XML').setInputFiles(filesOf(folder));
   await page.getByRole('button', { name: 'Checar' }).click();
   await expect(page).toHaveURL(/\/esocial\/[A-Za-z0-9-]+$/);

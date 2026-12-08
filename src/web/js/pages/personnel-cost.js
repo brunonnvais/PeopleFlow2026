@@ -456,10 +456,24 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
         tile(count(conference.aprovacao?.semClassificacao ?? 0), 'Rubricas sem classificação'),
       ]),
       muted(
-        `Importado por ${conference.importadoPor ?? '—'} às ${shortWhen(conference.importadoEm)} (${summary.modo === 'complement' ? 'complemento' : 'substituição'}${summary.verbasRescisorias ? ', com rescisões' : ', sem rescisões'}). Próximo passo: o DP confere e aprova.`,
+        `Importado por ${conference.importadoPor ?? '—'} às ${shortWhen(conference.importadoEm)} (${summary.modo === 'complement' ? 'complemento' : 'substituição'}${summary.verbasRescisorias ? ', com rescisões' : ', sem rescisões'}). ${nextStepOf(conference)}`,
       ),
       ...(summary.leiauteS12 ? [note('warn', summary.leiauteS12)] : []),
     ]);
+  }
+
+  /** Revisão da Priscila (04/12, item 15): o "próximo passo" segue a situação real da importação. */
+  function nextStepOf(conference) {
+    switch (conference.codigoSituacao) {
+      case 'approved':
+        return `Aprovada por ${conference.aprovadoPor ?? '—'} em ${when(conference.aprovadoEm)}.`;
+      case 'rejected':
+        return 'Reprovada: importe o pacote de novo para uma nova conferência.';
+      case 'replaced':
+        return 'Substituída por uma importação mais nova desta competência.';
+      default:
+        return 'Próximo passo: o DP confere e aprova.';
+    }
   }
 
   // ------------------------------------------------------------------ Rubricas
