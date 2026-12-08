@@ -32,8 +32,7 @@ function tabs(current, user) {
     );
   return el('nav', { class: 'pf-tabs', 'aria-label': 'Listas de férias e ausências' }, links);
 }
-const PENDING_RULES =
-  'As regras de férias e ausências ainda dependem das respostas da Meire e da Ivonilda (ON2-1 a ON2-8): contagem, anexo, saldo, sobreposição e quem aprova primeiro. Por enquanto, só dados fictícios.';
+const PENDING_RULES = 'Algumas regras de férias e ausências ainda estão em definição com o RH e o DP.'; // ON2-1 a ON2-11: só na documentação
 
 function field(id, label, control, hint = null) {
   return el('div', { class: 'pf-field' }, [
@@ -112,8 +111,8 @@ function requestForm(options, status, onSent) {
   const from = el('input', { id: 'pf-aus-inicio', type: 'date' });
   const to = el('input', { id: 'pf-aus-fim', type: 'date' });
   const file = el('input', { id: 'pf-aus-anexo', type: 'file', accept: 'application/pdf,image/jpeg,image/png' });
-  const typeInfo = el('p', { class: 'pf-field-hint', 'aria-live': 'polite' });
-  const result = el('div', { 'aria-live': 'polite' });
+  const typeInfo = el('p', { class: 'pf-bloco-ajuda', 'aria-live': 'polite' });
+  const result = el('div', { class: 'pf-aus-dias', 'aria-live': 'polite' });
   const inputs = { colaborador: collaborator, tipo: type, inicio: from, fim: to, anexo: file };
   type.addEventListener('change', () => {
     const chosen = options.tipos.find((item) => item.id === type.value);
@@ -196,15 +195,34 @@ function requestForm(options, status, onSent) {
     );
   });
 
-  const form = el('form', { class: 'pf-form', novalidate: '' }, [
-    field('pf-aus-colaborador', 'Colaborador', collaborator),
-    field('pf-aus-tipo', 'Tipo de ausência', type),
-    typeInfo,
-    field('pf-aus-inicio', 'Início', from),
-    field('pf-aus-fim', 'Fim', to),
-    field('pf-aus-anexo', 'Anexo (PDF, JPG ou PNG, até 10 MB)', file, 'O nome do arquivo não é guardado.'),
-    el('div', { class: 'pf-form-actions' }, [check, send]),
-    result,
+  // Padrão de formulário em blocos da 1.2.10 (ficha do colaborador): cada assunto num bloco, rótulo sobre a borda da caixa,
+  // ações no rodapé, à direita. Classes da 1.2.10 (por ora em padrao-1210-provisorio.css).
+  const block = (id, title, children) =>
+    el('section', { class: 'pf-bloco', 'aria-labelledby': `pf-aus-bloco-${id}` }, [
+      el('h2', { id: `pf-aus-bloco-${id}`, class: 'pf-bloco-titulo' }, [title]),
+      ...children,
+    ]);
+  const grid = (cells) => el('div', { class: 'pf-grade pf-grade--form' }, cells);
+  const cell = (node, span) => {
+    node.classList.add(`pf-col-${span}`);
+    return node;
+  };
+  const back = el('a', { href: '/ferias-ausencias', 'data-link': '', class: 'pf-button pf-button--cancel' }, ['Voltar']);
+  const form = el('form', { class: 'pf-form pf-ficha-form', novalidate: '' }, [
+    el('div', { class: 'pf-ficha' }, [
+      block('quem', 'Quem e o quê', [
+        grid([cell(field('pf-aus-colaborador', 'Colaborador', collaborator), 6), cell(field('pf-aus-tipo', 'Tipo de ausência', type), 6)]),
+        typeInfo,
+      ]),
+      block('periodo', 'Período', [
+        grid([cell(field('pf-aus-inicio', 'Início', from), 6), cell(field('pf-aus-fim', 'Fim', to), 6)]),
+        result,
+      ]),
+      block('anexo', 'Anexo', [
+        grid([cell(field('pf-aus-anexo', 'Arquivo (PDF, JPG ou PNG, até 10 MB)', file, 'O nome do arquivo não é guardado.'), 12)]),
+      ]),
+    ]),
+    el('div', { class: 'pf-form-actions' }, [back, check, send]),
   ]);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -288,7 +306,7 @@ function balanceLoad(status, reload) {
   return el('section', { class: 'pf-form' }, [
     el('h2', {}, ['Carregar saldos (planilha)']),
     el('p', { class: 'pf-field-hint' }, [
-      'Colunas: CPF, Empresa, Saldo (dias) e Data de referência. O DP aprova a carga na Central. O layout ainda será conferido com a planilha da Meire (ON2-10).',
+      'Colunas: CPF, Empresa, Saldo (dias) e Data de referência. O DP aprova a carga na Central. O layout ainda está em definição com o RH e o DP.',
     ]),
     field('pf-saldo-planilha', 'Planilha (CSV ou Excel)', file),
     el('div', { class: 'pf-form-actions' }, [previewButton, sendButton]),
@@ -356,7 +374,6 @@ export function absenceNewPage({ navigate }) {
     body.replaceChildren(
       el('p', { class: 'pf-field-hint' }, [PENDING_RULES]),
       requestForm(data, status, (notice) => navigate('/ferias-ausencias', { notice })),
-      el('p', {}, [el('a', { href: '/ferias-ausencias', 'data-link': '' }, ['Voltar à lista'])]),
     );
   });
   return [el('h1', {}, ['Novo pedido de ausência']), status.node, body];

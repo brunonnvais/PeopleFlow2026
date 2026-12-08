@@ -299,7 +299,11 @@ export function createVacationBalanceService({
 
       return {
         limit,
-        limitNote: limit === null ? 'Sem limite definido: o alerta de dias acumulados espera o valor (ON2-5).' : `Limite: ${limit} dias.`,
+        // ON2-5: o código da pergunta fica só na documentação
+        limitNote:
+          limit === null
+            ? 'Sem limite definido: o alerta de dias acumulados aparece quando o limite for definido.'
+            : `Limite: ${limit} dias.`,
         rows: rows.sort((a, b) => a.collaborator.localeCompare(b.collaborator, 'pt-BR')),
       };
     },

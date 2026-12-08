@@ -1,0 +1,309 @@
+/* PROVISÓRIO (Onda 2, 08/12): cópia IDÊNTICA das regras da 1.2.10 (branch feature/pedidos-tadeu-26-11, base.css) que ainda
+   não estão na develop: blocos da ficha e do formulário (.pf-bloco, .pf-grade, .pf-grade--form…) e a faixa do menu lateral
+   até o fim da página. Arquivo à parte para não conflitar com o base.css. Depois do merge da 1.2.10 na develop, APAGAR este
+   arquivo e o <link> dele em index.html (as regras passam a vir do base.css). Anotado em docs/planos/onda2-trilho-b.md. */
+
+/* Ficha em blocos (pedido do Tadeu, 26/11; estrutura da referência VERT_REF-153, identidade do PeopleFlow de 13/11).
+   Um cartão por assunto; campos numa grade de 12 colunas, caixa contornada com o rótulo sobre a borda; texto de ajuda curto.
+   Abaixo de 960 px a grade cai para 2 colunas; abaixo de 600 px, para 1. Nada sobreposto nem cortado (regra do item 2). */
+.pf-ficha {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  min-width: 0;
+}
+
+.pf-bloco {
+  min-width: 0;
+  margin: 0;
+  padding: 1rem 1.25rem 1.1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+
+.pf-ficha .pf-history {
+  margin-top: 0;
+}
+
+.pf-bloco-titulo,
+.pf-ficha .pf-history h2 {
+  margin: 0 0 1.1rem;
+  font-family: var(--pf-font-display);
+  font-size: 1.05rem;
+}
+
+.pf-bloco-ajuda {
+  margin: 0.85rem 0 0;
+  color: var(--pf-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.pf-grade {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+  margin: 0;
+}
+
+.pf-col-3 {
+  grid-column: span 3;
+}
+.pf-col-4 {
+  grid-column: span 4;
+}
+.pf-col-6 {
+  grid-column: span 6;
+}
+.pf-col-8 {
+  grid-column: span 8;
+}
+.pf-col-12 {
+  grid-column: 1 / -1;
+}
+
+.pf-campo {
+  position: relative;
+  min-width: 0;
+  min-height: 3.25rem;
+  margin: 0;
+  padding: 0.95rem 0.875rem 0.6rem;
+  border: 1px solid var(--pf-field-border);
+  border-radius: var(--pf-radius-control);
+}
+
+.pf-campo-rotulo {
+  position: absolute;
+  top: 0;
+  left: 0.6rem;
+  max-width: calc(100% - 1.2rem);
+  overflow: hidden;
+  padding: 0 0.3rem;
+  transform: translateY(-50%);
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pf-campo-valor {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pf-campo-nota {
+  margin: 0.25rem 0 0;
+  color: var(--pf-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.pf-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.1rem 0.65rem;
+  border: 1px solid var(--pf-field-border);
+  border-radius: 999px;
+  color: var(--pf-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pf-chip--positive {
+  border-color: var(--pf-positive);
+  background: color-mix(in srgb, var(--pf-positive) 16%, transparent);
+}
+
+.pf-chip--warning {
+  border-color: var(--pf-warning);
+  background: color-mix(in srgb, var(--pf-warning) 16%, transparent);
+}
+
+.pf-chip--danger {
+  border-color: var(--pf-danger);
+  background: color-mix(in srgb, var(--pf-danger) 16%, transparent);
+}
+
+/* 1.2.10: ações no topo da ficha (Voltar, Editar, Desligar), à direita. */
+.pf-ficha-acoes {
+  justify-content: flex-end;
+  margin-bottom: 1rem;
+}
+
+/* 1.2.10: Remuneração e Situação lado a lado; abaixo de 960 px, uma embaixo da outra. */
+.pf-ficha-par {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* 1.2.10: editar e novo nos mesmos blocos do visualizar (largura da ficha, não a coluna estreita dos formulários). */
+.pf-form.pf-ficha-form {
+  max-width: none;
+}
+
+.pf-grade--form {
+  align-items: start;
+}
+
+/* Na grade, a dica vai para baixo da caixa: rótulo e caixa ficam na mesma altura em toda a linha. */
+.pf-grade--form .pf-field > label,
+.pf-grade--form .pf-field > .pf-field-label {
+  order: 1;
+}
+
+.pf-grade--form .pf-field > input,
+.pf-grade--form .pf-field > select,
+.pf-grade--form .pf-field > .pf-field-static {
+  order: 2;
+}
+
+.pf-grade--form .pf-field > .pf-field-hint {
+  order: 3;
+}
+
+.pf-grade--form .pf-field > .pf-field-error {
+  order: 4;
+}
+
+@media (max-width: 60rem) {
+  .pf-ficha-par {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-grade {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pf-col-3,
+  .pf-col-4,
+  .pf-col-6 {
+    grid-column: span 1;
+  }
+
+  .pf-col-8 {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 37.5rem) {
+  .pf-grade {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-col-3,
+  .pf-col-4,
+  .pf-col-6,
+  .pf-col-8 {
+    grid-column: 1 / -1;
+  }
+
+  .pf-bloco {
+    padding: 0.9rem 0.9rem 1rem;
+  }
+}
+
+/* 1.2.10 (prévia de 26/11): no computador, a faixa do menu lateral vai até o fim da página, também quando a página é mais
+   alta que a janela (o menu é fixo; esta faixa é só o fundo e a borda, atrás dele). */
+@media (min-width: 64rem) {
+  body {
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
+    width: var(--pf-sidebar-width);
+    max-width: 85vw;
+    background: var(--pf-bg-shell);
+    border-right: 1px solid var(--pf-shell-border);
+    pointer-events: none;
+  }
+
+  :root[data-menu='recolhido'] body::before,
+  body[data-layout='login']::before {
+    display: none;
+  }
+}
+
+/* 1.2.10 (Bruno, 08/12): padrão de formulário, só na tela Colaborador (editar e novo). Estrutura da referência VERT_REF-153 com
+   as cores do PeopleFlow, como a ficha no visualizar: caixa contornada com o rótulo sobre a borda (sempre em cima, nunca
+   dentro da caixa, para não sumir ao digitar), borda de foco, erro em vermelho com a mensagem embaixo, ações à direita.
+   As outras telas com formulário seguem na 1.2.11. */
+.pf-grade--form .pf-field {
+  position: relative;
+  gap: 0.3rem;
+}
+
+.pf-grade--form .pf-field > label,
+.pf-grade--form .pf-field > .pf-field-label {
+  position: absolute;
+  top: 0;
+  left: 0.6rem;
+  z-index: 1;
+  max-width: calc(100% - 1.2rem);
+  overflow: hidden;
+  padding: 0 0.3rem;
+  transform: translateY(-50%);
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pf-grade--form .pf-field > input,
+.pf-grade--form .pf-field > select,
+.pf-grade--form .pf-field > .pf-field-static {
+  min-height: 3.25rem;
+  padding: 0.6rem 0.875rem 0.4rem;
+}
+
+.pf-grade--form .pf-field > .pf-field-static {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  border: 1px solid var(--pf-field-border);
+  border-radius: var(--pf-radius-control);
+  color: var(--pf-text-secondary);
+}
+
+.pf-grade--form .pf-field > input:focus-visible,
+.pf-grade--form .pf-field > select:focus-visible {
+  border-color: var(--pf-focus);
+  outline: 1px solid var(--pf-focus);
+  outline-offset: 0;
+}
+
+.pf-grade--form .pf-field:focus-within > label {
+  color: var(--pf-accent-text);
+}
+
+.pf-grade--form .pf-field > select[aria-invalid='true'] {
+  border-color: var(--pf-danger);
+  outline: 1px solid var(--pf-danger);
+}
+
+.pf-grade--form .pf-field:has([aria-invalid='true']) > label {
+  color: var(--pf-danger-text);
+}
+
+.pf-grade--form .pf-field-hint {
+  font-size: 0.8125rem;
+}
+
+.pf-ficha-form .pf-form-actions {
+  justify-content: flex-end;
+}

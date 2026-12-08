@@ -82,7 +82,7 @@ completa e releitura sem repetir, RHID-TC-021 sem colunas proibidas). O contrato
 | Pedido | `absence-service.js` | Quem pede: "Férias e ausências × criar" (todos) ou "… da minha equipe × criar" (os centros de custo de que é gestor); o escopo vem da identidade, nunca do navegador. Prévia (dias contados, feriados e emendas como aviso, erros, saldo). Envio vira pedido na Central: primeira etapa pelo tipo, depois o DP; quem pede não aprova (D51). A avaliação roda de novo na aprovação. Sobreposição com as aprovadas **e com os pedidos ainda na fila**. |
 | Anexo | `absence-service.js`, `absence-routes.js` | Enviado antes do pedido (bytes), PDF/JPG/PNG pelo conteúdo, até 10 MB (ON2-2); o nome do arquivo não é guardado; o conteúdo nunca vai para o pedido. Baixam: quem enviou, quem decide o pedido e, depois de aprovado, quem vê as ausências do colaborador (ON2-9). |
 | Central | `approval-presenter.js` | O pedido aparece com colaborador, centro de custo, tipo, período, dias contados, feriados no período, saldo e o anexo só como tipo e tamanho. |
-| Tela | `pages/absences.js` (`/ferias-ausencias`, menu Pessoas) | Formulário (celular primeiro), "Conferir os dias", lista de pedidos e ausências (o pedido na fila leva à Central), saldos e a carga da planilha. |
+| Tela | `pages/absences.js` (menu Pessoas) | Abas "Pedidos e ausências" (`/ferias-ausencias`) e "Saldos de férias" (`/ferias-ausencias/saldos`), as duas no grid padrão (F38: busca, filtros, ordem, página; cartões no celular); cada lista tem o próprio endereço porque o estado do grid fica na URL. "Abrir pedido" leva à Central. Novo pedido em `/ferias-ausencias/novo`, no formulário em blocos da 1.2.10 (Quem e o quê, Período com os dias contados, Anexo; rodapé Voltar, Conferir os dias, Enviar). A carga da planilha fica na aba de saldos. O aviso da tela não cita pessoas nem códigos de pergunta (Bruno, 08/12): "Algumas regras de férias e ausências ainda estão em definição com o RH e o DP." |
 | Tabelas | migração `20261208110000_absences` | `absences` (aprovadas), `absence_attachments`, `vacation_balances`. Só acréscimo; sem nome de arquivo, texto livre nem CPF. |
 | Matriz | `catalog.js` | Tipos de ausência (ver, editar, exportar), Férias e ausências (ver, criar), … da minha equipe (ver, criar), Saldos de férias (ver, criar): 81 → 90 caixas. **Nenhum grupo recebe nas sementes** (ON2-11): concede-se pela tela Grupos. |
 
@@ -94,7 +94,15 @@ completa e releitura sem repetir, RHID-TC-021 sem colunas proibidas). O contrato
 | Saldo | idem | Disponível = referência − ausências aprovadas que usam o saldo − pedidos desse tipo ainda na fila (reservados). Sem saldo carregado, o pedido de férias é recusado ([DEF] "férias só com saldo"). |
 | Alerta | `parameter-definitions.js` | Parâmetro "Férias — limite de dias acumulados (alerta)" **sem valor** (ON2-5): sem ele, a tela diz "sem limite definido" e nenhum alerta é calculado. Com o valor (pela tela Parâmetros, com aprovação), mostra quem passa do limite. |
 
-Testes: rápidos `tests/unit/core/onda2-b3b4-ausencias.test.js` (AUS-TC-020 a 026); MySQL 8.4 `tests/integration/onda2-ausencias-http.test.js` (AUS-TC-060 fluxo completo pela API, AUS-TC-061 sem colunas proibidas).
+**Decisões do Bruno (08/12):**
+- **CSV:** as duas listas ficam **sem exportar** por enquanto (os módulos não têm a ação "exportar"; `podeExportar: false`).
+- **Permissões sugeridas para a homologação** (concedidas pelo Bruno na tela Grupos, com aprovação; nada nas sementes):
+  - **RH:** Férias e ausências (ver, criar), Tipos de ausência (ver, editar), Saldos de férias (ver, criar): o RH **carrega** os saldos.
+  - **DP:** Férias e ausências (ver), Saldos de férias (ver): o DP **só aprova** a carga e os pedidos na Central.
+  - **Gestor:** Férias e ausências da minha equipe (ver, criar).
+- **A unificar depois do merge da 1.2.10 na develop:** o formulário em blocos usa as classes da 1.2.10 (`.pf-ficha`, `.pf-bloco`, `.pf-grade--form`…) e a faixa do menu lateral até o fim da página, que ainda não estão na develop. Por ora, cópia idêntica em `src/web/css/padrao-1210-provisorio.css` (arquivo à parte, para não conflitar no `base.css`). Depois do merge: apagar o arquivo e o `<link>` em `index.html`.
+
+Testes: rápidos `tests/unit/core/onda2-b3b4-ausencias.test.js` (AUS-TC-020 a 027; 027 = grids); MySQL 8.4 `tests/integration/onda2-ausencias-http.test.js` (AUS-TC-060 fluxo completo pela API, AUS-TC-061 sem colunas proibidas).
 
 ## Aguardando terceiros (Onda 2)
 

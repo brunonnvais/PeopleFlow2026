@@ -299,7 +299,7 @@ test('AUS-TC-026 alerta de dias acumulados só com o limite (ON2-5): sem valor, 
   );
   const withoutLimit = await none.balances.list(none.env.as('rh'));
   assert.equal(withoutLimit.limit, null);
-  assert.match(withoutLimit.limitNote, /ON2-5/);
+  assert.match(withoutLimit.limitNote, /^Sem limite definido/);
   assert.deepEqual(
     withoutLimit.rows.map((row) => [row.collaboratorId, row.available, row.alert]),
     [
@@ -331,7 +331,7 @@ test('AUS-TC-027 listas no grid padrão (F38): página, filtro pela situação, 
     await submitted(() => balances.submitLoad(env.as('rh'), table([[PEOPLE[0].cpf, 'FIC-01', '30', '01/01/2027']]), 's.csv', 'c')),
   );
   const all = await balances.grid(env.as('rh'), new URLSearchParams());
-  assert.deepEqual([all.total, all.page, all.pageSize, all.limitNote.includes('ON2-5')], [2, 1, 25, true]);
+  assert.deepEqual([all.total, all.page, all.pageSize, all.limitNote.startsWith('Sem limite definido')], [2, 1, 25, true]);
   assert.deepEqual(all.rows[0], {
     id: 'c1',
     colaborador: all.rows[0].colaborador,

@@ -3271,3 +3271,8 @@ body[data-page='login'] .pf-main {
     background: var(--pf-entrada-veu-vertical);
   }
 }
+
+/* Onda 2 / B3: o resultado de "Conferir os dias" no bloco Período, abaixo de início e fim. */
+.pf-aus-dias:not(:empty) {
+  margin-top: 1rem;
+}
