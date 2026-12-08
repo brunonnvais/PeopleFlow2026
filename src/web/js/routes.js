@@ -101,6 +101,13 @@ export const ROUTES = Object.freeze([
     permission: 'absences:view|absences-team:view|vacation-balances:view',
   },
   {
+    path: '/ferias-ausencias/calendario',
+    title: 'Calendário de ausências',
+    page: 'absenceCalendar',
+    section: '/ferias-ausencias',
+    permission: 'absences:view|absences-team:view',
+  },
+  {
     path: '/ferias-ausencias/saldos',
     title: 'Saldos de férias',
     page: 'absenceBalances',

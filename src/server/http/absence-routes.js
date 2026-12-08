@@ -1,5 +1,6 @@
 // Onda 2 / B3-B4 (04; 9.1) — API de férias e ausências e dos saldos de férias. Nenhuma regra aqui: escopo, validação, fila e
 // trilha ficam no núcleo. A aprovação é na Central (/api/aprovacoes), como todas as outras.
+// - GET  /api/ausencias/calendario?mes=aaaa-mm         quem não é esperado no mês (ausência, fila, emenda) e os feriados
 // - GET  /api/ausencias/opcoes                         tipos ativos e colaboradores que quem pede alcança
 // - GET  /api/ausencias[?pagina&tamanho&ordem&direcao&busca&filtro.*]  ausências aprovadas e pedidos na fila (escopo da
 //   pessoa), no contrato do grid padrão (F38)
@@ -148,6 +149,23 @@ export function createAbsenceRoutes({ absenceService, balanceService, authorizer
     sendJson(response, 200, gridBody(await absenceService.grid(identity, searchParams(request))));
   }
 
+  async function calendar(request, response, identity) {
+    const result = await absenceService.calendar(identity, searchParams(request).get('mes') ?? '');
+    sendJson(response, 200, {
+      mes: result.month,
+      de: result.from,
+      ate: result.to,
+      noEscopo: result.inScope,
+      feriados: result.holidays.map((item) => ({ dia: item.date, nomes: item.names })),
+      pessoas: result.people.map((person) => ({
+        id: person.id,
+        nome: person.name,
+        centroCusto: person.costCenter,
+        itens: person.entries.map((entry) => ({ de: entry.from, ate: entry.to, tipo: entry.kind, rotulo: entry.label })),
+      })),
+    });
+  }
+
   async function preview(request, response, identity) {
     const result = await absenceService.preview(identity, inputOf(await readBody(request, response)));
     sendJson(response, 200, {
@@ -253,6 +271,7 @@ export function createAbsenceRoutes({ absenceService, balanceService, authorizer
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/ausencias/opcoes') return read ? [options] : null;
+    if (path === '/api/ausencias/calendario') return read ? [calendar] : null;
     if (path === '/api/ausencias') return read ? [list] : method === 'POST' ? [submit] : null;
     if (path === '/api/ausencias/previa') return method === 'POST' ? [preview] : null;
     if (path === '/api/ausencias/anexos') return method === 'POST' ? [upload] : null;

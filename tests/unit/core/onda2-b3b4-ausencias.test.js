@@ -371,3 +371,26 @@ test('AUS-TC-027 listas no grid padrão (F38): página, filtro pela situação, 
     [byRh],
   ); // só a equipe
 });
+
+test('AUS-TC-028 calendário do mês (C3): quem não é esperado (aprovada, na fila), feriados do escopo; o gestor só vê a equipe', async () => {
+  const { env, service } = await setup();
+  const id = await submitted(() => service.submit(env.as('rh'), ask('c1', 't-folga', '2027-03-30', '2027-04-02'), 'c'));
+  const queued = await service.calendar(env.as('gestor'), '2027-03');
+  assert.deepEqual([queued.from, queued.to, queued.inScope], ['2027-03-01', '2027-03-31', 1]);
+  assert.deepEqual(
+    queued.people.map((person) => person.entries),
+    [[{ from: '2027-03-30', to: '2027-03-31', kind: 'fila', label: 'Folga fictícia' }]],
+  );
+  assert.deepEqual(queued.holidays, [{ date: '2027-03-10', names: ['Feriado fictício'] }]);
+
+  await decide(env, 'gestor', id);
+  await decide(env, 'dp', id);
+  const april = await service.calendar(env.as('rh'), '2027-04');
+  assert.deepEqual(
+    april.people.map((person) => [person.id, person.entries[0].from, person.entries[0].to, person.entries[0].kind]),
+    [['c1', '2027-04-01', '2027-04-02', 'ausencia']],
+  );
+  assert.equal((await service.calendar(env.as('gestor'), '2027-05')).people.length, 0);
+  await assert.rejects(() => service.calendar(env.as('rh'), '2027-13'), ValidationError);
+  await assert.rejects(() => service.calendar(env.as('admin'), '2027-03'), AccessDeniedError);
+});

@@ -17,6 +17,11 @@ const TABS = Object.freeze({
     label: 'Pedidos e ausências',
     allowed: (user) => can(user, 'absences:view') || can(user, 'absences-team:view'),
   },
+  calendario: {
+    path: '/ferias-ausencias/calendario',
+    label: 'Calendário',
+    allowed: (user) => can(user, 'absences:view') || can(user, 'absences-team:view'),
+  },
   saldos: {
     path: '/ferias-ausencias/saldos',
     label: 'Saldos de férias',
@@ -314,10 +319,146 @@ function balanceLoad(status, reload) {
   ]);
 }
 
+const WEEKDAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const KIND_LABEL = { ausencia: 'Ausência', fila: 'Na fila', emenda: 'Dia emendado' };
+const monthOf = (date) => date.toISOString().slice(0, 7);
+const shiftMonth = (month, delta) => monthOf(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + delta, 1)));
+function monthTitle(month) {
+  const name = MONTH_NAMES[Number(month.slice(5, 7)) - 1];
+  return name.charAt(0).toUpperCase() + name.slice(1) + ' de ' + month.slice(0, 4);
+}
+
+const MONTH_NAMES = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+];
+
+/** C3 (43): calendário de ausências — quem não é esperado em cada dia do mês. Computador: grade; celular: lista por dia. */
+function calendarView(data) {
+  const days = [];
+  for (let d = 1; d <= Number(data.ate.slice(8, 10)); d += 1) days.push(`${data.mes}-${String(d).padStart(2, '0')}`);
+  const holidayOf = new Map(data.feriados.map((item) => [item.dia, item.nomes.join(', ')]));
+  const weekday = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
+  const entryOn = (person, date) => person.itens.find((item) => item.de <= date && date <= item.ate) ?? null;
+  const legend = el('p', { class: 'pf-cal-legenda' }, [
+    el('span', { class: 'pf-cal-marca pf-cal-marca--ausencia' }, ['Ausência aprovada']),
+    el('span', { class: 'pf-cal-marca pf-cal-marca--fila' }, ['Pedido na fila']),
+    el('span', { class: 'pf-cal-marca pf-cal-marca--emenda' }, ['Dia emendado']),
+    el('span', { class: 'pf-cal-marca pf-cal-marca--feriado' }, ['Feriado']),
+  ]);
+  if (data.pessoas.length === 0) {
+    return [legend, stateView('empty', `Ninguém ausente neste mês (${data.noEscopo} colaboradores no seu alcance).`)];
+  }
+
+  const table = el('div', { class: 'pf-cal-tabela-wrap' }, [
+    el('table', { class: 'pf-cal-tabela' }, [
+      el('caption', { class: 'pf-visually-hidden' }, ['Ausências do mês por colaborador']),
+      el('thead', {}, [
+        el('tr', {}, [
+          el('th', { scope: 'col', class: 'pf-cal-nome' }, ['Colaborador']),
+          ...days.map((date) =>
+            el(
+              'th',
+              {
+                scope: 'col',
+                class: `pf-cal-dia${[0, 6].includes(weekday(date)) ? ' pf-cal-fds' : ''}${holidayOf.has(date) ? ' pf-cal-feriado' : ''}`,
+                ...(holidayOf.has(date) ? { title: `Feriado: ${holidayOf.get(date)}` } : {}),
+              },
+              [el('span', {}, [date.slice(8, 10)]), el('span', { class: 'pf-cal-semana' }, [WEEKDAY_SHORT[weekday(date)]])],
+            ),
+          ),
+        ]),
+      ]),
+      el(
+        'tbody',
+        {},
+        data.pessoas.map((person) =>
+          el('tr', {}, [
+            el('th', { scope: 'row', class: 'pf-cal-nome' }, [person.nome]),
+            ...days.map((date) => {
+              const entry = entryOn(person, date);
+              return el(
+                'td',
+                {
+                  class: `pf-cal-celula${entry ? ` pf-cal-celula--${entry.tipo}` : ''}${[0, 6].includes(weekday(date)) ? ' pf-cal-fds' : ''}`,
+                  ...(entry ? { title: `${KIND_LABEL[entry.tipo]}: ${entry.rotulo}` } : {}),
+                },
+                entry ? [el('span', { class: 'pf-visually-hidden' }, [`${KIND_LABEL[entry.tipo]}: ${entry.rotulo}`])] : [],
+              );
+            }),
+          ]),
+        ),
+      ),
+    ]),
+  ]);
+  const agenda = el(
+    'ol',
+    { class: 'pf-cal-agenda' },
+    days
+      .map((date) => ({
+        date,
+        out: data.pessoas.map((person) => [person, entryOn(person, date)]).filter(([, entry]) => entry),
+      }))
+      .filter(({ date, out }) => out.length > 0 || holidayOf.has(date))
+      .map(({ date, out }) =>
+        el('li', { class: 'pf-cal-agenda-dia' }, [
+          el('h3', {}, [`${date.slice(8, 10)}/${date.slice(5, 7)} (${WEEKDAY_SHORT[weekday(date)]})`]),
+          ...(holidayOf.has(date) ? [el('p', { class: 'pf-cal-marca pf-cal-marca--feriado' }, [`Feriado: ${holidayOf.get(date)}`])] : []),
+          el(
+            'ul',
+            {},
+            out.map(([person, entry]) =>
+              el('li', {}, [
+                el('span', { class: `pf-cal-marca pf-cal-marca--${entry.tipo}` }, [person.nome]),
+                ` — ${KIND_LABEL[entry.tipo]}: ${entry.rotulo}`,
+              ]),
+            ),
+          ),
+        ]),
+      ),
+  );
+  return [legend, table, agenda];
+}
+
+function calendarTab(parts, navigate) {
+  const params = new URLSearchParams(window.location.search);
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.get('mes') ?? '') ? params.get('mes') : monthOf(new Date());
+  const holder = el('div', { class: 'pf-cal' }, [stateView('loading', 'Carregando…')]);
+  const go = (delta) => navigate(`/ferias-ausencias/calendario?mes=${shiftMonth(month, delta)}`);
+  const previous = el('button', { type: 'button', class: 'pf-button pf-button--view pf-button--small' }, ['‹ Mês anterior']);
+  const next = el('button', { type: 'button', class: 'pf-button pf-button--view pf-button--small' }, ['Próximo mês ›']);
+  previous.addEventListener('click', () => go(-1));
+  next.addEventListener('click', () => go(1));
+  parts.push(el('div', { class: 'pf-cal-navegacao' }, [previous, el('h2', { class: 'pf-cal-mes' }, [monthTitle(month)]), next]), holder);
+  requestJson('GET', `/api/ausencias/calendario?mes=${month}`).then(({ status: code, body }) => {
+    if (code !== 200) {
+      holder.replaceChildren(stateView(code === 403 ? 'denied' : 'error', body?.error ?? 'Não foi possível carregar.'));
+      return;
+    }
+
+    holder.replaceChildren(...calendarView(body));
+  });
+}
+
 /** /ferias-ausencias (pedidos) e /ferias-ausencias/saldos. */
-export function absencesPage(tab, { user, takeFlash }) {
+export function absencesPage(tab, { user, takeFlash, navigate }) {
   const status = createStatusRegion({ notice: takeFlash() });
   const parts = [el('h1', {}, ['Férias e ausências']), tabs(tab, user), status.node, el('p', { class: 'pf-field-hint' }, [PENDING_RULES])];
+  if (tab === 'calendario') {
+    calendarTab(parts, navigate);
+    return parts;
+  }
+
   if (tab === 'pedidos') {
     parts.push(
       createGrid({

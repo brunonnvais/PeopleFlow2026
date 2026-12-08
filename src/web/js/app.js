@@ -104,6 +104,7 @@ const pages = {
   holidayBridge: (_route, context) => holidayBridgePage(context),
   absences: (_route, context) => absencesPage('pedidos', context), // Onda 2 / B3-B4
   absenceBalances: (_route, context) => absencesPage('saldos', context),
+  absenceCalendar: (_route, context) => absencesPage('calendario', context), // calendário de ausências (C3)
   absenceNew: (_route, context) => absenceNewPage(context),
   timeRecords: (_route, context) => timeRecordsPage('ocorrencias', context), // Onda 2 / B5
   timeRecordTimeline: (_route, context) => timeRecordsPage('linha', context),

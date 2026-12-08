@@ -172,6 +172,13 @@ test('AUS-TC-060 MySQL: tipos pelo cadastro do RH → pedido do gestor (RH → D
   const list = await (await get('gestor.ficticio', '/api/ausencias')).json();
   assert.deepEqual([list.total, list.itens[0].situacao, list.itens[0].dias, list.itens[0].id], [1, 'aprovada', 3, requestId]); // grid F38
   assert.equal(list.podeExportar, false);
+  // calendário do mês (C3): a ausência aprovada aparece para o gestor; mês inválido = 400
+  const month = await (await get('gestor.ficticio', '/api/ausencias/calendario?mes=2027-03')).json();
+  assert.deepEqual(
+    month.pessoas.map((item) => [item.id, item.itens[0].de, item.itens[0].ate, item.itens[0].tipo]),
+    [[person, '2027-03-15', '2027-03-17', 'ausencia']],
+  );
+  assert.equal((await get('gestor.ficticio', '/api/ausencias/calendario?mes=2027-3')).status, 400);
   const [{ total }] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS total FROM `absences`');
   assert.equal(Number(total), 1);
 

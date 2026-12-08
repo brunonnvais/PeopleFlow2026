@@ -236,6 +236,66 @@ export function createAbsenceService({
       ].sort((a, b) => b.from.localeCompare(a.from) || a.collaborator.localeCompare(b.collaborator, 'pt-BR'));
     },
 
+    /**
+     * Calendário de ausências do mês (C3: "calendário de ausências e painel do gestor (30), para saber quem não é esperado no
+     * dia"): quem do escopo tem ausência aprovada, pedido na fila ou dia emendado no mês, e os feriados que alcançam o escopo.
+     * @param {string} month aaaa-mm
+     */
+    async calendar(identity, month) {
+      if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+        throw new ValidationError('invalid-month', 'Informe o mês.', { field: 'mes' });
+      }
+
+      const scope = await scopeOf(identity, 'view');
+      const from = `${month}-01`;
+      const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+      const to = `${month}-${String(last).padStart(2, '0')}`;
+      const people = (await collaborators.list()).filter((item) => item.status !== 'terminated' && inScope(scope, item));
+      const rows = (await this.list(identity)).filter((row) => row.from <= to && row.to >= from);
+      const centers = await costCenters();
+      const allHolidays = await hrRecords.list('holidays');
+      const [campaigns, forms] = [await bridge.listCampaigns(), await bridge.listForms()];
+      const holidays = new Map();
+      const result = [];
+      for (const person of people) {
+        const center = centers.find((item) => caseInsensitiveKey(item.code) === caseInsensitiveKey(person.costCenter ?? '')) ?? null;
+        for (const [date, names] of holidaysForScope(allHolidays, collaboratorScope(center))) {
+          if (date >= from && date <= to) holidays.set(date, [...new Set([...(holidays.get(date) ?? []), ...names])]);
+        }
+
+        const entries = rows
+          .filter((row) => row.collaboratorId === person.id)
+          .map((row) => ({
+            from: row.from < from ? from : row.from,
+            to: row.to > to ? to : row.to,
+            kind: row.status === ABSENCE_SITUATION.approved ? 'ausencia' : 'fila',
+            label: row.type,
+          }));
+        for (const [date, bridged] of approvedBridgeDays(campaigns, forms, person.id)) {
+          if (date >= from && date <= to)
+            entries.push({ from: date, to: date, kind: 'emenda', label: bridged.effectType?.name ?? 'Dia emendado' });
+        }
+
+        if (entries.length > 0) {
+          result.push({
+            id: person.id,
+            name: person.name,
+            costCenter: person.costCenter ?? null,
+            entries: entries.sort((a, b) => a.from.localeCompare(b.from)),
+          });
+        }
+      }
+
+      return {
+        month,
+        from,
+        to,
+        inScope: people.length,
+        holidays: [...holidays.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, names]) => ({ date, names })),
+        people: result.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+      };
+    },
+
     /** A lista no grid padrão (F38): página, ordem, busca e filtros sobre as linhas do escopo. */
     async grid(identity, entries) {
       return gridPage(ABSENCE_GRID, await this.list(identity), entries);
