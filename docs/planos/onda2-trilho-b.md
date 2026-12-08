@@ -77,12 +77,16 @@ completa e releitura sem repetir, RHID-TC-021 sem colunas proibidas). O contrato
 > Espelho da seção de mesmo nome em `docs/status-implementacao.md` (que só existe na branch do servidor). Juntar quando as
 > branches se encontrarem.
 
-| O quê | Quem | Desde | O que destrava |
+| O quê | Com quem (enviado em) | Desde | O que destrava |
 |---|---|---|---|
-| Marcações e ausências reais (B5): AEJ completo do RHiD (P-150a) ou "só AFD" (P-150b); registro LGPD do ponto (P-151) | Fabiano / Control iD; Tadeu | 04/11 | Batidas inconsistentes, faltas D+1, atestado, fechamento semanal com dado real |
+| Marcações e ausências reais (B5): AEJ completo do RHiD (P-150a) ou "só AFD" (P-150b) | Fabiano / Control iD | 04/11 | Batidas inconsistentes, faltas D+1, atestado, fechamento semanal com dado real |
+| Registro LGPD do ponto (P-151): dado real de ponto, CPF de quem não está no cadastro, leitura do RHiD real | **Tadeu (enviada em 08/12)** | 04/11 | Arquivo real (B2), RHiD real (B2b), B5 |
 | Ponte do FLIT (B6): itens 2–3 da D28 (API do FLIT; fim da convivência, P-152), IA com dado real e LGPD | Tadeu / Fabiano | 09/11 | Importação do FLIT para quem ainda não migrou |
 | Relatório VA/VT/refeição (B7): regra D5, origem da cobrança (P-119), D9 | Ivonilda e Meire | 30/10 (novo prazo no ClickUp: 18/12) | F08 (relatório) |
-| Credencial da Control iD (usuário próprio de integração, mínimo de permissão) e as 12 perguntas do plano | Fabiano → Control iD | 07/12 | Adaptador RHiD contra a API real (até lá, simulador) |
-| Planilha de saldos iniciais de férias; valor do limite de acúmulo e do alerta (ON2-5) | Meire (DP) e RH/DP | a confirmar | Saldos e alertas (B4); limite no catálogo de parâmetros |
+| Credencial da Control iD (usuário próprio de integração, mínimo de permissão) e as 12 perguntas do plano | Fabiano → Control iD | 07/12 | Adaptador RHiD contra a API real (até lá, simulador); nomes de campo de `RHID_FIELDS` |
+| Planilha de saldos iniciais de férias | Meire (DP) | a confirmar | Carga dos saldos (B4) com dado real |
+| ON2-1 contagem corridos/úteis; ON2-3 tipos que usam saldo; ON2-4 sobreposição; ON2-5 limite de acúmulo e alerta | **Meire e Ivonilda (enviadas em 08/12)** | 08/12 | Tirar a marca de assunção do motor (B1) e dos pedidos (B3); limite e alerta dos saldos (B4) |
+| ON2-2 tipos que exigem anexo e formatos (o tamanho já foi decidido: 10 MB, Bruno, 08/12) | **Meire e Ivonilda (enviada em 08/12)** | 08/12 | Lista final de formatos |
+| ON2-6 CPF sem colaborador no arquivo; ON2-7 quem importa e quem aprova o ponto | **Meire e Ivonilda (enviadas em 08/12)**; a parte de guardar CPF depende da P-151 (Tadeu) | 08/12 | Importação de ponto em uso (B2) |
+| Conferência do layout AEJ3 com arquivo real (script `scripts/conferir-ponto.js`, imprime só totais) | Bruno (roda na própria máquina) | 08/12 | Primeiro arquivo real |
 | Acesso do colaborador (P-158) e escopo do pedido da Ivonilda de 03/12 | Tadeu / TI | 03/12 | Solicitação pelo próprio colaborador (B3) |
-| Respostas ON2-1 a ON2-4 (contagem, anexo, saldo, sobreposição) | Meire / Ivonilda | 08/12 | Tirar a marca de assunção do motor (B1) |

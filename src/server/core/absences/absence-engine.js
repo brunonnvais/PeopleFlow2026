@@ -92,6 +92,9 @@ export function findOverlaps({ collaboratorId, from, to, ignoreId = null }, exis
     .sort((a, b) => a.from.localeCompare(b.from));
 }
 
+/** Tamanho máximo do anexo: 10 MB. [DEF] decisão do Bruno em 08/12 (ON2-2, parte do tamanho). */
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
 /** Anexo: PDF, JPEG ou PNG, conferidos pelo conteúdo (não pelo nome). [ASSUNÇÃO TÉCNICA TEMPORÁRIA] lista a confirmar (ON2-2). */
 export const ATTACHMENT_KINDS = Object.freeze({
   'application/pdf': { extension: 'pdf', magic: [0x25, 0x50, 0x44, 0x46, 0x2d] }, // %PDF-
@@ -112,10 +115,10 @@ export function sniffAttachment(bytes) {
  * guardado (pode trazer nome de pessoa ou diagnóstico: minimização, P4). [DECISÃO TÉCNICA DE SEGURANÇA]
  * @param {{ requiresAttachment: boolean }} typeData
  * @param {{ bytes: Uint8Array }|null} attachment
- * @param {{ maxBytes: number }} policy
+ * @param {{ maxBytes?: number }} [policy] sem maxBytes vale MAX_ATTACHMENT_BYTES (10 MB, ON2-2)
  */
-export function checkAttachment(typeData, attachment, policy) {
-  const maxBytes = requirePolicy(policy?.maxBytes, 'tamanho máximo do anexo', 'ON2-2');
+export function checkAttachment(typeData, attachment, policy = {}) {
+  const maxBytes = policy?.maxBytes ?? MAX_ATTACHMENT_BYTES;
   if (!attachment) {
     return typeData.requiresAttachment
       ? { ok: false, error: { field: 'anexo', code: 'attachment-required', message: 'Este tipo de ausência exige anexo.' } }
@@ -185,7 +188,7 @@ export function accumulationStatus(accruedDays, policy) {
  *   type: { name: string, active: boolean, register: string, data: object },
  *   holidays: Map<string, string[]>, bridgeDays: Map<string, object>,
  *   existing: object[], attachment: { bytes: Uint8Array }|null, balanceDays: number|null,
- *   policy: { maxAttachmentBytes: number },
+ *   policy?: { maxAttachmentBytes?: number },
  * }} input
  * @returns {{ ok: boolean, errors: object[], notices: object[], breakdown: object|null, days: number|null, file: object|null }}
  */

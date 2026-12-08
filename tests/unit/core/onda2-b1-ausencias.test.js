@@ -14,6 +14,7 @@ import {
   MAX_PERIOD_DAYS,
   accumulationStatus,
   assertAbsence,
+  MAX_ATTACHMENT_BYTES,
   checkAttachment,
   countDays,
   evaluateAbsence,
@@ -213,7 +214,12 @@ test('AUS-TC-010 anexo: obrigatório quando o tipo exige; PDF/JPG/PNG pelo conte
   assert.equal(checkAttachment(required, { bytes: new Uint8Array(0) }, { maxBytes: 1024 }).error.code, 'attachment-empty');
   assert.equal(checkAttachment(required, { bytes: PDF }, { maxBytes: 4 }).error.code, 'attachment-too-large');
   // o tamanho máximo é política obrigatória: sem ela, a conta não roda
-  assert.throws(() => checkAttachment(required, { bytes: PDF }, {}), PendingDecisionError);
+  // ON2-2 (tamanho) decidido em 08/12: 10 MB quando a política não diz outro valor
+  assert.equal(MAX_ATTACHMENT_BYTES, 10 * 1024 * 1024);
+  assert.ok(checkAttachment(required, { bytes: PDF }, {}).ok);
+  const big = new Uint8Array(MAX_ATTACHMENT_BYTES + 1);
+  big.set(PDF);
+  assert.equal(checkAttachment(required, { bytes: big }).error.message, 'O anexo passa de 10 MB.');
 
   const result = evaluateAbsence(base({ type: type({ requiresAttachment: true }) }));
   assert.equal(result.errors[0].code, 'attachment-required');
