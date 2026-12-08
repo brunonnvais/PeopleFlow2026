@@ -102,6 +102,10 @@ completa e releitura sem repetir, RHID-TC-021 sem colunas proibidas). O contrato
   - **Gestor:** Férias e ausências da minha equipe (ver, criar).
 - **A unificar depois do merge da 1.2.10 na develop:** o formulário em blocos usa as classes da 1.2.10 (`.pf-ficha`, `.pf-bloco`, `.pf-grade--form`…) e a faixa do menu lateral até o fim da página, que ainda não estão na develop. Por ora, cópia idêntica em `src/web/css/padrao-1210-provisorio.css` (arquivo à parte, para não conflitar no `base.css`). Depois do merge: apagar o arquivo e o `<link>` em `index.html`.
 
+**Para a revisão com o RH/DP:**
+- No novo pedido, depois de "Conferir os dias", a linha de detalhe "Corridos / fim de semana / feriados / emendados / úteis" **fica ou sai?** Hoje aparece abaixo de "Dias contados" (`src/web/js/pages/absences.js`). Decidir na revisão; sem mudança até lá.
+- Onda 2 parada até as respostas: nenhuma frente nova.
+
 Testes: rápidos `tests/unit/core/onda2-b3b4-ausencias.test.js` (AUS-TC-020 a 027; 027 = grids); MySQL 8.4 `tests/integration/onda2-ausencias-http.test.js` (AUS-TC-060 fluxo completo pela API, AUS-TC-061 sem colunas proibidas).
 
 ## Aguardando terceiros (Onda 2)
