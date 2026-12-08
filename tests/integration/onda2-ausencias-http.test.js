@@ -170,7 +170,8 @@ test('AUS-TC-060 MySQL: tipos pelo cadastro do RH → pedido do gestor (RH → D
   await approve('rh.ficticio', requestId);
   await approve('dp.ficticio', requestId);
   const list = await (await get('gestor.ficticio', '/api/ausencias')).json();
-  assert.deepEqual([list.itens[0].situacao, list.itens[0].dias], ['Aprovada', 3]);
+  assert.deepEqual([list.total, list.itens[0].situacao, list.itens[0].dias, list.itens[0].id], [1, 'aprovada', 3, requestId]); // grid F38
+  assert.equal(list.podeExportar, false);
   const [{ total }] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS total FROM `absences`');
   assert.equal(Number(total), 1);
 
@@ -194,7 +195,10 @@ test('AUS-TC-060 MySQL: tipos pelo cadastro do RH → pedido do gestor (RH → D
   await accepted(await send('gestor.ficticio', 'POST', '/api/ausencias', vacationAsk));
   const balances = await (await get('rh.ficticio', '/api/saldos-ferias')).json();
   assert.equal(balances.limite, null); // ON2-5: sem valor
-  assert.equal(balances.itens.find((item) => item.saldoReferencia === 30).disponivel, 20);
+  assert.equal(balances.itens.find((item) => item.saldoreferencia === 30).disponivel, 20);
+  const loaded = await (await get('rh.ficticio', '/api/saldos-ferias?filtro.saldo=carregado')).json();
+  assert.deepEqual([loaded.total, loaded.itens[0].saldo], [1, 'carregado']); // F38: filtro pela situação do saldo
+  assert.equal((await get('rh.ficticio', '/api/saldos-ferias?filtro.cpf=1')).status, 400); // coluna desconhecida
 });
 
 test('AUS-TC-061 sem colunas proibidas nas tabelas de ausência (P4/LGPD: sem nome do arquivo, sem texto livre, sem CPF)', async () => {

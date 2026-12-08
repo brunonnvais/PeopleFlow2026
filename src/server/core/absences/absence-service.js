@@ -17,6 +17,7 @@ import { caseInsensitiveKey } from '../shared/values.js';
 import { ABSENCE_TYPE_REGISTER, COUNT_MODES, FIRST_APPROVERS, requireActiveType } from './absence-types.js';
 import { approvedBridgeDays, collaboratorScope, holidaysForScope } from './absence-calendar.js';
 import { MAX_ATTACHMENT_BYTES, checkAttachment, evaluateAbsence } from './absence-engine.js';
+import { ABSENCE_GRID, ABSENCE_SITUATION, gridPage } from './absence-grids.js';
 
 export const ABSENCE_MODULE = 'absences';
 export const ABSENCE_TEAM_MODULE = 'absences-team';
@@ -193,8 +194,10 @@ export function createAbsenceService({
       const typeNames = new Map((await hrRecords.list(ABSENCE_TYPE_REGISTER)).map((record) => [record.id, record.name]));
       const approved = (await store.listAbsences({})).filter((item) => people.has(item.collaboratorId));
       const pending = (await pendingRequests()).filter((request) => people.has(request.replay?.args?.input?.collaboratorId));
-      const row = (collaboratorId, typeName, from, to, days, status, requestId) => ({
+      const row = (id, collaboratorId, typeName, from, to, days, status, requestId) => ({
+        id,
         collaborator: people.get(collaboratorId).name,
+        costCenter: people.get(collaboratorId).costCenter ?? null,
         collaboratorId,
         type: typeName ?? '(tipo removido)',
         from,
@@ -207,12 +210,35 @@ export function createAbsenceService({
       return [
         ...pending.map((request) => {
           const { input, days } = request.replay.args;
-          return row(input.collaboratorId, request.after?.tipo, input.from, input.to, days ?? null, 'Na fila de aprovação', request.id);
+          return row(
+            request.id,
+            input.collaboratorId,
+            request.after?.tipo,
+            input.from,
+            input.to,
+            days ?? null,
+            ABSENCE_SITUATION.pending,
+            request.id,
+          );
         }),
         ...approved.map((item) =>
-          row(item.collaboratorId, typeNames.get(item.typeId), item.from, item.to, item.days, 'Aprovada', item.requestId ?? null),
+          row(
+            item.requestId ?? item.id,
+            item.collaboratorId,
+            typeNames.get(item.typeId),
+            item.from,
+            item.to,
+            item.days,
+            ABSENCE_SITUATION.approved,
+            item.requestId ?? null,
+          ),
         ),
       ].sort((a, b) => b.from.localeCompare(a.from) || a.collaborator.localeCompare(b.collaborator, 'pt-BR'));
+    },
+
+    /** A lista no grid padrão (F38): página, ordem, busca e filtros sobre as linhas do escopo. */
+    async grid(identity, entries) {
+      return gridPage(ABSENCE_GRID, await this.list(identity), entries);
     },
 
     /** Prévia (nada é gravado): dias contados, avisos, erros e saldo. */

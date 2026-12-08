@@ -1,12 +1,37 @@
 // Onda 2 / B3-B4 (04; 9.1) — Férias e ausências: o pedido (gestor pela equipe, RH por todos; P-158 para o próprio
 // colaborador), a lista de pedidos e ausências, os saldos de férias e a carga da planilha do DP. Celular primeiro (P2).
+// As duas listas seguem o grid padrão (F38: busca, filtros, ordem, página; cartões no celular). Como o estado do grid fica
+// na URL, cada lista tem o próprio endereço (abas, como em Aprovações); o pedido novo tem a própria página.
 // Sem regra aqui: quem pode, contagem, sobreposição, saldo, anexo e a fila são do servidor. A aprovação é na Central.
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
+import { createGrid } from '../components/grid.js';
 import { requestJson, uploadFile } from '../api.js';
 
 const can = (user, permission) => (user?.permissions ?? []).includes(permission);
+const canRequest = (user) => can(user, 'absences:create') || can(user, 'absences-team:create');
+const TABS = Object.freeze({
+  pedidos: {
+    path: '/ferias-ausencias',
+    label: 'Pedidos e ausências',
+    allowed: (user) => can(user, 'absences:view') || can(user, 'absences-team:view'),
+  },
+  saldos: {
+    path: '/ferias-ausencias/saldos',
+    label: 'Saldos de férias',
+    allowed: (user) => can(user, 'vacation-balances:view') || can(user, 'absences-team:view'),
+  },
+});
+
+function tabs(current, user) {
+  const links = Object.entries(TABS)
+    .filter(([key, tab]) => key === current || tab.allowed(user))
+    .map(([key, { path, label }]) =>
+      el('a', { href: path, 'data-link': '', class: 'pf-tab', ...(key === current ? { 'aria-current': 'page' } : {}) }, [label]),
+    );
+  return el('nav', { class: 'pf-tabs', 'aria-label': 'Listas de férias e ausências' }, links);
+}
 const PENDING_RULES =
   'As regras de férias e ausências ainda dependem das respostas da Meire e da Ivonilda (ON2-1 a ON2-8): contagem, anexo, saldo, sobreposição e quem aprova primeiro. Por enquanto, só dados fictícios.';
 
@@ -73,7 +98,7 @@ async function sendAttachment(file) {
 }
 
 /** O formulário do pedido: conferir (prévia) e enviar para aprovação. */
-function requestForm(options, status, reload) {
+function requestForm(options, status, onSent) {
   const collaborator = select(
     'pf-aus-colaborador',
     options.colaboradores.map((item) => ({ value: item.id, label: item.centroCusto ? `${item.nome} (${item.centroCusto})` : item.nome })),
@@ -172,7 +197,6 @@ function requestForm(options, status, reload) {
   });
 
   const form = el('form', { class: 'pf-form', novalidate: '' }, [
-    el('h2', {}, ['Novo pedido']),
     field('pf-aus-colaborador', 'Colaborador', collaborator),
     field('pf-aus-tipo', 'Tipo de ausência', type),
     typeInfo,
@@ -193,7 +217,7 @@ function requestForm(options, status, reload) {
       result.replaceChildren();
       attachmentId = null;
       attachedFile = null;
-      reload('Enviado para aprovação na Central. A ausência só vale depois de aprovada pelo DP.');
+      onSent('Enviado para aprovação na Central. A ausência só vale depois de aprovada pelo DP.');
       return;
     }
 
@@ -262,9 +286,9 @@ function balanceLoad(status, reload) {
     status.error(body?.error ?? 'Não foi possível enviar.');
   });
   return el('section', { class: 'pf-form' }, [
-    el('h2', {}, ['Carregar saldos (planilha do DP)']),
+    el('h2', {}, ['Carregar saldos (planilha)']),
     el('p', { class: 'pf-field-hint' }, [
-      'Colunas: CPF, Empresa, Saldo (dias) e Data de referência. O layout ainda será conferido com a planilha da Meire (ON2-10).',
+      'Colunas: CPF, Empresa, Saldo (dias) e Data de referência. O DP aprova a carga na Central. O layout ainda será conferido com a planilha da Meire (ON2-10).',
     ]),
     field('pf-saldo-planilha', 'Planilha (CSV ou Excel)', file),
     el('div', { class: 'pf-form-actions' }, [previewButton, sendButton]),
@@ -272,69 +296,68 @@ function balanceLoad(status, reload) {
   ]);
 }
 
-export function absencesPage({ user, takeFlash }) {
+/** /ferias-ausencias (pedidos) e /ferias-ausencias/saldos. */
+export function absencesPage(tab, { user, takeFlash }) {
   const status = createStatusRegion({ notice: takeFlash() });
-  const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando…')]);
-  const canRequest = can(user, 'absences:create') || can(user, 'absences-team:create');
-  const canSeeBalances = can(user, 'vacation-balances:view') || can(user, 'absences-team:view');
+  const parts = [el('h1', {}, ['Férias e ausências']), tabs(tab, user), status.node, el('p', { class: 'pf-field-hint' }, [PENDING_RULES])];
+  if (tab === 'pedidos') {
+    parts.push(
+      createGrid({
+        endpoint: '/api/ausencias',
+        exportEndpoint: '',
+        label: 'pedidos e ausências',
+        singular: 'pedido ou ausência',
+        emptyText: 'Nenhum pedido ou ausência.',
+        primaryAction: canRequest(user)
+          ? el('a', { href: '/ferias-ausencias/novo', 'data-link': '', class: 'pf-button pf-button--confirm' }, ['Novo pedido'])
+          : null,
+        rowAction: (item) =>
+          el(
+            'a',
+            { href: `/aprovacoes/${encodeURIComponent(item.id)}`, 'data-link': '', class: 'pf-button pf-button--view pf-button--small' },
+            ['Abrir pedido', el('span', { class: 'pf-visually-hidden' }, [` de ${item.colaborador}`])],
+          ),
+      }),
+    );
+    return parts;
+  }
 
-  async function load(notice = null) {
-    if (notice) status.node.replaceChildren(el('div', { class: 'pf-flash', role: 'status' }, [notice]));
-    const [list, options, balances] = await Promise.all([
-      requestJson('GET', '/api/ausencias'),
-      canRequest ? requestJson('GET', '/api/ausencias/opcoes') : Promise.resolve(null),
-      canSeeBalances ? requestJson('GET', '/api/saldos-ferias') : Promise.resolve(null),
-    ]);
-    if (list.status !== 200) {
-      body.replaceChildren(stateView(list.status === 403 ? 'denied' : 'error', list.body?.error ?? 'Não foi possível carregar.'));
+  const note = el('p', { class: 'pf-field-hint' });
+  requestJson('GET', '/api/saldos-ferias?tamanho=5').then(({ status: code, body }) => {
+    if (code === 200) note.textContent = body.limiteNota;
+  });
+  parts.push(
+    note,
+    createGrid({
+      endpoint: '/api/saldos-ferias',
+      exportEndpoint: '',
+      label: 'saldos de férias',
+      singular: 'saldo',
+      emptyText: 'Nenhum colaborador.',
+    }),
+  );
+  if (can(user, 'vacation-balances:create')) {
+    parts.push(balanceLoad(status, (notice) => status.node.replaceChildren(el('div', { class: 'pf-flash', role: 'status' }, [notice]))));
+  }
+
+  return parts;
+}
+
+/** /ferias-ausencias/novo: o formulário do pedido; enviado, volta à lista com o aviso. */
+export function absenceNewPage({ navigate }) {
+  const status = createStatusRegion();
+  const body = el('div', { class: 'pf-detail' }, [stateView('loading', 'Carregando…')]);
+  requestJson('GET', '/api/ausencias/opcoes').then(({ status: code, body: data }) => {
+    if (code !== 200) {
+      body.replaceChildren(stateView(code === 403 ? 'denied' : 'error', data?.error ?? 'Não foi possível carregar.'));
       return;
     }
 
-    const parts = [el('p', { class: 'pf-field-hint' }, [PENDING_RULES])];
-    if (options?.status === 200) parts.push(requestForm(options.body, status, load));
-    parts.push(
-      el('h2', {}, ['Pedidos e ausências']),
-      table(
-        'Pedidos e ausências',
-        [
-          ['Colaborador', (row) => row.colaborador],
-          ['Tipo', (row) => row.tipo],
-          ['Período', (row) => row.periodo],
-          ['Dias', (row) => (row.dias === null ? '—' : String(row.dias))],
-          [
-            'Situação',
-            (row) =>
-              row.aprovacao && row.situacao !== 'Aprovada'
-                ? el('a', { href: `/aprovacoes/${row.aprovacao}`, 'data-link': '' }, [row.situacao])
-                : row.situacao,
-          ],
-        ],
-        list.body.itens,
-        'Nenhum pedido ou ausência.',
-      ),
+    body.replaceChildren(
+      el('p', { class: 'pf-field-hint' }, [PENDING_RULES]),
+      requestForm(data, status, (notice) => navigate('/ferias-ausencias', { notice })),
+      el('p', {}, [el('a', { href: '/ferias-ausencias', 'data-link': '' }, ['Voltar à lista'])]),
     );
-    if (balances?.status === 200) {
-      parts.push(
-        el('h2', {}, ['Saldos de férias']),
-        el('p', { class: 'pf-field-hint' }, [balances.body.limiteNota]),
-        table(
-          'Saldos de férias',
-          [
-            ['Colaborador', (row) => row.colaborador],
-            ['Saldo de referência', (row) => (row.saldoReferencia === null ? 'Sem saldo carregado' : `${row.saldoReferencia} dias`)],
-            ['Disponível', (row) => (row.disponivel === null ? '—' : `${row.disponivel} dias`)],
-            ['Alerta', (row) => row.alerta ?? '—'],
-          ],
-          balances.body.itens,
-          'Nenhum colaborador.',
-        ),
-      );
-    }
-
-    if (can(user, 'vacation-balances:create')) parts.push(balanceLoad(status, load));
-    body.replaceChildren(...parts);
-  }
-
-  load();
-  return [el('h1', {}, ['Férias e ausências']), status.node, body];
+  });
+  return [el('h1', {}, ['Novo pedido de ausência']), status.node, body];
 }

@@ -1,12 +1,13 @@
 // Onda 2 / B3-B4 (04; 9.1) — API de férias e ausências e dos saldos de férias. Nenhuma regra aqui: escopo, validação, fila e
 // trilha ficam no núcleo. A aprovação é na Central (/api/aprovacoes), como todas as outras.
 // - GET  /api/ausencias/opcoes                         tipos ativos e colaboradores que quem pede alcança
-// - GET  /api/ausencias                                ausências aprovadas e pedidos na fila (escopo da pessoa)
+// - GET  /api/ausencias[?pagina&tamanho&ordem&direcao&busca&filtro.*]  ausências aprovadas e pedidos na fila (escopo da
+//   pessoa), no contrato do grid padrão (F38)
 // - POST /api/ausencias/previa { colaborador, tipo, inicio, fim, anexo? }   dias contados, avisos e erros (nada é gravado)
 // - POST /api/ausencias        { colaborador, tipo, inicio, fim, anexo? }   vira pedido na Central → 202
 // - POST /api/ausencias/anexos (bytes: PDF, JPG ou PNG; até 10 MB)          anexo em espera → 201 { id }
 // - GET  /api/ausencias/anexos/:id                     o anexo (quem enviou, quem decide o pedido ou quem vê a ausência)
-// - GET  /api/saldos-ferias                            saldos, disponível e alerta (todos ou a equipe)
+// - GET  /api/saldos-ferias[?…grid]                    saldos, disponível e alerta (todos ou a equipe), no grid padrão (F38)
 // - POST /api/saldos-ferias/planilha[?enviar=1]        prévia da planilha do DP; com enviar=1, vira pedido (DP) → 202
 import express from 'express';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, ValidationError } from '../core/shared/errors.js';
@@ -27,6 +28,37 @@ const ATTACHMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'applica
 const SHEET_TYPES = ['text/csv', 'application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 const REQUEST_FIELDS = ['colaborador', 'tipo', 'inicio', 'fim', 'anexo'];
 const isSpreadsheet = (bytes) => bytes.length >= 4 && (bytes.readUInt32LE(0) === 0x04034b50 || bytes.readUInt32BE(0) === 0xd0cf11e0);
+
+const toApiColumn = (column) => ({
+  chave: column.key,
+  rotulo: column.label,
+  tipo: { text: 'texto', date: 'data', list: 'lista', number: 'numero', datetime: 'datahora' }[column.type],
+  classificavel: column.sortable,
+  filtro: column.filter,
+  pesquisavel: column.searchable,
+  principal: column.principal,
+  semQuebra: column.nowrap,
+  secundaria: column.secondary,
+  ...(column.options
+    ? {
+        opcoes: column.options.map((option) => ({
+          valor: option.value,
+          rotulo: option.label,
+          ...(option.tone ? { tom: option.tone } : {}),
+        })),
+      }
+    : {}),
+});
+const gridBody = (result) => ({
+  colunas: result.columns.map(toApiColumn),
+  itens: result.rows,
+  pagina: result.page,
+  tamanho: result.pageSize,
+  total: result.total,
+  ordem: { coluna: result.sort.key, direcao: result.sort.direction },
+  podeExportar: false, // sem a ação "exportar" nestes módulos (nenhum pedido de CSV até aqui)
+});
+const searchParams = (request) => new URL(request.originalUrl, 'http://localhost').searchParams;
 
 class UnsupportedMediaError extends Error {}
 class TooLargeError extends Error {}
@@ -112,19 +144,8 @@ export function createAbsenceRoutes({ absenceService, balanceService, authorizer
     });
   }
 
-  async function list(_request, response, identity) {
-    const rows = await absenceService.list(identity);
-    sendJson(response, 200, {
-      itens: rows.map((row) => ({
-        colaborador: row.collaborator,
-        tipo: row.type,
-        periodo: row.period,
-        inicio: row.from,
-        dias: row.days,
-        situacao: row.status,
-        aprovacao: row.requestId,
-      })),
-    });
+  async function list(request, response, identity) {
+    sendJson(response, 200, gridBody(await absenceService.grid(identity, searchParams(request))));
   }
 
   async function preview(request, response, identity) {
@@ -178,20 +199,9 @@ export function createAbsenceRoutes({ absenceService, balanceService, authorizer
       .end(Buffer.from(file.bytes));
   }
 
-  async function balances(_request, response, identity) {
-    const result = await balanceService.list(identity);
-    sendJson(response, 200, {
-      limite: result.limit,
-      limiteNota: result.limitNote,
-      itens: result.rows.map((row) => ({
-        colaborador: row.collaborator,
-        centroCusto: row.costCenter,
-        saldoReferencia: row.referenceDays,
-        dataReferencia: row.referenceDate,
-        disponivel: row.available,
-        alerta: row.alert,
-      })),
-    });
+  async function balances(request, response, identity) {
+    const result = await balanceService.grid(identity, searchParams(request));
+    sendJson(response, 200, { ...gridBody(result), limite: result.limit, limiteNota: result.limitNote });
   }
 
   async function balanceSheet(request, response, identity) {

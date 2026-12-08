@@ -16,6 +16,7 @@ import { ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey, isValidCpf, normalizeText } from '../shared/values.js';
 import { safeFileName } from '../import/input-contract.js';
 import { accumulationStatus } from './absence-engine.js';
+import { BALANCE_GRID, BALANCE_STATUS, gridPage } from './absence-grids.js';
 
 export const BALANCE_MODULE = 'vacation-balances';
 export const BALANCE_ENTITY = 'vacation-balance';
@@ -284,9 +285,11 @@ export function createVacationBalanceService({
         const available = balance ? await availableFor(person.id) : null;
         const alert = available === null || limit === null ? null : accumulationStatus(available, { limitDays: limit });
         rows.push({
+          id: person.id,
           collaboratorId: person.id,
           collaborator: person.name,
           costCenter: person.costCenter ?? null,
+          balanceStatus: balance ? BALANCE_STATUS.loaded : BALANCE_STATUS.missing,
           referenceDays: balance?.days ?? null,
           referenceDate: balance?.referenceDate ?? null,
           available,
@@ -299,6 +302,12 @@ export function createVacationBalanceService({
         limitNote: limit === null ? 'Sem limite definido: o alerta de dias acumulados espera o valor (ON2-5).' : `Limite: ${limit} dias.`,
         rows: rows.sort((a, b) => a.collaborator.localeCompare(b.collaborator, 'pt-BR')),
       };
+    },
+
+    /** Os saldos no grid padrão (F38), com a nota do limite (ON2-5). */
+    async grid(identity, entries) {
+      const { limit, limitNote, rows } = await this.list(identity);
+      return { ...gridPage(BALANCE_GRID, rows, entries), limit, limitNote };
     },
   });
 }

@@ -322,3 +322,52 @@ test('AUS-TC-026 alerta de dias acumulados só com o limite (ON2-5): sem valor, 
   );
   assert.equal((await limited.balances.list(limited.env.as('rh'))).rows[0].alert, 'Passa do limite em 10 dias');
 });
+
+test('AUS-TC-027 listas no grid padrão (F38): página, filtro pela situação, ordem e coluna desconhecida recusada; o escopo vale antes do grid', async () => {
+  const { env, service, balances } = await setup();
+  await decide(
+    env,
+    'dp',
+    await submitted(() => balances.submitLoad(env.as('rh'), table([[PEOPLE[0].cpf, 'FIC-01', '30', '01/01/2027']]), 's.csv', 'c')),
+  );
+  const all = await balances.grid(env.as('rh'), new URLSearchParams());
+  assert.deepEqual([all.total, all.page, all.pageSize, all.limitNote.includes('ON2-5')], [2, 1, 25, true]);
+  assert.deepEqual(all.rows[0], {
+    id: 'c1',
+    colaborador: all.rows[0].colaborador,
+    centrocusto: 'FIC.01.001',
+    saldo: 'carregado',
+    saldoreferencia: 30,
+    datareferencia: '2027-01-01',
+    disponivel: 30,
+    alerta: null,
+  });
+  const missing = await balances.grid(env.as('rh'), new URLSearchParams('filtro.saldo=sem'));
+  assert.deepEqual(
+    missing.rows.map((row) => row.id),
+    ['c2'],
+  );
+  const paged = await balances.grid(env.as('rh'), new URLSearchParams('tamanho=5&pagina=2'));
+  assert.deepEqual([paged.total, paged.rows.length], [2, 0]);
+  await assert.rejects(() => balances.grid(env.as('rh'), new URLSearchParams('filtro.cpf=1')), ValidationError); // CPF não é coluna
+  assert.deepEqual(
+    (await balances.grid(env.as('gestor'), new URLSearchParams())).rows.map((row) => row.id),
+    ['c1'],
+  ); // só a equipe
+
+  const byRh = await submitted(() => service.submit(env.as('rh'), ask('c1', 't-folga', '2027-03-08', '2027-03-12'), 'c-1'));
+  const byRh2 = await submitted(() => service.submit(env.as('rh'), ask('c2', 't-folga', '2027-05-03', '2027-05-04'), 'c-2'));
+  const list = await service.grid(env.as('rh'), new URLSearchParams());
+  assert.deepEqual(
+    list.rows.map((row) => [row.id, row.situacao, row.inicio]),
+    [
+      [byRh2, 'fila', '2027-05-03'],
+      [byRh, 'fila', '2027-03-08'],
+    ],
+  ); // mais recente primeiro
+  assert.equal((await service.grid(env.as('rh'), new URLSearchParams('filtro.situacao=aprovada'))).total, 0);
+  assert.deepEqual(
+    (await service.grid(env.as('gestor'), new URLSearchParams())).rows.map((row) => row.id),
+    [byRh],
+  ); // só a equipe
+});
