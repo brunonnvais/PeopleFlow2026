@@ -114,5 +114,5 @@ Testes: rápidos `tests/unit/core/onda2-b3b4-ausencias.test.js` (AUS-TC-020 a 02
 | ON2-6 CPF sem colaborador no arquivo; ON2-7 quem importa e quem aprova o ponto | **Meire e Ivonilda (enviadas em 08/12)**; a parte de guardar CPF depende da P-151 (Tadeu) | 08/12 | Importação de ponto em uso (B2) |
 | Conferência do layout AEJ3 com arquivo real (script `scripts/conferir-ponto.js`, imprime só totais) | Bruno (roda na própria máquina) | 08/12 | Primeiro arquivo real |
 | Acesso do colaborador (P-158) e escopo do pedido da Ivonilda de 03/12 | Tadeu / TI | 03/12 | Solicitação pelo próprio colaborador (B3) |
-| ON2-8 quem aprova primeiro cada tipo; ON2-10 layout da planilha de saldos; ON2-11 quem pede e quem vê | **Meire e Ivonilda (a enviar)** | 08/12 | Tirar a assunção do B3/B4 e conceder as permissões |
-| ON2-9 anexo de ausência como dado de saúde (quem vê, retenção) | **Tadeu (a enviar, junto da P-151)** | 08/12 | Anexo real no B3 |
+| ON2-8 quem aprova primeiro cada tipo; ON2-10 layout da planilha de saldos; ON2-11 quem pede e quem vê | **Meire e Ivonilda (enviadas pelo Bruno em 08/12)** | 08/12 | Tirar a assunção do B3/B4 e conceder as permissões |
+| ON2-9 anexo de ausência como dado de saúde (quem vê, retenção) | **Tadeu (enviada pelo Bruno em 08/12)** | 08/12 | Anexo real no B3 |
