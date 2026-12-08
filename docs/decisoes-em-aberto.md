@@ -634,3 +634,17 @@ em log, teste ou fixture (para teste, só AFD fictício).** Contagem agregada:
 |---|---|---|
 | AF-1 | **Colaborador da área de Mobilidade fora do escopo (Bruno, 04/11).** Não participa do PeopleFlow (é da Mobilidade, sem relação com o projeto). Saiu do roteiro de 09/11, da lista de usuários e dos documentos; não é usado como exemplo. O papel que era dele no roteiro (ver o organograma, aprovar) passa ao diretor **AAV (Diretoria)**, com o Tadeu | **Decidida (Bruno, 04/11)** |
 | AF-2 | **Gestor e centro de custo da área piloto:** quem é o gestor e qual o CC do teste de 09/11 (D48). Sem eles, as seções 3 a 5 do roteiro de 09/11 não têm com quem rodar | [EM ABERTO] — Ivonilda |
+
+## ON2. Onda 2 — Férias e ponto, trilho B (08/12/2026)
+
+Perguntas abertas pela construção do trilho B (`docs/planos/onda2-trilho-b.md`). Prefixo próprio (ON2) para não colidir com
+as P-xxx da 1.2.10, que corre em paralelo. Cada uma está no código como [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] reversível ou como
+política obrigatória sem valor.
+
+| # | Pergunta | Situação |
+|---|---|---|
+| ON2-1 | **Contagem dos dias da ausência (04 × 43 × 45):** a v2.4 diz que feriados e dias emendados aprovados "entram na contagem", mas não diz se o tipo conta em dias corridos ou úteis. Proposta no código: cada tipo de ausência tem a contagem escolhida pelo RH (corridos ou úteis, sem padrão); nos úteis, fim de semana, feriado da abrangência do colaborador e dia emendado aprovado para ele não contam. Vale? | [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] — Meire (DP) / Ivonilda (RH) |
+| ON2-2 | **Anexo obrigatório (04):** em quais tipos (só afastamento médico? licenças?) e de que formatos e tamanho? Proposta: o tipo diz se exige anexo (Sim/Não, sem padrão); aceita PDF, JPG e PNG conferidos pelo conteúdo; o nome original do arquivo não é guardado (pode trazer nome ou diagnóstico). O tamanho máximo é política obrigatória, sem valor no código | [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (formatos: [ASSUNÇÃO TÉCNICA TEMPORÁRIA]) — Meire / Ivonilda; tamanho: Bruno |
+| ON2-3 | **Férias só com saldo [DEF]:** quais tipos consomem o saldo de férias? Proposta: marcado no tipo (Sim/Não). Sem saldo carregado (planilha da Meire, B4), o pedido desse tipo é recusado | [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] — Meire |
+| ON2-4 | **Sobreposição (04):** (a) duas ausências do mesmo colaborador que se cruzam bloqueiam sempre, ou há pares permitidos (ex.: afastamento médico durante as férias)? (b) Ausência que cai em feriado ou dia emendado só avisa (proposta) ou bloqueia? | [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] — Ivonilda / Meire |
+| ON2-5 | **Limite de dias acumulados [DEF] e alerta:** qual o valor? (a AG-2 cobre só feriados e faixas). O motor só roda com o valor informado; entra no catálogo de parâmetros (F36) quando houver o número | Política obrigatória sem valor — RH/DP (já em "Aguardando terceiros": planilha de saldos e valores) |
