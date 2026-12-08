@@ -42,7 +42,7 @@ const visibleBoxes = (page) => stage(page).locator('.pf-prov-box:visible');
 
 test('1. o ADMIN carrega o arquivo pela tela; nada muda antes da Diretoria aprovar; quem pede não decide', async ({ page }, testInfo) => {
   await signIn(page, 'e2e.admin');
-  await page.goto('/organograma');
+  await page.goto('/organograma?aba=areas');
   const panel = page.locator('.pf-prov-admin');
   await expect(panel.getByText('Nenhuma versão carregada')).toBeVisible();
   await panel.getByLabel('Arquivo da nova versão (JSON)').setInputFiles(FIXTURE);
@@ -51,7 +51,8 @@ test('1. o ADMIN carrega o arquivo pela tela; nada muda antes da Diretoria aprov
   await expect(page.locator('.pf-prov-admin .pf-note')).toContainText(
     'Aguardando a Diretoria: Organograma provisório: nova versão (9 áreas, 5 níveis)',
   );
-  await expect(page.locator('.pf-prov-banner')).toHaveCount(0); // ainda o automático
+  await expect(page.locator('.pf-prov-banner')).toHaveCount(0); // nada carregado antes da aprovação
+  await expect(page.getByText('O organograma das áreas ainda não foi carregado.')).toBeVisible();
 
   const board = await openSession(page.context().browser(), 'e2e.diretoria', testInfo.project.use.baseURL);
   try {
@@ -68,7 +69,7 @@ test('1. o ADMIN carrega o arquivo pela tela; nada muda antes da Diretoria aprov
 test('2. o RH vê o provisório: faixa da versão, só o topo, "+" abre o nível de baixo, níveis, expandir e recolher', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await signIn(page, 'e2e.rh');
-  await page.goto('/organograma');
+  await page.goto('/organograma?aba=areas');
   await expect(page.locator('.pf-prov-banner')).toHaveText(/^Organograma provisório — montado pela Diretoria \(versão \d{2}\/\d{2}\)\.$/);
   await expect(visibleBoxes(page)).toHaveCount(1);
   await expect(page.getByText('Nível 1 de 5')).toBeVisible();
@@ -99,7 +100,7 @@ test('2. o RH vê o provisório: faixa da versão, só o topo, "+" abre o nível
 test('3. busca por pessoa ou área; ficha da área com responsáveis, reporta a, equipe, também aparece em, caminho', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await signIn(page, 'e2e.rh');
-  await page.goto('/organograma');
+  await page.goto('/organograma?aba=areas');
   const search = page.getByLabel('Buscar pessoa ou área');
   await search.fill('epsilon'); // sem acento também acha
   await page
@@ -144,7 +145,7 @@ test('3. busca por pessoa ou área; ficha da área com responsáveis, reporta a,
 test('4. abaixo de 720 px vira lista recuada, sem rolagem horizontal da página', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await signIn(page, 'e2e.rh');
-  await page.goto('/organograma');
+  await page.goto('/organograma?aba=areas');
   await page.getByRole('button', { name: 'Expandir tudo' }).click();
   await expect(visibleBoxes(page)).toHaveCount(9);
   const top = await box(page, 'Diretoria Geral Fictícia').boundingBox();
@@ -160,22 +161,27 @@ test('4. abaixo de 720 px vira lista recuada, sem rolagem horizontal da página'
   await page.screenshot({ path: 'test-results/organograma-provisorio/lista-375.png', fullPage: true });
 });
 
-test('5. trocar para o automático vai à Diretoria; aprovado, a tela volta ao organograma automático', async ({ page }, testInfo) => {
-  await signIn(page, 'e2e.admin');
+test('5. duas abas (Bruno, 07/12): "Gestores" mostra o automático e "Áreas — provisório" o do Tadeu; a aba fica no endereço; uma faixa por aba', async ({ page }) => {
+  await signIn(page, 'e2e.rh');
   await page.goto('/organograma');
-  await expect(page.locator('.pf-prov-banner')).toBeVisible();
-  await page.getByRole('button', { name: 'Usar o organograma automático (P-78)' }).click();
-  await expect(page.getByText('Troca enviada para aprovação da Diretoria.')).toBeVisible();
-  await expect(page.locator('.pf-prov-banner')).toBeVisible(); // antes de aprovar, continua o provisório
-  const board = await openSession(page.context().browser(), 'e2e.diretoria', testInfo.project.use.baseURL);
-  try {
-    await board.approveAll();
-  } finally {
-    await board.close();
-  }
+  const tabs = page.getByRole('tablist', { name: 'Organograma' });
+  await expect(tabs.getByRole('tab', { name: 'Gestores' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.pf-prov-banner')).toHaveCount(0); // a faixa do provisório só na aba dele
+  await expect(page.locator('.pf-prov-stage')).toHaveCount(0);
 
+  await tabs.getByRole('tab', { name: 'Áreas — provisório' }).click();
+  await expect(page).toHaveURL(/\/organograma\?aba=areas$/);
+  await expect(tabs.getByRole('tab', { name: 'Áreas — provisório' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.pf-prov-banner')).toHaveCount(1);
+  await expect(visibleBoxes(page)).toHaveCount(1);
   await page.reload();
+  await expect(tabs.getByRole('tab', { name: 'Áreas — provisório' })).toHaveAttribute('aria-selected', 'true');
+
+  // teclado: seta para a esquerda volta à aba "Gestores"
+  await tabs.getByRole('tab', { name: 'Áreas — provisório' }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).toHaveURL(/\/organograma$/);
+  await expect(tabs.getByRole('tab', { name: 'Gestores' })).toBeFocused();
   await expect(page.locator('.pf-prov-banner')).toHaveCount(0);
-  await expect(page.getByRole('list', { name: 'Organograma', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Voltar ao organograma provisório' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /Usar o organograma automático/ })).toHaveCount(0); // a troca de fonte saiu
 });

@@ -181,7 +181,7 @@ test('PROV-TC-006 automático (P-78): recusado sem árvore automática; com árv
   await decide(env, 'diretoria', id);
   const view = await service.view(env.as('rh'));
   assert.equal(view.effective, 'automatico');
-  assert.equal(view.document, null);
+  assert.notEqual(view.document, null); // duas abas (Bruno, 07/12): a aba "Áreas — provisório" mostra a versão carregada mesmo com o automático em vigor
 
   // se o automático perder a árvore (ex.: gestor desligado), a tela volta ao provisório sozinha
   setAutomatic(false);

@@ -258,55 +258,39 @@ export function orgChartPage({ navigate, takeFlash }) {
       return undefined;
     });
 
-    const toAutomatic = provisional.fonteEscolhida !== 'automatico';
-    const switchButton = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, [
-      toAutomatic ? 'Usar o organograma automático (P-78)' : 'Voltar ao organograma provisório',
-    ]);
-    const switchRegion = createStatusRegion();
-    switchButton.disabled = Boolean(pending) || (toAutomatic && provisional.automaticoDisponivel !== true);
-    switchButton.addEventListener('click', async () => {
-      switchRegion.clear();
-      switchButton.disabled = true;
-      const { status: code, body: result } = await requestJson('PUT', '/api/organograma/fonte', {
-        fonte: toAutomatic ? 'automatico' : 'provisorio',
-        versao: provisional.versao,
-      });
-      switchButton.disabled = false;
-      if (code === 202) return navigate(here, { notice: 'Troca enviada para aprovação da Diretoria.' });
-      switchRegion.error(code === 0 ? 'Não foi possível conectar ao servidor.' : (result?.error ?? 'Não foi possível enviar.'));
-      return undefined;
-    });
-
     return el('section', { class: 'pf-block pf-prov-admin', 'aria-labelledby': 'pf-prov-admin-titulo' }, [
       el('h2', { id: 'pf-prov-admin-titulo' }, ['Organograma provisório (administração)']),
       el('p', { class: 'pf-muted' }, [
         provisional.carregado
           ? `Versão em vigor: ${provisional.versaoRotulo ?? '—'}.`
-          : 'Nenhuma versão carregada: a tela mostra o organograma automático.',
-        ' ',
-        provisional.fonteEscolhida === 'automatico' ? 'Fonte escolhida: automático (P-78).' : 'Fonte escolhida: provisório.',
+          : 'Nenhuma versão carregada.',
       ]),
       ...(pending ? [pending] : [form]),
-      el('div', { class: 'pf-form-actions' }, [switchButton]),
-      ...(toAutomatic && provisional.automaticoDisponivel !== true
-        ? [
-            el('p', { class: 'pf-field-hint' }, [
-              'O automático fica disponível quando houver gestor de centro de custo com o usuário ligado à ficha (P-78).',
-            ]),
-          ]
-        : []),
-      switchRegion.node,
     ]);
   }
 
-  async function load() {
-    // Organograma provisório (Tadeu, 26/11): quando vale, é o que a tela mostra; o automático fica atrás da troca aprovada.
-    const { status: provisionalCode, body: provisional } = await requestJson('GET', '/api/organograma/provisorio');
-    const admin = provisionalCode === 200 && provisional.podeEditar ? [provisionalPanel(provisional)] : [];
-    if (provisionalCode === 200 && provisional.fonteEmVigor === 'provisorio' && provisional.documento) {
-      body.replaceChildren(...provisionalOrgChart(provisional), ...admin);
+  /** Aba "Áreas — provisório" (Tadeu, 26/11; duas abas, Bruno 07/12): o organograma das áreas montado pela Diretoria. */
+  async function loadAreas() {
+    const { status: code, body: provisional } = await requestJson('GET', '/api/organograma/provisorio');
+    if (code !== 200) {
+      body.replaceChildren(
+        code === 403
+          ? stateView('denied', 'Você não tem permissão para ver o organograma.')
+          : stateView('error', provisional?.error ?? 'Não foi possível carregar o organograma. Verifique a conexão e tente novamente.'),
+      );
       return;
     }
+    const admin = provisional.podeEditar ? [provisionalPanel(provisional)] : [];
+    body.replaceChildren(
+      ...(provisional.documento
+        ? provisionalOrgChart(provisional)
+        : [stateView('empty', 'O organograma das áreas ainda não foi carregado.')]),
+      ...admin,
+    );
+  }
+
+  /** Aba "Gestores": cada pessoa abaixo do gestor do centro de custo dela (P-78). */
+  async function loadManagers() {
 
     // 1.1-C1: o filtro fica no endereço (recarregar volta igual)
     const wanted = new URLSearchParams(window.location.search).get('quadro') === 'aprovado' ? 'aprovado' : 'ocupadas';
@@ -344,7 +328,6 @@ export function orgChartPage({ navigate, takeFlash }) {
           'empty',
           'Nenhum gestor de centro de custo com o usuário ligado ao cadastro ainda: o quadro aparece quando o RH carregar os gestores.',
         ),
-        ...admin,
       );
       return;
     }
@@ -398,10 +381,61 @@ export function orgChartPage({ navigate, takeFlash }) {
       ),
       el('div', { class: 'pf-org-scroll' }, [tree]),
       ...(data.podeAlterarCorte ? [el('section', { class: 'pf-block', 'aria-label': 'Nível de corte' }, [cutControl(data)])] : []),
-      ...admin,
     );
   }
 
+  // Duas abas dentro de "Organograma" (Bruno, 07/12): a aba fica no endereço (?aba=areas); recarregar volta igual.
+  const TABS = [
+    ['gestores', 'Gestores'],
+    ['areas', 'Áreas — provisório'],
+  ];
+  const currentTab = () => (new URLSearchParams(window.location.search).get('aba') === 'areas' ? 'areas' : 'gestores');
+  const tabButtons = new Map();
+  const tablist = el('div', { class: 'pf-tabs pf-org-tabs', role: 'tablist', 'aria-label': 'Organograma' }, []);
+  body.setAttribute('role', 'tabpanel');
+  body.id = 'pf-org-painel';
+  for (const [key, label] of TABS) {
+    const button = el('button', { type: 'button', class: 'pf-tab', role: 'tab', id: `pf-org-aba-${key}`, 'aria-controls': body.id }, [label]);
+    button.addEventListener('click', () => selectTab(key));
+    button.addEventListener('keydown', (event) => {
+      if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const index = TABS.findIndex(([name]) => name === key);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length;
+      selectTab(TABS[next][0]);
+      tabButtons.get(TABS[next][0]).focus();
+    });
+    tabButtons.set(key, button);
+    tablist.append(button);
+  }
+
+  function renderTabs() {
+    const active = currentTab();
+    for (const [key, button] of tabButtons) {
+      const selected = key === active;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      button.classList.toggle('pf-tab--active', selected);
+    }
+    body.setAttribute('aria-labelledby', `pf-org-aba-${active}`);
+  }
+
+  function selectTab(key) {
+    const url = new URL(window.location.href);
+    if (key === 'areas') url.searchParams.set('aba', 'areas');
+    else url.searchParams.delete('aba');
+    window.history.replaceState(window.history.state, '', url);
+    load();
+  }
+
+  async function load() {
+    renderTabs();
+    toggles.length = 0;
+    body.replaceChildren(stateView('loading', 'Carregando o organograma…'));
+    if (currentTab() === 'areas') await loadAreas();
+    else await loadManagers();
+  }
+
   load();
-  return [title, status.node, body];
+  return [title, status.node, tablist, body];
 }

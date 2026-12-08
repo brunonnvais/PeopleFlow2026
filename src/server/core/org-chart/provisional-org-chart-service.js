@@ -74,7 +74,8 @@ export function createProvisionalOrgChartService({
       return {
         effective,
         chosen: record.source,
-        document: effective === ORG_CHART_SOURCES.provisional ? record.document : null,
+        // duas abas (Bruno, 07/12): a aba "Áreas — provisório" mostra sempre a versão carregada, qualquer que seja a fonte
+        document: record.document,
         loaded: record.document !== null,
         versionLabel: versionLabel(record.appliedAt),
         appliedAt: record.appliedAt,

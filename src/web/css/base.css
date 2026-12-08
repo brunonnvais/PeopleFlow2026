@@ -2374,12 +2374,14 @@ button.pf-org-box[data-nivel]:hover {
   min-height: var(--pf-touch);
 }
 
-.pf-cost-tabs {
+.pf-cost-tabs,
+.pf-org-tabs {
   border-bottom: 1px solid var(--pf-shell-border);
   padding-bottom: 0.75rem;
 }
 
-.pf-cost-tabs .pf-tab {
+.pf-cost-tabs .pf-tab,
+.pf-org-tabs .pf-tab {
   gap: 0.35rem;
   background: transparent;
   font: inherit;
@@ -2388,7 +2390,8 @@ button.pf-org-box[data-nivel]:hover {
   border-radius: 999px;
 }
 
-.pf-cost-tabs .pf-tab[aria-selected='true'] {
+.pf-cost-tabs .pf-tab[aria-selected='true'],
+.pf-org-tabs .pf-tab[aria-selected='true'] {
   background: var(--pf-text-primary);
   color: var(--pf-bg-page);
   border-color: var(--pf-text-primary);
@@ -2758,6 +2761,7 @@ button.pf-org-box[data-nivel]:hover {
 .pf-cost-scroll:focus-visible,
 .pf-cost-seg:focus-visible,
 .pf-cost-tabs .pf-tab:focus-visible,
+.pf-org-tabs .pf-tab:focus-visible,
 .pf-cost-details summary:focus-visible {
   outline: 2px solid var(--pf-focus);
   outline-offset: 2px;
