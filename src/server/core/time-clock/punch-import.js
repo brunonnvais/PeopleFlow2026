@@ -1,0 +1,310 @@
+// Onda 2 / B2 (05; D28; D55) — Importação das marcações do ponto (AFD ou AEJ da Portaria 671): prévia, vínculo pela chave
+// CPF + empresa (D55), tudo ou nada e reimportação sem duplicar. Plano: docs/planos/onda2-trilho-b.md.
+//
+// - Prévia: lê o arquivo, acha a empresa do grupo pelo empregador do cabeçalho (CNPJ ou CPF; Empresas do grupo), liga cada CPF
+//   ao colaborador daquela empresa e separa o que é novo do que já foi importado. Não grava nada.
+// - Tudo ou nada: qualquer erro de estrutura no arquivo, ou empregador fora de Empresas do grupo, bloqueia o arquivo inteiro.
+// - Sem duplicar: cada marcação tem uma chave (AFD: REP + NSR; AEJ: REP + CPF + data e hora). Reimportar o mesmo arquivo, ou
+//   outro que se sobrepõe, grava só o que falta; o que já existe nunca é alterado.
+// - CPF sem colaborador na empresa: a marcação entra com a ligação "not-found" e aparece no resumo (ON2-6, assunção); a
+//   ligação é refeita quando o cadastro for completado (B5).
+// - Gravar é alteração (D10): vira pedido na fila; etapa do DP, e quem gerou não aprova (D51) — ON2-7, assunção.
+// - Dado real só com o registro LGPD do ponto (P-151): até lá, só arquivo fictício entra.
+// Ainda NÃO ligado: sem rota, tela nem executor na composição (vem com o B5, depois da P-151).
+import { createHash, randomUUID } from 'node:crypto';
+import { readAfd } from './afd-reader.js';
+import { readAej } from './aej-reader.js';
+import { applyChange } from '../shared/apply-change.js';
+import { NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
+import { cnpjChars } from '../companies/inscriptions.js';
+import { maskCpf } from '../shared/values.js';
+
+export const PUNCH_MODULE = 'time-punches';
+export const PUNCH_ENTITY = 'time-punch-file';
+export const PUNCH_LINK = Object.freeze({ linked: 'linked', notFound: 'not-found' });
+export const PUNCH_FILE_STATUS = Object.freeze({ pending: 'pending', imported: 'imported' });
+/** Origens do arquivo. `realData`: só com o registro LGPD do ponto (P-151). */
+export const PUNCH_ORIGINS = Object.freeze({
+  synthetic: { label: 'Arquivo fictício de teste', realData: false },
+  'rhid-file': { label: 'Arquivo do RHiD (ControlID)', realData: true },
+  'rhid-api': { label: 'API do RHiD (ControlID)', realData: true },
+  'flit-file': { label: 'Arquivo do FLIT', realData: true },
+});
+/** [DECISÃO TÉCNICA DE SEGURANÇA] tamanho máximo do arquivo (o REP-P de 06/11 tinha ~2.300 marcações em 16 dias). */
+export const MAX_PUNCH_FILE_BYTES = 20 * 1024 * 1024;
+
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
+/** AFD começa com o cabeçalho "0000000001"; AEJ com "01|". Outro conteúdo: null. */
+export function detectKind(text) {
+  if (text.startsWith('0000000001')) return 'afd';
+  if (text.startsWith('01|')) return 'aej';
+  return null;
+}
+
+/** Chave da marcação (sem dado pessoal à vista: hash). */
+export function punchKey(kind, punch, repNumber) {
+  return kind === 'afd'
+    ? sha256(`afd|${repNumber}|${punch.nsr}`)
+    : sha256(`aej|${punch.repNumber}|${punch.cpf}|${punch.occurredAt.toISOString()}`);
+}
+
+/** Empresa do grupo pelo empregador do cabeçalho: CNPJ completo, ou CPF do empregador. Nunca pela raiz (pode haver filiais). */
+export function companyOfEmployer(employer, companies) {
+  if (!employer) return null;
+  const found = companies.filter((company) =>
+    employer.idType === 'cnpj'
+      ? company.employerType !== 'cpf' && cnpjChars(company.cnpj) === employer.id
+      : company.employerType === 'cpf' && String(company.cpf ?? '').replace(/\D/g, '') === employer.id,
+  );
+  return found.length === 1 ? found[0] : null;
+}
+
+/**
+ * Prévia (sem gravar). `parsed` = resultado de readAfd/readAej.
+ * @param {{ parsed: object, companies: object[], collaborators: { id: string, cpf: string|null, companyCode: string|null }[],
+ *           existingKeys: Set<string> }} input
+ */
+export function planPunchImport({ parsed, companies, collaborators, existingKeys }) {
+  const errors = parsed.errors.map((error) => ({ ...error }));
+  const company = companyOfEmployer(parsed.header?.employer, companies);
+  if (parsed.header?.employer && !company) {
+    errors.push({
+      line: 1,
+      code: 'unknown-employer',
+      message: 'O empregador do arquivo não está em Empresas do grupo (ou está repetido).',
+    });
+  }
+
+  if (parsed.punches.length === 0 && errors.length === 0) {
+    errors.push({ line: null, code: 'no-punches', message: 'O arquivo não tem marcações.' });
+  }
+
+  if (errors.length > 0)
+    return Object.freeze({ ok: false, errors, notices: parsed.notices, company: null, records: [], totals: null, notFound: [] });
+
+  const byCpf = new Map();
+  for (const person of collaborators) {
+    if (person.companyCode === company.code && person.cpf) byCpf.set(person.cpf, person.id);
+  }
+
+  const repNumber = parsed.kind === 'afd' ? parsed.header.repNumber : null;
+  const records = [];
+  const seen = new Set();
+  const notFound = new Map();
+  let alreadyImported = 0;
+  let repeatedInFile = 0;
+  for (const punch of parsed.punches) {
+    const key = punchKey(parsed.kind, punch, repNumber);
+    if (seen.has(key)) {
+      repeatedInFile += 1;
+      continue;
+    }
+
+    seen.add(key);
+    if (existingKeys.has(key)) {
+      alreadyImported += 1;
+      continue;
+    }
+
+    const collaboratorId = byCpf.get(punch.cpf) ?? null;
+    if (!collaboratorId) notFound.set(punch.cpf, (notFound.get(punch.cpf) ?? 0) + 1);
+    records.push(
+      Object.freeze({
+        key,
+        sourceKind: parsed.kind,
+        repNumber: repNumber ?? punch.repNumber,
+        nsr: punch.nsr ?? null,
+        occurredAt: punch.occurredAt,
+        cpf: punch.cpf,
+        companyCode: company.code,
+        collaboratorId,
+        linkStatus: collaboratorId ? PUNCH_LINK.linked : PUNCH_LINK.notFound,
+        markKind: punch.kind ?? null,
+        markSource: punch.source ?? null,
+        collector: punch.collector ?? null,
+        online: punch.online ?? null,
+      }),
+    );
+  }
+
+  const people = new Set(parsed.punches.map((punch) => punch.cpf));
+  return Object.freeze({
+    ok: true,
+    errors: [],
+    notices: parsed.notices,
+    company: { code: company.code },
+    records,
+    totals: Object.freeze({
+      punches: parsed.punches.length,
+      new: records.length,
+      alreadyImported,
+      repeatedInFile,
+      linked: records.filter((record) => record.collaboratorId).length,
+      notFound: records.filter((record) => !record.collaboratorId).length,
+      people: people.size,
+      peopleNotFound: notFound.size,
+      ...(parsed.kind === 'aej' ? { absences: parsed.absences.length } : {}),
+    }),
+    // quem não casou: CPF mascarado (***.456.789-**) e quantas marcações — nunca o CPF inteiro na prévia
+    notFound: [...notFound.entries()].map(([cpf, punches]) => ({ cpf: maskCpf(cpf), punches })),
+  });
+}
+
+/**
+ * @param {{ store: object, companies: () => Promise<object[]>, collaborators: () => Promise<object[]>, authorizer: object,
+ *           gate: object, audit: object, transaction?: Function, clock?: () => Date, newId?: () => string,
+ *           allowRealData?: () => Promise<boolean> }} deps
+ */
+export function createPunchImportService({
+  store,
+  companies,
+  collaborators,
+  authorizer,
+  gate,
+  audit,
+  transaction = (work) => work(),
+  clock = () => new Date(),
+  newId = randomUUID,
+  allowRealData = async () => false,
+}) {
+  async function accept({ content, origin }) {
+    if (!Object.hasOwn(PUNCH_ORIGINS, origin ?? ''))
+      throw new ValidationError('unknown-origin', 'Informe a origem do arquivo.', { field: 'origem' });
+    if (PUNCH_ORIGINS[origin].realData && !(await allowRealData())) {
+      throw new PendingDecisionError(
+        'real-data-lgpd-pending',
+        'Arquivo real de ponto só depois do registro LGPD do ponto (P-151).',
+        'P-151',
+      );
+    }
+
+    if (typeof content !== 'string' || content.length === 0)
+      throw new ValidationError('empty-file', 'O arquivo está vazio.', { field: 'arquivo' });
+    if (content.length > MAX_PUNCH_FILE_BYTES) {
+      throw new ValidationError('file-too-large', 'O arquivo excede o tamanho máximo.', { field: 'arquivo' });
+    }
+
+    const kind = detectKind(content);
+    if (!kind)
+      throw new ValidationError('unknown-punch-layout', 'O arquivo não é um AFD nem um AEJ da Portaria 671.', { field: 'arquivo' });
+    return kind;
+  }
+
+  async function plan(kind, content) {
+    const parsed = kind === 'afd' ? readAfd(content) : readAej(content);
+    const keys = parsed.punches.map((punch) => punchKey(kind, punch, parsed.header?.repNumber ?? null));
+    return planPunchImport({
+      parsed,
+      companies: await companies(),
+      collaborators: await collaborators(),
+      existingKeys: await store.existingKeys(keys),
+    });
+  }
+
+  const summaryOf = (result) => ({
+    ok: result.ok,
+    errors: result.errors,
+    notices: result.notices,
+    company: result.company,
+    totals: result.totals,
+    notFound: result.notFound,
+  });
+
+  return Object.freeze({
+    /** Prévia: nada é gravado. `fingerprint` diz se este mesmo arquivo já foi importado. */
+    async preview(identity, source) {
+      await authorizer.ensure(identity, PUNCH_MODULE, 'create');
+      const kind = await accept(source);
+      const fingerprint = sha256(source.content);
+      const imported = await store.findImportedByFingerprint(fingerprint);
+      return { kind, fingerprint, alreadyImportedAt: imported?.importedAt ?? null, ...summaryOf(await plan(kind, source.content)) };
+    },
+
+    /**
+     * Envia o arquivo para aprovação (D10). Com qualquer erro, nada segue (tudo ou nada). O arquivo fica guardado em espera;
+     * a gravação das marcações acontece quando o pedido é aprovado (executor), com a prévia refeita naquele momento.
+     */
+    async submit(identity, source, correlationId) {
+      await authorizer.ensure(identity, PUNCH_MODULE, 'create');
+      const kind = await accept(source);
+      const result = await plan(kind, source.content);
+      if (!result.ok) {
+        const [first] = result.errors;
+        throw new ValidationError('punch-file-invalid', first.message, {
+          line: first.line,
+          errors: result.errors.map(({ line, code }) => ({ line, code })),
+        });
+      }
+
+      if (result.totals.new === 0) {
+        throw new ValidationError('nothing-to-import', 'Nada novo para gravar: todas as marcações do arquivo já foram importadas.');
+      }
+
+      const file = {
+        id: newId(),
+        fingerprint: sha256(source.content),
+        kind,
+        origin: source.origin,
+        companyCode: result.company.code,
+        content: source.content,
+        stagedBy: identity.userId,
+        stagedAt: clock(),
+        status: PUNCH_FILE_STATUS.pending,
+      };
+      await store.stageFile(file);
+      return importFile(identity, file.id, correlationId, null, result.totals);
+    },
+
+    /** Executor da fila (pedido aprovado): grava as marcações novas, numa transação só. */
+    async commit(identity, fileId, correlationId, approval) {
+      return importFile(identity, fileId, correlationId, approval, null);
+    },
+  });
+
+  async function importFile(identity, fileId, correlationId, approval, totalsAtSubmit) {
+    const file = await store.getFile(fileId);
+    if (!file) throw new NotFoundError();
+    if (file.status !== PUNCH_FILE_STATUS.pending) throw new ValidationError('punch-file-done', 'Este arquivo já foi importado.');
+    return applyChange(
+      { gate, audit, transaction },
+      {
+        actorUserId: identity.userId,
+        actorLogin: identity.login ?? null,
+        module: PUNCH_MODULE,
+        operation: 'import',
+        entityType: PUNCH_ENTITY,
+        entityId: file.id,
+        correlationId,
+        origin: { kind: 'punch-import', dataOrigin: PUNCH_ORIGINS[file.origin]?.label ?? file.origin },
+        proposal: {
+          label: `Ponto: arquivo ${file.kind.toUpperCase()} (${totalsAtSubmit?.new ?? 0} marcações novas)`,
+          lockKey: `punch-file:${file.fingerprint}`, // o mesmo arquivo não tem dois pedidos pendentes
+          before: null,
+          after: { kind: file.kind.toUpperCase(), company: file.companyCode, ...(totalsAtSubmit ?? {}) },
+          routing: { steps: [{ kind: 'dp' }] },
+          replay: { action: 'commit', args: { fileId: file.id } },
+        },
+        approval: approval ?? undefined,
+      },
+      async () => {
+        // refaz a prévia agora: outro arquivo pode ter gravado parte destas marcações enquanto o pedido esperava
+        const result = await plan(file.kind, file.content);
+        if (!result.ok) throw new ValidationError('punch-file-invalid', result.errors[0].message, { line: result.errors[0].line });
+        const importedAt = clock();
+        const inserted = await store.insertPunches(result.records, { fileId: file.id, importedAt });
+        const totals = { ...result.totals, inserted };
+        await store.finishFile(file.id, { totals, importedAt });
+        // na trilha só totais (nunca CPF nem horários)
+        return { before: null, after: { status: PUNCH_FILE_STATUS.imported, ...totals }, result: { fileId: file.id, totals } };
+      },
+    );
+  }
+}
+
+/** Executor da fila (como os dos outros cadastros): o pedido aprovado grava o arquivo em espera. */
+export const punchImportExecutor = (service) => (request, approval) => {
+  const identity = { userId: request.requestedBy, login: request.requestedByLogin };
+  if (request.replay.action !== 'commit') throw new Error(`Ponto: ação desconhecida na fila (${request.replay.action}).`);
+  return service.commit(identity, request.replay.args.fileId, request.correlationId, approval);
+};

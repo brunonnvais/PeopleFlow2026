@@ -436,3 +436,49 @@ model CostRubricOverride {
 
   @@map("cost_rubric_overrides")
 }
+
+/// Onda 2 / B2 (05; D28): arquivo de ponto (AFD ou AEJ da Portaria 671) em espera até a aprovação (D10) e o registro da
+/// importação (totais). fingerprint = sha256 do conteúdo (o mesmo arquivo reimportado não grava de novo). O conteúdo fica
+/// guardado para a gravação na aprovação; com dado real, só depois do registro LGPD do ponto (P-151, retenção em aberto).
+model TimePunchFile {
+  id          String    @id @db.VarChar(36)
+  fingerprint String    @db.Char(64)
+  kind        String    @db.VarChar(8)
+  origin      String    @db.VarChar(32)
+  companyCode String    @map("company_code") @db.VarChar(20)
+  content     String    @db.LongText
+  stagedBy    String    @map("staged_by") @db.VarChar(36)
+  stagedAt    DateTime  @map("staged_at") @db.DateTime(3)
+  status      String    @db.VarChar(16)
+  importedAt  DateTime? @map("imported_at") @db.DateTime(3)
+  totals      Json?
+
+  @@index([fingerprint])
+  @@map("time_punch_files")
+}
+
+/// Onda 2 / B2 e B2b: marcação do ponto (do arquivo ou da API do RHiD). key = sha256 de REP + NSR (AFD) ou REP + CPF + horário
+/// (AEJ): reimportar não duplica e a marcação gravada nunca muda. Sem nome, foto, biometria nem o motivo em texto (P4).
+/// link_status: linked | not-found (CPF sem colaborador na empresa do arquivo; ON2-6).
+model TimePunch {
+  key            String   @id @db.Char(64)
+  sourceKind     String   @map("source_kind") @db.VarChar(8)
+  repNumber      String   @map("rep_number") @db.VarChar(30)
+  nsr            Int?
+  occurredAt     DateTime @map("occurred_at") @db.DateTime(3)
+  cpf            String   @db.Char(11)
+  companyCode    String   @map("company_code") @db.VarChar(20)
+  collaboratorId String?  @map("collaborator_id") @db.VarChar(36)
+  linkStatus     String   @map("link_status") @db.VarChar(16)
+  markKind       String?  @map("mark_kind") @db.Char(1)
+  markSource     String?  @map("mark_source") @db.Char(1)
+  collector      String?  @db.Char(2)
+  online         Boolean?
+  fileId         String   @map("file_id") @db.VarChar(36)
+  importedAt     DateTime @map("imported_at") @db.DateTime(3)
+
+  @@index([collaboratorId, occurredAt])
+  @@index([companyCode, cpf])
+  @@index([fileId])
+  @@map("time_punches")
+}

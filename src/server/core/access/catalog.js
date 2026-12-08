@@ -106,6 +106,10 @@ export const MODULES = Object.freeze({
     actions: Object.freeze(['view', 'edit', 'approve']),
   }),
   parameters: Object.freeze({ label: 'Parametrização', feature: 'F36', actions: Object.freeze(['view', 'edit']) }),
+  // Onda 2 / B2 (05; D28): importar as marcações do ponto (AFD/AEJ da Portaria 671). Criar = gerar a prévia e enviar o arquivo
+  // para aprovação (etapa do DP; ON2-7). Ainda sem grupo com a permissão e sem tela: quem vê e quem importa dependem do
+  // registro LGPD do ponto (P-151).
+  'time-punches': Object.freeze({ label: 'Ponto (importação de marcações)', feature: 'F05', actions: Object.freeze(['create']) }),
   // 1.1-D (01; G10 [DEF] "organograma geral visível a todos; o detalhe segue o perfil"): ver a árvore. Abrir o cadastro de
   // uma caixa continua exigindo "Cadastro de colaboradores × ver" (P-129).
   'org-chart': Object.freeze({ label: 'Organograma', feature: 'F01', actions: Object.freeze(['view']) }),

@@ -14,7 +14,7 @@ presença (D41). Aprovação (§9.1): Gestor (folga abonada) ou RH → DP, na Ce
 | Bloco | O quê | Situação |
 |---|---|---|
 | B1 | Motor de ausências (núcleo, sem tela) | **Pronto em 08/12** — abaixo |
-| B2 | Leitor AFD/AEJ (Portaria 671), só arquivos fictícios | Em construção |
+| B2 | Leitor AFD/AEJ (Portaria 671), só arquivos fictícios | **Pronto em 08/12** — abaixo |
 | B2b | Adaptador RHiD somente leitura + simulador | Em construção |
 | B3 a B7 | Solicitação, saldos, faltas, FLIT, VA/VT | Dependem de terceiros (abaixo) |
 
@@ -32,6 +32,23 @@ são o B3).
 Perguntas: ON2-1 a ON2-5 em `docs/decisoes-em-aberto.md` (seção ON2).
 
 Testes: `tests/unit/core/onda2-b1-ausencias.test.js`, AUS-TC-001 a AUS-TC-013.
+
+### B2 — Leitor AFD/AEJ e importação das marcações
+
+Em `src/server/core/time-clock/` (núcleo), com tabelas e repositórios. **Não ligado**: sem rota, tela, executor na composição
+nem grupo com a permissão (vem com o B5, depois do registro LGPD do ponto, P-151).
+
+| Parte | Arquivo | O que faz |
+|---|---|---|
+| Leitor AFD | `afd-reader.js` | Posições fixas do Anexo V: cabeçalho (302), marcação tipo 3 (REP-C/REP-A) e tipo 7 (REP-P, 137, com hash), tipos 2/4/5/6 só contados (o tipo 5 traz o nome e nunca sai do leitor), trailer conferido, linha da assinatura, NSR crescente, CPF de 12 posições (também "11 dígitos + espaço", visto no exemplo de 03/11). Erros com linha e motivo, nunca o conteúdo. |
+| Leitor AEJ | `aej-reader.js` | Campos "|" do Anexo VI: cabeçalho 01, REP 02, vínculo 03 (nome descartado), marcação 05 (E/S/D, fonte, horário contratual; o motivo vira só "tem motivo"), matrícula 06, ausência/banco 07 (códigos como vieram), trailer 99 conferido. |
+| Importação | `punch-import.js` | Prévia sem gravar; empresa pelo empregador do cabeçalho (CNPJ completo ou CPF; nunca pela raiz); vínculo CPF + empresa (D55); CPF sem colaborador → "not-found" com CPF mascarado na prévia (ON2-6); tudo ou nada; chave por marcação (AFD: REP + NSR; AEJ: REP + CPF + horário) → reimportar não duplica e o já gravado não muda; envio vira pedido na fila, etapa do DP, quem enviou não aprova (ON2-7); a prévia é refeita na aprovação; trilha só com totais; arquivo real só com o registro LGPD (P-151). |
+| Tabelas | migração `20261208090000_time_punches` | `time_punch_files` (arquivo em espera e totais) e `time_punches` (chave sha256). Só acréscimo; sem colunas de nome, foto, biometria ou motivo. Também recebe as marcações do RHiD (B2b): uma tabela para as duas fontes, em vez da `rhid_punches` do plano de 07/12. [DECISÃO TÉCNICA] |
+| Matriz | `catalog.js` | Módulo "Ponto (importação de marcações) × criar" (F05). Os testes-guarda da matriz passaram de 80 para 81 caixas e aceitam F05 (Onda 2 aprovada em 07/12). |
+
+**[PENDÊNCIA TÉCNICA] AEJ3 — conferir com a norma e com os exemplos reais antes do primeiro arquivo real:** tamanho do tipo 3 (50 ou 46), do trailer do AFD (64 pela leitura da norma; a validação de 04/11 anotou 81 — o leitor aceita maior e usa os seis primeiros totais), algoritmo do CRC-16 e composição do hash do tipo 7 (hoje só o formato é conferido), ordem dos campos do AEJ, verificação da assinatura (.p7s; hoje só a presença da linha). Sugestão: um script de conferência que lê o arquivo real **na máquina do Bruno** e imprime só totais e códigos de erro (nunca CPF nem horário), como na validação de 04/11.
+
+Testes: rápidos `tests/unit/core/onda2-b2-ponto-arquivo.test.js` (PT-TC-001 a 008 e 010 a 014) e o contrato em memória `tests/unit/onda2-time-punch-store.test.js`; MySQL 8.4 `tests/integration/onda2-time-punch-store.test.js` (contrato, PT-TC-020 importação sem repetir, PT-TC-021 sem colunas proibidas).
 
 ## Aguardando terceiros (Onda 2)
 

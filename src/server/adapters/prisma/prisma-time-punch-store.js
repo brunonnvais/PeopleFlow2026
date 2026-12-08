@@ -1,0 +1,120 @@
+// Onda 2 / B2 — Marcações do ponto sobre Prisma/MySQL. A chave da marcação (sha256 de REP + NSR, ou REP + CPF + horário) é
+// a chave primária: duas importações ao mesmo tempo nunca gravam a mesma marcação duas vezes (createMany com skipDuplicates
+// ignora a repetida) e nada já gravado é alterado.
+
+const toFile = (row) => ({
+  id: row.id,
+  fingerprint: row.fingerprint,
+  kind: row.kind,
+  origin: row.origin,
+  companyCode: row.companyCode,
+  content: row.content,
+  stagedBy: row.stagedBy,
+  stagedAt: row.stagedAt.toISOString(),
+  status: row.status,
+  importedAt: row.importedAt ? row.importedAt.toISOString() : null,
+  totals: row.totals ?? null,
+});
+
+const toPunch = (row) => ({
+  key: row.key,
+  sourceKind: row.sourceKind,
+  repNumber: row.repNumber,
+  nsr: row.nsr,
+  occurredAt: row.occurredAt.toISOString(),
+  cpf: row.cpf,
+  companyCode: row.companyCode,
+  collaboratorId: row.collaboratorId,
+  linkStatus: row.linkStatus,
+  markKind: row.markKind,
+  markSource: row.markSource,
+  collector: row.collector,
+  online: row.online,
+  fileId: row.fileId,
+  importedAt: row.importedAt.toISOString(),
+});
+
+const KEY_CHUNK = 1_000;
+
+/** @param {{ db: () => import('@prisma/client').PrismaClient }} context */
+export function createPrismaTimePunchStore({ db }) {
+  return Object.freeze({
+    async stageFile(file) {
+      await db().timePunchFile.create({
+        data: {
+          id: file.id,
+          fingerprint: file.fingerprint,
+          kind: file.kind,
+          origin: file.origin,
+          companyCode: file.companyCode,
+          content: file.content,
+          stagedBy: file.stagedBy,
+          stagedAt: new Date(file.stagedAt),
+          status: file.status,
+        },
+      });
+    },
+
+    async getFile(id) {
+      const row = await db().timePunchFile.findUnique({ where: { id } });
+      return row ? toFile(row) : null;
+    },
+
+    async findImportedByFingerprint(fingerprint) {
+      const row = await db().timePunchFile.findFirst({
+        where: { fingerprint, status: 'imported' },
+        orderBy: { importedAt: 'asc' },
+        select: { id: true, importedAt: true },
+      });
+      return row ? { id: row.id, importedAt: row.importedAt.toISOString() } : null;
+    },
+
+    async finishFile(id, { totals, importedAt }) {
+      await db().timePunchFile.update({ where: { id }, data: { status: 'imported', totals, importedAt: new Date(importedAt) } });
+    },
+
+    async existingKeys(keys) {
+      const found = new Set();
+      for (let start = 0; start < keys.length; start += KEY_CHUNK) {
+        const rows = await db().timePunch.findMany({ where: { key: { in: keys.slice(start, start + KEY_CHUNK) } }, select: { key: true } });
+        for (const row of rows) found.add(row.key);
+      }
+
+      return found;
+    },
+
+    async insertPunches(records, { fileId, importedAt }) {
+      let inserted = 0;
+      for (let start = 0; start < records.length; start += KEY_CHUNK) {
+        const { count } = await db().timePunch.createMany({
+          skipDuplicates: true,
+          data: records.slice(start, start + KEY_CHUNK).map((record) => ({
+            key: record.key,
+            sourceKind: record.sourceKind,
+            repNumber: record.repNumber,
+            nsr: record.nsr,
+            occurredAt: new Date(record.occurredAt),
+            cpf: record.cpf,
+            companyCode: record.companyCode,
+            collaboratorId: record.collaboratorId,
+            linkStatus: record.linkStatus,
+            markKind: record.markKind,
+            markSource: record.markSource,
+            collector: record.collector,
+            online: record.online,
+            fileId,
+            importedAt: new Date(importedAt),
+          })),
+        });
+        inserted += count;
+      }
+
+      return inserted;
+    },
+
+    async listPunches() {
+      const rows = await db().timePunch.findMany({ orderBy: [{ occurredAt: 'asc' }, { key: 'asc' }] });
+      return rows.map(toPunch);
+    },
+  });
+}
