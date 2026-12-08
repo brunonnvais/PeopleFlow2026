@@ -262,17 +262,16 @@ export function orgChartPage({ navigate, takeFlash }) {
     return el('section', { class: 'pf-block pf-prov-admin', 'aria-labelledby': 'pf-prov-admin-titulo' }, [
       el('h2', { id: 'pf-prov-admin-titulo' }, ['Organograma provisório (administração)']),
       el('p', { class: 'pf-muted' }, [
-        provisional.carregado
-          ? `Versão em vigor: ${provisional.versaoRotulo ?? '—'}.`
-          : 'Nenhuma versão carregada.',
+        provisional.carregado ? `Versão em vigor: ${provisional.versaoRotulo ?? '—'}.` : 'Nenhuma versão carregada.',
       ]),
       ...(pending ? [pending] : [form]),
     ]);
   }
 
   /** Aba "Áreas — provisório" (Tadeu, 26/11; duas abas, Bruno 07/12): o organograma das áreas montado pela Diretoria. */
-  async function loadAreas() {
+  async function loadAreas(ticket) {
     const { status: code, body: provisional } = await requestJson('GET', '/api/organograma/provisorio');
+    if (ticket !== loads) return; // trocou de aba enquanto carregava: esta resposta não vale mais
     if (code !== 200) {
       body.replaceChildren(
         code === 403
@@ -294,8 +293,9 @@ export function orgChartPage({ navigate, takeFlash }) {
    * Aba "Gestores" (1.2.10, Bruno 07/12): primeiro o quadro por centro de custo (ficha, provisório ou sem gestor; a única
    * faixa da aba é a do provisório); abaixo, quando houver, a árvore automática (cada pessoa abaixo do gestor, P-78).
    */
-  async function loadManagers() {
+  async function loadManagers(ticket) {
     const { status: boardCode, body: board } = await requestJson('GET', '/api/organograma/gestores');
+    if (ticket !== loads) return;
     const boardNodes =
       boardCode === 200
         ? [
@@ -314,6 +314,7 @@ export function orgChartPage({ navigate, takeFlash }) {
     // 1.1-C1: o filtro fica no endereço (recarregar volta igual)
     const wanted = new URLSearchParams(window.location.search).get('quadro') === 'aprovado' ? 'aprovado' : 'ocupadas';
     const { status: code, body: data } = await requestJson('GET', `/api/organograma?quadro=${wanted}`);
+    if (ticket !== loads) return;
     if (code !== 200) {
       body.replaceChildren(
         ...boardNodes,
@@ -412,13 +413,20 @@ export function orgChartPage({ navigate, takeFlash }) {
   body.setAttribute('role', 'tabpanel');
   body.id = 'pf-org-painel';
   for (const [key, label] of TABS) {
-    const button = el('button', { type: 'button', class: 'pf-tab', role: 'tab', id: `pf-org-aba-${key}`, 'aria-controls': body.id }, [label]);
+    const button = el('button', { type: 'button', class: 'pf-tab', role: 'tab', id: `pf-org-aba-${key}`, 'aria-controls': body.id }, [
+      label,
+    ]);
     button.addEventListener('click', () => selectTab(key));
     button.addEventListener('keydown', (event) => {
       if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
       const index = TABS.findIndex(([name]) => name === key);
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length;
+      const next =
+        event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? TABS.length - 1
+            : (index + (event.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length;
       selectTab(TABS[next][0]);
       tabButtons.get(TABS[next][0]).focus();
     });
@@ -445,12 +453,15 @@ export function orgChartPage({ navigate, takeFlash }) {
     load();
   }
 
+  // Cada carga tem um número; a resposta de uma carga antiga (aba trocada no meio) é descartada.
+  let loads = 0;
   async function load() {
+    const ticket = ++loads;
     renderTabs();
     toggles.length = 0;
     body.replaceChildren(stateView('loading', 'Carregando o organograma…'));
-    if (currentTab() === 'areas') await loadAreas();
-    else await loadManagers();
+    if (currentTab() === 'areas') await loadAreas(ticket);
+    else await loadManagers(ticket);
   }
 
   load();
