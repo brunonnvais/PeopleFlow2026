@@ -2,6 +2,7 @@
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] formato das variáveis até o padrão da casa (docs/padrao-imobgest-pendente.md).
 import { assertDatabaseMatchesEnvironment } from './db-guard.js';
 import { MIN_SCRAMBLE_KEY_LENGTH } from './core/lgpd/scrambler.js';
+import { parseRhid } from './config-rhid.js';
 
 const ENVIRONMENTS = new Set(['development', 'test', 'homologacao', 'production']);
 /** b10: versão em uso (a tag aprovada), mostrada na faixa da homologação. Só caracteres de nome de tag. */
@@ -64,6 +65,7 @@ export function loadConfig(env = process.env) {
   const costKey = parseCostKey(environment, env.PF_COST_KEY);
   const costMaxUploadBytes = parseCostMaxUpload(env.PF_COST_MAX_UPLOAD_MB);
   const ipLimits = parseIpLimits(env);
+  const rhid = parseRhid(environment, env); // Onda 2 / B2b
   return Object.freeze({
     environment,
     port,
@@ -82,6 +84,7 @@ export function loadConfig(env = process.env) {
     costKey,
     costMaxUploadBytes,
     ipLimits,
+    rhid,
   });
 }
 

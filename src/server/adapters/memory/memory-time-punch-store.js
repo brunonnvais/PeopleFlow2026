@@ -48,6 +48,13 @@ export function createMemoryTimePunchStore() {
       return inserted;
     },
 
+    /** Maior NSR já gravado de um REP (0 se nenhum): a leitura do RHiD continua dali (B2b). */
+    async maxNsr(repNumber) {
+      let max = 0;
+      for (const punch of punches.values()) if (punch.repNumber === repNumber && punch.nsr !== null && punch.nsr > max) max = punch.nsr;
+      return max;
+    },
+
     async listPunches() {
       return [...punches.values()]
         .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.key.localeCompare(b.key))

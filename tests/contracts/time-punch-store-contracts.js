@@ -68,6 +68,8 @@ export function defineTimePunchStoreContracts(test, createStore) {
     assert.deepEqual([one.collaboratorId, one.linkStatus, one.importedAt], [null, 'not-found', '2027-04-02T13:00:00.000Z']);
     assert.equal(one.occurredAt, '2027-03-08T10:01:00.000Z');
     assert.equal(one.cpf, CPF);
+    assert.equal(await store.maxNsr('REPFICT'), 3);
+    assert.equal(await store.maxNsr('OUTRO-REP'), 0);
     const keys = await store.existingKeys([punchRecord(1).key, punchRecord(9).key]);
     assert.deepEqual([...keys], [punchRecord(1).key]);
   });

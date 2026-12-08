@@ -112,6 +112,11 @@ export function createPrismaTimePunchStore({ db }) {
       return inserted;
     },
 
+    async maxNsr(repNumber) {
+      const { _max } = await db().timePunch.aggregate({ where: { repNumber, sourceKind: 'afd' }, _max: { nsr: true } });
+      return _max.nsr ?? 0;
+    },
+
     async listPunches() {
       const rows = await db().timePunch.findMany({ orderBy: [{ occurredAt: 'asc' }, { key: 'asc' }] });
       return rows.map(toPunch);

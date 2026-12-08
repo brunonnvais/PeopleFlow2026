@@ -15,7 +15,7 @@ presença (D41). Aprovação (§9.1): Gestor (folga abonada) ou RH → DP, na Ce
 |---|---|---|
 | B1 | Motor de ausências (núcleo, sem tela) | **Pronto em 08/12** — abaixo |
 | B2 | Leitor AFD/AEJ (Portaria 671), só arquivos fictícios | **Pronto em 08/12** — abaixo |
-| B2b | Adaptador RHiD somente leitura + simulador | Em construção |
+| B2b | Adaptador RHiD somente leitura + simulador | **Pronto em 08/12** — abaixo (não ligado à composição) |
 | B3 a B7 | Solicitação, saldos, faltas, FLIT, VA/VT | Dependem de terceiros (abaixo) |
 
 ### B1 — Motor de ausências
@@ -49,6 +49,28 @@ nem grupo com a permissão (vem com o B5, depois do registro LGPD do ponto, P-15
 **[PENDÊNCIA TÉCNICA] AEJ3 — conferir com a norma e com os exemplos reais antes do primeiro arquivo real:** tamanho do tipo 3 (50 ou 46), do trailer do AFD (64 pela leitura da norma; a validação de 04/11 anotou 81 — o leitor aceita maior e usa os seis primeiros totais), algoritmo do CRC-16 e composição do hash do tipo 7 (hoje só o formato é conferido), ordem dos campos do AEJ, verificação da assinatura (.p7s; hoje só a presença da linha). Sugestão: um script de conferência que lê o arquivo real **na máquina do Bruno** e imprime só totais e códigos de erro (nunca CPF nem horário), como na validação de 04/11.
 
 Testes: rápidos `tests/unit/core/onda2-b2-ponto-arquivo.test.js` (PT-TC-001 a 008 e 010 a 014) e o contrato em memória `tests/unit/onda2-time-punch-store.test.js`; MySQL 8.4 `tests/integration/onda2-time-punch-store.test.js` (contrato, PT-TC-020 importação sem repetir, PT-TC-021 sem colunas proibidas).
+
+### B2b — Adaptador do RHiD somente leitura, com simulador (padrão do P2P)
+
+Núcleo em `src/server/core/rhid/`, adaptadores em `src/server/adapters/rhid/`. **Não está ligado à composição**: nada lê o
+RHiD até a credencial própria da Control iD e o registro LGPD do ponto (P-151). A leitura real só entra com o B5.
+
+| Parte | Arquivo | O que faz |
+|---|---|---|
+| Contrato | `rhid-contract.js` | Lista fechada do que pode ser chamado (login, equipamentos, funcionários, tipos e leitura das justificativas, AFD 671). Qualquer outra rota, método ou corpo é recusado **antes da rede**; `/person/withtemplates`, `getpicture` diferente de `false` e parâmetros de template/foto também. Do funcionário só entram id, CPF (o número da API volta a 11 dígitos), matrícula e situação. Janelas de até 90 dias. |
+| Adaptador | `rhid-api-source.js` | Login por e-mail e senha → JWT só no header; um novo login no 401; chamadas espaçadas (1,1 s); 429 → espera com Retry-After; trilha de cada chamada só com método, rota, status e duração; erros citam a variável, nunca a senha nem o token. |
+| Simulador | `simulated-rhid-transport.js` | Dados fictícios (2 equipamentos, 7 marcações, 2 justificativas). Devolve de propósito nome, foto, templates e senha do funcionário, que o adaptador tem de descartar. Escritas → 405 e ficam registradas (os testes conferem que são zero). |
+| Leitura | `rhid-reader.js` | Por equipamento, incremental pelo maior NSR gravado; o AFD passa pelo leitor do B2 e vai para `time_punches` com a mesma chave do arquivo (tela e API nunca duplicam); tudo ou nada por equipamento. Justificativas por id (a releitura só atualiza o que mudou). Trilha da leitura (`rhid_read_runs`) com passos, totais e códigos de erro; status ok/parcial/falha. Origem real sem P-151: não começa. |
+| Configuração | `config-rhid.js` | `PF_RHID_SOURCE` (vazia/nenhuma = desligada; `simulador` só fora de produção; `api`), `PF_RHID_URL` (https, sem usuário/senha/parâmetros), `PF_RHID_EMAIL`, `PF_RHID_SENHA` (só no .env), `PF_RHID_DOMINIO` opcional. Entradas vazias no `.env.example`. |
+| Tabelas | migração `20261208100000_rhid_read` | `rhid_read_runs` e `rhid_justifications`. Só acréscimo; sem colunas de nome, foto, biometria, senha ou token. |
+
+**[PENDÊNCIA TÉCNICA] Nomes de campo da API:** a Control iD não publica o Swagger (o endereço base responde "metadata
+publishing disabled"). Os nomes que o resumo do plano não traz estão todos em `RHID_FIELDS`, marcados com "?", para conferir
+num lugar só quando chegar a credencial (junto com as 12 perguntas do plano).
+
+Testes: rápidos `tests/unit/core/onda2-b2b-rhid.test.js` (RHID-TC-001 a 009) e o contrato em memória
+`tests/unit/onda2-rhid-store.test.js`; MySQL 8.4 `tests/integration/onda2-rhid-store.test.js` (contrato, RHID-TC-020 leitura
+completa e releitura sem repetir, RHID-TC-021 sem colunas proibidas). O contrato de marcações ganhou `maxNsr`.
 
 ## Aguardando terceiros (Onda 2)
 

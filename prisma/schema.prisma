@@ -482,3 +482,37 @@ model TimePunch {
   @@index([fileId])
   @@map("time_punches")
 }
+
+/// Onda 2 / B2b: trilha de cada leitura do RHiD (origem, janela, situação, totais e os passos). Nunca senha, token, corpo nem CPF.
+model RhidReadRun {
+  id         String    @id @db.VarChar(36)
+  source     String    @db.VarChar(16)
+  windowFrom String    @map("window_from") @db.Char(10)
+  windowTo   String    @map("window_to") @db.Char(10)
+  startedAt  DateTime  @map("started_at") @db.DateTime(3)
+  finishedAt DateTime? @map("finished_at") @db.DateTime(3)
+  status     String    @db.VarChar(16)
+  counts     Json
+  events     Json
+
+  @@index([startedAt])
+  @@map("rhid_read_runs")
+}
+
+/// Onda 2 / B2b: justificativas lidas do RHiD (o mais próximo de afastamento que a API tem). Datas como vieram (fuso a confirmar).
+/// Sem texto livre, nome ou dado de saúde: só ids, datas, situação e "excluída".
+model RhidJustification {
+  id          String   @id @db.VarChar(40)
+  personId    String   @map("person_id") @db.VarChar(40)
+  typeId      String?  @map("type_id") @db.VarChar(40)
+  startText   String   @map("start_text") @db.VarChar(40)
+  endText     String?  @map("end_text") @db.VarChar(40)
+  approval    String?  @db.VarChar(20)
+  excluded    Boolean
+  firstSeenAt DateTime @map("first_seen_at") @db.DateTime(3)
+  updatedAt   DateTime @map("updated_at") @db.DateTime(3)
+  runId       String   @map("run_id") @db.VarChar(36)
+
+  @@index([personId])
+  @@map("rhid_justifications")
+}
