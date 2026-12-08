@@ -30,12 +30,13 @@ async function setup(overrides = {}) {
   return { world, service, rh: world.identity('rh') };
 }
 
-test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável — o nível de corte do organograma (01, G6), 1 a 10, inicial 4; o prazo da Central (9.1; 1.1-C4.1, X-3), 1 a 30 dias úteis, inicial 2', () => {
+test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável — o nível de corte do organograma (01, G6), 1 a 10, inicial 4; o prazo da Central (9.1; 1.1-C4.1, X-3), 1 a 30 dias úteis, inicial 2; o limite de férias acumuladas (04), sem valor (ON2-5)', () => {
   assert.deepEqual(
     PARAMETER_CATALOG.map((definition) => [definition.key, definition.type, definition.initialValue, definition.min, definition.max]),
     [
       ['organograma.nivel-corte', 'integer', 4, 1, 10],
       ['central.prazo-dias-uteis', 'integer', 2, 1, 30],
+      ['ferias.limite-acumulo-dias', 'integer', null, 1, 365], // Onda 2 / B4: sem valor até a ON2-5
     ],
   );
 });

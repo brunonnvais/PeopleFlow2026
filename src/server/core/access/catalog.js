@@ -110,6 +110,20 @@ export const MODULES = Object.freeze({
   // para aprovação (etapa do DP; ON2-7). Ainda sem grupo com a permissão e sem tela: quem vê e quem importa dependem do
   // registro LGPD do ponto (P-151).
   'time-punches': Object.freeze({ label: 'Ponto (importação de marcações)', feature: 'F05', actions: Object.freeze(['create']) }),
+  // Onda 2 / B3 (04; 9.1 "Gestor (folga abonada) ou RH → DP"). Quem pede por enquanto: RH (todos) e gestor (a equipe); o
+  // pedido pelo próprio colaborador espera a P-158. Aprovar é na Central (approvals-hr/dp e o gestor do centro de custo).
+  absences: Object.freeze({
+    label: 'Férias e ausências (todos os colaboradores)',
+    feature: 'F04',
+    actions: Object.freeze(['view', 'create']),
+  }),
+  'absences-team': Object.freeze({
+    label: 'Férias e ausências da minha equipe',
+    feature: 'F04',
+    actions: Object.freeze(['view', 'create']),
+  }),
+  // Onda 2 / B4 (04 [DEF]: "Saldos iniciais vêm de planilha do DP, pelo importador (40)"): ver e carregar os saldos.
+  'vacation-balances': Object.freeze({ label: 'Saldos de férias', feature: 'F04', actions: Object.freeze(['view', 'create']) }),
   // 1.1-D (01; G10 [DEF] "organograma geral visível a todos; o detalhe segue o perfil"): ver a árvore. Abrir o cadastro de
   // uma caixa continua exigindo "Cadastro de colaboradores × ver" (P-129).
   'org-chart': Object.freeze({ label: 'Organograma', feature: 'F01', actions: Object.freeze(['view']) }),
@@ -132,6 +146,8 @@ export const MODULES = Object.freeze({
   }),
   holidays: Object.freeze({ label: 'Feriados e tipos de feriado', feature: 'F43', actions: Object.freeze(['view', 'edit', 'export']) }),
   'effect-types': Object.freeze({ label: 'Tipos de efeito da emenda', feature: 'F44', actions: Object.freeze(['view', 'edit', 'export']) }),
+  // Onda 2 / B3 (04: regras em cadastro com status ativa/inativa)
+  'absence-types': Object.freeze({ label: 'Tipos de ausência', feature: 'F04', actions: Object.freeze(['view', 'edit', 'export']) }),
   imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create', 'approve']) }),
   // b8 (D55; P-107): empresas do grupo (código × raiz do CNPJ), para ligar o XML do eSocial ao cadastro.
   companies: Object.freeze({ label: 'Empresas do grupo', feature: 'F41', actions: Object.freeze(['view', 'edit']) }),

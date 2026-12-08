@@ -10,7 +10,7 @@ export const LOGIN_PATH = '/login';
 
 const ID = '([A-Za-z0-9-]{1,64})';
 /** 1.1-B: os cadastros do RH em lista (o servidor confere de novo; aqui só monta a tela). */
-const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
+const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|tipos-ausencia|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
 
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
@@ -92,6 +92,13 @@ export const ROUTES = Object.freeze([
   { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view', awaiting: 'empresas' },
   // 1.1-C4.2 (45): emenda de feriados — campanhas (RH, Diretoria, ADMIN) e o formulário do gestor ("nova" antes do id)
   { path: '/emenda', title: 'Emenda de feriados', page: 'holidayBridge', permission: 'holiday-bridge:view' },
+  // Onda 2 / B3-B4 (04): férias e ausências (pedido, lista e saldos); a aprovação é na Central
+  {
+    path: '/ferias-ausencias',
+    title: 'Férias e ausências',
+    page: 'absences',
+    permission: 'absences:view|absences-team:view|vacation-balances:view',
+  },
   { path: '/emenda/nova', title: 'Nova campanha da emenda', page: 'holidayBridgeNew', section: '/emenda' },
   { pattern: new RegExp(`^/emenda/formularios/${ID}$`), title: 'Formulário da emenda', page: 'holidayBridgeForm', section: '/aprovacoes' },
   { pattern: new RegExp(`^/emenda/${ID}$`), title: 'Campanha da emenda', page: 'holidayBridgeDetail', section: '/emenda' },
@@ -120,7 +127,7 @@ export const ROUTES = Object.freeze([
     path: '/cadastros-rh',
     title: 'Cadastros do RH',
     page: 'hrRegisters',
-    permission: 'regime-tags:view|holidays:view|effect-types:view|cost-center-mapping:view|awaiting-items:view',
+    permission: 'regime-tags:view|holidays:view|effect-types:view|absence-types:view|cost-center-mapping:view|awaiting-items:view',
   },
   {
     pattern: new RegExp(`^/cadastros-rh/${REGISTER}$`),

@@ -16,7 +16,9 @@ presença (D41). Aprovação (§9.1): Gestor (folga abonada) ou RH → DP, na Ce
 | B1 | Motor de ausências (núcleo, sem tela) | **Pronto em 08/12** — abaixo |
 | B2 | Leitor AFD/AEJ (Portaria 671), só arquivos fictícios | **Pronto em 08/12** — abaixo |
 | B2b | Adaptador RHiD somente leitura + simulador | **Pronto em 08/12** — abaixo (não ligado à composição) |
-| B3 a B7 | Solicitação, saldos, faltas, FLIT, VA/VT | Dependem de terceiros (abaixo) |
+| B3 | Pedido de ausência e aprovação na Central | **Parte independente pronta em 08/12** — abaixo (regras ON2 em aberto) |
+| B4 | Saldos de férias e alerta | **Parte independente pronta em 08/12** — abaixo (limite ON2-5 sem valor) |
+| B5 a B7 | Faltas e batidas, FLIT, VA/VT | Dependem de terceiros (abaixo) |
 
 ### B1 — Motor de ausências
 
@@ -72,6 +74,28 @@ Testes: rápidos `tests/unit/core/onda2-b2b-rhid.test.js` (RHID-TC-001 a 009) e 
 `tests/unit/onda2-rhid-store.test.js`; MySQL 8.4 `tests/integration/onda2-rhid-store.test.js` (contrato, RHID-TC-020 leitura
 completa e releitura sem repetir, RHID-TC-021 sem colunas proibidas). O contrato de marcações ganhou `maxNsr`.
 
+### B3 — Pedido de ausência e aprovação na Central
+
+| Parte | Arquivo | O que faz |
+|---|---|---|
+| Tipos | `absence-types.js`, `hr-register-definitions.js` | Tipos de ausência nos "Cadastros do RH" (`/cadastros-rh/tipos-ausencia`): exige anexo, usa o saldo de férias, contagem (corridos ou úteis) e **quem aprova primeiro** (gestor ou RH, ON2-8). Nenhuma escolha vem marcada. Outro RH aprova, como nos outros cadastros. |
+| Pedido | `absence-service.js` | Quem pede: "Férias e ausências × criar" (todos) ou "… da minha equipe × criar" (os centros de custo de que é gestor); o escopo vem da identidade, nunca do navegador. Prévia (dias contados, feriados e emendas como aviso, erros, saldo). Envio vira pedido na Central: primeira etapa pelo tipo, depois o DP; quem pede não aprova (D51). A avaliação roda de novo na aprovação. Sobreposição com as aprovadas **e com os pedidos ainda na fila**. |
+| Anexo | `absence-service.js`, `absence-routes.js` | Enviado antes do pedido (bytes), PDF/JPG/PNG pelo conteúdo, até 10 MB (ON2-2); o nome do arquivo não é guardado; o conteúdo nunca vai para o pedido. Baixam: quem enviou, quem decide o pedido e, depois de aprovado, quem vê as ausências do colaborador (ON2-9). |
+| Central | `approval-presenter.js` | O pedido aparece com colaborador, centro de custo, tipo, período, dias contados, feriados no período, saldo e o anexo só como tipo e tamanho. |
+| Tela | `pages/absences.js` (`/ferias-ausencias`, menu Pessoas) | Formulário (celular primeiro), "Conferir os dias", lista de pedidos e ausências (o pedido na fila leva à Central), saldos e a carga da planilha. |
+| Tabelas | migração `20261208110000_absences` | `absences` (aprovadas), `absence_attachments`, `vacation_balances`. Só acréscimo; sem nome de arquivo, texto livre nem CPF. |
+| Matriz | `catalog.js` | Tipos de ausência (ver, editar, exportar), Férias e ausências (ver, criar), … da minha equipe (ver, criar), Saldos de férias (ver, criar): 81 → 90 caixas. **Nenhum grupo recebe nas sementes** (ON2-11): concede-se pela tela Grupos. |
+
+### B4 — Saldos de férias e alerta
+
+| Parte | Arquivo | O que faz |
+|---|---|---|
+| Carga | `vacation-balance-service.js` | Planilha CSV ou Excel (CPF, Empresa, Saldo (dias), Data de referência — ON2-10) com prévia linha a linha, CPF mascarado na tela, colaborador por CPF + empresa (D55), tudo ou nada, repetido é erro; um pedido com etapa do DP; a mesma planilha de novo não muda nada. |
+| Saldo | idem | Disponível = referência − ausências aprovadas que usam o saldo − pedidos desse tipo ainda na fila (reservados). Sem saldo carregado, o pedido de férias é recusado ([DEF] "férias só com saldo"). |
+| Alerta | `parameter-definitions.js` | Parâmetro "Férias — limite de dias acumulados (alerta)" **sem valor** (ON2-5): sem ele, a tela diz "sem limite definido" e nenhum alerta é calculado. Com o valor (pela tela Parâmetros, com aprovação), mostra quem passa do limite. |
+
+Testes: rápidos `tests/unit/core/onda2-b3b4-ausencias.test.js` (AUS-TC-020 a 026); MySQL 8.4 `tests/integration/onda2-ausencias-http.test.js` (AUS-TC-060 fluxo completo pela API, AUS-TC-061 sem colunas proibidas).
+
 ## Aguardando terceiros (Onda 2)
 
 > Espelho da seção de mesmo nome em `docs/status-implementacao.md` (que só existe na branch do servidor). Juntar quando as
@@ -90,3 +114,5 @@ completa e releitura sem repetir, RHID-TC-021 sem colunas proibidas). O contrato
 | ON2-6 CPF sem colaborador no arquivo; ON2-7 quem importa e quem aprova o ponto | **Meire e Ivonilda (enviadas em 08/12)**; a parte de guardar CPF depende da P-151 (Tadeu) | 08/12 | Importação de ponto em uso (B2) |
 | Conferência do layout AEJ3 com arquivo real (script `scripts/conferir-ponto.js`, imprime só totais) | Bruno (roda na própria máquina) | 08/12 | Primeiro arquivo real |
 | Acesso do colaborador (P-158) e escopo do pedido da Ivonilda de 03/12 | Tadeu / TI | 03/12 | Solicitação pelo próprio colaborador (B3) |
+| ON2-8 quem aprova primeiro cada tipo; ON2-10 layout da planilha de saldos; ON2-11 quem pede e quem vê | **Meire e Ivonilda (a enviar)** | 08/12 | Tirar a assunção do B3/B4 e conceder as permissões |
+| ON2-9 anexo de ausência como dado de saúde (quem vê, retenção) | **Tadeu (a enviar, junto da P-151)** | 08/12 | Anexo real no B3 |

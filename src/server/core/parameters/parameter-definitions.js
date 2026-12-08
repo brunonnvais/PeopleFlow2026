@@ -19,6 +19,11 @@ export const ORG_CHART_CUT_LEVEL = 'organograma.nivel-corte';
  * escalonamento ao nível acima entra na parte 4 da C4.
  */
 export const CENTRAL_DEADLINE_DAYS = 'central.prazo-dias-uteis';
+/**
+ * Onda 2 / B4 (04 [DEF]: "limite parametrizável de dias acumulados; alerta dos dias pendentes de gozo"). O valor NÃO está na
+ * v2.4: sem valor inicial (null) até a resposta da ON2-5 (Meire e Ivonilda, enviada em 08/12). Sem valor, o alerta não roda.
+ */
+export const VACATION_ACCUMULATION_LIMIT = 'ferias.limite-acumulo-dias';
 export const PARAMETER_CATALOG = Object.freeze([
   Object.freeze({
     key: ORG_CHART_CUT_LEVEL,
@@ -38,11 +43,21 @@ export const PARAMETER_CATALOG = Object.freeze([
     min: 1,
     max: 30,
   }),
+  Object.freeze({
+    key: VACATION_ACCUMULATION_LIMIT,
+    label: 'Férias — limite de dias acumulados (alerta)',
+    type: 'integer',
+    origin: '04 [DEF] (limite parametrizável); valor em aberto (ON2-5): sem valor inicial',
+    initialValue: null,
+    pendingQuestion: 'ON2-5',
+    min: 1,
+    max: 365,
+  }),
 ]);
 
 /**
  * @typedef {{ key: string, label: string, type: 'integer'|'decimal'|'boolean'|'text', origin: string,
- *             initialValue: unknown, min?: number, max?: number, maxLength?: number, options?: string[], sensitive?: boolean }} ParameterDefinition
+ *             initialValue: unknown, pendingQuestion?: string, min?: number, max?: number, maxLength?: number, options?: string[], sensitive?: boolean }} ParameterDefinition
  */
 
 const invalid = (definition, message) => new ValidationError('invalid-parameter-value', message, { field: definition.key });
@@ -114,7 +129,11 @@ export function defineCatalog(definitions) {
       throw new TypeError(`Definição incompleta: ${definition.key}`);
     }
 
-    validateParameterValue(definition, definition.initialValue);
+    // Onda 2: valor em aberto só com a pergunta que o decide (ex.: ON2-5); sem ela, o valor inicial é obrigatório
+    if (!(definition.initialValue === null && /^[A-Z0-9]+-\d+[a-z]?$/.test(definition.pendingQuestion ?? ''))) {
+      validateParameterValue(definition, definition.initialValue);
+    }
+
     keys.add(definition.key);
   }
 

@@ -86,10 +86,11 @@ test('AUS-TC-001 tipo de ausência: nome, descrição, Sim/Não e contagem obrig
     exigeAnexo: 'nao',
     usaSaldoFerias: 'sim',
     contagem: 'corridos',
+    primeiraAprovacao: 'gestor',
   });
   assert.deepEqual(parsed, {
     name: 'Folga Fictícia',
-    data: { description: 'x', requiresAttachment: false, usesVacationBalance: true, countMode: 'corridos' },
+    data: { description: 'x', requiresAttachment: false, usesVacationBalance: true, countMode: 'corridos', firstApprover: 'gestor' },
   });
 
   // vazio NÃO vira "Não": o RH precisa escolher
@@ -99,7 +100,7 @@ test('AUS-TC-001 tipo de ausência: nome, descrição, Sim/Não e contagem obrig
   );
   assert.throws(
     () => parseAbsenceType({ nome: '', exigeAnexo: 'sim', usaSaldoFerias: 'nao', contagem: 'semanas' }),
-    (error) => error.details.errors.map((item) => item.field).join() === 'nome,contagem',
+    (error) => error.details.errors.map((item) => item.field).join() === 'nome,contagem,primeiraAprovacao',
   );
   assert.deepEqual(presentAbsenceType({ name: 'T', active: false, data: parsed.data }), {
     name: 'T',
@@ -107,6 +108,7 @@ test('AUS-TC-001 tipo de ausência: nome, descrição, Sim/Não e contagem obrig
     requiresAttachment: 'Não',
     usesVacationBalance: 'Sim',
     countMode: 'Dias corridos',
+    firstApprover: 'Gestor do centro de custo',
     status: 'Inativo',
   });
 });

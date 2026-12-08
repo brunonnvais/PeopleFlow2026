@@ -24,6 +24,7 @@ import { lgpdPage } from './pages/lgpd.js';
 import { companiesPage } from './pages/companies.js';
 import { parametersPage } from './pages/parameters.js';
 import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, holidayBridgePage } from './pages/holiday-bridge.js';
+import { absencesPage } from './pages/absences.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
 import { awaitingNotice, awaitingTable } from './components/awaiting-notice.js';
@@ -100,6 +101,7 @@ const pages = {
   parameters: (_route, context) => parametersPage(context), // 1.1-C4.1
   // 1.1-C4.2 (45): emenda de feriados
   holidayBridge: (_route, context) => holidayBridgePage(context),
+  absences: (_route, context) => absencesPage(context), // Onda 2 / B3-B4
   holidayBridgeNew: (_route, context) => holidayBridgeNewPage(context),
   holidayBridgeDetail: (route) => holidayBridgeDetailPage(route.params.id),
   holidayBridgeForm: (route, context) => holidayBridgeFormPage(route.params.id, context),

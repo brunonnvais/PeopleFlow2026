@@ -4,6 +4,7 @@
 // hr-register-definitions.js; aqui ficam as regras comuns.
 import { randomUUID } from 'node:crypto';
 import { applyChange } from '../shared/apply-change.js';
+import { absenceTypeInput } from '../absences/absence-types.js';
 import { ConcurrencyError, DomainError, NotFoundError, ValidationError } from '../shared/errors.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
@@ -69,6 +70,16 @@ export const HR_REGISTER_GRIDS = Object.freeze({
     columns: [
       nameColumn,
       { key: 'descricao', label: 'Descrição', type: 'text', field: 'description', searchable: true, secondary: true },
+      statusColumn,
+    ],
+    defaultSort: { key: 'nome' },
+  }),
+  'absence-types': defineGrid({
+    id: 'tipos-de-ausencia',
+    columns: [
+      nameColumn,
+      { key: 'primeira', label: 'Primeira aprovação', type: 'text', field: 'firstApprover', filter: true },
+      { key: 'saldo', label: 'Usa o saldo de férias', type: 'text', field: 'usesVacationBalance', filter: true },
       statusColumn,
     ],
     defaultSort: { key: 'nome' },
@@ -609,6 +620,7 @@ function inputOf(record) {
       prazoCompensacao: record.data.compensationDays ? String(record.data.compensationDays) : '',
     };
   }
+  if (record.register === 'absence-types') return absenceTypeInput(record); // Onda 2 / B3
   if (record.register === 'cost-center-mappings') return { centroCusto: record.data.costCenter };
   return {};
 }

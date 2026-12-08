@@ -218,6 +218,31 @@ export function presentChanges(request, viewer = {}) {
 
   if (request.module === JOB_TITLE_MODULE) return presentJobTitleChanges(before, after, { canSeeSalary: viewer.canSeeSalary === true });
 
+  // Onda 2 / B3 (04; 9.1): pedido de ausência — já em texto de tela; o anexo só como tipo e tamanho (o conteúdo nunca vem).
+  if (request.module === 'absences') {
+    return [
+      ['colaborador', 'Colaborador'],
+      ['centroCusto', 'Centro de custo'],
+      ['tipo', 'Tipo de ausência'],
+      ['periodo', 'Período'],
+      ['dias', 'Dias contados'],
+      ['feriados', 'Feriados e dias emendados no período'],
+      ['saldo', 'Saldo de férias'],
+      ['anexo', 'Anexo'],
+    ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
+  }
+
+  // Onda 2 / B4 (04): carga dos saldos de férias — o arquivo, as contagens e cada colaborador (saldo de antes → novo).
+  if (request.module === 'vacation-balances') {
+    return [
+      { campo: 'Arquivo', antes: null, depois: text(after?.arquivo) },
+      { campo: 'Saldos novos', antes: null, depois: text(after?.novas) },
+      { campo: 'Saldos alterados', antes: null, depois: text(after?.alteradas) },
+      { campo: 'Linhas iguais (nada muda)', antes: null, depois: text(after?.iguais) },
+      ...(after?.itens ?? []).map((item) => ({ campo: text(item.colaborador), antes: item.antes ?? null, depois: text(item.depois) })),
+    ];
+  }
+
   // 1.1-C4.2 (45): campanha da emenda (os valores já vêm em texto de tela) e o formulário do gestor (totais e cada pessoa).
   if (request.module === 'holiday-bridge') {
     return [

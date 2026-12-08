@@ -27,6 +27,7 @@ const PLURALS = Object.freeze({
   'tipos-feriado': 'tipos de feriado',
   feriados: 'feriados',
   'tipos-efeito': 'tipos de efeito',
+  'tipos-ausencia': 'tipos de ausência', // Onda 2 / B3
   'de-para-centros-custo': 'correspondências',
   aguardando: 'itens', // 1.1-F1
 });
@@ -281,6 +282,34 @@ function buildControls(register, values, options) {
     daysControl('diasFerias', 'Quantos dias debita das férias', 'debitaFerias', 30);
     yesNoControl('exigeCompensacao', 'Exige compensação');
     daysControl('prazoCompensacao', 'Prazo para compensar, em dias', 'exigeCompensacao', 365);
+  }
+
+  // Onda 2 / B3 (04): tipos de ausência. Nenhuma escolha vem marcada: o RH decide em cada tipo (ON2-1, ON2-2, ON2-3, ON2-8).
+  if (register === 'tipos-ausencia') {
+    controls.descricao = el(
+      'textarea',
+      { id: 'pf-cad-descricao', maxlength: '500', rows: '3', 'aria-describedby': 'pf-cad-descricao-erro' },
+      [values.descricao ?? ''],
+    );
+    nodes.push(field('pf-cad-descricao', 'Descrição (opcional)', controls.descricao));
+    const choice = (key, label, options) => {
+      controls[key] = select(`pf-cad-${key}`, [{ value: '', label: 'Escolha' }, ...options], values[key] ?? '');
+      nodes.push(field(`pf-cad-${key}`, label, controls[key]));
+    };
+    const yesNo = [
+      { value: 'sim', label: 'Sim' },
+      { value: 'nao', label: 'Não' },
+    ];
+    choice('exigeAnexo', 'Exige anexo', yesNo);
+    choice('usaSaldoFerias', 'Usa o saldo de férias', yesNo);
+    choice('contagem', 'Contagem dos dias', [
+      { value: 'corridos', label: 'Dias corridos' },
+      { value: 'uteis', label: 'Dias úteis (sem fim de semana, feriado e dia emendado)' },
+    ]);
+    choice('primeiraAprovacao', 'Quem aprova primeiro (depois, o DP)', [
+      { value: 'gestor', label: 'Gestor do centro de custo' },
+      { value: 'rh', label: 'RH' },
+    ]);
   }
 
   return { controls, nodes };

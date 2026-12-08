@@ -97,6 +97,11 @@ import { HR_REGISTER_MODULES } from './core/hr-registers/hr-register-definitions
 import { COLLABORATOR_LAYOUT } from './core/import/collaborator-import.js';
 import { createHrRegisterRoutes } from './http/hr-register-routes.js';
 import { createAwaitingRoutes } from './http/awaiting-routes.js';
+import { ABSENCE_MODULE, absenceExecutor, createAbsenceService } from './core/absences/absence-service.js';
+import { BALANCE_MODULE, createVacationBalanceService, vacationBalanceExecutor } from './core/absences/vacation-balance-service.js';
+import { createPrismaAbsenceStore } from './adapters/prisma/prisma-absence-store.js';
+import { createAbsenceRoutes } from './http/absence-routes.js';
+import { VACATION_ACCUMULATION_LIMIT } from './core/parameters/parameter-definitions.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -551,6 +556,38 @@ export function composeApp({ prisma, logger, config }) {
   const teamCostCenters = async (userId) =>
     (await costCenterManagerStore.list()).filter((entry) => entry.userId === userId).map((entry) => entry.costCenter);
   const salaryAccess = createSalaryAccess({ authorizer, teamCostCenters });
+  // Onda 2 / B3-B4 (04; 9.1): pedidos de ausência (gestor ou RH → DP, na Central) e saldos de férias (carga do DP). Sem
+  // permissão concedida a ninguém nas sementes: os grupos recebem pela tela Grupos (ON2 e P-158 em aberto).
+  const absenceStore = createPrismaAbsenceStore(context);
+  const pendingAbsences = () => approvals.pendingOfModule(ABSENCE_MODULE);
+  const balanceService = createVacationBalanceService({
+    store: absenceStore,
+    collaborators: collaboratorStore,
+    pendingRequests: pendingAbsences,
+    limitDays: async () => (await parameterService.effective(VACATION_ACCUMULATION_LIMIT)).value ?? null, // ON2-5
+    teamCostCenters,
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  const absenceService = createAbsenceService({
+    store: absenceStore,
+    hrRecords: hrRecordStore,
+    collaborators: collaboratorStore,
+    costCenters: () => costCenterStore.list(),
+    bridge: createPrismaHolidayBridgeStore(context),
+    teamCostCenters,
+    pendingRequests: pendingAbsences,
+    balances: balanceService,
+    canViewRequest: async (identity, requestId) => Boolean(await approvals.get(identity, requestId).catch(() => null)),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  approvals.registerExecutor(ABSENCE_MODULE, absenceExecutor(absenceService));
+  approvals.registerExecutor(BALANCE_MODULE, vacationBalanceExecutor(balanceService));
   const app = createApp({
     environmentInfo: { environment: config.environment, version: config.version ?? null },
     logger,
@@ -616,6 +653,7 @@ export function composeApp({ prisma, logger, config }) {
       createAwaitingRoutes({ hrRegisterService }), // 1.1-F1 (AA-15): avisos "Aguardando" das telas
       createOrgChartRoutes({ orgChartService, logger }),
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
+      createAbsenceRoutes({ absenceService, balanceService, authorizer, logger }), // Onda 2 / B3-B4
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste
       createApprovalMatrixRoutes({

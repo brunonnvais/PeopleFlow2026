@@ -516,3 +516,52 @@ model RhidJustification {
   @@index([personId])
   @@map("rhid_justifications")
 }
+
+/// Onda 2 / B3 (04; 9.1): ausência APROVADA na Central (gestor ou RH → DP). O pedido em andamento vive na fila de aprovação.
+/// Sem texto livre (o motivo de um afastamento pode ser dado de saúde, ON2-9).
+model Absence {
+  id             String   @id @db.VarChar(36)
+  collaboratorId String   @map("collaborator_id") @db.VarChar(36)
+  typeId         String   @map("type_id") @db.VarChar(36)
+  fromDate       String   @map("from_date") @db.Char(10)
+  toDate         String   @map("to_date") @db.Char(10)
+  days           Int
+  status         String   @db.VarChar(16)
+  usesBalance    Boolean  @map("uses_balance")
+  attachmentId   String?  @map("attachment_id") @db.VarChar(36)
+  requestId      String?  @map("request_id") @db.VarChar(36)
+  requestedBy    String   @map("requested_by") @db.VarChar(36)
+  approvedAt     DateTime @map("approved_at") @db.DateTime(3)
+
+  @@index([collaboratorId, fromDate])
+  @@map("absences")
+}
+
+/// Onda 2 / B3: anexo do pedido de ausência (PDF/JPG/PNG conferidos pelo conteúdo, até 10 MB, ON2-2). O nome original do
+/// arquivo NÃO é guardado. Pode ser atestado (dado de saúde): quem vê e por quanto tempo é a ON2-9; só fictício até lá.
+model AbsenceAttachment {
+  id         String   @id @db.VarChar(36)
+  mediaType  String   @map("media_type") @db.VarChar(40)
+  extension  String   @db.VarChar(8)
+  size       Int
+  sha256     String   @db.Char(64)
+  content    Bytes    @db.LongBlob
+  uploadedBy String   @map("uploaded_by") @db.VarChar(36)
+  uploadedAt DateTime @map("uploaded_at") @db.DateTime(3)
+  absenceId  String?  @map("absence_id") @db.VarChar(36)
+
+  @@index([absenceId])
+  @@map("absence_attachments")
+}
+
+/// Onda 2 / B4 (04 [DEF]): saldo de férias de referência do colaborador, carregado da planilha do DP (aprovação do DP). O
+/// disponível é calculado (referência − ausências aprovadas que usam o saldo − pedidos na fila).
+model VacationBalance {
+  collaboratorId String   @id @map("collaborator_id") @db.VarChar(36)
+  days           Int
+  referenceDate  String   @map("reference_date") @db.Char(10)
+  loadId         String   @map("load_id") @db.VarChar(36)
+  loadedAt       DateTime @map("loaded_at") @db.DateTime(3)
+
+  @@map("vacation_balances")
+}

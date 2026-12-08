@@ -1,10 +1,8 @@
 // Onda 2 / B1 (04; v2.4 §6 Grupo B) — Tipos de ausência como CADASTRO ("Regras em cadastro com status ativa/inativa" [DEF]).
 // Sem valores prontos no sistema: férias, afastamento médico, folga abonada, licenças e day off (os exemplos da v2.4) são
-// criados pelo RH. Este arquivo só confere e apresenta um tipo; ligar ao cadastro do RH (tela, módulo da matriz, quem mantém e
-// quem aprova) entra com a solicitação (B3), para não mexer na tela "Cadastros do RH" enquanto a 1.2.10/1.2.11 muda os
-// formulários. [DECISÃO TÉCNICA]
-// Campos além de nome, descrição e situação: [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (ON2-1, ON2-2, ON2-3). Nenhum tem valor padrão:
-// o RH escolhe Sim/Não e a forma de contar em cada tipo, para o código não decidir pela empresa.
+// criados pelo RH. B3: entra nos "Cadastros do RH" (hr-register-definitions.js, módulo absence-types).
+// Campos além de nome, descrição e situação: [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (ON2-1, ON2-2, ON2-3, ON2-8). Nenhum tem valor
+// padrão: o RH escolhe em cada tipo, para o código não decidir pela empresa.
 import { ValidationError } from '../shared/errors.js';
 import { normalizeText } from '../shared/values.js';
 
@@ -14,6 +12,11 @@ const MAX_DESCRIPTION = 500;
 
 /** Forma de contar os dias do período (ON2-1). corridos = todos os dias; uteis = segunda a sexta, menos feriado e dia emendado. */
 export const COUNT_MODES = Object.freeze({ corridos: 'Dias corridos', uteis: 'Dias úteis' });
+/**
+ * Primeira aprovação do pedido (9.1: "Gestor (folga abonada) ou RH → DP"). A v2.4 dá o exemplo da folga abonada, mas não diz
+ * quais outros tipos vão ao gestor: o RH marca por tipo (ON2-8). Depois dela, sempre o DP.
+ */
+export const FIRST_APPROVERS = Object.freeze({ gestor: 'Gestor do centro de custo', rh: 'RH' });
 
 function yesNoRequired(value, field, label, errors) {
   const text = String(value ?? '').trim();
@@ -25,9 +28,10 @@ function yesNoRequired(value, field, label, errors) {
 
 /**
  * Confere e normaliza a entrada da tela (nomes em português, como os outros cadastros do RH).
- * @param {{ nome?: unknown, descricao?: unknown, exigeAnexo?: unknown, usaSaldoFerias?: unknown, contagem?: unknown }} input
+ * @param {{ nome?: unknown, descricao?: unknown, exigeAnexo?: unknown, usaSaldoFerias?: unknown, contagem?: unknown,
+ *   primeiraAprovacao?: unknown }} input
  * @returns {{ name: string, data: { description: string, requiresAttachment: boolean, usesVacationBalance: boolean,
- *   countMode: 'corridos'|'uteis' } }}
+ *   countMode: 'corridos'|'uteis', firstApprover: 'gestor'|'rh' } }}
  */
 export function parseAbsenceType(input = {}) {
   const errors = [];
@@ -45,8 +49,11 @@ export function parseAbsenceType(input = {}) {
   const countMode = String(input.contagem ?? '').trim();
   if (!Object.hasOwn(COUNT_MODES, countMode))
     errors.push({ field: 'contagem', message: 'Escolha como contar os dias: corridos ou úteis.' });
+  const firstApprover = String(input.primeiraAprovacao ?? '').trim();
+  if (!Object.hasOwn(FIRST_APPROVERS, firstApprover))
+    errors.push({ field: 'primeiraAprovacao', message: 'Escolha quem aprova primeiro: o gestor ou o RH.' });
   if (errors.length > 0) throw new ValidationError('invalid-absence-type', errors[0].message, { field: errors[0].field, errors });
-  return { name, data: { description, requiresAttachment, usesVacationBalance, countMode } };
+  return { name, data: { description, requiresAttachment, usesVacationBalance, countMode, firstApprover } };
 }
 
 /** Texto de tela (lista, pedido de aprovação e trilha): sempre legível, nunca ids. */
@@ -56,6 +63,7 @@ export const presentAbsenceType = (record) => ({
   requiresAttachment: record.data.requiresAttachment ? 'Sim' : 'Não',
   usesVacationBalance: record.data.usesVacationBalance ? 'Sim' : 'Não',
   countMode: COUNT_MODES[record.data.countMode] ?? '—',
+  firstApprover: FIRST_APPROVERS[record.data.firstApprover] ?? '—',
   status: record.active ? 'Ativo' : 'Inativo',
 });
 
@@ -67,3 +75,12 @@ export function requireActiveType(record) {
 
   return record;
 }
+
+/** Valores do formulário de edição (o que o RH escolheu). */
+export const absenceTypeInput = (record) => ({
+  descricao: record.data.description ?? '',
+  exigeAnexo: record.data.requiresAttachment ? 'sim' : 'nao',
+  usaSaldoFerias: record.data.usesVacationBalance ? 'sim' : 'nao',
+  contagem: record.data.countMode ?? '',
+  primeiraAprovacao: record.data.firstApprover ?? '',
+});

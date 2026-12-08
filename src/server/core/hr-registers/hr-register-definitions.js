@@ -3,6 +3,7 @@
 // os campos [DEF]: nome, descrição e situação — os demais esperam a P-123). Quem mantém e aprova: P-125 (assunção).
 import { ValidationError } from '../shared/errors.js';
 import { MAX_TEXT_LENGTH, caseInsensitiveKey, foldedName, normalizeText } from '../shared/values.js';
+import { ABSENCE_TYPE_REGISTER, parseAbsenceType, presentAbsenceType } from '../absences/absence-types.js';
 
 export const HR_RECORD_ENTITY = 'hr-record';
 const MAX_NAME = 100;
@@ -206,6 +207,33 @@ const BASE_REGISTERS = Object.freeze({
       { key: 'requiresCompensation', label: 'Exige compensação' },
     ]),
     present: (record) => ({ name: record.name, description: record.data.description || '', ...presentEffect(record.data) }),
+  }),
+  // Onda 2 / B3 (04: "Regras em cadastro com status ativa/inativa" [DEF]). O RH mantém e outra pessoa do RH aprova (como os
+  // outros cadastros, P-125). Os campos de regra são [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] ON2-1, ON2-2, ON2-3 e ON2-8, sem padrão.
+  [ABSENCE_TYPE_REGISTER]: Object.freeze({
+    label: 'Tipos de ausência',
+    slug: 'tipos-ausencia',
+    plural: 'tipos de ausência',
+    singular: 'tipo de ausência',
+    gender: 'm',
+    module: 'absence-types',
+    feature: '04',
+    note: 'Férias, afastamento médico, folga abonada, licenças, day off: o RH cria cada tipo e escolhe se exige anexo, se usa o saldo de férias, como contar os dias e quem aprova primeiro (depois, sempre o DP). As regras ainda dependem das respostas ON2-1 a ON2-8 (Meire e Ivonilda).',
+    parse: (input) => parseAbsenceType(input),
+    uniqueKey: (record) => caseInsensitiveKey(record.name),
+    fields: Object.freeze([
+      { key: 'name', label: 'Nome' },
+      { key: 'description', label: 'Descrição' },
+      { key: 'requiresAttachment', label: 'Exige anexo' },
+      { key: 'usesVacationBalance', label: 'Usa o saldo de férias' },
+      { key: 'countMode', label: 'Contagem dos dias' },
+      { key: 'firstApprover', label: 'Primeira aprovação' },
+    ]),
+    present: (record) => {
+      const shown = { ...presentAbsenceType(record) };
+      delete shown.status; // a situação vem da lista (ativo/inativo), como nos outros cadastros
+      return shown;
+    },
   }),
   // 1.1-A10 (M-06, Meire 19/10; plano 1.1-de-para-centros-de-custo.md): DE → PARA "Departamento do Alterdata (nome) →
   // centro de custo do Vértice (código)". O DP mantém, o RH aprova pela fila (Q2). A chave é o nome normalizado (M-01).
