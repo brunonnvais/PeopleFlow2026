@@ -4149,3 +4149,76 @@ body[data-page='login'] .pf-main {
     display: none;
   }
 }
+
+/* 1.2.10 (Bruno, 08/12): padrão de formulário, só na tela Colaborador (editar e novo). Estrutura da referência VERT_REF-153 com
+   as cores do PeopleFlow, como a ficha no visualizar: caixa contornada com o rótulo sobre a borda (sempre em cima, nunca
+   dentro da caixa, para não sumir ao digitar), borda de foco, erro em vermelho com a mensagem embaixo, ações à direita.
+   As outras telas com formulário seguem na 1.2.11. */
+.pf-grade--form .pf-field {
+  position: relative;
+  gap: 0.3rem;
+}
+
+.pf-grade--form .pf-field > label,
+.pf-grade--form .pf-field > .pf-field-label {
+  position: absolute;
+  top: 0;
+  left: 0.6rem;
+  z-index: 1;
+  max-width: calc(100% - 1.2rem);
+  overflow: hidden;
+  padding: 0 0.3rem;
+  transform: translateY(-50%);
+  background: var(--pf-bg-surface);
+  color: var(--pf-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pf-grade--form .pf-field > input,
+.pf-grade--form .pf-field > select,
+.pf-grade--form .pf-field > .pf-field-static {
+  min-height: 3.25rem;
+  padding: 0.6rem 0.875rem 0.4rem;
+}
+
+.pf-grade--form .pf-field > .pf-field-static {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  border: 1px solid var(--pf-field-border);
+  border-radius: var(--pf-radius-control);
+  color: var(--pf-text-secondary);
+}
+
+.pf-grade--form .pf-field > input:focus-visible,
+.pf-grade--form .pf-field > select:focus-visible {
+  border-color: var(--pf-focus);
+  outline: 1px solid var(--pf-focus);
+  outline-offset: 0;
+}
+
+.pf-grade--form .pf-field:focus-within > label {
+  color: var(--pf-accent-text);
+}
+
+.pf-grade--form .pf-field > select[aria-invalid='true'] {
+  border-color: var(--pf-danger);
+  outline: 1px solid var(--pf-danger);
+}
+
+.pf-grade--form .pf-field:has([aria-invalid='true']) > label {
+  color: var(--pf-danger-text);
+}
+
+.pf-grade--form .pf-field-hint {
+  font-size: 0.8125rem;
+}
+
+.pf-ficha-form .pf-form-actions {
+  justify-content: flex-end;
+}

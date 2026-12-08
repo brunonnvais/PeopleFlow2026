@@ -54,6 +54,11 @@ O zoom do navegador só muda a largura da janela em CSS (largura ÷ zoom).
   - editar e novo: no rodapé (Cancelar e Gravar).
 - **Visualizar:** os mesmos blocos, só leitura. Remuneração e Situação ficam lado a lado; sem a permissão de ver o salário, o bloco Remuneração não aparece (o servidor nem manda o campo).
 - **Editar e novo:** os mesmos blocos e larguras; a dica fica embaixo da caixa, para as caixas da mesma linha ficarem alinhadas.
+- **Padrão de formulário (Bruno, 08/12; por enquanto só na tela Colaborador, as outras na 1.2.11):**
+  - caixa contornada com o rótulo sobre a borda, sempre em cima (não some ao digitar);
+  - foco: borda azul de foco e rótulo em destaque;
+  - erro: rótulo e mensagem em vermelho, mensagem embaixo da caixa, resumo no topo com link para o campo;
+  - ações à direita: Cancelar e o botão principal.
 - **Menu lateral (computador):** a faixa do menu vai até o fim da página, também nas páginas mais altas que a janela.
 - **Celular:**
   - abaixo de 960 px, a grade cai para 2 colunas;

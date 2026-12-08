@@ -12,7 +12,9 @@ test.beforeEach(async ({ page }) => {
   errors.set(page, []);
   page.on('console', (message) => {
     const where = `${message.text()} ${message.location().url}`;
-    if (message.type() === 'error' && !where.includes('/api/usuarios/me')) errors.get(page).push(where);
+    // O 400 do teste do nome vazio (esperado) aparece no console do navegador.
+    const expected = where.includes('/api/usuarios/me') || (where.includes('status of 400') && where.includes('/api/colaboradores/'));
+    if (message.type() === 'error' && !expected) errors.get(page).push(where);
   });
   page.on('pageerror', (error) => errors.get(page).push(error.message));
 });
@@ -91,7 +93,7 @@ test('2. sem a permissão de salário, o bloco Remuneração some e a Situação
   await expect(page.locator('.pf-ficha dt', { hasText: /^Salário$/ })).toHaveCount(0);
 });
 
-test('3. editar e novo nos mesmos blocos, com a grade (1366 e 375)', async ({ page }) => {
+test('3. editar e novo nos mesmos blocos, com a grade e o padrão de formulário (1366 e 375)', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await signIn(page, 'e2e.rh');
   const id = await seedId(page);
@@ -111,6 +113,26 @@ test('3. editar e novo nos mesmos blocos, com a grade (1366 e 375)', async ({ pa
   expect(Math.abs(cc.y - dept.y)).toBeLessThan(2);
   await expect(form.getByRole('button', { name: 'Salvar alterações' })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/editar-1366.png`, fullPage: true });
+
+  // Padrão de formulário (Bruno, 08/12, só nesta tela): rótulo sobre a borda da caixa; ações à direita; erro em vermelho.
+  const name = page.locator('#pf-campo-nome');
+  const nameLabel = page.locator('label[for="pf-campo-nome"]');
+  const [input, label] = [await box(name), await box(nameLabel)];
+  expect(Math.abs(label.y + label.height / 2 - input.y)).toBeLessThan(3); // o meio do rótulo na borda de cima
+  expect(label.x).toBeGreaterThan(input.x);
+  const save = form.getByRole('button', { name: 'Salvar alterações' });
+  const [saveBox, formBox] = [await box(save), await box(form)];
+  expect(Math.abs(saveBox.x + saveBox.width - (formBox.x + formBox.width))).toBeLessThan(2);
+  await name.fill('');
+  await save.click();
+  await expect(name).toHaveAttribute('aria-invalid', 'true'); // nada gravado: o servidor recusa o nome vazio
+  const colors = await page.evaluate(() => ({
+    label: getComputedStyle(document.querySelector('label[for="pf-campo-nome"]')).color,
+    error: getComputedStyle(document.querySelector('#pf-campo-nome-erro')).color,
+  }));
+  expect(colors.label).toBe(colors.error);
+  await page.screenshot({ path: `${SHOTS}/editar-erro-1366.png`, fullPage: false });
+  await name.fill(SEED_NAME);
 
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
