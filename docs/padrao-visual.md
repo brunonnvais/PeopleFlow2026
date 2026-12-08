@@ -49,13 +49,17 @@ O zoom do navegador só muda a largura da janela em CSS (largura ÷ zoom).
 - **Campo:** caixa contornada, com o rótulo sobre a borda (rótulo flutuante).
 - **Chips:** situação e regime aparecem como chip.
 - **Cores dos chips de situação:** verde para Ativo, amarelo para Afastado e vermelho para Desligado. A cor nunca vem sozinha: o texto do chip diz a situação.
-- **Rodapé:** as ações ficam à direita (Cancelar e Gravar, ou Voltar, Editar e Desligar).
-- **Visualizar:** os mesmos blocos, só leitura.
+- **Ações:**
+  - visualizar: no topo, à direita, visíveis sem rolar (Voltar, Editar e Desligar; ajuste da prévia de 26/11);
+  - editar e novo: no rodapé (Cancelar e Gravar).
+- **Visualizar:** os mesmos blocos, só leitura. Remuneração e Situação ficam lado a lado; sem a permissão de ver o salário, o bloco Remuneração não aparece (o servidor nem manda o campo).
+- **Editar e novo:** os mesmos blocos e larguras; a dica fica embaixo da caixa, para as caixas da mesma linha ficarem alinhadas.
+- **Menu lateral (computador):** a faixa do menu vai até o fim da página, também nas páginas mais altas que a janela.
 - **Celular:**
   - abaixo de 960 px, a grade cai para 2 colunas;
   - abaixo de 600 px, cai para 1 coluna;
   - o menu lateral já recolhe abaixo de 1.024 px.
-- **Situação em 26/11:** a ficha do colaborador no modo visualizar já está em blocos. Editar, cadastrar e a lista em cartões no celular dependem da aprovação da prévia (AL-3).
+- **Situação em 08/12:** a ficha do colaborador está em blocos nos modos visualizar, editar e novo, com os 4 ajustes da prévia de 26/11. Teste: `tests/e2e/h-ficha-blocos.spec.js`.
 
 ## 3. Organograma provisório (Tadeu, 26/11/2026)
 

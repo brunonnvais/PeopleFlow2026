@@ -3451,11 +3451,54 @@ body[data-page='login'] .pf-main {
   background: color-mix(in srgb, var(--pf-danger) 16%, transparent);
 }
 
-.pf-ficha-rodape {
+/* 1.2.10: ações no topo da ficha (Voltar, Editar, Desligar), à direita. */
+.pf-ficha-acoes {
   justify-content: flex-end;
+  margin-bottom: 1rem;
+}
+
+/* 1.2.10: Remuneração e Situação lado a lado; abaixo de 960 px, uma embaixo da outra. */
+.pf-ficha-par {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* 1.2.10: editar e novo nos mesmos blocos do visualizar (largura da ficha, não a coluna estreita dos formulários). */
+.pf-form.pf-ficha-form {
+  max-width: none;
+}
+
+.pf-grade--form {
+  align-items: start;
+}
+
+/* Na grade, a dica vai para baixo da caixa: rótulo e caixa ficam na mesma altura em toda a linha. */
+.pf-grade--form .pf-field > label,
+.pf-grade--form .pf-field > .pf-field-label {
+  order: 1;
+}
+
+.pf-grade--form .pf-field > input,
+.pf-grade--form .pf-field > select,
+.pf-grade--form .pf-field > .pf-field-static {
+  order: 2;
+}
+
+.pf-grade--form .pf-field > .pf-field-hint {
+  order: 3;
+}
+
+.pf-grade--form .pf-field > .pf-field-error {
+  order: 4;
 }
 
 @media (max-width: 60rem) {
+  .pf-ficha-par {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .pf-grade {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -4078,4 +4121,31 @@ body[data-page='login'] .pf-main {
 
 .pf-mgr-section > * {
   margin-block: 0;
+}
+
+/* 1.2.10 (prévia de 26/11): no computador, a faixa do menu lateral vai até o fim da página, também quando a página é mais
+   alta que a janela (o menu é fixo; esta faixa é só o fundo e a borda, atrás dele). */
+@media (min-width: 64rem) {
+  body {
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
+    width: var(--pf-sidebar-width);
+    max-width: 85vw;
+    background: var(--pf-bg-shell);
+    border-right: 1px solid var(--pf-shell-border);
+    pointer-events: none;
+  }
+
+  :root[data-menu='recolhido'] body::before,
+  body[data-layout='login']::before {
+    display: none;
+  }
 }

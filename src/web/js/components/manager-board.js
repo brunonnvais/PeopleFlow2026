@@ -38,7 +38,9 @@ function editForm(row, { reload, say }) {
     el('div', { class: 'pf-field' }, [el('label', { for: company.id }, ['Empresa']), company]),
     el('div', { class: 'pf-field' }, [el('label', { for: registration.id }, ['Matrícula']), registration]),
   ]);
-  const nameFields = el('div', { class: 'pf-mgr-fields' }, [el('div', { class: 'pf-field' }, [el('label', { for: name.id }, ['Nome do gestor']), name])]);
+  const nameFields = el('div', { class: 'pf-mgr-fields' }, [
+    el('div', { class: 'pf-field' }, [el('label', { for: name.id }, ['Nome do gestor']), name]),
+  ]);
   const sync = () => {
     fichaFields.hidden = !fichaRadio.checked;
     nameFields.hidden = !nameRadio.checked;
@@ -49,8 +51,7 @@ function editForm(row, { reload, say }) {
 
   const send = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Enviar para aprovação']);
   const cancel = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
-  const remove =
-    row.versao > 0 ? el('button', { type: 'button', class: 'pf-button pf-button--danger' }, ['Retirar o gestor']) : null;
+  const remove = row.versao > 0 ? el('button', { type: 'button', class: 'pf-button pf-button--danger' }, ['Retirar o gestor']) : null;
   const form = el('form', { class: 'pf-form', novalidate: '' }, [
     el('fieldset', { class: 'pf-picker-results' }, [
       el('legend', {}, ['Quem é o gestor']),
@@ -106,10 +107,14 @@ function card(row, options) {
   const manager = row.gestor;
   const who = manager
     ? manager.forma === 'ficha' && manager.colaborador
-      ? el('a', { href: `/colaboradores/${encodeURIComponent(manager.colaborador)}`, 'data-link': '', class: 'pf-mgr-name' }, [manager.nome])
+      ? el('a', { href: `/colaboradores/${encodeURIComponent(manager.colaborador)}`, 'data-link': '', class: 'pf-mgr-name' }, [
+          manager.nome,
+        ])
       : el('strong', { class: 'pf-mgr-name' }, [manager.nome])
     : el('span', { class: 'pf-mgr-name pf-mgr-name--none' }, ['Sem gestor']);
-  const tag = manager ? [el('span', { class: `pf-mgr-tag pf-mgr-tag--${manager.forma}` }, [KIND_LABEL[manager.forma] ?? manager.forma])] : [];
+  const tag = manager
+    ? [el('span', { class: `pf-mgr-tag pf-mgr-tag--${manager.forma}` }, [KIND_LABEL[manager.forma] ?? manager.forma])]
+    : [];
   const parts = [
     el('p', { class: 'pf-mgr-code' }, [row.centroCusto]),
     el('p', { class: 'pf-mgr-desc' }, [row.descricao || '—']),
@@ -123,7 +128,11 @@ function card(row, options) {
     dialog.addEventListener('close', () => open.focus());
     parts.push(open, dialog);
   }
-  return el('li', { class: `pf-mgr-card${manager ? ` pf-mgr-card--${manager.forma}` : ' pf-mgr-card--none'}`, 'data-centro': row.centroCusto }, parts);
+  return el(
+    'li',
+    { class: `pf-mgr-card${manager ? ` pf-mgr-card--${manager.forma}` : ' pf-mgr-card--none'}`, 'data-centro': row.centroCusto },
+    parts,
+  );
 }
 
 /** Planilha "gestor por centro de custo": prévia (nada gravado) e, sem erro, UM pedido (outra pessoa do RH aprova). */
@@ -150,7 +159,9 @@ function loadPanel({ reload, say }) {
   ]);
 
   const failed = (code, body) =>
-    status.error(code === 0 ? 'Não foi possível enviar. Verifique a conexão e tente novamente.' : (body?.error ?? 'Não foi possível ler a planilha.'));
+    status.error(
+      code === 0 ? 'Não foi possível enviar. Verifique a conexão e tente novamente.' : (body?.error ?? 'Não foi possível ler a planilha.'),
+    );
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -181,12 +192,24 @@ function loadPanel({ reload, say }) {
     ];
     const table = el('table', { class: 'pf-grid-table' }, [
       el('caption', { class: 'pf-visually-hidden' }, ['Linhas da planilha de gestores.']),
-      el('thead', {}, [el('tr', {}, columns.map(([label]) => el('th', { scope: 'col' }, [label])))]),
+      el('thead', {}, [
+        el(
+          'tr',
+          {},
+          columns.map(([label]) => el('th', { scope: 'col' }, [label])),
+        ),
+      ]),
       el(
         'tbody',
         {},
         body.linhas.map((row) =>
-          el('tr', {}, columns.map(([label, value], index) => el('td', { 'data-label': label, class: index === 0 ? 'pf-grid-principal' : '' }, [value(row)]))),
+          el(
+            'tr',
+            {},
+            columns.map(([label, value], index) =>
+              el('td', { 'data-label': label, class: index === 0 ? 'pf-grid-principal' : '' }, [value(row)]),
+            ),
+          ),
         ),
       ),
     ]);
@@ -199,7 +222,9 @@ function loadPanel({ reload, say }) {
       el('section', { class: 'pf-grid' }, [el('div', { class: 'pf-grid-table-wrap' }, [table])]),
     ];
     if (t.erros > 0) {
-      nodes.push(el('p', { class: 'pf-field-error' }, ['A planilha tem linhas com erro: corrija e confira de novo. Com erro, nada é enviado.']));
+      nodes.push(
+        el('p', { class: 'pf-field-error' }, ['A planilha tem linhas com erro: corrija e confira de novo. Com erro, nada é enviado.']),
+      );
       return el('div', {}, nodes);
     }
     if (changes === 0) {
@@ -249,7 +274,11 @@ export function managerBoard(data, { reload, say }) {
   const t = data.totais;
   const options = { canEdit: data.podeEditar === true, reload, say };
   const search = el('input', { id: 'pf-mgr-busca', type: 'search', autocomplete: 'off' });
-  const list = el('ul', { class: 'pf-mgr-board', 'aria-label': 'Gestores por centro de custo' }, data.linhas.map((row) => card(row, options)));
+  const list = el(
+    'ul',
+    { class: 'pf-mgr-board', 'aria-label': 'Gestores por centro de custo' },
+    data.linhas.map((row) => card(row, options)),
+  );
   const empty = el('p', { class: 'pf-muted', hidden: '' }, ['Nenhum centro de custo encontrado.']);
   search.addEventListener('input', () => {
     const wanted = fold(search.value.trim());
@@ -270,9 +299,16 @@ export function managerBoard(data, { reload, say }) {
   ];
   return [
     ...(data.faixa
-      ? [el('p', { class: 'pf-note pf-mgr-banner', role: 'note' }, [el('strong', {}, [data.faixa]), ` — ${plural(t.provisorio, 'centro de custo com gestor só pelo nome', 'centros de custo com gestor só pelo nome')} (falta cadastro).`])]
+      ? [
+          el('p', { class: 'pf-note pf-mgr-banner', role: 'note' }, [
+            el('strong', {}, [data.faixa]),
+            ` — ${plural(t.provisorio, 'centro de custo com gestor só pelo nome', 'centros de custo com gestor só pelo nome')} (falta cadastro).`,
+          ]),
+        ]
       : []),
-    el('p', { class: 'pf-muted', 'data-mgr-totais': '' }, [`${plural(t.centros, 'centro de custo ativo', 'centros de custo ativos')}: ${totals.join(', ')}.`]),
+    el('p', { class: 'pf-muted', 'data-mgr-totais': '' }, [
+      `${plural(t.centros, 'centro de custo ativo', 'centros de custo ativos')}: ${totals.join(', ')}.`,
+    ]),
     el('div', { class: 'pf-field pf-mgr-search' }, [el('label', { for: search.id }, ['Buscar centro de custo ou gestor']), search]),
     list,
     empty,
