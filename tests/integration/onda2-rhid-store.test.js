@@ -59,7 +59,7 @@ test('RHID-TC-020 leitura do simulador em MySQL: 7 marcações, 2 justificativas
       source,
       punches,
       store,
-      companies: async () => [{ code: '91', employerType: 'cnpj', cnpj: SIMULATED_RHID_CNPJ }],
+      companies: async () => [{ code: '91', employerCpf: null, establishmentType: 'cnpj', establishment: SIMULATED_RHID_CNPJ }],
       collaborators: async () => [{ id: 'col-a', cpf: SIMULATED_CPFS[0], companyCode: '91' }],
       from: '2027-03-01',
       to: '2027-03-31',

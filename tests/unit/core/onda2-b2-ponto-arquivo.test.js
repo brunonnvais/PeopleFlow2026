@@ -22,8 +22,9 @@ import { AccessDeniedError, PendingApprovalError, PendingDecisionError, Validati
 
 const [CPF_A, CPF_B, CPF_C] = FICT_CPFS;
 const COMPANIES = [
-  { code: '91', employerType: 'cnpj', cnpj: FICT_CNPJ },
-  { code: '92', employerType: 'cnpj', cnpj: '92000000000100' },
+  // formato de "Empresas do grupo" (1.1-A14): estabelecimento CNPJ completo
+  { code: '91', cnpjRoot: FICT_CNPJ.slice(0, 8), employerCpf: null, establishmentType: 'cnpj', establishment: FICT_CNPJ },
+  { code: '92', cnpjRoot: '92000000', employerCpf: null, establishmentType: 'cnpj', establishment: '92000000000100' },
 ];
 const COLLABORATORS = [
   { id: 'col-a', cpf: CPF_A, companyCode: '91' },

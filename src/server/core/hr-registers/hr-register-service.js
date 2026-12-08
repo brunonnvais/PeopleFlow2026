@@ -74,6 +74,11 @@ export const HR_REGISTER_GRIDS = Object.freeze({
     ],
     defaultSort: { key: 'nome' },
   }),
+  'justification-reasons': defineGrid({
+    id: 'motivos-de-justificativa',
+    columns: [nameColumn, statusColumn],
+    defaultSort: { key: 'nome' },
+  }),
   'absence-types': defineGrid({
     id: 'tipos-de-ausencia',
     columns: [

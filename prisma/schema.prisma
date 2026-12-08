@@ -483,6 +483,22 @@ model TimePunch {
   @@map("time_punches")
 }
 
+/// Onda 2 / B5: justificativa APROVADA de uma ocorrência do ponto (atraso, marcações ímpares, falta). Motivo = cadastro do RH
+/// "Motivos de justificativa do ponto". Sem texto livre (pode trazer dado de saúde).
+model TimeJustification {
+  id             String   @id @db.VarChar(36)
+  collaboratorId String   @map("collaborator_id") @db.VarChar(36)
+  date           String   @db.Char(10)
+  kind           String   @db.VarChar(24)
+  reasonId       String   @map("reason_id") @db.VarChar(36)
+  requestId      String?  @map("request_id") @db.VarChar(36)
+  requestedBy    String   @map("requested_by") @db.VarChar(36)
+  approvedAt     DateTime @map("approved_at") @db.DateTime(3)
+
+  @@unique([collaboratorId, date, kind])
+  @@map("time_justifications")
+}
+
 /// Onda 2 / B2b: trilha de cada leitura do RHiD (origem, janela, situação, totais e os passos). Nunca senha, token, corpo nem CPF.
 model RhidReadRun {
   id         String    @id @db.VarChar(36)

@@ -18,7 +18,7 @@ presença (D41). Aprovação (§9.1): Gestor (folga abonada) ou RH → DP, na Ce
 | B2b | Adaptador RHiD somente leitura + simulador | **Pronto em 08/12** — abaixo (não ligado à composição) |
 | B3 | Pedido de ausência e aprovação na Central | **Parte independente pronta em 08/12** — abaixo (regras ON2 em aberto) |
 | B4 | Saldos de férias e alerta | **Parte independente pronta em 08/12** — abaixo (limite ON2-5 sem valor) |
-| B5 | Linha do tempo (marcações + ausências), faltas e atrasos, justificativas, alertas do RH | Em construção (só arquivo fictício) |
+| B5 | Linha do tempo (marcações + ausências), faltas e atrasos, justificativas, alertas do RH | **Pronto em 08/12** (só arquivo fictício) — abaixo |
 | B6 | Ponte do FLIT | Estrutura e testes; regra como parâmetro |
 | B7 | VA/VT × presença | Estrutura e testes; regra como parâmetro |
 
@@ -108,6 +108,26 @@ completa e releitura sem repetir, RHID-TC-021 sem colunas proibidas). O contrato
 - No novo pedido, depois de "Conferir os dias", a linha de detalhe "Corridos / fim de semana / feriados / emendados / úteis" **fica ou sai?** Hoje aparece abaixo de "Dias contados" (`src/web/js/pages/absences.js`). Decidir na revisão; sem mudança até lá.
 
 Testes: rápidos `tests/unit/core/onda2-b3b4-ausencias.test.js` (AUS-TC-020 a 027; 027 = grids); MySQL 8.4 `tests/integration/onda2-ausencias-http.test.js` (AUS-TC-060 fluxo completo pela API, AUS-TC-061 sem colunas proibidas).
+
+### B5 — Ponto: linha do tempo, ocorrências e justificativas
+
+Tela **Pessoas › Ponto e ocorrências** (`/ponto`), com três abas: Ocorrências, Linha do tempo e Importar arquivo.
+
+| Parte | Arquivo | O que faz |
+|---|---|---|
+| Linha do tempo | `time-clock/timeline.js` | Dia a dia: marcações (horário de Brasília, [ASSUNÇÃO TÉCNICA TEMPORÁRIA]), ausência aprovada, feriados, dia emendado (com o tipo de efeito: "gera falta" Sim/Não, 44) e se o dia está coberto por arquivo importado. Até 62 dias. |
+| Ocorrências | idem | **Marcações ímpares** (sempre). **Falta**: dia de trabalho, sem marcação, sem ausência/feriado/emenda que abona, só no D+1 e dentro do período coberto pelos arquivos da empresa. **Atraso**: primeira marcação depois de entrada + tolerância. Falta e atraso só com os parâmetros da jornada (ON2-12); **sem valor, não rodam** e a tela diz o que ainda não é apontado. |
+| Parâmetros | `parameter-definitions.js` | "Ponto — dias de trabalho" (Segunda a sexta / Segunda a sábado), "Ponto — horário de entrada (hh:mm)" e "Ponto — tolerância de atraso (minutos)": **sem valor inicial** (ON2-12). |
+| Justificativa | `time-record-service.js` | Motivo do novo cadastro do RH **"Motivos de justificativa do ponto"** (lista vazia; outro RH aprova). Vai à Central com etapa do **DP** (ON2-13, assunção); a ocorrência é conferida de novo na aprovação. Sem texto livre. Falta por doença continua sendo pedido de ausência (B3). |
+| Importação | `time-record-routes.js` | Liga a importação do B2: prévia (só totais; CPF nunca inteiro), envio → DP aprova. **Só origem "fictício"**; arquivo real responde 422 até o registro LGPD do ponto (P-151). |
+| Matriz | `catalog.js` | Ponto e ocorrências (todos) × ver, criar; … da minha equipe × ver, criar; Motivos de justificativa × ver, editar, exportar: 90 → 97 caixas. Nenhum grupo recebe nas sementes. |
+| Tabela | migração `20261209090000_time_justifications` | Só acréscimo; uma justificativa por colaborador, dia e ocorrência. |
+
+**Correção do B2 (achada ao ligar):** a empresa do arquivo era procurada num formato de cadastro antigo; agora usa o de "Empresas do grupo" (1.1-A14: estabelecimento CNPJ completo ou CPF do empregador). Os testes do B2/B2b passaram ao formato real.
+
+**Permissões sugeridas para a homologação (B5):** RH: importação (criar), Ponto e ocorrências (ver, criar), Motivos (ver, editar); DP: Ponto e ocorrências (ver) e aprova na Central; Gestor: … da minha equipe (ver, criar).
+
+Testes: rápidos `tests/unit/core/onda2-b5-ponto-ocorrencias.test.js` (PTO-TC-001 a 008), contrato do repositório (memória e MySQL) e F36-TC-020; MySQL 8.4 `tests/integration/onda2-ponto-http.test.js` (PTO-TC-060 fluxo completo pela API, PTO-TC-061 sem colunas proibidas).
 
 ## Aguardando terceiros (Onda 2)
 

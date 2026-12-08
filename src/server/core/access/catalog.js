@@ -110,6 +110,19 @@ export const MODULES = Object.freeze({
   // para aprovação (etapa do DP; ON2-7). Ainda sem grupo com a permissão e sem tela: quem vê e quem importa dependem do
   // registro LGPD do ponto (P-151).
   'time-punches': Object.freeze({ label: 'Ponto (importação de marcações)', feature: 'F05', actions: Object.freeze(['create']) }),
+  // Onda 2 / B5 (05): linha do tempo (marcações + ausências), faltas, atrasos e marcações ímpares, e as justificativas (criar =
+  // pedir a justificativa; o DP aprova na Central, ON2-13). "Todos" para o RH/DP; "da minha equipe" para o gestor. Nenhum grupo
+  // recebe nas sementes.
+  'time-records': Object.freeze({
+    label: 'Ponto e ocorrências (todos os colaboradores)',
+    feature: 'F05',
+    actions: Object.freeze(['view', 'create']),
+  }),
+  'time-records-team': Object.freeze({
+    label: 'Ponto e ocorrências da minha equipe',
+    feature: 'F05',
+    actions: Object.freeze(['view', 'create']),
+  }),
   // Onda 2 / B3 (04; 9.1 "Gestor (folga abonada) ou RH → DP"). Quem pede por enquanto: RH (todos) e gestor (a equipe); o
   // pedido pelo próprio colaborador espera a P-158. Aprovar é na Central (approvals-hr/dp e o gestor do centro de custo).
   absences: Object.freeze({
@@ -147,6 +160,11 @@ export const MODULES = Object.freeze({
   holidays: Object.freeze({ label: 'Feriados e tipos de feriado', feature: 'F43', actions: Object.freeze(['view', 'edit', 'export']) }),
   'effect-types': Object.freeze({ label: 'Tipos de efeito da emenda', feature: 'F44', actions: Object.freeze(['view', 'edit', 'export']) }),
   // Onda 2 / B3 (04: regras em cadastro com status ativa/inativa)
+  'justification-reasons': Object.freeze({
+    label: 'Motivos de justificativa do ponto',
+    feature: 'F05',
+    actions: Object.freeze(['view', 'edit', 'export']),
+  }),
   'absence-types': Object.freeze({ label: 'Tipos de ausência', feature: 'F04', actions: Object.freeze(['view', 'edit', 'export']) }),
   imports: Object.freeze({ label: 'Importador de planilhas', feature: 'F40', actions: Object.freeze(['view', 'create', 'approve']) }),
   // b8 (D55; P-107): empresas do grupo (código × raiz do CNPJ), para ligar o XML do eSocial ao cadastro.

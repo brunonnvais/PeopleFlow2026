@@ -30,13 +30,17 @@ async function setup(overrides = {}) {
   return { world, service, rh: world.identity('rh') };
 }
 
-test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável — o nível de corte do organograma (01, G6), 1 a 10, inicial 4; o prazo da Central (9.1; 1.1-C4.1, X-3), 1 a 30 dias úteis, inicial 2; o limite de férias acumuladas (04), sem valor (ON2-5)', () => {
+test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável — o nível de corte do organograma (01, G6), 1 a 10, inicial 4; o prazo da Central (9.1; 1.1-C4.1, X-3), 1 a 30 dias úteis, inicial 2; o limite de férias acumuladas (04), sem valor (ON2-5); a jornada do ponto (05), sem valor (ON2-12)', () => {
   assert.deepEqual(
     PARAMETER_CATALOG.map((definition) => [definition.key, definition.type, definition.initialValue, definition.min, definition.max]),
     [
       ['organograma.nivel-corte', 'integer', 4, 1, 10],
       ['central.prazo-dias-uteis', 'integer', 2, 1, 30],
       ['ferias.limite-acumulo-dias', 'integer', null, 1, 365], // Onda 2 / B4: sem valor até a ON2-5
+      // Onda 2 / B5: sem valor até a ON2-12 (falta e atraso não são calculados)
+      ['ponto.dias-de-trabalho', 'text', null, undefined, undefined],
+      ['ponto.horario-entrada', 'text', null, undefined, undefined],
+      ['ponto.tolerancia-atraso-minutos', 'integer', null, 0, 120],
     ],
   );
 });
@@ -126,4 +130,16 @@ test('F36-TC-009 catálogo inválido é recusado na montagem (chave repetida, va
   assert.throws(() => defineCatalog([{ ...base, initialValue: 500 }]), { code: 'invalid-parameter-value' });
   assert.throws(() => defineCatalog([{ ...base, origin: undefined }]), /incompleta/);
   assert.throws(() => defineCatalog([{ ...base, key: 'SemPonto' }]), /inválida/);
+});
+
+test('F36-TC-020 Onda 2 / B5: horário de entrada só no formato hh:mm; dias de trabalho só das opções (ON2-12)', async () => {
+  const { PARAMETER_CATALOG: catalog, validateParameterValue: check } =
+    await import('../../../src/server/core/parameters/parameter-definitions.js');
+  const entry = catalog.find((definition) => definition.key === 'ponto.horario-entrada');
+  assert.equal(check(entry, ' 08:00 '), '08:00');
+  for (const wrong of ['8:00', '24:00', '08:60', '08h00', '0800'])
+    assert.throws(() => check(entry, wrong), { code: 'invalid-parameter-value' });
+  const workdays = catalog.find((definition) => definition.key === 'ponto.dias-de-trabalho');
+  assert.equal(check(workdays, 'Segunda a sexta'), 'Segunda a sexta');
+  assert.throws(() => check(workdays, 'Todos os dias'), { code: 'invalid-parameter-value' });
 });

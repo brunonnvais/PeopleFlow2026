@@ -49,13 +49,16 @@ export function punchKey(kind, punch, repNumber) {
     : sha256(`aej|${punch.repNumber}|${punch.cpf}|${punch.occurredAt.toISOString()}`);
 }
 
-/** Empresa do grupo pelo empregador do cabeçalho: CNPJ completo, ou CPF do empregador. Nunca pela raiz (pode haver filiais). */
+/**
+ * Empresa do grupo pelo empregador do cabeçalho, no formato de "Empresas do grupo" (1.1-A14): CNPJ completo = o
+ * estabelecimento CNPJ da empresa; CPF = o empregador pessoa física. Nunca pela raiz (pode haver filiais).
+ */
 export function companyOfEmployer(employer, companies) {
   if (!employer) return null;
   const found = companies.filter((company) =>
     employer.idType === 'cnpj'
-      ? company.employerType !== 'cpf' && cnpjChars(company.cnpj) === employer.id
-      : company.employerType === 'cpf' && String(company.cpf ?? '').replace(/\D/g, '') === employer.id,
+      ? company.establishmentType === 'cnpj' && cnpjChars(company.establishment ?? '') === employer.id
+      : Boolean(company.employerCpf) && String(company.employerCpf).replace(/\D/g, '') === employer.id,
   );
   return found.length === 1 ? found[0] : null;
 }
@@ -172,11 +175,7 @@ export function createPunchImportService({
     if (!Object.hasOwn(PUNCH_ORIGINS, origin ?? ''))
       throw new ValidationError('unknown-origin', 'Informe a origem do arquivo.', { field: 'origem' });
     if (PUNCH_ORIGINS[origin].realData && !(await allowRealData())) {
-      throw new PendingDecisionError(
-        'real-data-lgpd-pending',
-        'Arquivo real de ponto só depois do registro LGPD do ponto (P-151).',
-        'P-151',
-      );
+      throw new PendingDecisionError('real-data-lgpd-pending', 'Arquivo real de ponto só depois do registro LGPD do ponto.', 'P-151');
     }
 
     if (typeof content !== 'string' || content.length === 0)

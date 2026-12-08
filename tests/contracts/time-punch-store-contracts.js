@@ -73,4 +73,45 @@ export function defineTimePunchStoreContracts(test, createStore) {
     const keys = await store.existingKeys([punchRecord(1).key, punchRecord(9).key]);
     assert.deepEqual([...keys], [punchRecord(1).key]);
   });
+
+  test('contrato de marcações (B5): filtro por colaborador e instantes; período coberto por empresa; justificativa única por dia e ocorrência', async () => {
+    const store = await createStore();
+    await store.stageFile(fileOf('f1', key('b5')));
+    const at = { fileId: 'f1', importedAt: new Date('2027-04-02T13:00:00.000Z') };
+    await store.insertPunches([punchRecord(2), punchRecord(4), punchRecord(5), punchRecord(6, { companyCode: '92' })], at);
+    const mine = await store.listPunches({
+      collaboratorId: 'col-a',
+      fromInstant: '2027-03-08T10:03:00.000Z',
+      toInstant: '2027-03-08T10:06:00.000Z',
+    });
+    assert.deepEqual(
+      mine.map((item) => item.nsr),
+      [4, 6],
+    );
+    assert.deepEqual(await store.coverage('91'), { from: '2027-03-08T10:02:00.000Z', to: '2027-03-08T10:05:00.000Z' });
+    assert.equal(await store.coverage('99'), null);
+
+    const justification = {
+      id: 'j1',
+      collaboratorId: 'col-a',
+      date: '2027-03-08',
+      kind: 'atraso',
+      reasonId: 'm1',
+      requestId: 'r1',
+      requestedBy: 'u-gestor',
+      approvedAt: new Date('2027-04-03T12:00:00.000Z'),
+    };
+    await store.insertJustification(justification);
+    await assert.rejects(() => store.insertJustification({ ...justification, id: 'j2' }));
+    await store.insertJustification({ ...justification, id: 'j3', kind: 'falta' });
+    const list = await store.listJustifications({ collaboratorId: 'col-a' });
+    assert.deepEqual(
+      list.map((item) => [item.id, item.kind, item.approvedAt]),
+      [
+        ['j1', 'atraso', '2027-04-03T12:00:00.000Z'],
+        ['j3', 'falta', '2027-04-03T12:00:00.000Z'],
+      ],
+    );
+    assert.deepEqual(await store.listJustifications({ collaboratorId: 'outro' }), []);
+  });
 }

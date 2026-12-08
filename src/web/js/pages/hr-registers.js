@@ -28,6 +28,7 @@ const PLURALS = Object.freeze({
   feriados: 'feriados',
   'tipos-efeito': 'tipos de efeito',
   'tipos-ausencia': 'tipos de ausência', // Onda 2 / B3
+  'motivos-justificativa': 'motivos de justificativa', // Onda 2 / B5
   'de-para-centros-custo': 'correspondências',
   aguardando: 'itens', // 1.1-F1
 });

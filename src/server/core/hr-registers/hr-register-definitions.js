@@ -208,6 +208,27 @@ const BASE_REGISTERS = Object.freeze({
     ]),
     present: (record) => ({ name: record.name, description: record.data.description || '', ...presentEffect(record.data) }),
   }),
+  // Onda 2 / B5 (05): motivos para justificar uma ocorrência do ponto (atraso, marcações ímpares, falta). Lista vazia no sistema:
+  // o RH cria (ON2-13). Sem texto livre na justificativa: o motivo vem daqui.
+  'justification-reasons': Object.freeze({
+    label: 'Motivos de justificativa do ponto',
+    slug: 'motivos-justificativa',
+    plural: 'motivos de justificativa',
+    singular: 'motivo de justificativa',
+    gender: 'm',
+    module: 'justification-reasons',
+    feature: '05',
+    note: 'O gestor ou o RH escolhe um destes motivos ao justificar um atraso, marcações ímpares ou uma falta; o DP aprova na Central. Falta por doença vira pedido de ausência (atestado), não justificativa. A lista ainda depende da resposta ON2-13 (Meire e Ivonilda).',
+    parse(input) {
+      const errors = [];
+      const name = requiredName(input.nome, errors);
+      if (errors.length > 0) fail(errors);
+      return { name, data: {} };
+    },
+    uniqueKey: (record) => caseInsensitiveKey(record.name),
+    fields: Object.freeze([{ key: 'name', label: 'Nome' }]),
+    present: (record) => ({ name: record.name }),
+  }),
   // Onda 2 / B3 (04: "Regras em cadastro com status ativa/inativa" [DEF]). O RH mantém e outra pessoa do RH aprova (como os
   // outros cadastros, P-125). Os campos de regra são [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] ON2-1, ON2-2, ON2-3 e ON2-8, sem padrão.
   [ABSENCE_TYPE_REGISTER]: Object.freeze({

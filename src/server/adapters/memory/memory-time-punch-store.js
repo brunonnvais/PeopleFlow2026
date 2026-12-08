@@ -7,9 +7,10 @@ const iso = (value) => (value === null || value === undefined ? null : new Date(
 export function createMemoryTimePunchStore() {
   const files = new Map();
   const punches = new Map();
+  const justifications = new Map();
 
   return Object.freeze({
-    ...transactional([files, punches]),
+    ...transactional([files, punches, justifications]),
 
     /** Guarda o arquivo em espera (antes da aprovação). */
     async stageFile(file) {
@@ -55,10 +56,42 @@ export function createMemoryTimePunchStore() {
       return max;
     },
 
-    async listPunches() {
+    /** Marcações, opcionalmente de um colaborador e entre dois instantes (ISO, inclusivos). */
+    async listPunches({ collaboratorId = null, fromInstant = null, toInstant = null } = {}) {
       return [...punches.values()]
+        .filter(
+          (item) =>
+            (collaboratorId === null || item.collaboratorId === collaboratorId) &&
+            (fromInstant === null || item.occurredAt >= iso(fromInstant)) &&
+            (toInstant === null || item.occurredAt <= iso(toInstant)),
+        )
         .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.key.localeCompare(b.key))
         .map((item) => ({ ...item }));
+    },
+
+    /** B5: primeira e última marcação gravada da empresa (instantes ISO), ou null. */
+    async coverage(companyCode) {
+      const times = [...punches.values()].filter((item) => item.companyCode === companyCode).map((item) => item.occurredAt);
+      if (times.length === 0) return null;
+      times.sort();
+      return { from: times[0], to: times.at(-1) };
+    },
+
+    /** B5: justificativa aprovada (uma por colaborador, dia e ocorrência). */
+    async insertJustification(record) {
+      const unique = `${record.collaboratorId}|${record.date}|${record.kind}`;
+      if ([...justifications.values()].some((item) => `${item.collaboratorId}|${item.date}|${item.kind}` === unique)) {
+        throw new Error('Justificativa repetida.');
+      }
+
+      justifications.set(record.id, structuredClone({ ...record, approvedAt: iso(record.approvedAt) }));
+    },
+
+    async listJustifications({ collaboratorId = null } = {}) {
+      return [...justifications.values()]
+        .filter((item) => collaboratorId === null || item.collaboratorId === collaboratorId)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind))
+        .map((item) => structuredClone(item));
     },
   });
 }

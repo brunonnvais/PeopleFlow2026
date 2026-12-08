@@ -232,6 +232,32 @@ export function presentChanges(request, viewer = {}) {
     ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
   }
 
+  // Onda 2 / B5 (05): justificativa de uma ocorrência do ponto (já em texto de tela; o motivo vem do cadastro do RH).
+  if (request.module === 'time-records') {
+    return [
+      ['colaborador', 'Colaborador'],
+      ['centroCusto', 'Centro de custo'],
+      ['dia', 'Dia'],
+      ['ocorrencia', 'Ocorrência'],
+      ['marcacoes', 'Marcações do dia'],
+      ['motivo', 'Motivo'],
+    ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
+  }
+
+  // Onda 2 / B5 (05): arquivo de ponto (AFD/AEJ) — só totais (nunca CPF nem horários).
+  if (request.module === 'time-punches') {
+    return [
+      ['kind', 'Arquivo'],
+      ['company', 'Empresa'],
+      ['punches', 'Marcações no arquivo'],
+      ['new', 'Marcações novas'],
+      ['alreadyImported', 'Já importadas (nada muda)'],
+      ['linked', 'Ligadas a um colaborador'],
+      ['notFound', 'Sem colaborador na empresa (CPF não encontrado)'],
+      ['people', 'Pessoas no arquivo'],
+    ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
+  }
+
   // Onda 2 / B4 (04): carga dos saldos de férias — o arquivo, as contagens e cada colaborador (saldo de antes → novo).
   if (request.module === 'vacation-balances') {
     return [

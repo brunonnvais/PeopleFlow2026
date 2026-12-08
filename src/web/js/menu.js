@@ -18,6 +18,7 @@ export const MENU = Object.freeze([
     item('/cadastros-rh'),
     item('/emenda'),
     item('/ferias-ausencias'),
+    item('/ponto'),
   ]),
   group('estrutura', 'Estrutura', [
     item('/empresas'),

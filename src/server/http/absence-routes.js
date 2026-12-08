@@ -29,7 +29,7 @@ const SHEET_TYPES = ['text/csv', 'application/octet-stream', 'application/vnd.op
 const REQUEST_FIELDS = ['colaborador', 'tipo', 'inicio', 'fim', 'anexo'];
 const isSpreadsheet = (bytes) => bytes.length >= 4 && (bytes.readUInt32LE(0) === 0x04034b50 || bytes.readUInt32BE(0) === 0xd0cf11e0);
 
-const toApiColumn = (column) => ({
+export const toApiColumn = (column) => ({
   chave: column.key,
   rotulo: column.label,
   tipo: { text: 'texto', date: 'data', list: 'lista', number: 'numero', datetime: 'datahora' }[column.type],
@@ -49,7 +49,7 @@ const toApiColumn = (column) => ({
       }
     : {}),
 });
-const gridBody = (result) => ({
+export const gridBody = (result) => ({
   colunas: result.columns.map(toApiColumn),
   itens: result.rows,
   pagina: result.page,
@@ -58,7 +58,7 @@ const gridBody = (result) => ({
   ordem: { coluna: result.sort.key, direcao: result.sort.direction },
   podeExportar: false, // sem a ação "exportar" nestes módulos (nenhum pedido de CSV até aqui)
 });
-const searchParams = (request) => new URL(request.originalUrl, 'http://localhost').searchParams;
+export const searchParams = (request) => new URL(request.originalUrl, 'http://localhost').searchParams;
 
 class UnsupportedMediaError extends Error {}
 class TooLargeError extends Error {}

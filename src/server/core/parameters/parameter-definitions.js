@@ -24,6 +24,14 @@ export const CENTRAL_DEADLINE_DAYS = 'central.prazo-dias-uteis';
  * v2.4: sem valor inicial (null) até a resposta da ON2-5 (Meire e Ivonilda, enviada em 08/12). Sem valor, o alerta não roda.
  */
 export const VACATION_ACCUMULATION_LIMIT = 'ferias.limite-acumulo-dias';
+/**
+ * Onda 2 / B5 (05: faltas no D+1 e atrasos). A jornada não está na v2.4 e o turno da folha é só texto: dias de trabalho,
+ * horário de entrada e tolerância ficam sem valor até a ON2-12 (Meire e Ivonilda). Sem eles, falta e atraso não são calculados
+ * (as marcações ímpares, sim).
+ */
+export const PUNCH_WORKDAYS = 'ponto.dias-de-trabalho';
+export const PUNCH_ENTRY_TIME = 'ponto.horario-entrada';
+export const PUNCH_LATE_TOLERANCE = 'ponto.tolerancia-atraso-minutos';
 export const PARAMETER_CATALOG = Object.freeze([
   Object.freeze({
     key: ORG_CHART_CUT_LEVEL,
@@ -53,11 +61,41 @@ export const PARAMETER_CATALOG = Object.freeze([
     min: 1,
     max: 365,
   }),
+  Object.freeze({
+    key: PUNCH_WORKDAYS,
+    label: 'Ponto — dias de trabalho (para apontar falta)',
+    type: 'text',
+    origin: '05 [DEF] (faltas no D+1); jornada em aberto (ON2-12): sem valor inicial',
+    initialValue: null,
+    pendingQuestion: 'ON2-12',
+    options: ['Segunda a sexta', 'Segunda a sábado'],
+  }),
+  Object.freeze({
+    key: PUNCH_ENTRY_TIME,
+    label: 'Ponto — horário de entrada (hh:mm, para apontar atraso)',
+    type: 'text',
+    origin: '05 (atrasos); jornada em aberto (ON2-12): sem valor inicial',
+    initialValue: null,
+    pendingQuestion: 'ON2-12',
+    maxLength: 5,
+    pattern: /^([01]\d|2[0-3]):[0-5]\d$/,
+    patternHint: 'no formato hh:mm (ex.: 08:00)',
+  }),
+  Object.freeze({
+    key: PUNCH_LATE_TOLERANCE,
+    label: 'Ponto — tolerância de atraso (minutos)',
+    type: 'integer',
+    origin: '05 (atrasos); tolerância em aberto (ON2-12): sem valor inicial',
+    initialValue: null,
+    pendingQuestion: 'ON2-12',
+    min: 0,
+    max: 120,
+  }),
 ]);
 
 /**
  * @typedef {{ key: string, label: string, type: 'integer'|'decimal'|'boolean'|'text', origin: string,
- *             initialValue: unknown, pendingQuestion?: string, min?: number, max?: number, maxLength?: number, options?: string[], sensitive?: boolean }} ParameterDefinition
+ *             initialValue: unknown, pendingQuestion?: string, min?: number, max?: number, maxLength?: number, options?: string[], pattern?: RegExp, patternHint?: string, sensitive?: boolean }} ParameterDefinition
  */
 
 const invalid = (definition, message) => new ValidationError('invalid-parameter-value', message, { field: definition.key });
@@ -95,6 +133,10 @@ export function validateParameterValue(definition, raw) {
       const maxLength = Math.min(definition.maxLength ?? MAX_TEXT_LENGTH, MAX_TEXT_LENGTH);
       if (typeof value !== 'string' || value === '' || value.length > maxLength) {
         throw invalid(definition, `"${definition.label}" deve ter de 1 a ${maxLength} caracteres.`);
+      }
+
+      if (definition.pattern && !definition.pattern.test(value)) {
+        throw invalid(definition, `"${definition.label}" deve estar ${definition.patternHint ?? 'no formato pedido'}.`);
       }
 
       if (definition.options && !definition.options.includes(value)) {

@@ -117,9 +117,60 @@ export function createPrismaTimePunchStore({ db }) {
       return _max.nsr ?? 0;
     },
 
-    async listPunches() {
-      const rows = await db().timePunch.findMany({ orderBy: [{ occurredAt: 'asc' }, { key: 'asc' }] });
+    async listPunches({ collaboratorId = null, fromInstant = null, toInstant = null } = {}) {
+      const occurredAt = {
+        ...(fromInstant === null ? {} : { gte: new Date(fromInstant) }),
+        ...(toInstant === null ? {} : { lte: new Date(toInstant) }),
+      };
+      const rows = await db().timePunch.findMany({
+        where: {
+          ...(collaboratorId === null ? {} : { collaboratorId }),
+          ...(Object.keys(occurredAt).length === 0 ? {} : { occurredAt }),
+        },
+        orderBy: [{ occurredAt: 'asc' }, { key: 'asc' }],
+      });
       return rows.map(toPunch);
+    },
+
+    async coverage(companyCode) {
+      const { _min, _max } = await db().timePunch.aggregate({
+        where: { companyCode },
+        _min: { occurredAt: true },
+        _max: { occurredAt: true },
+      });
+      return _min.occurredAt ? { from: _min.occurredAt.toISOString(), to: _max.occurredAt.toISOString() } : null;
+    },
+
+    async insertJustification(record) {
+      await db().timeJustification.create({
+        data: {
+          id: record.id,
+          collaboratorId: record.collaboratorId,
+          date: record.date,
+          kind: record.kind,
+          reasonId: record.reasonId,
+          requestId: record.requestId,
+          requestedBy: record.requestedBy,
+          approvedAt: new Date(record.approvedAt),
+        },
+      });
+    },
+
+    async listJustifications({ collaboratorId = null } = {}) {
+      const rows = await db().timeJustification.findMany({
+        where: collaboratorId === null ? {} : { collaboratorId },
+        orderBy: [{ date: 'asc' }, { kind: 'asc' }],
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        collaboratorId: row.collaboratorId,
+        date: row.date,
+        kind: row.kind,
+        reasonId: row.reasonId,
+        requestId: row.requestId,
+        requestedBy: row.requestedBy,
+        approvedAt: row.approvedAt.toISOString(),
+      }));
     },
   });
 }

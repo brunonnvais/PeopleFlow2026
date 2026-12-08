@@ -29,7 +29,7 @@ import { createMemoryRhidStore } from '../../../src/server/adapters/memory/memor
 
 const EMAIL = 'operador.ficticio@exemplo.invalid';
 const SECRET = `ficticia-${randomBytes(12).toString('hex')}`;
-const COMPANIES = [{ code: '91', employerType: 'cnpj', cnpj: SIMULATED_RHID_CNPJ }];
+const COMPANIES = [{ code: '91', employerCpf: null, establishmentType: 'cnpj', establishment: SIMULATED_RHID_CNPJ }];
 const COLLABORATORS = [
   { id: 'col-a', cpf: SIMULATED_CPFS[0], companyCode: '91' },
   { id: 'col-b', cpf: SIMULATED_CPFS[1], companyCode: '91' },

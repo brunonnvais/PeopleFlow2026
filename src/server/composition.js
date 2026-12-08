@@ -101,7 +101,17 @@ import { ABSENCE_MODULE, absenceExecutor, createAbsenceService } from './core/ab
 import { BALANCE_MODULE, createVacationBalanceService, vacationBalanceExecutor } from './core/absences/vacation-balance-service.js';
 import { createPrismaAbsenceStore } from './adapters/prisma/prisma-absence-store.js';
 import { createAbsenceRoutes } from './http/absence-routes.js';
-import { VACATION_ACCUMULATION_LIMIT } from './core/parameters/parameter-definitions.js';
+import { PUNCH_MODULE, createPunchImportService, punchImportExecutor } from './core/time-clock/punch-import.js';
+import { TIME_RECORDS_MODULE, createTimeRecordService, timeJustificationExecutor } from './core/time-clock/time-record-service.js';
+import { punchPolicy } from './core/time-clock/timeline.js';
+import { createPrismaTimePunchStore } from './adapters/prisma/prisma-time-punch-store.js';
+import { createTimeRecordRoutes } from './http/time-record-routes.js';
+import {
+  PUNCH_ENTRY_TIME,
+  PUNCH_LATE_TOLERANCE,
+  PUNCH_WORKDAYS,
+  VACATION_ACCUMULATION_LIMIT,
+} from './core/parameters/parameter-definitions.js';
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -588,6 +598,41 @@ export function composeApp({ prisma, logger, config }) {
   });
   approvals.registerExecutor(ABSENCE_MODULE, absenceExecutor(absenceService));
   approvals.registerExecutor(BALANCE_MODULE, vacationBalanceExecutor(balanceService));
+  // Onda 2 / B5 (05): arquivo de ponto (só fictício até a P-151), linha do tempo, ocorrências e justificativas (DP aprova,
+  // ON2-7 e ON2-13). Falta e atraso só com os parâmetros da jornada (ON2-12); sem valor, não são calculados.
+  const timePunchStore = createPrismaTimePunchStore(context);
+  const punchImportService = createPunchImportService({
+    store: timePunchStore,
+    companies: () => companyService.registry(),
+    collaborators: () => collaboratorStore.list(),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  const parameterValue = async (key) => (await parameterService.effective(key)).value ?? null;
+  const timeRecordService = createTimeRecordService({
+    store: timePunchStore,
+    absenceStore,
+    hrRecords: hrRecordStore,
+    collaborators: collaboratorStore,
+    costCenters: () => costCenterStore.list(),
+    bridge: createPrismaHolidayBridgeStore(context),
+    teamCostCenters,
+    pendingRequests: () => approvals.pendingOfModule(TIME_RECORDS_MODULE),
+    policy: async () =>
+      punchPolicy({
+        workdays: await parameterValue(PUNCH_WORKDAYS),
+        entryTime: await parameterValue(PUNCH_ENTRY_TIME),
+        lateToleranceMinutes: await parameterValue(PUNCH_LATE_TOLERANCE),
+      }),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  approvals.registerExecutor(PUNCH_MODULE, punchImportExecutor(punchImportService));
+  approvals.registerExecutor(TIME_RECORDS_MODULE, timeJustificationExecutor(timeRecordService));
   const app = createApp({
     environmentInfo: { environment: config.environment, version: config.version ?? null },
     logger,
@@ -654,6 +699,7 @@ export function composeApp({ prisma, logger, config }) {
       createOrgChartRoutes({ orgChartService, logger }),
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
       createAbsenceRoutes({ absenceService, balanceService, authorizer, logger }), // Onda 2 / B3-B4
+      createTimeRecordRoutes({ timeRecordService, punchImportService, authorizer, logger }), // Onda 2 / B5
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste
       createApprovalMatrixRoutes({

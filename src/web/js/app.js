@@ -25,6 +25,7 @@ import { companiesPage } from './pages/companies.js';
 import { parametersPage } from './pages/parameters.js';
 import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, holidayBridgePage } from './pages/holiday-bridge.js';
 import { absenceNewPage, absencesPage } from './pages/absences.js';
+import { timeRecordsPage } from './pages/time-records.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
 import { awaitingNotice, awaitingTable } from './components/awaiting-notice.js';
@@ -104,6 +105,9 @@ const pages = {
   absences: (_route, context) => absencesPage('pedidos', context), // Onda 2 / B3-B4
   absenceBalances: (_route, context) => absencesPage('saldos', context),
   absenceNew: (_route, context) => absenceNewPage(context),
+  timeRecords: (_route, context) => timeRecordsPage('ocorrencias', context), // Onda 2 / B5
+  timeRecordTimeline: (_route, context) => timeRecordsPage('linha', context),
+  timeRecordImport: (_route, context) => timeRecordsPage('importar', context),
   holidayBridgeNew: (_route, context) => holidayBridgeNewPage(context),
   holidayBridgeDetail: (route) => holidayBridgeDetailPage(route.params.id),
   holidayBridgeForm: (route, context) => holidayBridgeFormPage(route.params.id, context),

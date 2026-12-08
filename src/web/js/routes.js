@@ -10,7 +10,8 @@ export const LOGIN_PATH = '/login';
 
 const ID = '([A-Za-z0-9-]{1,64})';
 /** 1.1-B: os cadastros do RH em lista (o servidor confere de novo; aqui só monta a tela). */
-const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|tipos-ausencia|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
+const REGISTER =
+  '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|tipos-ausencia|motivos-justificativa|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
 
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
@@ -113,6 +114,27 @@ export const ROUTES = Object.freeze([
     section: '/ferias-ausencias',
     permission: 'absences:create|absences-team:create',
   },
+  // Onda 2 / B5 (05): ponto — ocorrências, linha do tempo e importação do arquivo (só fictício até a P-151)
+  {
+    path: '/ponto',
+    title: 'Ponto e ocorrências',
+    page: 'timeRecords',
+    permission: 'time-records:view|time-records-team:view|time-punches:create',
+  },
+  {
+    path: '/ponto/linha-do-tempo',
+    title: 'Linha do tempo do ponto',
+    page: 'timeRecordTimeline',
+    section: '/ponto',
+    permission: 'time-records:view|time-records-team:view',
+  },
+  {
+    path: '/ponto/importar',
+    title: 'Importar arquivo de ponto',
+    page: 'timeRecordImport',
+    section: '/ponto',
+    permission: 'time-punches:create',
+  },
   { path: '/emenda/nova', title: 'Nova campanha da emenda', page: 'holidayBridgeNew', section: '/emenda' },
   { pattern: new RegExp(`^/emenda/formularios/${ID}$`), title: 'Formulário da emenda', page: 'holidayBridgeForm', section: '/aprovacoes' },
   { pattern: new RegExp(`^/emenda/${ID}$`), title: 'Campanha da emenda', page: 'holidayBridgeDetail', section: '/emenda' },
@@ -141,7 +163,8 @@ export const ROUTES = Object.freeze([
     path: '/cadastros-rh',
     title: 'Cadastros do RH',
     page: 'hrRegisters',
-    permission: 'regime-tags:view|holidays:view|effect-types:view|absence-types:view|cost-center-mapping:view|awaiting-items:view',
+    permission:
+      'regime-tags:view|holidays:view|effect-types:view|absence-types:view|justification-reasons:view|cost-center-mapping:view|awaiting-items:view',
   },
   {
     pattern: new RegExp(`^/cadastros-rh/${REGISTER}$`),

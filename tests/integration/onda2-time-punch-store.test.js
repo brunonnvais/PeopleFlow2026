@@ -32,7 +32,7 @@ test('PT-TC-020 importação em MySQL: o mesmo arquivo duas vezes não repete ma
   let n = 0;
   const service = createPunchImportService({
     store,
-    companies: async () => [{ code: '91', employerType: 'cnpj', cnpj: FICT_CNPJ }],
+    companies: async () => [{ code: '91', employerCpf: null, establishmentType: 'cnpj', establishment: FICT_CNPJ }],
     collaborators: async () => [{ id: 'col-a', cpf: FICT_CPFS[0], companyCode: '91' }],
     authorizer: { ensure: async () => {} },
     gate: { kind: 'direct', ensureCanApplyNow: async () => ({}) },

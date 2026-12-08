@@ -26,7 +26,7 @@ test('MENU-TC-001 agrupamento decidido em 04/11: soltos no topo, 7 grupos, "Troc
   assert.deepEqual(labels(MENU), [
     'Início',
     'Aprovações',
-    'Pessoas: Colaboradores, Importar colaboradores, Cadastros do RH, Emenda de feriados, Férias e ausências', // Onda 2 / B3-B4
+    'Pessoas: Colaboradores, Importar colaboradores, Cadastros do RH, Emenda de feriados, Férias e ausências, Ponto e ocorrências', // Onda 2 / B3-B4 e B5
     'Estrutura: Empresas do grupo, Centros de custo, Organograma, Gestores de centro de custo, Cargos e salários',
     'Departamento Pessoal: Checagem eSocial, Custo de pessoal · eSocial', // 1.2-esocial-custo (AA-18)
     'Configurações: Matriz de aprovadores, Procurações, Parâmetros',
@@ -55,6 +55,7 @@ test('MENU-TC-002 toda tela do menu existe na tabela de rotas e nenhuma tela do 
     '/empresas',
     '/emenda',
     '/ferias-ausencias',
+    '/ponto',
     '/procuracoes',
     '/matriz-aprovadores',
     '/parametros',
