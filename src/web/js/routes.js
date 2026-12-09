@@ -11,7 +11,7 @@ export const LOGIN_PATH = '/login';
 const ID = '([A-Za-z0-9-]{1,64})';
 /** 1.1-B: os cadastros do RH em lista (o servidor confere de novo; aqui só monta a tela). */
 const REGISTER =
-  '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|tipos-ausencia|motivos-justificativa|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
+  '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|tipos-ausencia|motivos-justificativa|pontos-acesso|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
 
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
@@ -173,7 +173,7 @@ export const ROUTES = Object.freeze([
     title: 'Cadastros do RH',
     page: 'hrRegisters',
     permission:
-      'regime-tags:view|holidays:view|effect-types:view|absence-types:view|justification-reasons:view|cost-center-mapping:view|awaiting-items:view',
+      'regime-tags:view|holidays:view|effect-types:view|absence-types:view|justification-reasons:view|access-points:view|cost-center-mapping:view|awaiting-items:view',
   },
   {
     pattern: new RegExp(`^/cadastros-rh/${REGISTER}$`),

@@ -29,6 +29,7 @@ const PLURALS = Object.freeze({
   'tipos-efeito': 'tipos de efeito',
   'tipos-ausencia': 'tipos de ausência', // Onda 2 / B3
   'motivos-justificativa': 'motivos de justificativa', // Onda 2 / B5
+  'pontos-acesso': 'pontos de acesso', // Onda 3 / O3-1
   'de-para-centros-custo': 'correspondências',
   aguardando: 'itens', // 1.1-F1
 });
@@ -311,6 +312,37 @@ function buildControls(register, values, options) {
       { value: 'gestor', label: 'Gestor do centro de custo' },
       { value: 'rh', label: 'RH' },
     ]);
+  }
+
+  // Onda 3 / O3-1 (07): pontos de acesso. Nenhuma escolha vem marcada; tipos e unidades ainda dependem de confirmação.
+  if (register === 'pontos-acesso') {
+    const choice = (key, label, options) => {
+      controls[key] = select(`pf-cad-${key}`, [{ value: '', label: 'Escolha' }, ...options], values[key] ?? '');
+      nodes.push(field(`pf-cad-${key}`, label, controls[key]));
+    };
+    choice('tipo', 'Tipo da barreira', [
+      { value: 'portico', label: 'Pórtico' },
+      { value: 'portaria-interna', label: 'Portaria interna (P2)' },
+      { value: 'recepcao', label: 'Recepção' },
+      { value: 'sala-adm', label: 'Sala ADM' },
+    ]);
+    choice('unidade', 'Unidade', [
+      { value: 'anhanguera', label: 'Anhanguera' },
+      { value: 'ceagesp', label: 'Ceagesp' },
+    ]);
+    choice('indica', 'A passagem mostra que a pessoa está', [
+      { value: 'site', label: 'No site (chegou à unidade)' },
+      { value: 'posto', label: 'No posto (no local de trabalho)' },
+    ]);
+    controls.codigoP2p = input('pf-cad-codigoP2p', { maxlength: '64', value: values.codigoP2p ?? '' });
+    nodes.push(
+      field(
+        'pf-cad-codigoP2p',
+        'Código no P2P (opcional)',
+        controls.codigoP2p,
+        'O identificador da barreira no P2P. Fica em branco até a integração com o P2P existir.',
+      ),
+    );
   }
 
   return { controls, nodes };

@@ -125,6 +125,8 @@ export const MODULES = Object.freeze({
   }),
   // Onda 2 / B7 (08, D41): relatório de VA, refeição e VT × presença (só leitura; a regra D5 é parâmetro sem valor). Nenhum
   // grupo recebe nas sementes.
+  // Onda 3 / O3-1 (07): cadastro dos pontos de acesso (barreiras do P2P). Nenhum grupo recebe nas sementes.
+  'access-points': Object.freeze({ label: 'Pontos de acesso', feature: 'F07', actions: Object.freeze(['view', 'edit', 'export']) }),
   'benefit-presence': Object.freeze({
     label: 'Relatório de VA, refeição e VT × presença',
     feature: 'F08',

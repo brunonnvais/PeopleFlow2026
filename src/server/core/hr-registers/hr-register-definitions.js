@@ -4,6 +4,7 @@
 import { ValidationError } from '../shared/errors.js';
 import { MAX_TEXT_LENGTH, caseInsensitiveKey, foldedName, normalizeText } from '../shared/values.js';
 import { ABSENCE_TYPE_REGISTER, parseAbsenceType, presentAbsenceType } from '../absences/absence-types.js';
+import { ACCESS_POINT_REGISTER, parseAccessPoint, presentAccessPoint } from '../presence/access-points.js';
 
 export const HR_RECORD_ENTITY = 'hr-record';
 const MAX_NAME = 100;
@@ -255,6 +256,28 @@ const BASE_REGISTERS = Object.freeze({
       delete shown.status; // a situação vem da lista (ativo/inativo), como nos outros cadastros
       return shown;
     },
+  }),
+  // Onda 3 / O3-1 (07 [DEF]): pontos de acesso (barreiras do P2P) por tipo e unidade; "no site" × "no posto". Tipos e
+  // unidades = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] ON3-1. O RH mantém e outra pessoa do RH aprova (P-125).
+  [ACCESS_POINT_REGISTER]: Object.freeze({
+    label: 'Pontos de acesso',
+    slug: 'pontos-acesso',
+    plural: 'pontos de acesso',
+    singular: 'ponto de acesso',
+    gender: 'm',
+    module: 'access-points',
+    feature: '07',
+    note: 'As barreiras do P2P (pórtico, portaria interna, recepção, sala ADM) por unidade. Cada uma diz se a passagem mostra que a pessoa chegou à unidade (no site) ou ao local de trabalho (no posto). O código no P2P liga os eventos de entrada e saída a este cadastro quando a integração existir. A lista de tipos e unidades ainda depende de confirmação.',
+    parse: (input) => parseAccessPoint(input),
+    uniqueKey: (record) => caseInsensitiveKey(record.name),
+    fields: Object.freeze([
+      { key: 'name', label: 'Nome' },
+      { key: 'kind', label: 'Tipo' },
+      { key: 'unit', label: 'Unidade' },
+      { key: 'level', label: 'Mostra que a pessoa está' },
+      { key: 'p2pCode', label: 'Código no P2P' },
+    ]),
+    present: (record) => presentAccessPoint(record),
   }),
   // 1.1-A10 (M-06, Meire 19/10; plano 1.1-de-para-centros-de-custo.md): DE → PARA "Departamento do Alterdata (nome) →
   // centro de custo do Vértice (código)". O DP mantém, o RH aprova pela fila (Q2). A chave é o nome normalizado (M-01).
