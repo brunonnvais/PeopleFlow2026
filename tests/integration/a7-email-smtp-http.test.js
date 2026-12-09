@@ -103,7 +103,14 @@ async function offlineServer() {
   return {
     app: offlineApp,
     base: `http://127.0.0.1:${httpServer.address().port}`,
-    close: () => new Promise((resolve) => httpServer.close(resolve)),
+    // Ao fechar, espera também a rodada que ESTE servidor agendou (300 ms depois do envio). Fechar o HTTP não a cancela: se ela
+    // rodasse depois, pegaria pelo SMTP fora do ar o e-mail que o teste seguinte manda pelo servidor principal (A7-TC-054 recebia
+    // "fila" em vez de "enviado" quando o reenvio chegava antes dos 300 ms). Sem e-mail vencido, a rodada extra não faz nada.
+    close: async () => {
+      await new Promise((resolve) => httpServer.close(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await offlineApp.locals.emailDelivery.deliverDue();
+    },
   };
 }
 
