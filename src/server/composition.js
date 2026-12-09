@@ -715,6 +715,7 @@ export function composeApp({ prisma, logger, config }) {
     users: () => accessStore.listUsers(),
     parameterValue,
     authorizer,
+    audit,
   });
   // Onda 3 / O3-4 (AK-5): passagens ambíguas ligadas à mão pelo RH (outra pessoa do RH aprova)
   const p2pLinkService = createP2pLinkService({

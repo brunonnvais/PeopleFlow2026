@@ -202,7 +202,7 @@ export function checkDay(passages, day, tolerance) {
  * @param {{ p2pStore: object, reader: { timelinesFor: Function }, collaborators: { list: () => Promise<object[]> },
  *   hrRecords: { list: (register: string) => Promise<object[]> }, managers: () => Promise<object[]>,
  *   users: () => Promise<object[]>, parameterValue: (key: string) => Promise<unknown>, authorizer: object,
- *   clock?: () => Date }} deps
+ *   audit: { record: Function }, clock?: () => Date }} deps
  */
 export function createPresenceService({
   p2pStore,
@@ -213,6 +213,7 @@ export function createPresenceService({
   users,
   parameterValue,
   authorizer,
+  audit,
   clock = () => new Date(),
 }) {
   const numberParameter = async (key) => {
@@ -359,9 +360,20 @@ export function createPresenceService({
       };
     },
 
-    async exportNow(identity, entries) {
+    // Permissão própria (presence-now:export; nenhum grupo recebe por padrão) e registro na auditoria de quem exportou e quando —
+    // só a lista e a quantidade de linhas, nunca nomes nem filtros digitados. Sem o registro, sem arquivo.
+    async exportNow(identity, entries, correlationId) {
       await authorizer.ensure(identity, PRESENCE_NOW_MODULE, 'export');
-      return csvOf(PRESENCE_NOW_GRID, (await nowRows()).rows, entries, clock());
+      const exported = await csvOf(PRESENCE_NOW_GRID, (await nowRows()).rows, entries, clock());
+      await audit.record({
+        actorUserId: identity.userId,
+        operation: 'export',
+        entityType: 'presence-export',
+        entityId: PRESENCE_NOW_GRID.id,
+        after: { lista: PRESENCE_NOW_GRID.id, linhas: exported.total },
+        correlationId,
+      });
+      return exported;
     },
 
     async check(identity, entries, range = {}) {

@@ -103,6 +103,15 @@ test('PR-TC-020 HTTP: "Ler agora" do simulador grava e liga as passagens fictíc
   const csv = await get('rh.ficticio', '/api/presenca/agora.csv');
   assert.equal(csv.status, 200);
   assert.match(await csv.text(), /Pessoa/);
+  // a exportação fica na auditoria: quem, quando, a lista e a quantidade (sem as linhas)
+  const [exportEntry] = await database.prisma.$queryRawUnsafe(
+    "SELECT a.`occurred_at` AS em, a.`after` AS depois FROM `audit_entries` a JOIN `users` u ON u.`id` = a.`actor_user_id` WHERE a.`operation` = 'export' AND a.`entity_type` = 'presence-export' AND u.`login` = 'rh.ficticio'",
+  );
+  assert.ok(exportEntry?.em instanceof Date);
+  const exportAfter = typeof exportEntry.depois === 'string' ? JSON.parse(exportEntry.depois) : exportEntry.depois;
+  assert.deepEqual(Object.keys(exportAfter).sort(), ['linhas', 'lista']);
+  assert.equal(exportAfter.linhas, nowBody.total);
+  assert.equal((await get('dp.ficticio', '/api/presenca/agora.csv')).status, 403);
 
   // ontem: entradas e saídas fictícias, sem arquivo de ponto importado → "Sem arquivo de ponto"
   const check = await (await get('rh.ficticio', '/api/presenca/ponto')).json();

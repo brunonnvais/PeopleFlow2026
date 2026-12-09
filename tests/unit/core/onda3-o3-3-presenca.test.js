@@ -22,6 +22,9 @@ import {
   presentNow,
 } from '../../../src/server/core/presence/presence-service.js';
 import { LGPD_TREATMENTS } from '../../../src/server/core/lgpd/lgpd-catalog.js';
+import { createAuditTrail } from '../../../src/server/core/audit/audit-trail.js';
+import { createMemoryAuditStore } from '../../../src/server/adapters/memory/memory-audit-store.js';
+import { INITIAL_GRANTS } from '../../../src/server/core/access/seed.js';
 
 const authorizerWith = (...grants) => ({
   async can(_identity, module, action) {
@@ -441,4 +444,56 @@ test('PR-TC-008 O3-4 (AK-5) ligação à mão: pendências por matrícula e loca
   );
   assert.equal(elsewhere[0].linkStatus, 'ambiguous'); // outro local: continua ambígua
   await assert.rejects(service.pending(env.as('gestor'), new URLSearchParams()), AccessDeniedError);
+});
+
+test('PR-TC-009 CSV de presentes agora: só com a permissão própria de exportar (nenhum grupo inicial recebe); a auditoria guarda quem e quando, só a lista e a quantidade', async () => {
+  const store = createMemoryP2pStore();
+  await store.insertEvents(
+    [{ ...ev('resident-1', '2026-12-09T10:40:00.000Z'), externalEmployeeId: '9001', unitId: SIMULATED_UNIT, passage: 'pedestrian' }],
+    { readRunId: 'run-1', receivedAt: '2026-12-09T12:00:00.000Z' },
+  );
+  await store.setLinks([{ eventId: 'resident-1', collaboratorId: 'p-1', linkStatus: 'linked' }]);
+  const auditStore = createMemoryAuditStore();
+  const audit = createAuditTrail({ store: auditStore, clock: () => new Date('2026-12-09T12:00:00.000Z') });
+  const service = (grants) =>
+    createPresenceService({
+      p2pStore: store,
+      reader: { timelinesFor: async () => ({ ctx: {}, timelines: new Map() }) },
+      collaborators: { list: async () => PEOPLE },
+      hrRecords: { list: async () => [] },
+      managers: async () => [],
+      users: async () => [],
+      parameterValue: async () => null,
+      authorizer: authorizerWith(...grants),
+      audit,
+      clock: () => new Date('2026-12-09T12:00:00.000Z'),
+    });
+
+  // nenhum grupo inicial recebe a exportação de presença (quem pode exportar: pergunta ao Tadeu, ON3-4)
+  assert.deepEqual(
+    INITIAL_GRANTS.filter((grant) => grant.module.startsWith('presence') || grant.module.startsWith('p2p')),
+    [],
+  );
+
+  const viewer = await service(['presence-now:view']).now(IDENTITY, new URLSearchParams());
+  assert.equal(viewer.canExport, false);
+  await assert.rejects(service(['presence-now:view']).exportNow(IDENTITY, new URLSearchParams(), 'corr-1'), AccessDeniedError);
+  await assert.rejects(service(['presence-check:export']).exportNow(IDENTITY, new URLSearchParams(), 'corr-1'), AccessDeniedError);
+  assert.deepEqual(await auditStore.list(), []); // recusa não gera arquivo nem registro
+
+  const exported = await service(['presence-now:view', 'presence-now:export']).exportNow(IDENTITY, new URLSearchParams(), 'corr-2');
+  assert.equal(exported.total, 1);
+  const entries = await auditStore.list();
+  assert.equal(entries.length, 1);
+  const [entry] = entries;
+  assert.deepEqual(
+    [entry.actorUserId, entry.operation, entry.entityType, entry.entityId, entry.correlationId],
+    ['u-1', 'export', 'presence-export', 'presentes-agora', 'corr-2'],
+  );
+  assert.ok(entry.occurredAt ?? entry.at); // quando
+  assert.deepEqual(entry.after, { lista: 'presentes-agora', linhas: 1 });
+  assert.ok(!JSON.stringify(entry).includes('Pessoa fictícia')); // nunca as linhas exportadas
+
+  // sem correlation ID não há registro, e sem registro não há arquivo
+  await assert.rejects(service(['presence-now:export']).exportNow(IDENTITY, new URLSearchParams()), TypeError);
 });

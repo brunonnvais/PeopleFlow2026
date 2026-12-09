@@ -95,7 +95,7 @@ export function createPresenceRoutes({ presenceService, p2pSync, linkService, lo
       });
     },
     'GET /api/presenca/agora.csv': async (request, response, identity) => {
-      const exported = await presenceService.exportNow(identity, searchParams(request));
+      const exported = await presenceService.exportNow(identity, searchParams(request), response.locals.correlationId);
       await sendCsv(response, exported, { logger, identity, list: 'presentes-agora' });
     },
     'GET /api/presenca/ponto': async (request, response, identity) => {

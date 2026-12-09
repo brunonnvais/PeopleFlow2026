@@ -162,7 +162,7 @@ exportar.
 Testes B6/B7: rápidos `tests/unit/core/onda2-b6b7-flit-beneficios.test.js` (FLT-TC-001 a 005, BEN-TC-001 a 003) e F36-TC-021;
 MySQL 8.4 `onda2-ponto-http.test.js` (PTO-TC-062: CSV do FLIT pela API → DP aprova; relatório com e sem a regra).
 
-## Aguardando terceiros (Onda 2)
+## Aguardando terceiros (Ondas 2 e 3)
 
 > **Bruno, 08/12:** a Onda 2 não para; constrói-se tudo o que der e as perguntas (ON2-1 a ON2-15, P-151 e P-152) vão **todas juntas, a enviar**, no fim.
 >
@@ -184,3 +184,5 @@ MySQL 8.4 `onda2-ponto-http.test.js` (PTO-TC-062: CSV do FLIT pela API → DP ap
 | Acesso do colaborador (P-158) e escopo do pedido da Ivonilda de 03/12 | Tadeu / TI | 03/12 | Solicitação pelo próprio colaborador (B3) |
 | ON2-8 quem aprova primeiro cada tipo; ON2-10 layout da planilha de saldos; ON2-11 quem pede e quem vê | **Meire e Ivonilda (a enviar)** | 08/12 | Tirar a assunção do B3/B4 e conceder as permissões |
 | ON2-9 anexo de ausência como dado de saúde (quem vê, retenção) | **Tadeu (a enviar)** | 08/12 | Anexo real no B3 |
+| ON3-3 presença pelo P2P (item 7 do Tadeu, versão de 09/12): entrada sem saída, tolerância, fora do local, justificativa do gestor, retenção e quem vê os eventos | **Tadeu, com Meire e Ivonilda (a enviar)** | 09/12 | Regras do O3-3 com valor; "fora do local" no painel; justificativa na Central; P2P com dado real (AK-6) |
+| ON3-4 quem pode exportar "Presentes agora" (CSV com permissão própria, auditado; nenhum grupo recebe por padrão) | **Tadeu (a enviar)** | 09/12 | Conceder a exportação pela tela Grupos |
