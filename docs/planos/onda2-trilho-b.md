@@ -19,8 +19,9 @@ presença (D41). Aprovação (§9.1): Gestor (folga abonada) ou RH → DP, na Ce
 | B3 | Pedido de ausência e aprovação na Central | **Parte independente pronta em 08/12** — abaixo (regras ON2 em aberto) |
 | B4 | Saldos de férias e alerta | **Parte independente pronta em 08/12** — abaixo (limite ON2-5 sem valor) |
 | B5 | Linha do tempo (marcações + ausências), faltas e atrasos, justificativas, alertas do RH | **Pronto em 08/12** (só arquivo fictício) — abaixo |
-| B6 | Ponte do FLIT | Estrutura e testes; regra como parâmetro |
-| B7 | VA/VT × presença | Estrutura e testes; regra como parâmetro |
+| B6 | Ponte do FLIT | **Estrutura pronta em 09/12** (só CSV fictício; P-152 como parâmetro sem valor) — abaixo |
+| B7 | VA/VT × presença | **Estrutura pronta em 09/12** (regra D5 como parâmetro sem valor, ON2-14) — abaixo |
+| C3 | Calendário de ausências da equipe (teste da Onda 2: "solicitações e calendário de ausências") | **Pronto em 08/12** — aba Calendário em Férias e ausências |
 
 ### B1 — Motor de ausências
 
@@ -129,9 +130,41 @@ Tela **Pessoas › Ponto e ocorrências** (`/ponto`), com três abas: Ocorrênci
 
 Testes: rápidos `tests/unit/core/onda2-b5-ponto-ocorrencias.test.js` (PTO-TC-001 a 008), contrato do repositório (memória e MySQL) e F36-TC-020; MySQL 8.4 `tests/integration/onda2-ponto-http.test.js` (PTO-TC-060 fluxo completo pela API, PTO-TC-061 sem colunas proibidas).
 
+### Calendário de ausências da equipe (C3)
+
+Aba **Calendário** em Férias e ausências (`/ferias-ausencias/calendario?mes=aaaa-mm`; API `GET /api/ausencias/calendario`):
+ausências aprovadas, pedidos na fila, dias emendados e feriados do mês, só das pessoas no escopo de quem vê (RH: todos;
+gestor: os centros de custo de que é gestor). Computador: grade pessoa × dia; celular: agenda em cartões. Testes: AUS-TC-028
+(rápido) e a checagem do calendário em `onda2-ausencias-http.test.js` (MySQL).
+
+### B6 — Ponte do FLIT (só a estrutura)
+
+| Parte | Arquivo | O que faz |
+|---|---|---|
+| Leitor | `time-clock/flit-bridge-reader.js` | Lê o CSV que a ponte (PDF → IA → CSV) produz: primeira linha `cpf;data;hora`, CPF com ou sem pontuação, dia dd/mm/aaaa, hora hh:mm de Brasília; aceita BOM (UTF-8 ou lido como latin1). Erro por linha, sem eco do conteúdo. **[PROPOSTA TÉCNICA]** o modelo do CSV é nosso. |
+| Importação | `time-clock/punch-import.js` | Mesmo fluxo do AFD/AEJ (prévia, tudo ou nada, DP aprova, sem duplicar). O CSV não traz o empregador: a **empresa é escolhida na tela**. Chave da marcação: empresa + CPF + instante. Só com a origem "fictício" (ou FLIT, depois da P-151). |
+| Parâmetro | `parameter-definitions.js` | "Ponto — último dia aceito do FLIT (dd/mm/aaaa)": **sem valor** (P-152); com valor, marcação depois dele bloqueia o arquivo. |
+| Tela e API | `time-records.js`, `time-record-routes.js` | Importar arquivo aceita `.csv` e tem o campo "Empresa do grupo" (`GET /api/ponto/empresas`, mesma permissão da importação). |
+
+A etapa de IA (PDF → CSV) **não existe**: depende da ON2-15 (exemplo do PDF, ferramenta, D52) e do registro LGPD do ponto (P-151).
+
+### B7 — Relatório de VA, refeição e VT × presença (só a estrutura)
+
+Tela **Departamento Pessoal › VA, refeição e VT × presença** (`/beneficios/presenca?mes=aaaa-mm`; API
+`GET /api/beneficios/presenca` e `.csv`). Por colaborador e mês, conta os dias da **mesma linha do tempo do ponto**
+(`time-clock/timeline-reader.js`, extraído do B5): dias com marcação, dias de trabalho, faltas, dias de ausência, feriados,
+dias emendados e dias sem arquivo de ponto. A regra D5 são três parâmetros **sem valor** ("Benefícios — dias que dão
+direito a VA / refeição / VT", ON2-14, duas opções [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]); sem valor, a coluna do benefício não
+aparece e a tela avisa. A comparação com a cobrança do fornecedor (R-06, P-119) não está aqui. Matriz: "Relatório de VA,
+refeição e VT × presença" × ver, exportar (97 → 99 caixas), nenhum grupo nas sementes. Sugestão para a homologação: DP ver e
+exportar.
+
+Testes B6/B7: rápidos `tests/unit/core/onda2-b6b7-flit-beneficios.test.js` (FLT-TC-001 a 005, BEN-TC-001 a 003) e F36-TC-021;
+MySQL 8.4 `onda2-ponto-http.test.js` (PTO-TC-062: CSV do FLIT pela API → DP aprova; relatório com e sem a regra).
+
 ## Aguardando terceiros (Onda 2)
 
-> **Bruno, 08/12:** a Onda 2 não para; constrói-se tudo o que der e as perguntas (ON2-1 a ON2-11 e P-151) vão **todas juntas, a enviar**, no fim.
+> **Bruno, 08/12:** a Onda 2 não para; constrói-se tudo o que der e as perguntas (ON2-1 a ON2-15, P-151 e P-152) vão **todas juntas, a enviar**, no fim.
 >
 > Espelho da seção de mesmo nome em `docs/status-implementacao.md` (que só existe na branch do servidor). Juntar quando as
 > branches se encontrarem.
@@ -140,8 +173,8 @@ Testes: rápidos `tests/unit/core/onda2-b5-ponto-ocorrencias.test.js` (PTO-TC-00
 |---|---|---|---|
 | Marcações e ausências reais (B5): AEJ completo do RHiD (P-150a) ou "só AFD" (P-150b) | Fabiano / Control iD | 04/11 | Batidas inconsistentes, faltas D+1, atestado, fechamento semanal com dado real |
 | Registro LGPD do ponto (P-151): dado real de ponto, CPF de quem não está no cadastro, leitura do RHiD real | **Tadeu (a enviar)** | 04/11 | Arquivo real (B2), RHiD real (B2b), B5 |
-| Ponte do FLIT (B6): itens 2–3 da D28 (API do FLIT; fim da convivência, P-152), IA com dado real e LGPD | Tadeu / Fabiano | 09/11 | Importação do FLIT para quem ainda não migrou |
-| Relatório VA/VT/refeição (B7): regra D5, origem da cobrança (P-119), D9 | Ivonilda e Meire | 30/10 (novo prazo no ClickUp: 18/12) | F08 (relatório) |
+| Ponte do FLIT (B6): itens 2–3 da D28 (API do FLIT; fim da convivência, P-152), exemplo do PDF, IA com dado real e LGPD (ON2-15) | **Tadeu / Fabiano (a enviar)** | 09/11 | Importação do FLIT para quem ainda não migrou |
+| Relatório VA/VT/refeição (B7): regra D5 (ON2-14), origem da cobrança (P-119), D9 | **Ivonilda e Meire (a enviar)** | 30/10 (novo prazo no ClickUp: 18/12) | F08 (relatório) |
 | Credencial da Control iD (usuário próprio de integração, mínimo de permissão) e as 12 perguntas do plano | Fabiano → Control iD | 07/12 | Adaptador RHiD contra a API real (até lá, simulador); nomes de campo de `RHID_FIELDS` |
 | Planilha de saldos iniciais de férias | Meire (DP) | a confirmar | Carga dos saldos (B4) com dado real |
 | ON2-1 contagem corridos/úteis; ON2-3 tipos que usam saldo; ON2-4 sobreposição; ON2-5 limite de acúmulo e alerta | **Meire e Ivonilda (a enviar)** | 08/12 | Tirar a marca de assunção do motor (B1) e dos pedidos (B3); limite e alerta dos saldos (B4) |
