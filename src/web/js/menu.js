@@ -21,7 +21,12 @@ export const MENU = Object.freeze([
     item('/ferias-ausencias'),
     item('/ponto'),
   ]),
-  group('presenca', 'Presença', [item('/presenca/agora'), item('/presenca/ponto'), item('/presenca/leitura')]), // Onda 3 / O3-3
+  group('presenca', 'Presença', [
+    item('/presenca/agora'),
+    item('/presenca/ponto'),
+    item('/presenca/leitura'),
+    item('/presenca/pendencias'),
+  ]), // Onda 3 / O3-3
   group('estrutura', 'Estrutura', [
     item('/empresas'),
     item('/centros-de-custo'),

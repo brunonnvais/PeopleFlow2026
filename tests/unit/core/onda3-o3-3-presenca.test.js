@@ -3,12 +3,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { AccessDeniedError, ValidationError } from '../../../src/server/core/shared/errors.js';
+import { AccessDeniedError, PendingApprovalError, ValidationError } from '../../../src/server/core/shared/errors.js';
+import { createApprovalWorld } from '../../helpers/approval-world.js';
+import { createMemoryHrRecordStore } from '../../../src/server/adapters/memory/memory-hr-record-store.js';
+import { P2P_LINKS_MODULE, createP2pLinkService, p2pLinkExecutor } from '../../../src/server/core/presence/p2p-link-service.js';
 import { createMemoryP2pStore } from '../../../src/server/adapters/memory/memory-p2p-store.js';
 import { createP2pApiSource } from '../../../src/server/adapters/p2p/p2p-api-source.js';
 import { SIMULATED_UNIT, createSimulatedP2pTransport } from '../../../src/server/adapters/p2p/simulated-p2p-transport.js';
 import { fictitiousDayEvents } from '../../../src/server/adapters/p2p/simulated-p2p-day.js';
-import { linkEvents, pointsByP2pCode } from '../../../src/server/core/presence/p2p-linking.js';
+import { P2P_MANUAL_LINK_REGISTER, linkEvents, manualLinksOf, pointsByP2pCode } from '../../../src/server/core/presence/p2p-linking.js';
 import { createP2pSyncService } from '../../../src/server/core/presence/p2p-sync-service.js';
 import {
   CHECK_SITUATION,
@@ -340,4 +343,102 @@ test('PR-TC-007 dia fictício do simulador (só desenvolvimento): hoje e ontem, 
   assert.ok(list.some((item) => item.occurred_at.startsWith('2026-12-08')));
   assert.ok(list.some((item) => item.event_id.startsWith('invite-')));
   assert.deepEqual(fictitiousDayEvents(PEOPLE, now), list); // mesma lista a cada chamada (cursor)
+});
+
+test('PR-TC-008 O3-4 (AK-5) ligação à mão: pendências por matrícula e local; só a ambígua e só a um colaborador com a matrícula; vira pedido; outra pessoa do RH aprova; vale para as próximas passagens do local', async () => {
+  const env = await createApprovalWorld();
+  const p2pStore = env.world.track(createMemoryP2pStore());
+  const hrRecords = env.world.track(createMemoryHrRecordStore());
+  const people = [person('p-a', '9003'), person('p-b', '9003'), person('p-c', '9005')];
+  const raw = (eventId, registration, occurredAt, extra = {}) => ({
+    ...ev(eventId, occurredAt, { externalEmployeeId: registration, local: 'LOCAL-FICT-A', ...extra }),
+    unitId: SIMULATED_UNIT,
+    passage: 'pedestrian',
+  });
+  await p2pStore.insertEvents(
+    [
+      raw('resident-1', '9003', '2026-12-09T10:40:00.000Z'),
+      raw('resident-2', '9003', '2026-12-09T20:00:00.000Z', { direction: 'exit' }),
+      raw('resident-3', '9004', '2026-12-09T10:41:00.000Z'),
+      raw('invite-4', null, '2026-12-09T10:42:00.000Z', { kind: 'invite' }),
+    ],
+    { readRunId: 'run-1', receivedAt: '2026-12-09T21:00:00.000Z' },
+  );
+  const automatic = linkEvents(await p2pStore.listEvents({ unlinkedOnly: true }), { people, points: new Map() });
+  await p2pStore.setLinks(automatic);
+  const service = createP2pLinkService({
+    p2pStore,
+    collaborators: { list: async () => people },
+    hrRecords,
+    pendingRequests: () => env.approvals.pendingOfModule(P2P_LINKS_MODULE),
+    authorizer: env.world.authorizer,
+    gate: env.gate,
+    audit: env.world.audit,
+    transaction: env.world.transaction,
+  });
+  env.approvals.registerExecutor(P2P_LINKS_MODULE, p2pLinkExecutor(service));
+  const grant = (profile, module, action) => env.world.store.addGrant({ profileId: env.world.profileIds.get(profile), module, action });
+  for (const action of ['view', 'edit']) await grant('RH', P2P_LINKS_MODULE, action);
+
+  const pending = await service.pending(env.as('rh'), new URLSearchParams());
+  assert.deepEqual(
+    pending.rows.map((row) => [row.matricula, row.local, row.situacao, row.passagens, row.candidatos]),
+    [
+      ['9003', 'LOCAL-FICT-A', 'ambigua', 2, 2],
+      ['9004', 'LOCAL-FICT-A', 'nao-encontrada', 1, 0],
+    ],
+  );
+  await assert.rejects(
+    service.link(env.as('rh'), { matricula: '9004', local: 'LOCAL-FICT-A', colaborador: 'p-c' }, 'c-1'),
+    (error) => error.code === 'not-ambiguous',
+  );
+  await assert.rejects(
+    service.link(env.as('rh'), { matricula: '9003', local: 'LOCAL-FICT-A', colaborador: 'p-c' }, 'c-2'),
+    (error) => error.code === 'invalid-collaborator',
+  );
+  const candidates = await service.candidates(env.as('rh'), { matricula: '9003', local: 'local-fict-a' });
+  assert.deepEqual(candidates.candidates.map((item) => item.id).sort(), ['p-a', 'p-b']);
+
+  let requestId = null;
+  try {
+    await service.link(env.as('rh'), { matricula: '9003', local: 'LOCAL-FICT-A', colaborador: 'p-b' }, 'c-3');
+  } catch (error) {
+    if (!(error instanceof PendingApprovalError)) throw error;
+    requestId = error.details.requestId;
+  }
+
+  assert.ok(requestId);
+  assert.equal((await service.pending(env.as('rh'), new URLSearchParams())).rows[0].fila, 'Na fila');
+  assert.equal((await p2pStore.listEvents()).find((item) => item.eventId === 'resident-1').linkStatus, 'ambiguous'); // nada antes da aprovação
+  const decide = async (key) => {
+    const { version } = await env.approvalStore.get(requestId);
+    return env.approvals.decide(env.as(key), requestId, { decision: 'approve', reason: null, expectedVersion: version }, `corr-${key}`);
+  };
+  await assert.rejects(decide('rh')); // D51: quem pediu não aprova
+  await decide('rh2');
+  const linked = (await p2pStore.listEvents()).filter((item) => item.externalEmployeeId === '9003');
+  assert.deepEqual(
+    linked.map((item) => [item.linkStatus, item.collaboratorId]),
+    [
+      ['linked', 'p-b'],
+      ['linked', 'p-b'],
+    ],
+  );
+  const manual = manualLinksOf(await hrRecords.list(P2P_MANUAL_LINK_REGISTER));
+  const next = linkEvents([{ ...raw('resident-9', '9003', '2026-12-10T10:40:00.000Z'), linkStatus: 'pending', collaboratorId: null }], {
+    people,
+    points: new Map(),
+    manual,
+  });
+  assert.deepEqual(next, [{ eventId: 'resident-9', collaboratorId: 'p-b', linkStatus: 'linked' }]); // próximas passagens do local
+  const elsewhere = linkEvents(
+    [{ ...raw('resident-10', '9003', '2026-12-10T10:40:00.000Z', { local: 'LOCAL-FICT-B' }), linkStatus: 'pending' }],
+    {
+      people,
+      points: new Map(),
+      manual,
+    },
+  );
+  assert.equal(elsewhere[0].linkStatus, 'ambiguous'); // outro local: continua ambígua
+  await assert.rejects(service.pending(env.as('gestor'), new URLSearchParams()), AccessDeniedError);
 });

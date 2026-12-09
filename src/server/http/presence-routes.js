@@ -6,7 +6,12 @@
 // - GET  /api/presenca/ponto.csv[?de&ate&…grid]    o mesmo em CSV
 // - GET  /api/presenca/leitura                     situação da leitura do P2P (origem, LGPD, leituras, ligações)
 // - POST /api/presenca/leitura                     "Ler agora"
-import { AccessDeniedError, ValidationError } from '../core/shared/errors.js';
+// - GET  /api/presenca/pendencias[?…grid]          O3-4: passagens sem ligação, por matrícula e local
+// - GET  /api/presenca/pendencias/candidatos?matricula&local   quem pode receber as passagens (mesma matrícula)
+// - POST /api/presenca/pendencias/ligar { matricula, local, colaborador }   ligar à mão (vira pedido; 202)
+import express from 'express';
+import { AccessDeniedError, NotFoundError, ValidationError } from '../core/shared/errors.js';
+import { sendApprovalOutcome } from './approval-responses.js';
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { P2pReadRunningError } from '../core/presence/p2p-sync-service.js';
 import { gridBody, searchParams } from './absence-routes.js';
@@ -14,6 +19,8 @@ import { sendCsv } from './csv-response.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
+const parseJsonBody = express.json({ inflate: false, limit: '2kb', strict: true, type: 'application/json' });
+const LINK_FIELDS = ['matricula', 'local', 'colaborador'];
 
 const presentRun = (run) => ({
   id: run.id,
@@ -29,10 +36,13 @@ const presentRun = (run) => ({
   mensagem: run.message,
 });
 
-/** @param {{ presenceService: object, p2pSync: object, logger?: object }} deps */
-export function createPresenceRoutes({ presenceService, p2pSync, logger = { info() {}, error() {} } }) {
+/** @param {{ presenceService: object, p2pSync: object, linkService: object, logger?: object }} deps */
+export function createPresenceRoutes({ presenceService, p2pSync, linkService, logger = { info() {}, error() {} } }) {
   function handleError(error, response) {
-    if (error instanceof ExportTooLargeError) {
+    if (sendApprovalOutcome(error, response)) return;
+    if (error instanceof NotFoundError) {
+      sendJson(response, 404, { error: 'Não há passagens sem ligação para esta matrícula e local.' });
+    } else if (error instanceof ExportTooLargeError) {
       sendJson(response, 400, { error: error.message, codigo: error.code });
     } else if (error instanceof P2pReadRunningError) {
       sendJson(response, 409, { error: error.message, codigo: error.code });
@@ -54,6 +64,23 @@ export function createPresenceRoutes({ presenceService, p2pSync, logger = { info
       range: { from: params.get('de') || null, to: params.get('ate') || null },
       entries: new URLSearchParams([...params].filter(([key]) => key !== 'de' && key !== 'ate')),
     };
+  }
+
+  async function readBody(request, response) {
+    if (!request.is('application/json')) throw new ValidationError('invalid-body', 'Envie os dados em JSON.');
+    try {
+      await new Promise((resolve, reject) => parseJsonBody(request, response, (error) => (error ? reject(error) : resolve())));
+    } catch {
+      throw new ValidationError('invalid-body', 'Requisição inválida.');
+    }
+
+    const body = request.body;
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('invalid-body', 'Requisição inválida.');
+    for (const key of Object.keys(body)) {
+      if (!LINK_FIELDS.includes(key)) throw new ValidationError('unknown-field', 'Campo inválido.', { field: key });
+    }
+
+    return body;
   }
 
   const handlers = {
@@ -101,6 +128,30 @@ export function createPresenceRoutes({ presenceService, p2pSync, logger = { info
     },
     'POST /api/presenca/leitura': async (request, response, identity) => {
       sendJson(response, 201, presentRun(await p2pSync.run(identity)));
+    },
+    'GET /api/presenca/pendencias': async (request, response, identity) => {
+      const result = await linkService.pending(identity, searchParams(request));
+      sendJson(response, 200, { ...gridBody(result), podeLigar: result.canLink });
+    },
+    'GET /api/presenca/pendencias/candidatos': async (request, response, identity) => {
+      const params = searchParams(request);
+      const result = await linkService.candidates(identity, { matricula: params.get('matricula'), local: params.get('local') });
+      sendJson(response, 200, {
+        matricula: result.registration,
+        local: result.place,
+        ambigua: result.ambiguous,
+        candidatos: result.candidates.map((item) => ({
+          id: item.id,
+          nome: item.name,
+          empresa: item.companyCode,
+          unidade: item.unit,
+          centroCusto: item.costCenter,
+        })),
+      });
+    },
+    'POST /api/presenca/pendencias/ligar': async (request, response, identity) => {
+      const result = await linkService.link(identity, await readBody(request, response), response.locals.correlationId);
+      sendJson(response, 200, { ligadas: result.linked });
     },
   };
 

@@ -14,7 +14,7 @@ import { DomainError, ValidationError } from '../shared/errors.js';
 import { P2P_LINK_STATUS, parseAccessPoint } from '../p2p/p2p-contract.js';
 import { readAccessEvents } from '../p2p/p2p-reader.js';
 import { ACCESS_POINT_REGISTER } from './access-points.js';
-import { linkEvents, pointsByP2pCode } from './p2p-linking.js';
+import { P2P_MANUAL_LINK_REGISTER, linkEvents, manualLinksOf, pointsByP2pCode } from './p2p-linking.js';
 
 export const P2P_READING_MODULE = 'p2p-reading';
 /** Origem que exige o tratamento P2P confirmado no registro LGPD (AK-6). */
@@ -70,12 +70,13 @@ export function createP2pSyncService({
 
   /** Liga ao cadastro os eventos ainda sem ligação. Devolve as quantidades por situação das mudanças. */
   async function relink() {
-    const [pending, people, records] = await Promise.all([
+    const [pending, people, records, manual] = await Promise.all([
       store.listEvents({ unlinkedOnly: true }),
       collaborators.list(),
       hrRecords.list(ACCESS_POINT_REGISTER),
+      hrRecords.list(P2P_MANUAL_LINK_REGISTER),
     ]);
-    const changes = linkEvents(pending, { people, points: pointsByP2pCode(records) });
+    const changes = linkEvents(pending, { people, points: pointsByP2pCode(records), manual: manualLinksOf(manual) });
     if (changes.length > 0) await store.setLinks(changes);
     const count = (status) => changes.filter((item) => item.linkStatus === status).length;
     return {

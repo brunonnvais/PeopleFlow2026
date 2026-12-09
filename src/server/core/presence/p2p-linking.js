@@ -13,7 +13,16 @@ import { comparableText } from '../shared/values.js';
 import { P2P_LINK_STATUS } from '../p2p/p2p-contract.js';
 import { ACCESS_POINT_UNITS } from './access-points.js';
 
-const registrationKey = (value) => comparableText(value).replace(/\s+/g, '');
+export const registrationKey = (value) => comparableText(value).replace(/\s+/g, '');
+/** Onda 3 / O3-4: o "local" de uma passagem para a ligação à mão (o local do P2P; sem ele, o ponto). */
+export const placeOf = (event) => event.local ?? event.accessPointId ?? '—';
+/** Onda 3 / O3-4: as ligações à mão ficam guardadas como itens de cadastro do RH (sem tela de cadastro própria). */
+export const P2P_MANUAL_LINK_REGISTER = 'p2p-person-links';
+/** Itens ativos do registro de ligações à mão → mapa manualLinkKey → colaborador. */
+export const manualLinksOf = (records) =>
+  new Map(records.filter((record) => record.active !== false).map((record) => [record.uniqueKey, record.data.collaboratorId]));
+/** Chave da ligação à mão: matrícula + local (sem diferença de maiúsculas, acentos e espaços). */
+export const manualLinkKey = (registration, place) => `${registrationKey(registration)}|${comparableText(place)}`;
 
 /**
  * Mapa código no P2P → ponto de acesso do cadastro do RH (só os ativos que têm o código).
@@ -39,10 +48,12 @@ export function pointsByP2pCode(records) {
 /**
  * Decide a ligação de cada evento. Devolve só os que mudam (para gravar).
  * @param {object[]} events eventos do repositório (eventId, kind, externalEmployeeId, accessPointId, local, linkStatus, collaboratorId)
- * @param {{ people: object[], points: Map<string, object> }} data people: cadastro (id, registration, unit, status)
+ * @param {{ people: object[], points: Map<string, object>, manual?: Map<string, string> }} data people: cadastro (id,
+ *   registration, unit, status); manual: Onda 3 / O3-4 — ligações feitas à mão pelo RH (manualLinkKey → colaborador), que
+ *   valem antes da regra automática e também para as próximas passagens da matrícula naquele local
  * @returns {{ eventId: string, collaboratorId: string|null, linkStatus: string }[]}
  */
-export function linkEvents(events, { people, points }) {
+export function linkEvents(events, { people, points, manual = new Map() }) {
   const byRegistration = new Map();
   for (const person of people) {
     if (person.status === 'terminated' || !person.registration) continue;
@@ -52,7 +63,7 @@ export function linkEvents(events, { people, points }) {
 
   const changes = [];
   for (const event of events) {
-    const decision = decide(event, byRegistration, points);
+    const decision = decide(event, byRegistration, points, manual);
     if (decision.linkStatus !== event.linkStatus || decision.collaboratorId !== (event.collaboratorId ?? null)) {
       changes.push({ eventId: event.eventId, ...decision });
     }
@@ -61,10 +72,13 @@ export function linkEvents(events, { people, points }) {
   return changes;
 }
 
-function decide(event, byRegistration, points) {
+function decide(event, byRegistration, points, manual) {
   const none = (linkStatus) => ({ collaboratorId: null, linkStatus });
   if (event.kind === 'invite' || !event.externalEmployeeId) return none(P2P_LINK_STATUS.notFound);
   const candidates = byRegistration.get(registrationKey(event.externalEmployeeId)) ?? [];
+  // a ligação à mão só vale enquanto a pessoa escolhida continuar candidata (mesma matrícula, não desligada)
+  const chosen = manual.get(manualLinkKey(event.externalEmployeeId, placeOf(event)));
+  if (chosen && candidates.some((person) => person.id === chosen)) return { collaboratorId: chosen, linkStatus: P2P_LINK_STATUS.linked };
   if (candidates.length === 0) return none(P2P_LINK_STATUS.notFound);
   if (candidates.length === 1) return { collaboratorId: candidates[0].id, linkStatus: P2P_LINK_STATUS.linked };
 

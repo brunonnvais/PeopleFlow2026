@@ -132,6 +132,8 @@ export const MODULES = Object.freeze({
   // Onda 3 / O3-3 (06, 07; AK-4 a AK-6): leitura do P2P (ver o registro; "Ler agora" = criar uma leitura), presentes agora
   // (todos, também para emergência) e presença × ponto (CLT; todos ou a hierarquia abaixo). Nenhum grupo nas sementes.
   'p2p-reading': Object.freeze({ label: 'Leitura do P2P', feature: 'F06', actions: Object.freeze(['view', 'create']) }),
+  // Onda 3 / O3-4 (AK-5): passagens sem ligação com o cadastro; editar = pedir a ligação à mão (outra pessoa do RH aprova).
+  'p2p-links': Object.freeze({ label: 'Passagens sem ligação (P2P)', feature: 'F06', actions: Object.freeze(['view', 'edit']) }),
   'presence-now': Object.freeze({ label: 'Presentes agora', feature: 'F07', actions: Object.freeze(['view', 'export']) }),
   'presence-check': Object.freeze({ label: 'Presença × ponto (todos)', feature: 'F06', actions: Object.freeze(['view', 'export']) }),
   'presence-check-team': Object.freeze({

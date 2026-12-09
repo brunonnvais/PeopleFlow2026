@@ -181,3 +181,94 @@ export function presenceReadingPage({ navigate, takeFlash }) {
   });
   return [el('h1', {}, ['Leitura do P2P']), status.node, body];
 }
+
+/** /presenca/pendencias — O3-4 (AK-5): passagens sem ligação com o cadastro, por matrícula e local. */
+export function presencePendingPage({ takeFlash }) {
+  const status = createStatusRegion({ notice: takeFlash() });
+  const linkHref = (item) => `/presenca/pendencias/ligar?${new URLSearchParams({ matricula: item.matricula, local: item.local })}`;
+  return [
+    el('h1', {}, ['Passagens sem ligação']),
+    status.node,
+    el('p', { class: 'pf-field-hint' }, [
+      'Ambígua: a matrícula existe em mais de um colaborador e o local não desempatou; o RH escolhe quem é, e outra pessoa do RH aprova. Não encontrada: a matrícula não está no cadastro; completar o cadastro resolve na próxima leitura.',
+    ]),
+    createGrid({
+      endpoint: '/api/presenca/pendencias',
+      label: 'passagens sem ligação',
+      singular: 'matrícula',
+      gender: 'f',
+      emptyText: 'Nenhuma passagem sem ligação.',
+      rowAction: (item) =>
+        item.situacao === 'ambigua' && !item.fila
+          ? el('a', { href: linkHref(item), 'data-link': '', class: 'pf-button pf-button--view pf-button--small' }, [
+              'Ligar',
+              el('span', { class: 'pf-visually-hidden' }, [` a matrícula ${item.matricula}`]),
+            ])
+          : el('span', { class: 'pf-muted' }, [item.fila || '—']),
+    }),
+  ];
+}
+
+/** /presenca/pendencias/ligar?matricula&local — escolher o colaborador (vira pedido na fila). */
+export function presenceLinkPage({ navigate }) {
+  const params = new URLSearchParams(window.location.search);
+  const region = createStatusRegion();
+  const body = el('div', {}, [stateView('loading', 'Carregando os colaboradores com esta matrícula…')]);
+  const query = new URLSearchParams({ matricula: params.get('matricula') ?? '', local: params.get('local') ?? '' });
+  requestJson('GET', `/api/presenca/pendencias/candidatos?${query}`).then(({ status, body: data }) => {
+    if (status !== 200) {
+      body.replaceChildren(stateView(status === 403 ? 'denied' : 'error', data?.error ?? 'Não foi possível carregar.'));
+      return;
+    }
+
+    const select = el('select', { id: 'pf-ligar-colaborador', required: '' }, [
+      el('option', { value: '' }, ['Escolha…']),
+      ...data.candidatos.map((item) =>
+        el('option', { value: item.id }, [
+          [item.nome, item.empresa && `empresa ${item.empresa}`, item.unidade, item.centroCusto].filter(Boolean).join(' · '),
+        ]),
+      ),
+    ]);
+    const form = el('form', { class: 'pf-form', novalidate: '' }, [
+      el('div', { class: 'pf-field' }, [el('label', { for: 'pf-ligar-colaborador' }, ['Colaborador']), select]),
+      el('div', { class: 'pf-form-actions' }, [
+        el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Pedir a ligação']),
+        el('a', { href: '/presenca/pendencias', 'data-link': '', class: 'pf-button pf-button--cancel' }, ['Voltar']),
+      ]),
+    ]);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      region.clear();
+      if (!select.value) {
+        region.error('Escolha o colaborador.');
+        return;
+      }
+
+      const { status: code, body: result } = await requestJson('POST', '/api/presenca/pendencias/ligar', {
+        matricula: data.matricula,
+        local: data.local,
+        colaborador: select.value,
+      });
+      if (code === 202 || code === 200) {
+        navigate('/presenca/pendencias', {
+          notice:
+            code === 202
+              ? 'Pedido enviado. Outra pessoa do RH aprova; depois disso, as passagens desta matrícula neste local ficam ligadas.'
+              : 'Passagens ligadas.',
+        });
+        return;
+      }
+
+      region.error(result?.error ?? 'Não foi possível pedir a ligação.');
+    });
+    body.replaceChildren(
+      el('p', {}, [`Matrícula ${data.matricula}, local ${data.local}.`]),
+      el('p', { class: 'pf-field-hint' }, [
+        'Só aparecem os colaboradores ativos com esta matrícula. A escolha vale também para as próximas passagens desta matrícula neste local.',
+      ]),
+      region.node,
+      form,
+    );
+  });
+  return [el('h1', {}, ['Ligar passagens à mão']), body];
+}

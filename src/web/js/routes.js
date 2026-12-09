@@ -90,6 +90,14 @@ export const ROUTES = Object.freeze([
   { path: '/presenca/agora', title: 'Presentes agora', page: 'presenceNow', permission: 'presence-now:view' },
   { path: '/presenca/ponto', title: 'Presença × ponto', page: 'presenceCheck', permission: 'presence-check:view|presence-check-team:view' },
   { path: '/presenca/leitura', title: 'Leitura do P2P', page: 'presenceReading', permission: 'p2p-reading:view' },
+  { path: '/presenca/pendencias', title: 'Passagens sem ligação', page: 'presencePending', permission: 'p2p-links:view' }, // O3-4
+  {
+    path: '/presenca/pendencias/ligar',
+    title: 'Ligar passagens à mão',
+    page: 'presenceLink',
+    permission: 'p2p-links:edit',
+    section: '/presenca/pendencias',
+  },
   {
     path: '/custo-pessoal/tabela',
     title: 'Custo de pessoal · tabela',

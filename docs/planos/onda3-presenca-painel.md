@@ -21,6 +21,7 @@
 | O3-1 | Cadastro dos pontos de acesso (07) | **Pronto em 09/12** — abaixo |
 | O3-2 | Painel do gestor (30): vagas, pessoas por vínculo, ausências, desligamentos da hierarquia | **Pronto em 09/12** (vagas com aviso, ON3-2) — abaixo |
 | O3-3 | Leitura do P2P, ligação com o cadastro, presentes agora, presença × ponto (06, 07) | **Pronto em 09/12** com o simulador (dados fictícios) — abaixo. "Quem trabalha fora do local" (30 [AAV]) e a justificativa do gestor esperam a ON3-3 |
+| O3-4 | Passagens sem ligação e ligação à mão pelo RH (06; AK-5) | **Pronto em 09/12** — abaixo |
 
 ### O3-1 — Cadastro dos pontos de acesso (07)
 
@@ -76,11 +77,24 @@ Matriz (103 → 111 caixas): "Leitura do P2P" × ver, criar; "Presentes agora" �
 "… da minha equipe" × ver, exportar. Nenhum grupo nas sementes. Menu: grupo novo "Presença".
 
 Fica para depois da ON3-3: justificativa do gestor (Central + RH valida), "quem trabalha fora do local" no painel, alerta
-antecipado do dia (o ponto ainda chega por arquivo), ligação à mão das passagens ambíguas (pendências do RH, AK-5).
+antecipado do dia (o ponto ainda chega por arquivo).
 
 Testes: `tests/unit/core/onda3-o3-3-presenca.test.js` (PR-TC-001 a 007), contrato do repositório P2P (novo caso, memória e
 MySQL), `tests/unit/p2p-adaptador.test.js` (P2P-TC-001 a 014, vindos da branch do adaptador),
 `tests/integration/p2p-store.test.js` e `tests/integration/onda3-presenca-http.test.js` (PR-TC-020).
+
+### O3-4 — Passagens sem ligação (AK-5)
+
+Tela **Passagens sem ligação** (`/presenca/pendencias`, grupo Presença): as passagens de colaborador (nunca visitante) sem
+ligação, por matrícula e local, com a situação ("Ambígua": a matrícula existe em mais de um colaborador e o local não
+desempatou; "Não encontrada": a matrícula não está no cadastro), quantas passagens, quantos colaboradores têm a matrícula,
+primeira e última, e se já há pedido na fila. **Ligar** (só as ambíguas, só a um dos colaboradores com aquela matrícula) vira
+pedido; **outra pessoa do RH aprova** (D10, D51; mesma etapa dos cadastros do RH, P-125). Aprovado, liga as passagens daquela
+matrícula naquele local e passa a valer para as próximas leituras ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA] valer para as próximas do
+mesmo local; registrada como item de cadastro `p2p-person-links`, sem tela própria). A "não encontrada" se resolve
+completando o cadastro (a próxima leitura liga). Matriz: "Passagens sem ligação (P2P)" × ver, editar (111 → 113 caixas).
+
+Testes: PR-TC-008 (unitário) e o trecho de pendências do PR-TC-020 (HTTP, MySQL).
 
 ## Perguntas da Onda 3 (a enviar, junto com as da Onda 2)
 

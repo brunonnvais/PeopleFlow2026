@@ -28,7 +28,7 @@ test('MENU-TC-001 agrupamento decidido em 04/11: soltos no topo, 8 grupos (Onda 
     'Aprovações',
     'Painel do gestor', // Onda 3 / O3-2
     'Pessoas: Colaboradores, Importar colaboradores, Cadastros do RH, Emenda de feriados, Férias e ausências, Ponto e ocorrências', // Onda 2 / B3-B4 e B5
-    'Presença: Presentes agora, Presença × ponto, Leitura do P2P', // Onda 3 / O3-3
+    'Presença: Presentes agora, Presença × ponto, Leitura do P2P, Passagens sem ligação', // Onda 3 / O3-3 e O3-4
     'Estrutura: Empresas do grupo, Centros de custo, Organograma, Gestores de centro de custo, Cargos e salários',
     'Departamento Pessoal: Checagem eSocial, Custo de pessoal · eSocial, VA, refeição e VT × presença', // 1.2-esocial-custo (AA-18); Onda 2 / B7
     'Configurações: Matriz de aprovadores, Procurações, Parâmetros',
@@ -57,6 +57,7 @@ test('MENU-TC-002 toda tela do menu existe na tabela de rotas e nenhuma tela do 
     '/presenca/agora', // Onda 3 / O3-3
     '/presenca/ponto',
     '/presenca/leitura',
+    '/presenca/pendencias', // Onda 3 / O3-4
     '/centros-de-custo',
     '/cadastros-rh',
     '/empresas',

@@ -120,6 +120,7 @@ import { createPrismaP2pStore } from './adapters/prisma/prisma-p2p-store.js';
 import { createP2pSyncService } from './core/presence/p2p-sync-service.js';
 import { createPresenceService } from './core/presence/presence-service.js';
 import { createPresenceRoutes } from './http/presence-routes.js';
+import { P2P_LINKS_MODULE, createP2pLinkService, p2pLinkExecutor } from './core/presence/p2p-link-service.js';
 import {
   PUNCH_FLIT_LAST_DAY,
   PUNCH_ENTRY_TIME,
@@ -715,6 +716,18 @@ export function composeApp({ prisma, logger, config }) {
     parameterValue,
     authorizer,
   });
+  // Onda 3 / O3-4 (AK-5): passagens ambíguas ligadas à mão pelo RH (outra pessoa do RH aprova)
+  const p2pLinkService = createP2pLinkService({
+    p2pStore,
+    collaborators: collaboratorStore,
+    hrRecords: hrRecordStore,
+    pendingRequests: () => approvals.pendingOfModule(P2P_LINKS_MODULE),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  approvals.registerExecutor(P2P_LINKS_MODULE, p2pLinkExecutor(p2pLinkService));
   approvals.registerExecutor(PUNCH_MODULE, punchImportExecutor(punchImportService));
   approvals.registerExecutor(TIME_RECORDS_MODULE, timeJustificationExecutor(timeRecordService));
   const app = createApp({
@@ -798,7 +811,7 @@ export function composeApp({ prisma, logger, config }) {
           audit: createPrismaAuditStore(context),
         }),
       }),
-      createPresenceRoutes({ presenceService, p2pSync, logger }), // Onda 3 / O3-3
+      createPresenceRoutes({ presenceService, p2pSync, linkService: p2pLinkService, logger }), // Onda 3 / O3-3
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste
       createApprovalMatrixRoutes({

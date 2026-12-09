@@ -37,6 +37,7 @@ before(async () => {
     ['RH', 'p2p-reading', ['view', 'create']],
     ['RH', 'presence-now', ['view', 'export']],
     ['RH', 'presence-check', ['view', 'export']],
+    ['RH', 'p2p-links', ['view', 'edit']],
   ];
   for (const [code, module, actions] of grants) {
     for (const action of actions) await database.prisma.grant.create({ data: { profileId: profiles[code], module, action } });
@@ -108,7 +109,19 @@ test('PR-TC-020 HTTP: "Ler agora" do simulador grava e liga as passagens fictíc
   assert.ok(check.total > 0);
   assert.ok(check.itens.every((row) => ['sem-arquivo', 'sem-marcacao'].includes(row.situacao)));
 
-  for (const path of ['/api/presenca/leitura', '/api/presenca/agora', '/api/presenca/ponto']) {
+  // O3-4: a matrícula fictícia fora do cadastro aparece como "não encontrada" e não se liga à mão
+  const pending = await (await get('rh.ficticio', '/api/presenca/pendencias')).json();
+  assert.ok(pending.itens.some((row) => row.situacao === 'nao-encontrada'));
+  const row = pending.itens.find((item) => item.situacao === 'nao-encontrada');
+  const refused = await fetch(`${base}/api/presenca/pendencias/ligar`, {
+    method: 'POST',
+    headers: { cookie: await login('rh.ficticio'), origin: base, 'content-type': 'application/json' },
+    body: JSON.stringify({ matricula: row.matricula, local: row.local, colaborador: '00000000-0000-4000-8000-000000000001' }),
+  });
+  assert.equal(refused.status, 400);
+  assert.equal((await refused.json()).codigo, 'not-ambiguous');
+
+  for (const path of ['/api/presenca/leitura', '/api/presenca/agora', '/api/presenca/ponto', '/api/presenca/pendencias']) {
     assert.equal((await get('dp.ficticio', path)).status, 403, path);
   }
 
