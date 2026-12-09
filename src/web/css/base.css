@@ -3473,3 +3473,52 @@ body[data-page='login'] .pf-main {
     display: none;
   }
 }
+
+/* Onda 3 / O3-2: painel do gestor. Celular: números em grade de 2 e cartões empilhados; computador: 5 números e cartões em 2 colunas. */
+.pf-painel-numeros {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.pf-painel-numero {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+.pf-painel-numero strong {
+  font-size: 1.6rem;
+  line-height: 1.1;
+}
+.pf-painel-cartoes {
+  display: grid;
+  gap: 0.75rem;
+}
+.pf-painel-cartao {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pf-shell-border);
+  border-radius: var(--pf-radius-card);
+  background: var(--pf-bg-surface);
+}
+.pf-painel-cartao h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+.pf-painel-lista {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 960px) {
+  .pf-painel-numeros {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .pf-painel-cartoes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

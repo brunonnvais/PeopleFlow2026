@@ -110,6 +110,8 @@ import { createTimelineReader } from './core/time-clock/timeline-reader.js';
 import { isoOfBrazilianDay } from './core/time-clock/flit-bridge-reader.js';
 import { createBenefitPresenceReport } from './core/benefits/benefit-presence-report.js';
 import { createBenefitReportRoutes } from './http/benefit-report-routes.js';
+import { createManagerPanelService } from './core/manager-panel/manager-panel-service.js';
+import { createManagerPanelRoutes } from './http/manager-panel-routes.js';
 import {
   PUNCH_FLIT_LAST_DAY,
   PUNCH_ENTRY_TIME,
@@ -718,6 +720,19 @@ export function composeApp({ prisma, logger, config }) {
       createAbsenceRoutes({ absenceService, balanceService, authorizer, logger }), // Onda 2 / B3-B4
       createTimeRecordRoutes({ timeRecordService, punchImportService, authorizer, logger }), // Onda 2 / B5
       createBenefitReportRoutes({ benefitReport, logger }), // Onda 2 / B7
+      // Onda 3 / O3-2 (30): painel do gestor — hierarquia pela regra da P-78 (C4.4-5), lida ao contrário
+      createManagerPanelRoutes({
+        managerPanelService: createManagerPanelService({
+          authorizer,
+          managers: () => costCenterManagerStore.list(),
+          users: () => accessStore.listUsers(),
+          collaborators: collaboratorStore,
+          absenceStore,
+          hrRecords: hrRecordStore,
+          pendingAbsences,
+          audit: createPrismaAuditStore(context),
+        }),
+      }),
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste
       createApprovalMatrixRoutes({

@@ -299,6 +299,7 @@ test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entr
         'F04', // Onda 2 / B3-B4: férias, ausências e saldos
         'F08', // Onda 2 / B7: só o relatório de VA, refeição e VT × presença (D41)
         'F07', // Onda 3 / O3-1: pontos de acesso (Bruno, 08/12: seguir para a Onda 3)
+        'F30', // Onda 3 / O3-2: painel do gestor
       ].includes(module.feature),
       module.label,
     );

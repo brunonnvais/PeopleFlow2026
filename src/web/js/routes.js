@@ -84,6 +84,8 @@ export const ROUTES = Object.freeze([
   { path: '/custo-pessoal', title: 'Custo de pessoal · eSocial', page: 'cost', permission: 'personnel-cost:view' },
   // Onda 2 / B7 (08, D41): VA, refeição e VT × presença (regra D5 como parâmetro sem valor)
   { path: '/beneficios/presenca', title: 'VA, refeição e VT × presença', page: 'benefitPresence', permission: 'benefit-presence:view' },
+  // Onda 3 / O3-2 (30): painel do gestor (a hierarquia de quem está logado)
+  { path: '/painel-gestor', title: 'Painel do gestor', page: 'managerPanel', permission: 'manager-panel:view' },
   {
     path: '/custo-pessoal/tabela',
     title: 'Custo de pessoal · tabela',

@@ -19,8 +19,8 @@
 | Bloco | O quê | Situação |
 |---|---|---|
 | O3-1 | Cadastro dos pontos de acesso (07) | **Pronto em 09/12** — abaixo |
-| O3-2 | Painel do gestor (30): vagas, pessoas por vínculo, ausências, desligamentos da hierarquia | A fazer (não depende de ninguém) |
-| O3-3 | Eventos do P2P com simulador, presentes agora, presença × ponto (06, 07) | A fazer com simulador; a API real espera a D27 |
+| O3-2 | Painel do gestor (30): vagas, pessoas por vínculo, ausências, desligamentos da hierarquia | **Pronto em 09/12** (vagas com aviso, ON3-2) — abaixo |
+| O3-3 | Eventos do P2P, presentes agora, presença × ponto, quem trabalha fora do local (06, 07, 30 [AAV]) | **Parado: depende da D27** (contrato da API do P2P, Jefferson) e da ON3-3 |
 
 ### O3-1 — Cadastro dos pontos de acesso (07)
 
@@ -31,6 +31,28 @@ Tipos e unidades vêm do texto da 06; a lista fechada é [ASSUNÇÃO FUNCIONAL T
 dado biométrico (P4). Matriz: "Pontos de acesso" × ver, editar, exportar (99 → 102 caixas), nenhum grupo nas sementes.
 
 Testes: `tests/unit/core/onda3-o3-1-pontos-acesso.test.js` (PA-TC-001 a 003). Sem tabela nova (o cadastro usa `hr_records`).
+
+### O3-2 — Painel do gestor (30)
+
+Tela **Painel do gestor** (`/painel-gestor`, no topo do menu; API `GET /api/painel-gestor`), sempre da hierarquia de quem
+está logado (P4). **Hierarquia:** a regra já decidida para o "nível acima" (P-78, C4.4-5: gestor do centro de custo em que a
+pessoa está, vínculo L8), lida ao contrário: os centros do gestor → as pessoas → os usuários ligados a elas → os centros
+deles, sem repetir (ciclos param). Calculado a cada abertura ("tempo real").
+
+| Bloco do painel | De onde vem |
+|---|---|
+| Números: pessoas, afastados, ausentes hoje, pedidos na fila, desligados | Cadastro de colaboradores (39) e ausências (B3) |
+| Pessoas por vínculo | Regime do cadastro (CLT ou etiqueta do RH, 46): ativos e afastados |
+| Ausentes hoje / próximas (7 dias) / pedidos na fila | Ausências aprovadas e pedidos pendentes na Central (04) |
+| Desligamentos | Desligados da hierarquia, com o dia da trilha (F37), os 10 mais recentes |
+| Vagas | **Sem número:** o quadro aprovado de posições ainda é fictício (organograma; posições na 2.1) → aviso na tela (ON3-2) |
+| Centros de custo | Os do gestor e os de baixo, com o nível e quantas pessoas |
+
+"Quem trabalha fora do local" ([AAV]) espera o P2P (D27) e a regra de privacidade (ON3-3). Matriz: "Painel do gestor" × ver
+(102 → 103 caixas), nenhum grupo nas sementes; sugestão para a homologação: GESTOR.
+
+Testes: `tests/unit/core/onda3-o3-2-painel-gestor.test.js` (PG-TC-001 hierarquia em três níveis com ciclo; PG-TC-002 painel;
+PG-TC-003 desligamentos e permissão). Sem tabela nova.
 
 ## Perguntas da Onda 3 (a enviar, junto com as da Onda 2)
 

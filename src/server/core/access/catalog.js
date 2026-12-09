@@ -127,6 +127,8 @@ export const MODULES = Object.freeze({
   // grupo recebe nas sementes.
   // Onda 3 / O3-1 (07): cadastro dos pontos de acesso (barreiras do P2P). Nenhum grupo recebe nas sementes.
   'access-points': Object.freeze({ label: 'Pontos de acesso', feature: 'F07', actions: Object.freeze(['view', 'edit', 'export']) }),
+  // Onda 3 / O3-2 (30): painel do gestor (sempre a hierarquia de quem vê). Nenhum grupo recebe nas sementes.
+  'manager-panel': Object.freeze({ label: 'Painel do gestor', feature: 'F30', actions: Object.freeze(['view']) }),
   'benefit-presence': Object.freeze({
     label: 'Relatório de VA, refeição e VT × presença',
     feature: 'F08',

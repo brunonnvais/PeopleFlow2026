@@ -12,6 +12,7 @@ const group = (id, label, children) => ({ id, label, children });
 export const MENU = Object.freeze([
   item('/'),
   item('/aprovacoes', { badge: 'aprovacoes' }), // contador de "Para eu decidir"
+  item('/painel-gestor'), // Onda 3 / O3-2
   group('pessoas', 'Pessoas', [
     item('/colaboradores'),
     item('/importacoes/colaboradores'),
