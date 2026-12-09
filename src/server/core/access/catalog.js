@@ -129,6 +129,16 @@ export const MODULES = Object.freeze({
   'access-points': Object.freeze({ label: 'Pontos de acesso', feature: 'F07', actions: Object.freeze(['view', 'edit', 'export']) }),
   // Onda 3 / O3-2 (30): painel do gestor (sempre a hierarquia de quem vê). Nenhum grupo recebe nas sementes.
   'manager-panel': Object.freeze({ label: 'Painel do gestor', feature: 'F30', actions: Object.freeze(['view']) }),
+  // Onda 3 / O3-3 (06, 07; AK-4 a AK-6): leitura do P2P (ver o registro; "Ler agora" = criar uma leitura), presentes agora
+  // (todos, também para emergência) e presença × ponto (CLT; todos ou a hierarquia abaixo). Nenhum grupo nas sementes.
+  'p2p-reading': Object.freeze({ label: 'Leitura do P2P', feature: 'F06', actions: Object.freeze(['view', 'create']) }),
+  'presence-now': Object.freeze({ label: 'Presentes agora', feature: 'F07', actions: Object.freeze(['view', 'export']) }),
+  'presence-check': Object.freeze({ label: 'Presença × ponto (todos)', feature: 'F06', actions: Object.freeze(['view', 'export']) }),
+  'presence-check-team': Object.freeze({
+    label: 'Presença × ponto da minha equipe',
+    feature: 'F06',
+    actions: Object.freeze(['view', 'export']),
+  }),
   'benefit-presence': Object.freeze({
     label: 'Relatório de VA, refeição e VT × presença',
     feature: 'F08',

@@ -105,4 +105,64 @@ export function defineP2pStoreContracts(label, createStore) {
     assert.equal(saved.errors.length, 1);
     assert.equal(await store.getRun('00000000-0000-4000-8000-000000000099'), null);
   });
+
+  test(`${label}: P2P — O3-3 filtro por período e sem ligação; ligação gravada sem mudar o evento; leituras mais recentes primeiro`, async () => {
+    const { store } = await createStore();
+    await store.insertEvents(
+      [
+        fictitiousEvent('resident-10', { occurredAt: new Date('2026-12-01T11:00:00.000Z') }),
+        fictitiousEvent('resident-11', { occurredAt: new Date('2026-12-02T11:00:00.000Z') }),
+        fictitiousEvent('resident-12', { occurredAt: new Date('2026-12-03T11:00:00.000Z') }),
+      ],
+      { readRunId: 'run-1', receivedAt: '2026-12-03T12:00:00.000Z' },
+    );
+    const window = await store.listEvents({ from: '2026-12-02T00:00:00.000Z', to: '2026-12-03T23:59:59.999Z' });
+    assert.deepEqual(
+      window.map((item) => item.eventId),
+      ['resident-11', 'resident-12'],
+    );
+
+    await store.setLinks([
+      { eventId: 'resident-10', collaboratorId: '00000000-0000-4000-8000-0000000000c1', linkStatus: 'linked' },
+      { eventId: 'resident-11', collaboratorId: null, linkStatus: 'ambiguous' },
+    ]);
+    const unlinked = await store.listEvents({ unlinkedOnly: true });
+    assert.deepEqual(
+      unlinked.map((item) => [item.eventId, item.linkStatus]),
+      [
+        ['resident-11', 'ambiguous'],
+        ['resident-12', 'pending'],
+      ],
+    );
+    const linked = (await store.listEvents()).find((item) => item.eventId === 'resident-10');
+    assert.equal(linked.collaboratorId, '00000000-0000-4000-8000-0000000000c1');
+    assert.equal(linked.externalEmployeeId, '9001');
+    assert.equal(linked.occurredAt, '2026-12-01T11:00:00.000Z');
+
+    const base = { source: 'simulador', trigger: 'manual', windowFrom: '2026-12-01T00:00:00.000Z', windowTo: '2026-12-02T00:00:00.000Z' };
+    const ids = ['00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000a2'];
+    await store.saveRun({
+      ...base,
+      id: ids[0],
+      startedAt: '2026-12-02T10:00:00.000Z',
+      finishedAt: null,
+      status: 'ok',
+      counts: {},
+      errors: [],
+    });
+    await store.saveRun({
+      ...base,
+      id: ids[1],
+      startedAt: '2026-12-02T11:00:00.000Z',
+      finishedAt: null,
+      status: 'ok',
+      counts: {},
+      errors: [],
+    });
+    const runs = await store.listRuns({ limit: 5 });
+    assert.deepEqual(
+      runs.map((run) => run.id),
+      [ids[1], ids[0]],
+    );
+  });
 }

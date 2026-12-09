@@ -47,6 +47,9 @@ test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável 
       ['beneficios.va-dias', 'text', null, undefined, undefined],
       ['beneficios.refeicao-dias', 'text', null, undefined, undefined],
       ['beneficios.vt-dias', 'text', null, undefined, undefined],
+      // Onda 3 / O3-3: sem valor até a ON3-3 (registro incompleto e tolerância presença × ponto)
+      ['presenca.horas-sem-saida', 'integer', null, 1, 24],
+      ['presenca.tolerancia-minutos', 'integer', null, 0, 240],
     ],
   );
 });

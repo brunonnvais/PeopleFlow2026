@@ -40,10 +40,34 @@ export function createMemoryP2pStore() {
       return inserted;
     },
 
-    async listEvents() {
+    /**
+     * Eventos em ordem de horário. Onda 3 / O3-3: filtros opcionais — instantes [from, to] e só os ainda sem ligação.
+     * @param {{ from?: string|Date, to?: string|Date, unlinkedOnly?: boolean }} [filters]
+     */
+    async listEvents({ from = null, to = null, unlinkedOnly = false } = {}) {
+      const start = from === null ? null : iso(from);
+      const end = to === null ? null : iso(to);
       return [...events.values()]
+        .filter((item) => (start === null || item.occurredAt >= start) && (end === null || item.occurredAt <= end))
+        .filter((item) => !unlinkedOnly || item.linkStatus !== 'linked')
         .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.eventId.localeCompare(b.eventId))
         .map((item) => ({ ...item }));
+    },
+
+    /** Onda 3 / O3-3 (AK-5): grava a ligação com o cadastro. Só colaborador e situação mudam; o evento em si, nunca. */
+    async setLinks(list) {
+      for (const { eventId, collaboratorId, linkStatus } of list) {
+        const current = events.get(eventId);
+        if (current) events.set(eventId, { ...current, collaboratorId: collaboratorId ?? null, linkStatus });
+      }
+    },
+
+    /** Onda 3 / O3-3: as leituras mais recentes primeiro (início), até `limit`. */
+    async listRuns({ limit = 20 } = {}) {
+      return [...runs.values()]
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+        .slice(0, limit)
+        .map((run) => structuredClone(run));
     },
 
     async saveRun(run) {

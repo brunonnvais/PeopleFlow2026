@@ -71,9 +71,52 @@ export function createPrismaP2pStore({ db }) {
       return result.count;
     },
 
-    async listEvents() {
-      const rows = await db().p2pAccessEvent.findMany({ orderBy: [{ occurredAt: 'asc' }, { eventId: 'asc' }] });
+    /** Onda 3 / O3-3: filtros opcionais — instantes [from, to] e só os ainda sem ligação. */
+    async listEvents({ from = null, to = null, unlinkedOnly = false } = {}) {
+      const occurredAt = {
+        ...(from === null ? {} : { gte: new Date(from) }),
+        ...(to === null ? {} : { lte: new Date(to) }),
+      };
+      const rows = await db().p2pAccessEvent.findMany({
+        where: {
+          ...(Object.keys(occurredAt).length > 0 ? { occurredAt } : {}),
+          ...(unlinkedOnly ? { linkStatus: { not: 'linked' } } : {}),
+        },
+        orderBy: [{ occurredAt: 'asc' }, { eventId: 'asc' }],
+      });
       return rows.map(toEvent);
+    },
+
+    /** Onda 3 / O3-3 (AK-5): grava a ligação (colaborador e situação), agrupada por resultado. O evento em si nunca muda. */
+    async setLinks(list) {
+      const groups = new Map();
+      for (const { eventId, collaboratorId, linkStatus } of list) {
+        const key = `${collaboratorId ?? ''}|${linkStatus}`;
+        const group = groups.get(key) ?? { collaboratorId: collaboratorId ?? null, linkStatus, ids: [] };
+        group.ids.push(eventId);
+        groups.set(key, group);
+      }
+
+      for (const group of groups.values()) {
+        for (let start = 0; start < group.ids.length; start += 500) {
+          await db().p2pAccessEvent.updateMany({
+            where: { eventId: { in: group.ids.slice(start, start + 500) } },
+            data: { collaboratorId: group.collaboratorId, linkStatus: group.linkStatus },
+          });
+        }
+      }
+    },
+
+    /** Onda 3 / O3-3: as leituras mais recentes primeiro. */
+    async listRuns({ limit = 20 } = {}) {
+      const rows = await db().p2pReadRun.findMany({ orderBy: { startedAt: 'desc' }, take: limit });
+      return rows.map((row) => ({
+        ...row,
+        windowFrom: iso(row.windowFrom),
+        windowTo: iso(row.windowTo),
+        startedAt: iso(row.startedAt),
+        finishedAt: iso(row.finishedAt),
+      }));
     },
 
     async saveRun(run) {

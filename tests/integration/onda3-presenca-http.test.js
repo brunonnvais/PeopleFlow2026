@@ -1,0 +1,116 @@
+// Onda 3 / O3-3 — Presença pelo P2P sobre a composição REAL, Prisma e MySQL 8.4 (banco descartável pf_test_*; nunca
+// Development), com a origem "simulador" (dados FICTÍCIOS; o dia de hoje e o de ontem gerados com as matrículas do cadastro
+// fictício do teste): "Ler agora", ligação com o cadastro, presentes agora (com CSV) e presença × ponto; sem permissão, 403.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createTestDatabase } from '../helpers/test-database.js';
+import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
+import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
+import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/prisma-credential-store.js';
+import { composeApp } from '../../src/server/composition.js';
+import { createLogger } from '../../src/server/logger.js';
+import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
+import { seedFictitiousCollaborators, seedFictitiousCompanies } from '../../scripts/lib/fictitious-collaborators.js';
+
+let database;
+let server;
+let base;
+const password = `Senha-${randomBytes(12).toString('base64url')}`;
+
+before(async () => {
+  database = await createTestDatabase();
+  const context = createPrismaContext(database.prisma);
+  await seedFictitiousUsers({
+    access: createPrismaAccessStore(context),
+    credentials: createPrismaCredentialStore(context),
+    password,
+    newId: randomUUID,
+  });
+  const [dp] = await database.prisma.$queryRawUnsafe("SELECT `id` FROM `users` WHERE `login` = 'dp.ficticio'");
+  const [rh] = await database.prisma.$queryRawUnsafe("SELECT `id` FROM `users` WHERE `login` = 'rh.ficticio'");
+  await seedFictitiousCollaborators({ prisma: database.prisma, environment: 'test', rhUserId: rh.id, dpUserId: dp.id, count: 6 });
+  await seedFictitiousCompanies({ prisma: database.prisma, environment: 'test' });
+  const profiles = Object.fromEntries((await database.prisma.profile.findMany()).map((profile) => [profile.code, profile.id]));
+  const grants = [
+    ['RH', 'p2p-reading', ['view', 'create']],
+    ['RH', 'presence-now', ['view', 'export']],
+    ['RH', 'presence-check', ['view', 'export']],
+  ];
+  for (const [code, module, actions] of grants) {
+    for (const action of actions) await database.prisma.grant.create({ data: { profileId: profiles[code], module, action } });
+  }
+
+  const app = composeApp({
+    prisma: database.prisma,
+    logger: createLogger({ sink: () => {} }),
+    config: {
+      environment: 'test',
+      trustProxy: 'loopback',
+      auth: { jwtSecret: randomBytes(32).toString('hex'), sessionMinutes: 30, maxSessionHours: 10, publicOrigin: null },
+      p2p: { source: 'simulador', baseUrl: null, token: null, unitId: null, intervalMinutes: 10, initialDays: 7 },
+    },
+  });
+  server = createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+  await database?.drop();
+});
+
+const cookies = new Map();
+async function login(user) {
+  if (!cookies.has(user)) {
+    const response = await fetch(`${base}/api/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: base },
+      body: JSON.stringify({ login: user, password }),
+    });
+    cookies.set(user, response.headers.getSetCookie()[0].split(';')[0]);
+  }
+
+  return cookies.get(user);
+}
+
+const get = async (user, path) => fetch(`${base}${path}`, { headers: { cookie: await login(user) } });
+const post = async (user, path) => fetch(`${base}${path}`, { method: 'POST', headers: { cookie: await login(user), origin: base } });
+
+test('PR-TC-020 HTTP: "Ler agora" do simulador grava e liga as passagens fictícias; presentes agora e presença × ponto respondem; CSV; sem permissão, 403', async () => {
+  const before = await (await get('rh.ficticio', '/api/presenca/leitura')).json();
+  assert.deepEqual([before.configurada, before.origem, before.lgpd.exigido, before.podeLer], [true, 'simulador', false, true]);
+
+  const run = await post('rh.ficticio', '/api/presenca/leitura');
+  assert.equal(run.status, 201, await run.clone().text());
+  const done = await run.json();
+  assert.equal(done.situacao, 'ok', done.mensagem ?? '');
+  assert.ok(done.quantidades.inserted > 0);
+  assert.ok(done.quantidades.linked > 0); // as matrículas do cadastro fictício do teste
+
+  const again = await (await post('rh.ficticio', '/api/presenca/leitura')).json();
+  assert.equal(again.quantidades.inserted, 0); // releitura: nada repetido
+
+  const now = await get('rh.ficticio', '/api/presenca/agora');
+  assert.equal(now.status, 200);
+  const nowBody = await now.json();
+  assert.equal(nowBody.total, nowBody.totais.present + nowBody.totais.noExit);
+  assert.equal(nowBody.regras.horasSemSaida, null);
+  assert.equal(nowBody.podeExportar, true);
+  const csv = await get('rh.ficticio', '/api/presenca/agora.csv');
+  assert.equal(csv.status, 200);
+  assert.match(await csv.text(), /Pessoa/);
+
+  // ontem: entradas e saídas fictícias, sem arquivo de ponto importado → "Sem arquivo de ponto"
+  const check = await (await get('rh.ficticio', '/api/presenca/ponto')).json();
+  assert.ok(check.total > 0);
+  assert.ok(check.itens.every((row) => ['sem-arquivo', 'sem-marcacao'].includes(row.situacao)));
+
+  for (const path of ['/api/presenca/leitura', '/api/presenca/agora', '/api/presenca/ponto']) {
+    assert.equal((await get('dp.ficticio', path)).status, 403, path);
+  }
+
+  assert.equal((await post('dp.ficticio', '/api/presenca/leitura')).status, 403);
+});

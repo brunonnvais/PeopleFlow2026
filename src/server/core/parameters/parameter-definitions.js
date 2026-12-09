@@ -43,6 +43,15 @@ export const BENEFIT_MEAL_DAYS = 'beneficios.refeicao-dias';
 export const BENEFIT_VT_DAYS = 'beneficios.vt-dias';
 export const BENEFIT_DAY_BASIS = Object.freeze({ [BENEFIT_VA_DAYS]: 'VA', [BENEFIT_MEAL_DAYS]: 'refeição', [BENEFIT_VT_DAYS]: 'VT' });
 export const BENEFIT_DAY_BASIS_OPTIONS = Object.freeze(['Dias com marcação', 'Dias de trabalho sem falta nem ausência']);
+/**
+ * Onda 3 / O3-3 (06 [DEF]: "Regra para registro incompleto"; presença × ponto). A regra não está na v2.4 (ON3-3, Tadeu):
+ * - horas sem saída: passado esse tempo da última entrada sem saída, a pessoa sai de "presentes agora" e aparece como
+ *   "entrada sem saída". Sem valor, quem entrou e não saiu continua presente no dia.
+ * - tolerância: diferença entre a primeira entrada no P2P e a primeira marcação do ponto acima da qual o dia vira
+ *   divergência de horário. Sem valor, só "passagem sem marcação" e "marcação sem passagem" são apontadas.
+ */
+export const PRESENCE_HOURS_WITHOUT_EXIT = 'presenca.horas-sem-saida';
+export const PRESENCE_PUNCH_TOLERANCE = 'presenca.tolerancia-minutos';
 export const PARAMETER_CATALOG = Object.freeze([
   Object.freeze({
     key: ORG_CHART_CUT_LEVEL,
@@ -124,6 +133,26 @@ export const PARAMETER_CATALOG = Object.freeze([
       options: BENEFIT_DAY_BASIS_OPTIONS,
     }),
   ),
+  Object.freeze({
+    key: PRESENCE_HOURS_WITHOUT_EXIT,
+    label: 'Presença — horas até considerar uma entrada sem saída',
+    type: 'integer',
+    origin: '06 [DEF] "regra para registro incompleto"; regra em aberto (ON3-3): sem valor, quem entrou e não saiu segue presente no dia',
+    initialValue: null,
+    pendingQuestion: 'ON3-3',
+    min: 1,
+    max: 24,
+  }),
+  Object.freeze({
+    key: PRESENCE_PUNCH_TOLERANCE,
+    label: 'Presença × ponto — tolerância entre a entrada no P2P e a marcação (minutos)',
+    type: 'integer',
+    origin: '06 [DEF] (presença × ponto, CLT); tolerância em aberto (ON3-3): sem valor, a diferença de horário não é apontada',
+    initialValue: null,
+    pendingQuestion: 'ON3-3',
+    min: 0,
+    max: 240,
+  }),
 ]);
 
 /**

@@ -10,8 +10,8 @@
 
 | # | Funcionalidade | O que a v2.4 diz | Depende de |
 |---|---|---|---|
-| 06 | Presença física (P2P) | [DEF] Eventos de entrada e saída de todos os vínculos por barreira facial (pórtico, portaria interna/P2, recepção, sala ADM), na Anhanguera e na Ceagesp. CLT: presença, alerta antecipado de ponto e justificativa do gestor direto. PJ e terceiros: presença e controle de acesso, sem indicador de jornada. Não substitui o ponto oficial. Regra para registro incompleto. | D27 (API do P2P, Jefferson) |
-| 07 | Pontos de acesso e presentes agora | [DEF] Cadastro das barreiras por tipo e unidade ("no site" × "no posto"). Painel em tempo real de quem está presente, também para emergências e evacuações. | Cadastro: ninguém. Painel: D27 |
+| 06 | Presença física (P2P) | [DEF] Eventos de entrada e saída de todos os vínculos por barreira facial (pórtico, portaria interna/P2, recepção, sala ADM), na Anhanguera e na Ceagesp. CLT: presença, alerta antecipado de ponto e justificativa do gestor direto. PJ e terceiros: presença e controle de acesso, sem indicador de jornada. Não substitui o ponto oficial. Regra para registro incompleto. | D27 (decidida em 26/11, AK: API como entregue) |
+| 07 | Pontos de acesso e presentes agora | [DEF] Cadastro das barreiras por tipo e unidade ("no site" × "no posto"). Painel em tempo real de quem está presente, também para emergências e evacuações. | Cadastro: ninguém. Painel: simulador até a leitura real (AK-6) |
 | 30 | Painel do gestor | [DEF] Tempo real, com toda a hierarquia abaixo do gestor: vagas, pessoas por vínculo, ausências, desligamentos. [AAV] Quem trabalha fora do local, respeitando a privacidade. | Parte [DEF]: ninguém (dados que já existem). Parte [AAV]: D27 e regra |
 
 ## Andamento
@@ -20,7 +20,7 @@
 |---|---|---|
 | O3-1 | Cadastro dos pontos de acesso (07) | **Pronto em 09/12** — abaixo |
 | O3-2 | Painel do gestor (30): vagas, pessoas por vínculo, ausências, desligamentos da hierarquia | **Pronto em 09/12** (vagas com aviso, ON3-2) — abaixo |
-| O3-3 | Eventos do P2P, presentes agora, presença × ponto, quem trabalha fora do local (06, 07, 30 [AAV]) | **Parado: depende da D27** (contrato da API do P2P, Jefferson) e da ON3-3 |
+| O3-3 | Leitura do P2P, ligação com o cadastro, presentes agora, presença × ponto (06, 07) | **Pronto em 09/12** com o simulador (dados fictícios) — abaixo. "Quem trabalha fora do local" (30 [AAV]) e a justificativa do gestor esperam a ON3-3 |
 
 ### O3-1 — Cadastro dos pontos de acesso (07)
 
@@ -53,6 +53,34 @@ deles, sem repetir (ciclos param). Calculado a cada abertura ("tempo real").
 
 Testes: `tests/unit/core/onda3-o3-2-painel-gestor.test.js` (PG-TC-001 hierarquia em três níveis com ciclo; PG-TC-002 painel;
 PG-TC-003 desligamentos e permissão). Sem tabela nova.
+
+### O3-3 — Presença pelo P2P (06, 07)
+
+**Decisão do Bruno (09/12):** não esperar o Jefferson. Vale a decisão de 26/11 (seção AK, branch `docs/p2p-decisao-api`):
+a API segue como entregue (AK-1: v1, só leitura, dados reais, sem ambiente de teste), chave por e-mail (AK-2), matrícula
+repetida desempatada pelo local (AK-5) e leitura de dado real só depois de o encarregado aprovar o tratamento na tela
+(AK-6). O adaptador, o simulador e as tabelas vieram da `feature/p2p-adaptador` por cherry-pick (2eec160, sem mexer naquela
+branch); a migração `20261126090000_p2p_access_events` é a mesma.
+
+| Parte | O que faz |
+|---|---|
+| Leitura (`p2p-sync-service.js`) | "Ler agora" e leitura agendada (a cada `PF_P2P_INTERVALO_MINUTOS`). Janela: da última leitura boa, com 24 h de folga para o evento gravado atrasado, até agora; na primeira, `PF_P2P_DIAS_INICIAIS` dias. Uma por vez; cada leitura no registro (quantidades e falhas, nunca a chave) |
+| Trava LGPD (AK-6) | Novo item do registro LGPD "Eventos de acesso (P2P)", exigido só para a origem `api`. Sem a base legal confirmada pelo encarregado, nem a agendada nem o "Ler agora" chamam a API. O simulador não depende do registro (fictício) |
+| Ligação (AK-5, `p2p-linking.js`) | Matrícula do evento × cadastro (não desligados). Uma só → ligada. Mais de uma → desempata pela unidade do ponto de acesso do RH (O3-1, código no P2P) ou pelo local do evento; senão "ambígua". Visitante e sem matrícula: "não encontrada". [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] o campo do desempate (a unidade do cadastro). A ligação automática é derivada: não passa pela fila nem pela trilha ([DECISÃO TÉCNICA]) |
+| Presentes agora (07) | `/presenca/agora`: quem tem a última passagem liberada do dia como entrada; números (presentes, no site, no posto, visitantes, sem ligação), por unidade, lista no grid F38 com CSV (emergência e evacuação). Visitante sem nome; sem ligação, só a matrícula. Registro incompleto = parâmetro "Presença — horas até considerar uma entrada sem saída" sem valor (ON3-3) |
+| Presença × ponto (06) | `/presenca/ponto`: só CLT; por pessoa e dia, primeira entrada e última saída no P2P × primeira e última marcação (B5). Situações: confere, horário diferente (só com a tolerância, parâmetro sem valor, ON3-3), passagem sem marcação, marcação sem passagem, sem arquivo de ponto. Todos (RH/DP) ou a hierarquia abaixo (gestor, mesma regra do painel) |
+| Leitura do P2P (tela) | `/presenca/leitura`: origem, trava LGPD, passagens por situação da ligação, "Ler agora" e as últimas leituras |
+| Desenvolvimento | Com `PF_P2P_SOURCE=simulador`, só em desenvolvimento e teste, o simulador ganha hoje e ontem fictícios com as matrículas do cadastro de desenvolvimento (`simulated-p2p-day.js`). Na homologação, com dado real, isso não acontece |
+
+Matriz (103 → 111 caixas): "Leitura do P2P" × ver, criar; "Presentes agora" × ver, exportar; "Presença × ponto (todos)" e
+"… da minha equipe" × ver, exportar. Nenhum grupo nas sementes. Menu: grupo novo "Presença".
+
+Fica para depois da ON3-3: justificativa do gestor (Central + RH valida), "quem trabalha fora do local" no painel, alerta
+antecipado do dia (o ponto ainda chega por arquivo), ligação à mão das passagens ambíguas (pendências do RH, AK-5).
+
+Testes: `tests/unit/core/onda3-o3-3-presenca.test.js` (PR-TC-001 a 007), contrato do repositório P2P (novo caso, memória e
+MySQL), `tests/unit/p2p-adaptador.test.js` (P2P-TC-001 a 014, vindos da branch do adaptador),
+`tests/integration/p2p-store.test.js` e `tests/integration/onda3-presenca-http.test.js` (PR-TC-020).
 
 ## Perguntas da Onda 3 (a enviar, junto com as da Onda 2)
 

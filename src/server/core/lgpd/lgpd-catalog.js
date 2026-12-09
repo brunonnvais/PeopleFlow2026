@@ -57,6 +57,17 @@ export const LGPD_TREATMENTS = Object.freeze([
     // 1.1-F2 (Bruno, 28/10; AA-15): exigido só na carga com esta origem (as demais origens de dado real não usam IA)
     onlyForOrigins: Object.freeze(['alterdata-ai-conversion']),
   }),
+  // Onda 3 / O3-3 (AK-6, Bruno 26/11): a leitura de eventos REAIS do P2P só começa com este item confirmado pelo encarregado
+  // nesta tela. Exigido só para a origem "api" (o simulador é fictício). Retenção e quem vê: ON3-3 (Tadeu).
+  Object.freeze({
+    key: 'access-events',
+    label: 'Eventos de acesso (P2P)',
+    data: 'Matrícula e identificador da pessoa no P2P, unidade, local e ponto de acesso, data e hora, sentido (entrada ou saída) e resultado da passagem. Nunca imagem facial, modelo ou vetor biométrico, nem placa de veículo (P4).',
+    purpose:
+      'Presença física (06), presentes agora, também para emergências e evacuações (07), e painel do gestor (30). Não substitui o ponto oficial.',
+    origin: 'v2.4: 06, 07, 30; P4; D27 (AK-1, AK-6)',
+    onlyForOrigins: Object.freeze(['p2p-api']),
+  }),
 ]);
 
 /**

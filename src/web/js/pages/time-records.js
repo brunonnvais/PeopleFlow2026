@@ -47,7 +47,7 @@ function rulesNote(regras) {
 }
 
 /** De/Até no endereço da página (o grid manda os mesmos parâmetros para a API). */
-function periodForm(navigate, path, extra = {}) {
+export function periodForm(navigate, path, extra = {}) {
   const params = new URLSearchParams(window.location.search);
   const from = el('input', { id: 'pf-ponto-de', type: 'date', value: params.get('de') ?? '' });
   const to = el('input', { id: 'pf-ponto-ate', type: 'date', value: params.get('ate') ?? '' });

@@ -27,6 +27,7 @@ import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, h
 import { absenceNewPage, absencesPage } from './pages/absences.js';
 import { benefitPresencePage } from './pages/benefit-presence.js';
 import { managerPanelPage } from './pages/manager-panel.js';
+import { presenceCheckPage, presenceNowPage, presenceReadingPage } from './pages/presence.js';
 import { timeRecordsPage } from './pages/time-records.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
@@ -113,6 +114,9 @@ const pages = {
   timeRecordImport: (_route, context) => timeRecordsPage('importar', context),
   benefitPresence: (_route, context) => benefitPresencePage(context), // Onda 2 / B7
   managerPanel: () => managerPanelPage(), // Onda 3 / O3-2
+  presenceNow: (_route, context) => presenceNowPage(context), // Onda 3 / O3-3
+  presenceCheck: (_route, context) => presenceCheckPage(context),
+  presenceReading: (_route, context) => presenceReadingPage(context),
   holidayBridgeNew: (_route, context) => holidayBridgeNewPage(context),
   holidayBridgeDetail: (route) => holidayBridgeDetailPage(route.params.id),
   holidayBridgeForm: (route, context) => holidayBridgeFormPage(route.params.id, context),

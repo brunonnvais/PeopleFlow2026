@@ -40,6 +40,7 @@ test('B7-TC-001 registro: encarregado Antonio Tadeu (D56), IA da carga (C9), bas
           ['audit', [], null],
           ['salary', [], null],
           ['initial-load', [], null],
+          ['access-events', [], null], // Onda 3 / O3-3 (AK-6): só para a leitura real do P2P
         ],
       );
       assert.equal(registry.prontoParaDadosReais, false);

@@ -86,6 +86,10 @@ export const ROUTES = Object.freeze([
   { path: '/beneficios/presenca', title: 'VA, refeição e VT × presença', page: 'benefitPresence', permission: 'benefit-presence:view' },
   // Onda 3 / O3-2 (30): painel do gestor (a hierarquia de quem está logado)
   { path: '/painel-gestor', title: 'Painel do gestor', page: 'managerPanel', permission: 'manager-panel:view' },
+  // Onda 3 / O3-3 (06, 07): presença pelo P2P
+  { path: '/presenca/agora', title: 'Presentes agora', page: 'presenceNow', permission: 'presence-now:view' },
+  { path: '/presenca/ponto', title: 'Presença × ponto', page: 'presenceCheck', permission: 'presence-check:view|presence-check-team:view' },
+  { path: '/presenca/leitura', title: 'Leitura do P2P', page: 'presenceReading', permission: 'p2p-reading:view' },
   {
     path: '/custo-pessoal/tabela',
     title: 'Custo de pessoal · tabela',

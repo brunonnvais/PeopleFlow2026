@@ -73,10 +73,12 @@ const decode = (value) => {
 };
 
 /**
- * @param {{ token: string, now?: () => number, perMinute?: number }} options token: a chave FICTÍCIA que o simulador aceita
- *   (gerada no teste ou no desenvolvimento; nunca a real).
+ * @param {{ token: string, now?: () => number, perMinute?: number, extraEvents?: () => Promise<object[]>|object[] }} options
+ *   token: a chave FICTÍCIA que o simulador aceita (gerada no teste ou no desenvolvimento; nunca a real).
+ *   extraEvents: Onda 3 / O3-3 — eventos fictícios a mais, no formato da API, consultados a cada página (ex.: o "dia de
+ *   hoje" do desenvolvimento, simulated-p2p-day.js). Devem vir na mesma ordem a cada chamada (o cursor é a posição).
  */
-export function createSimulatedP2pTransport({ token, now = () => Date.now(), perMinute = 60 }) {
+export function createSimulatedP2pTransport({ token, now = () => Date.now(), perMinute = 60, extraEvents = () => [] }) {
   const events = INITIAL.map(event);
   const calls = [];
   let unavailable = false;
@@ -98,7 +100,7 @@ export function createSimulatedP2pTransport({ token, now = () => Date.now(), per
     );
   }
 
-  function accessEvents(query) {
+  async function accessEvents(query) {
     const from = query.get('occurred_from');
     if (!from) return error(400, 'MISSING_DATE', 'occurred_from é obrigatório.');
     const start = Date.parse(from);
@@ -120,7 +122,7 @@ export function createSimulatedP2pTransport({ token, now = () => Date.now(), per
       offset = cursor.o;
     }
 
-    const matching = events.filter((item) => {
+    const matching = [...events, ...(await extraEvents())].filter((item) => {
       const at = Date.parse(item.occurred_at);
       return at >= start && at < end;
     });
@@ -152,7 +154,7 @@ export function createSimulatedP2pTransport({ token, now = () => Date.now(), per
         POINTS.map((point) => ({ ...point, unit_id: SIMULATED_UNIT, unit_name: UNIT_NAME })),
         null,
       );
-    if (route === 'access-events') return accessEvents(url.searchParams);
+    if (route === 'access-events') return await accessEvents(url.searchParams);
     return error(404, 'NOT_FOUND', 'Rota inexistente.');
   }
 
