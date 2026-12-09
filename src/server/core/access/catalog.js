@@ -123,6 +123,13 @@ export const MODULES = Object.freeze({
     feature: 'F05',
     actions: Object.freeze(['view', 'create']),
   }),
+  // Onda 2 / B7 (08, D41): relatório de VA, refeição e VT × presença (só leitura; a regra D5 é parâmetro sem valor). Nenhum
+  // grupo recebe nas sementes.
+  'benefit-presence': Object.freeze({
+    label: 'Relatório de VA, refeição e VT × presença',
+    feature: 'F08',
+    actions: Object.freeze(['view', 'export']),
+  }),
   // Onda 2 / B3 (04; 9.1 "Gestor (folga abonada) ou RH → DP"). Quem pede por enquanto: RH (todos) e gestor (a equipe); o
   // pedido pelo próprio colaborador espera a P-158. Aprovar é na Central (approvals-hr/dp e o gestor do centro de custo).
   absences: Object.freeze({

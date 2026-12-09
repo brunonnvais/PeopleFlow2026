@@ -13,11 +13,9 @@ import { applyChange } from '../shared/apply-change.js';
 import { NotFoundError, ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey } from '../shared/values.js';
 import { defineGrid } from '../grid/grid.js';
-import { ABSENCE_TYPE_REGISTER } from '../absences/absence-types.js';
-import { approvedBridgeDays, collaboratorScope, holidaysForScope } from '../absences/absence-calendar.js';
 import { gridPage } from '../absences/absence-grids.js';
-import { ABSENCE_STATUS } from '../absences/absence-service.js';
-import { OCCURRENCE, OCCURRENCE_LABELS, addDays, buildTimeline, checkPeriod, isIsoDate, localDateTime } from './timeline.js';
+import { OCCURRENCE, OCCURRENCE_LABELS, addDays, checkPeriod, isIsoDate } from './timeline.js';
+import { createTimelineReader } from './timeline-reader.js';
 
 export const TIME_RECORDS_MODULE = 'time-records';
 export const TIME_RECORDS_TEAM_MODULE = 'time-records-team';
@@ -103,65 +101,8 @@ export function createTimeRecordService({
     return collaborator;
   }
 
-  const today = () => localDateTime(clock()).date;
-
-  /** O que é igual para todos os colaboradores de uma consulta (lido uma vez). */
-  async function context() {
-    const [centers, holidays, campaigns, forms, types, currentPolicy] = await Promise.all([
-      costCenters(),
-      hrRecords.list('holidays'),
-      bridge.listCampaigns(),
-      bridge.listForms(),
-      hrRecords.list(ABSENCE_TYPE_REGISTER),
-      policy(),
-    ]);
-    return {
-      centers: new Map(centers.map((center) => [caseInsensitiveKey(center.code), center])),
-      holidays,
-      campaigns,
-      forms,
-      typeNames: new Map(types.map((record) => [record.id, record.name])),
-      policy: currentPolicy,
-      coverage: new Map(),
-    };
-  }
-
-  async function coverageOf(ctx, companyCode) {
-    if (!companyCode) return null;
-    if (!ctx.coverage.has(companyCode)) {
-      const found = await store.coverage(companyCode);
-      ctx.coverage.set(companyCode, found ? { from: localDateTime(found.from).date, to: localDateTime(found.to).date } : null);
-    }
-
-    return ctx.coverage.get(companyCode);
-  }
-
-  function justifiedMap(justifications) {
-    const map = new Map();
-    for (const item of justifications) map.set(item.date, new Set([...(map.get(item.date) ?? []), item.kind]));
-    return map;
-  }
-
-  async function timelineOf(ctx, collaborator, from, to, punches, absences, justifications) {
-    const center = ctx.centers.get(caseInsensitiveKey(collaborator.costCenter ?? '')) ?? null;
-    return buildTimeline({
-      from,
-      to,
-      today: today(),
-      punches,
-      absences: absences
-        .filter((item) => item.status === ABSENCE_STATUS.approved)
-        .map((item) => ({ from: item.from, to: item.to, typeName: ctx.typeNames.get(item.typeId) ?? '(tipo removido)' })),
-      holidays: holidaysForScope(ctx.holidays, collaboratorScope(center)),
-      bridgeDays: approvedBridgeDays(ctx.campaigns, ctx.forms, collaborator.id),
-      coverage: await coverageOf(ctx, collaborator.companyCode),
-      justified: justifiedMap(justifications),
-      policy: ctx.policy,
-    });
-  }
-
-  /** Instantes que cobrem os dias locais [from, to] (Brasília, -03:00, com folga de um dia para cada lado). */
-  const instantsOf = (from, to) => ({ fromInstant: `${addDays(from, -1)}T00:00:00.000Z`, toInstant: `${addDays(to, 1)}T23:59:59.999Z` });
+  const reader = createTimelineReader({ store, absenceStore, hrRecords, costCenters, bridge, policy, clock });
+  const { context, timelineOf, instantsOf, today } = reader;
 
   const pendingKey = (request) => {
     const input = request.replay?.args?.input ?? {};
@@ -249,31 +190,12 @@ export function createTimeRecordService({
       const start = from ?? addDays(end, -(DEFAULT_OCCURRENCE_DAYS - 1));
       const period = checkPeriod(start, end);
       if (!period.ok) throw new ValidationError('invalid-period', period.message, { field: 'periodo' });
-      const ctx = await context();
       const people = (await collaborators.list()).filter((item) => item.status !== 'terminated' && inScope(scope, item));
-      const ids = new Set(people.map((item) => item.id));
-      const punches = (await store.listPunches(instantsOf(start, end))).filter((item) => ids.has(item.collaboratorId));
-      const absences = (await absenceStore.listAbsences({})).filter((item) => ids.has(item.collaboratorId));
-      const justifications = (await store.listJustifications({})).filter((item) => ids.has(item.collaboratorId));
+      const { ctx, timelines } = await reader.timelinesFor(people, start, end);
       const queued = new Set((await pendingRequests()).map(pendingKey));
-      const group = (list) => {
-        const map = new Map();
-        for (const item of list) map.set(item.collaboratorId, [...(map.get(item.collaboratorId) ?? []), item]);
-        return map;
-      };
-      const [punchesOf, absencesOf, justifiedOf] = [group(punches), group(absences), group(justifications)];
       const rows = [];
       for (const person of people) {
-        const days = await timelineOf(
-          ctx,
-          person,
-          start,
-          end,
-          punchesOf.get(person.id) ?? [],
-          absencesOf.get(person.id) ?? [],
-          justifiedOf.get(person.id) ?? [],
-        );
-        for (const day of days) {
+        for (const day of timelines.get(person.id)) {
           for (const item of day.occurrences) {
             const key = `${person.id}|${day.date}|${item.kind}`;
             rows.push({

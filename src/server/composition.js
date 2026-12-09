@@ -106,7 +106,12 @@ import { TIME_RECORDS_MODULE, createTimeRecordService, timeJustificationExecutor
 import { punchPolicy } from './core/time-clock/timeline.js';
 import { createPrismaTimePunchStore } from './adapters/prisma/prisma-time-punch-store.js';
 import { createTimeRecordRoutes } from './http/time-record-routes.js';
+import { createTimelineReader } from './core/time-clock/timeline-reader.js';
+import { isoOfBrazilianDay } from './core/time-clock/flit-bridge-reader.js';
+import { createBenefitPresenceReport } from './core/benefits/benefit-presence-report.js';
+import { createBenefitReportRoutes } from './http/benefit-report-routes.js';
 import {
+  PUNCH_FLIT_LAST_DAY,
   PUNCH_ENTRY_TIME,
   PUNCH_LATE_TOLERANCE,
   PUNCH_WORKDAYS,
@@ -601,6 +606,7 @@ export function composeApp({ prisma, logger, config }) {
   // Onda 2 / B5 (05): arquivo de ponto (só fictício até a P-151), linha do tempo, ocorrências e justificativas (DP aprova,
   // ON2-7 e ON2-13). Falta e atraso só com os parâmetros da jornada (ON2-12); sem valor, não são calculados.
   const timePunchStore = createPrismaTimePunchStore(context);
+  const parameterValue = async (key) => (await parameterService.effective(key)).value ?? null;
   const punchImportService = createPunchImportService({
     store: timePunchStore,
     companies: () => companyService.registry(),
@@ -609,27 +615,38 @@ export function composeApp({ prisma, logger, config }) {
     gate,
     audit,
     transaction: context.transaction,
+    // Onda 2 / B6: último dia aceito do CSV da ponte do FLIT (P-152); sem valor, não corta
+    flitLastDay: async () => isoOfBrazilianDay(String((await parameterValue(PUNCH_FLIT_LAST_DAY)) ?? '')),
   });
-  const parameterValue = async (key) => (await parameterService.effective(key)).value ?? null;
-  const timeRecordService = createTimeRecordService({
+  const timelineDeps = {
     store: timePunchStore,
     absenceStore,
     hrRecords: hrRecordStore,
-    collaborators: collaboratorStore,
     costCenters: () => costCenterStore.list(),
     bridge: createPrismaHolidayBridgeStore(context),
-    teamCostCenters,
-    pendingRequests: () => approvals.pendingOfModule(TIME_RECORDS_MODULE),
     policy: async () =>
       punchPolicy({
         workdays: await parameterValue(PUNCH_WORKDAYS),
         entryTime: await parameterValue(PUNCH_ENTRY_TIME),
         lateToleranceMinutes: await parameterValue(PUNCH_LATE_TOLERANCE),
       }),
+  };
+  const timeRecordService = createTimeRecordService({
+    ...timelineDeps,
+    collaborators: collaboratorStore,
+    teamCostCenters,
+    pendingRequests: () => approvals.pendingOfModule(TIME_RECORDS_MODULE),
     authorizer,
     gate,
     audit,
     transaction: context.transaction,
+  });
+  // Onda 2 / B7 (08, D41): VA, refeição e VT × presença; a regra D5 são parâmetros sem valor (só conta os dias até lá)
+  const benefitReport = createBenefitPresenceReport({
+    reader: createTimelineReader(timelineDeps),
+    collaborators: collaboratorStore,
+    parameterValue,
+    authorizer,
   });
   approvals.registerExecutor(PUNCH_MODULE, punchImportExecutor(punchImportService));
   approvals.registerExecutor(TIME_RECORDS_MODULE, timeJustificationExecutor(timeRecordService));
@@ -700,6 +717,7 @@ export function composeApp({ prisma, logger, config }) {
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
       createAbsenceRoutes({ absenceService, balanceService, authorizer, logger }), // Onda 2 / B3-B4
       createTimeRecordRoutes({ timeRecordService, punchImportService, authorizer, logger }), // Onda 2 / B5
+      createBenefitReportRoutes({ benefitReport, logger }), // Onda 2 / B7
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste
       createApprovalMatrixRoutes({

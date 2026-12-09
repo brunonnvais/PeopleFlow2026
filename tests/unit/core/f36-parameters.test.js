@@ -41,6 +41,12 @@ test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável 
       ['ponto.dias-de-trabalho', 'text', null, undefined, undefined],
       ['ponto.horario-entrada', 'text', null, undefined, undefined],
       ['ponto.tolerancia-atraso-minutos', 'integer', null, 0, 120],
+      // Onda 2 / B6: sem valor até a P-152 (o CSV da ponte do FLIT não é cortado por data)
+      ['ponto.flit-ultimo-dia', 'text', null, undefined, undefined],
+      // Onda 2 / B7: sem valor até a ON2-14 (regra D5; o relatório só conta os dias)
+      ['beneficios.va-dias', 'text', null, undefined, undefined],
+      ['beneficios.refeicao-dias', 'text', null, undefined, undefined],
+      ['beneficios.vt-dias', 'text', null, undefined, undefined],
     ],
   );
 });
@@ -142,4 +148,21 @@ test('F36-TC-020 Onda 2 / B5: horário de entrada só no formato hh:mm; dias de 
   const workdays = catalog.find((definition) => definition.key === 'ponto.dias-de-trabalho');
   assert.equal(check(workdays, 'Segunda a sexta'), 'Segunda a sexta');
   assert.throws(() => check(workdays, 'Todos os dias'), { code: 'invalid-parameter-value' });
+});
+
+test('F36-TC-021 Onda 2 / B6 e B7: último dia do FLIT só dd/mm/aaaa (P-152); dias de VA, refeição e VT só das opções (ON2-14)', async () => {
+  const { PARAMETER_CATALOG: catalog, validateParameterValue: check } =
+    await import('../../../src/server/core/parameters/parameter-definitions.js');
+  const lastDay = catalog.find((definition) => definition.key === 'ponto.flit-ultimo-dia');
+  assert.equal(lastDay.pendingQuestion, 'P-152');
+  assert.equal(check(lastDay, '31/01/2027'), '31/01/2027');
+  for (const wrong of ['2027-01-31', '31/1/2027', '32/01/2027', '31/13/2027'])
+    assert.throws(() => check(lastDay, wrong), { code: 'invalid-parameter-value' });
+  for (const key of ['beneficios.va-dias', 'beneficios.refeicao-dias', 'beneficios.vt-dias']) {
+    const definition = catalog.find((item) => item.key === key);
+    assert.equal(definition.pendingQuestion, 'ON2-14');
+    assert.equal(check(definition, 'Dias com marcação'), 'Dias com marcação');
+    assert.equal(check(definition, 'Dias de trabalho sem falta nem ausência'), 'Dias de trabalho sem falta nem ausência');
+    assert.throws(() => check(definition, 'Todos os dias'), { code: 'invalid-parameter-value' });
+  }
 });

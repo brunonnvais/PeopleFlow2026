@@ -18,7 +18,7 @@ const parseJsonBody = express.json({ inflate: false, limit: '10kb', strict: true
 const readFileBody = express.raw({ type: () => true, limit: MAX_PUNCH_FILE_BYTES });
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 const JUSTIFICATION_FIELDS = ['colaborador', 'dia', 'ocorrencia', 'motivo'];
-const FILE_TYPES = ['text/plain', 'application/octet-stream'];
+const FILE_TYPES = ['text/plain', 'text/csv', 'application/octet-stream'];
 /** Origem do arquivo no endereço → origem do núcleo. Só "ficticio" passa sem o registro LGPD do ponto (P-151). */
 const ORIGINS = Object.freeze({ ficticio: 'synthetic', rhid: 'rhid-file', flit: 'flit-file' });
 
@@ -127,7 +127,7 @@ export function createTimeRecordRoutes({ timeRecordService, punchImportService, 
     const params = searchParams(request);
     const origin = ORIGINS[params.get('origem') ?? ''] ?? '';
     const type = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-    if (!FILE_TYPES.includes(type)) throw new UnsupportedMediaError('Envie o arquivo AFD ou AEJ (texto).');
+    if (!FILE_TYPES.includes(type)) throw new UnsupportedMediaError('Envie o arquivo AFD, AEJ ou o CSV da ponte do FLIT (texto).');
     try {
       await new Promise((resolve, reject) => readFileBody(request, response, (error) => (error ? reject(error) : resolve())));
     } catch (error) {
@@ -137,7 +137,8 @@ export function createTimeRecordRoutes({ timeRecordService, punchImportService, 
 
     const bytes = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
     // AFD/AEJ da Portaria 671: texto (o leitor confere o layout); latin1 preserva cada byte numa posição (posições fixas)
-    const source = { content: bytes.toString('latin1'), origin };
+    // CSV da ponte do FLIT (B6): sem empregador no arquivo, a empresa do grupo vem da tela (empresa=código)
+    const source = { content: bytes.toString('latin1'), origin, companyCode: params.get('empresa') || null };
     if (params.get('enviar') === '1') {
       await punchImportService.submit(identity, source, response.locals.correlationId);
       return;
@@ -157,6 +158,11 @@ export function createTimeRecordRoutes({ timeRecordService, punchImportService, 
     });
   }
 
+  async function companyList(_request, response, identity) {
+    const result = await punchImportService.companies(identity);
+    sendJson(response, 200, { empresas: result.map((item) => ({ codigo: item.code, nome: item.name })) });
+  }
+
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/ponto/colaboradores') return read ? [people] : null;
@@ -166,6 +172,7 @@ export function createTimeRecordRoutes({ timeRecordService, punchImportService, 
     if (path === '/api/ponto/motivos') return read ? [reasons] : null;
     if (path === '/api/ponto/justificativas') return method === 'POST' ? [justify] : null;
     if (path === '/api/ponto/arquivos') return method === 'POST' ? [punchFile] : null;
+    if (path === '/api/ponto/empresas') return read ? [companyList] : null;
     return null;
   }
 

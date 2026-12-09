@@ -32,6 +32,17 @@ export const VACATION_ACCUMULATION_LIMIT = 'ferias.limite-acumulo-dias';
 export const PUNCH_WORKDAYS = 'ponto.dias-de-trabalho';
 export const PUNCH_ENTRY_TIME = 'ponto.horario-entrada';
 export const PUNCH_LATE_TOLERANCE = 'ponto.tolerancia-atraso-minutos';
+/** Onda 2 / B6: fim da convivência com o FLIT (P-152). Sem valor: o CSV da ponte não é cortado por data. */
+export const PUNCH_FLIT_LAST_DAY = 'ponto.flit-ultimo-dia';
+/**
+ * Onda 2 / B7 (08, D5, D41): que dias dão direito a VA, refeição e VT no relatório × presença. A regra D5 está em aberto
+ * (Ivonilda descreve, o DP revisa): sem valor, o relatório só mostra a contagem de dias, sem a coluna do benefício.
+ */
+export const BENEFIT_VA_DAYS = 'beneficios.va-dias';
+export const BENEFIT_MEAL_DAYS = 'beneficios.refeicao-dias';
+export const BENEFIT_VT_DAYS = 'beneficios.vt-dias';
+export const BENEFIT_DAY_BASIS = Object.freeze({ [BENEFIT_VA_DAYS]: 'VA', [BENEFIT_MEAL_DAYS]: 'refeição', [BENEFIT_VT_DAYS]: 'VT' });
+export const BENEFIT_DAY_BASIS_OPTIONS = Object.freeze(['Dias com marcação', 'Dias de trabalho sem falta nem ausência']);
 export const PARAMETER_CATALOG = Object.freeze([
   Object.freeze({
     key: ORG_CHART_CUT_LEVEL,
@@ -91,6 +102,28 @@ export const PARAMETER_CATALOG = Object.freeze([
     min: 0,
     max: 120,
   }),
+  Object.freeze({
+    key: PUNCH_FLIT_LAST_DAY,
+    label: 'Ponto — último dia aceito do FLIT (dd/mm/aaaa)',
+    type: 'text',
+    origin: '05, D28 (FLIT como ponte até o ControlID); fim da convivência em aberto (P-152): sem valor, não corta',
+    initialValue: null,
+    pendingQuestion: 'P-152',
+    maxLength: 10,
+    pattern: /^(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])\/\d{4}$/,
+    patternHint: 'no formato dd/mm/aaaa (ex.: 31/01/2027)',
+  }),
+  ...Object.entries(BENEFIT_DAY_BASIS).map(([key, benefit]) =>
+    Object.freeze({
+      key,
+      label: `Benefícios — dias que dão direito a ${benefit} (relatório × presença)`,
+      type: 'text',
+      origin: '08 [AAV] (D5, regra a descrever, ON2-14; D41); opções = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]: sem valor, o relatório só conta',
+      initialValue: null,
+      pendingQuestion: 'ON2-14',
+      options: BENEFIT_DAY_BASIS_OPTIONS,
+    }),
+  ),
 ]);
 
 /**

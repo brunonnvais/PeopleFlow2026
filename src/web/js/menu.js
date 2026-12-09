@@ -27,7 +27,7 @@ export const MENU = Object.freeze([
     item('/gestores-centro-custo'),
     item('/cargos'),
   ]),
-  group('departamento-pessoal', 'Departamento Pessoal', [item('/esocial'), item('/custo-pessoal')]),
+  group('departamento-pessoal', 'Departamento Pessoal', [item('/esocial'), item('/custo-pessoal'), item('/beneficios/presenca')]),
   group('configuracoes', 'Configurações', [item('/matriz-aprovadores'), item('/procuracoes'), item('/parametros')]),
   group('seguranca', 'Segurança', [item('/usuarios'), item('/grupos'), item('/lgpd')]),
   group('sistema', 'Sistema', [item('/sobre'), item('/ferramentas-de-teste')]),

@@ -82,6 +82,8 @@ export const ROUTES = Object.freeze([
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
   // 1.2-esocial-custo (AA-18): custo de pessoal pelo eSocial
   { path: '/custo-pessoal', title: 'Custo de pessoal · eSocial', page: 'cost', permission: 'personnel-cost:view' },
+  // Onda 2 / B7 (08, D41): VA, refeição e VT × presença (regra D5 como parâmetro sem valor)
+  { path: '/beneficios/presenca', title: 'VA, refeição e VT × presença', page: 'benefitPresence', permission: 'benefit-presence:view' },
   {
     path: '/custo-pessoal/tabela',
     title: 'Custo de pessoal · tabela',

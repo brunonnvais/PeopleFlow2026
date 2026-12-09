@@ -14,6 +14,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readAfd } from './afd-reader.js';
 import { readAej } from './aej-reader.js';
+import { flitCutoffErrors, isFlitBridgeCsv, readFlitBridge } from './flit-bridge-reader.js';
 import { applyChange } from '../shared/apply-change.js';
 import { NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
 import { cnpjChars } from '../companies/inscriptions.js';
@@ -35,18 +36,26 @@ export const MAX_PUNCH_FILE_BYTES = 20 * 1024 * 1024;
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
-/** AFD começa com o cabeçalho "0000000001"; AEJ com "01|". Outro conteúdo: null. */
+/** Origens que aceitam o CSV da ponte do FLIT (B6). */
+const FLIT_BRIDGE_ORIGINS = new Set(['synthetic', 'flit-file']);
+/** Número do "REP" das marcações da ponte do FLIT (o CSV não tem REP nem NSR). */
+export const FLIT_REP = 'FLIT';
+
+/** AFD começa com o cabeçalho "0000000001"; AEJ com "01|"; o CSV da ponte do FLIT com "cpf;data;hora". Outro: null. */
 export function detectKind(text) {
   if (text.startsWith('0000000001')) return 'afd';
   if (text.startsWith('01|')) return 'aej';
+  if (isFlitBridgeCsv(text)) return 'flit';
   return null;
 }
 
+const readerOf = { afd: readAfd, aej: readAej, flit: readFlitBridge };
+
 /** Chave da marcação (sem dado pessoal à vista: hash). */
-export function punchKey(kind, punch, repNumber) {
-  return kind === 'afd'
-    ? sha256(`afd|${repNumber}|${punch.nsr}`)
-    : sha256(`aej|${punch.repNumber}|${punch.cpf}|${punch.occurredAt.toISOString()}`);
+export function punchKey(kind, punch, repNumber, companyCode = null) {
+  if (kind === 'afd') return sha256(`afd|${repNumber}|${punch.nsr}`);
+  if (kind === 'flit') return sha256(`flit|${companyCode}|${punch.cpf}|${punch.occurredAt.toISOString()}`);
+  return sha256(`aej|${punch.repNumber}|${punch.cpf}|${punch.occurredAt.toISOString()}`);
 }
 
 /**
@@ -64,14 +73,22 @@ export function companyOfEmployer(employer, companies) {
 }
 
 /**
- * Prévia (sem gravar). `parsed` = resultado de readAfd/readAej.
+ * Prévia (sem gravar). `parsed` = resultado de readAfd/readAej/readFlitBridge. No CSV da ponte do FLIT a empresa vem da
+ * tela (`companyCode`) e `flitLastDay` (aaaa-mm-dd ou null, P-152) corta as marcações depois do último dia aceito.
  * @param {{ parsed: object, companies: object[], collaborators: { id: string, cpf: string|null, companyCode: string|null }[],
- *           existingKeys: Set<string> }} input
+ *           existingKeys: Set<string>, companyCode?: string|null, flitLastDay?: string|null }} input
  */
-export function planPunchImport({ parsed, companies, collaborators, existingKeys }) {
+export function planPunchImport({ parsed, companies, collaborators, existingKeys, companyCode = null, flitLastDay = null }) {
   const errors = parsed.errors.map((error) => ({ ...error }));
-  const company = companyOfEmployer(parsed.header?.employer, companies);
-  if (parsed.header?.employer && !company) {
+  const flit = parsed.kind === 'flit';
+  const chosen = flit ? companies.filter((item) => item.code === companyCode) : [];
+  const company = flit ? (chosen.length === 1 ? chosen[0] : null) : companyOfEmployer(parsed.header?.employer, companies);
+  if (flit && !company && parsed.header) {
+    errors.push({ line: null, code: 'company-required', message: 'Escolha a empresa do grupo deste arquivo.' });
+  }
+
+  if (flit) errors.push(...flitCutoffErrors(parsed.punches, flitLastDay));
+  if (!flit && parsed.header?.employer && !company) {
     errors.push({
       line: 1,
       code: 'unknown-employer',
@@ -91,14 +108,14 @@ export function planPunchImport({ parsed, companies, collaborators, existingKeys
     if (person.companyCode === company.code && person.cpf) byCpf.set(person.cpf, person.id);
   }
 
-  const repNumber = parsed.kind === 'afd' ? parsed.header.repNumber : null;
+  const repNumber = parsed.kind === 'afd' ? parsed.header.repNumber : flit ? FLIT_REP : null;
   const records = [];
   const seen = new Set();
   const notFound = new Map();
   let alreadyImported = 0;
   let repeatedInFile = 0;
   for (const punch of parsed.punches) {
-    const key = punchKey(parsed.kind, punch, repNumber);
+    const key = punchKey(parsed.kind, punch, repNumber, company.code);
     if (seen.has(key)) {
       repeatedInFile += 1;
       continue;
@@ -157,7 +174,7 @@ export function planPunchImport({ parsed, companies, collaborators, existingKeys
 /**
  * @param {{ store: object, companies: () => Promise<object[]>, collaborators: () => Promise<object[]>, authorizer: object,
  *           gate: object, audit: object, transaction?: Function, clock?: () => Date, newId?: () => string,
- *           allowRealData?: () => Promise<boolean> }} deps
+ *           allowRealData?: () => Promise<boolean>, flitLastDay?: () => Promise<string|null> }} deps
  */
 export function createPunchImportService({
   store,
@@ -170,6 +187,7 @@ export function createPunchImportService({
   clock = () => new Date(),
   newId = randomUUID,
   allowRealData = async () => false,
+  flitLastDay = async () => null,
 }) {
   async function accept({ content, origin }) {
     if (!Object.hasOwn(PUNCH_ORIGINS, origin ?? ''))
@@ -185,19 +203,30 @@ export function createPunchImportService({
     }
 
     const kind = detectKind(content);
-    if (!kind)
-      throw new ValidationError('unknown-punch-layout', 'O arquivo não é um AFD nem um AEJ da Portaria 671.', { field: 'arquivo' });
+    if (!kind) {
+      throw new ValidationError('unknown-punch-layout', 'O arquivo não é um AFD, um AEJ da Portaria 671 nem o CSV da ponte do FLIT.', {
+        field: 'arquivo',
+      });
+    }
+
+    if (kind === 'flit' && !FLIT_BRIDGE_ORIGINS.has(origin)) {
+      throw new ValidationError('layout-origin-mismatch', 'O CSV da ponte do FLIT só entra com a origem FLIT.', { field: 'origem' });
+    }
+
     return kind;
   }
 
-  async function plan(kind, content) {
-    const parsed = kind === 'afd' ? readAfd(content) : readAej(content);
-    const keys = parsed.punches.map((punch) => punchKey(kind, punch, parsed.header?.repNumber ?? null));
+  async function plan(kind, content, companyCode = null) {
+    const parsed = readerOf[kind](content);
+    const repNumber = kind === 'flit' ? FLIT_REP : (parsed.header?.repNumber ?? null);
+    const keys = parsed.punches.map((punch) => punchKey(kind, punch, repNumber, companyCode));
     return planPunchImport({
       parsed,
       companies: await companies(),
       collaborators: await collaborators(),
       existingKeys: await store.existingKeys(keys),
+      companyCode,
+      flitLastDay: kind === 'flit' ? await flitLastDay() : null,
     });
   }
 
@@ -211,13 +240,26 @@ export function createPunchImportService({
   });
 
   return Object.freeze({
+    /** Empresas do grupo (código e nome) para escolher a do CSV da ponte do FLIT (B6), que não traz o empregador. */
+    async companies(identity) {
+      await authorizer.ensure(identity, PUNCH_MODULE, 'create');
+      return (await companies())
+        .map((company) => ({ code: company.code, name: company.name ?? company.code }))
+        .sort((a, b) => a.code.localeCompare(b.code, 'pt-BR'));
+    },
+
     /** Prévia: nada é gravado. `fingerprint` diz se este mesmo arquivo já foi importado. */
     async preview(identity, source) {
       await authorizer.ensure(identity, PUNCH_MODULE, 'create');
       const kind = await accept(source);
       const fingerprint = sha256(source.content);
       const imported = await store.findImportedByFingerprint(fingerprint);
-      return { kind, fingerprint, alreadyImportedAt: imported?.importedAt ?? null, ...summaryOf(await plan(kind, source.content)) };
+      return {
+        kind,
+        fingerprint,
+        alreadyImportedAt: imported?.importedAt ?? null,
+        ...summaryOf(await plan(kind, source.content, source.companyCode ?? null)),
+      };
     },
 
     /**
@@ -227,7 +269,7 @@ export function createPunchImportService({
     async submit(identity, source, correlationId) {
       await authorizer.ensure(identity, PUNCH_MODULE, 'create');
       const kind = await accept(source);
-      const result = await plan(kind, source.content);
+      const result = await plan(kind, source.content, source.companyCode ?? null);
       if (!result.ok) {
         const [first] = result.errors;
         throw new ValidationError('punch-file-invalid', first.message, {
@@ -288,7 +330,7 @@ export function createPunchImportService({
       },
       async () => {
         // refaz a prévia agora: outro arquivo pode ter gravado parte destas marcações enquanto o pedido esperava
-        const result = await plan(file.kind, file.content);
+        const result = await plan(file.kind, file.content, file.companyCode);
         if (!result.ok) throw new ValidationError('punch-file-invalid', result.errors[0].message, { line: result.errors[0].line });
         const importedAt = clock();
         const inserted = await store.insertPunches(result.records, { fileId: file.id, importedAt });

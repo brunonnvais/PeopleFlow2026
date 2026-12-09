@@ -191,6 +191,50 @@ test('PTO-TC-060 MySQL: AFD fictício → DP aprova → linha do tempo e ocorrê
   assert.deepEqual([done.total, done.itens[0].ocorrencia], [1, 'atraso']);
 });
 
+test('PTO-TC-062 MySQL: CSV fictício da ponte do FLIT (empresa escolhida) → DP aprova; relatório VA/VT × presença com a regra como parâmetro', async () => {
+  const people = await database.prisma.$queryRawUnsafe(
+    "SELECT `id`, `cpf` FROM `collaborators` WHERE `company_code` = 'FIC-01' AND `status` <> 'terminated' ORDER BY `id` LIMIT 2",
+  );
+  const [first, second] = people;
+  // 2026-11-11 (quarta): os dois marcam entrada e saída
+  const content = [
+    'cpf;data;hora',
+    `${first.cpf};11/11/2026;08:00`,
+    `${first.cpf};11/11/2026;17:00`,
+    `${second.cpf};11/11/2026;08:00`,
+    `${second.cpf};11/11/2026;17:00`,
+  ].join('\r\n');
+  const noCompany = await (await raw('rh.ficticio', '/api/ponto/arquivos?origem=ficticio', 'text/csv', content)).json();
+  assert.deepEqual([noCompany.tipo, noCompany.ok, noCompany.erros[0].codigo], ['FLIT', false, 'company-required']);
+  assert.equal((await raw('rh.ficticio', '/api/ponto/arquivos?origem=flit&empresa=FIC-01', 'text/csv', content)).status, 422);
+  const preview = await (await raw('rh.ficticio', '/api/ponto/arquivos?origem=ficticio&empresa=FIC-01', 'text/csv', content)).json();
+  assert.deepEqual([preview.ok, preview.empresa, preview.totais.new, preview.totais.linked], [true, 'FIC-01', 4, 4]);
+  await approve(
+    'dp.ficticio',
+    await accepted(await raw('rh.ficticio', '/api/ponto/arquivos?origem=ficticio&empresa=FIC-01&enviar=1', 'text/csv', content)),
+  );
+  const [{ total }] = await database.prisma.$queryRawUnsafe("SELECT COUNT(*) AS total FROM `time_punches` WHERE `source_kind` = 'flit'");
+  assert.equal(Number(total), 4);
+
+  // relatório × presença: só com a permissão própria; sem a regra (ON2-14), sem coluna de benefício
+  assert.equal((await get('dp.ficticio', '/api/beneficios/presenca?mes=2026-11')).status, 403);
+  const profiles = Object.fromEntries((await database.prisma.profile.findMany()).map((profile) => [profile.code, profile.id]));
+  await database.prisma.grant.create({ data: { profileId: profiles.DP, module: 'benefit-presence', action: 'view' } });
+  const report = await (await get('dp.ficticio', '/api/beneficios/presenca?mes=2026-11')).json();
+  assert.equal(report.mes, '2026-11');
+  assert.equal(report.podeExportar, false);
+  assert.ok(report.colunas.every((column) => !['va', 'refeicao', 'vt'].includes(column.chave)));
+  assert.match(report.regras.nota, /VA/);
+  assert.equal(report.itens.find((item) => item.id === first.id).marcacao, 3); // 09, 10 e 11 de novembro
+  assert.equal((await get('dp.ficticio', '/api/beneficios/presenca.csv?mes=2026-11')).status, 403);
+
+  await setParameter('beneficios.va-dias', 'Dias com marcação');
+  const withRule = await (await get('dp.ficticio', '/api/beneficios/presenca?mes=2026-11')).json();
+  assert.ok(withRule.colunas.some((column) => column.chave === 'va'));
+  assert.equal(withRule.itens.find((item) => item.id === first.id).va, 3);
+  assert.equal((await get('dp.ficticio', '/api/beneficios/presenca?mes=2026-13')).status, 400);
+});
+
 test('PTO-TC-061 sem colunas proibidas nas tabelas do ponto (P4/LGPD: sem nome, foto, biometria nem texto livre)', async () => {
   const rows = await database.prisma.$queryRawUnsafe(
     "SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('time_justifications')",

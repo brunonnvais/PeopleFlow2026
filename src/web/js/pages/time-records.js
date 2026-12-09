@@ -233,9 +233,19 @@ function timelineTab(parts, user, status, navigate) {
   });
 }
 
-/** /ponto/importar: o arquivo AFD/AEJ (só fictício até o registro LGPD do ponto). */
+/**
+ * /ponto/importar: o arquivo AFD/AEJ ou o CSV da ponte do FLIT (só fictício até o registro LGPD do ponto). O CSV não traz o
+ * empregador: a empresa é escolhida aqui (o AFD/AEJ ignora a escolha e usa o CNPJ do cabeçalho).
+ */
 function importTab(parts, status) {
-  const file = el('input', { id: 'pf-ponto-arquivo', type: 'file', accept: '.txt,text/plain' });
+  const file = el('input', { id: 'pf-ponto-arquivo', type: 'file', accept: '.txt,.csv,text/plain,text/csv' });
+  const company = el('select', { id: 'pf-ponto-empresa', 'aria-describedby': 'pf-ponto-empresa-dica' }, [
+    el('option', { value: '' }, ['(pelo arquivo — AFD ou AEJ)']),
+  ]);
+  requestJson('GET', '/api/ponto/empresas').then(({ status: code, body }) => {
+    if (code !== 200) return;
+    company.append(...body.empresas.map((item) => el('option', { value: item.codigo }, [`${item.codigo} — ${item.nome}`])));
+  });
   const result = el('div', { 'aria-live': 'polite' });
   const previewButton = el('button', { type: 'button', class: 'pf-button pf-button--view' }, ['Ver a prévia']);
   const sendButton = el('button', { type: 'button', class: 'pf-button', disabled: '' }, ['Enviar para aprovação']);
@@ -243,10 +253,13 @@ function importTab(parts, status) {
     const chosen = file.files?.[0];
     if (!chosen) return { status: 0, body: { error: 'Escolha o arquivo.' } };
     try {
-      const response = await fetch(`/api/ponto/arquivos?origem=ficticio${send ? '&enviar=1' : ''}`, {
+      const query = new URLSearchParams({ origem: 'ficticio' });
+      if (company.value) query.set('empresa', company.value);
+      if (send) query.set('enviar', '1');
+      const response = await fetch(`/api/ponto/arquivos?${query}`, {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { accept: 'application/json', 'content-type': 'text/plain' },
+        headers: { accept: 'application/json', 'content-type': chosen.name.toLowerCase().endsWith('.csv') ? 'text/csv' : 'text/plain' },
         body: await chosen.arrayBuffer(),
       });
       return { status: response.status, body: await response.json().catch(() => ({})) };
@@ -297,11 +310,17 @@ function importTab(parts, status) {
   });
   parts.push(
     el('section', { class: 'pf-form' }, [
-      el('h2', {}, ['Arquivo de ponto (AFD ou AEJ)']),
+      el('h2', {}, ['Arquivo de ponto (AFD, AEJ ou CSV do FLIT)']),
       el('p', { class: 'pf-field-hint' }, [
         'Por enquanto, só arquivo fictício de teste: arquivo real de ponto só depois do registro LGPD do ponto. O DP aprova a importação na Central.',
       ]),
-      field('pf-ponto-arquivo', 'Arquivo (texto da Portaria 671)', file),
+      field('pf-ponto-arquivo', 'Arquivo (texto da Portaria 671 ou CSV "cpf;data;hora" do FLIT)', file),
+      field(
+        'pf-ponto-empresa',
+        'Empresa do grupo',
+        company,
+        'Só para o CSV do FLIT, que não traz a empresa. No AFD e no AEJ, a empresa vem do próprio arquivo.',
+      ),
       el('div', { class: 'pf-form-actions' }, [previewButton, sendButton]),
       result,
     ]),
