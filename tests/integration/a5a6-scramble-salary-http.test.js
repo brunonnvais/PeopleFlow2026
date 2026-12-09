@@ -176,6 +176,20 @@ async function completeLgpdRegister(app) {
   }
 }
 
+/**
+ * O salário real do A5-TC-050 (7.250,00) em qualquer forma: 7250, 7250.00, 7.250,00, 7250,0… Só como número inteiro: nunca
+ * colado a letra, dígito ou hífen (id aleatório), nem com centavos diferentes de zero (o embaralhado, que vem de uma chave
+ * aleatória a cada execução, pode ser 17250,13 ou 7250,41). Antes era includes('7250'): falha falsa ocasional (09/12).
+ */
+const REAL_SALARY = /(?<![0-9A-Za-z.,-])7\.?250(?:[.,]0+)?(?![0-9A-Za-z-]|[.,][0-9])/;
+
+test('A5-TC-049 a busca do salário real acha toda forma dele e não acha "7250" por acaso (id, outro valor, horário)', () => {
+  for (const text of ['7250', '"salary":7250,', '7250.00', '7.250,00', '"7250.0"', 'R$ 7250,00']) assert.ok(REAL_SALARY.test(text), text);
+  for (const text of ['a1b2c3d4-7250-4e8f-9a0b-1c2d3e4f5a6b', '17250', '7250.41', '72501', 'x7250', '"ms":17250.00']) {
+    assert.ok(!REAL_SALARY.test(text), text);
+  }
+});
+
 test('A5-TC-050 MySQL: dado real sem a chave é recusado (P-112); com a chave, CPF e salário embaralhados antes de guardar; o cadastro só tem os embaralhados', async () => {
   const realLines = [HEADER, lineOf(401, 'A5-401', '7.250,00'), lineOf(402, 'A5-402', '')].join('\n');
   await withApp(async (app) => {
@@ -194,7 +208,7 @@ test('A5-TC-050 MySQL: dado real sem a chave é recusado (P-112); com a chave, C
       const [stored] = await query('SELECT `rows` FROM `import_executions` WHERE `id` = ?', preview.id);
       const text = JSON.stringify(stored.rows);
       assert.ok(!text.includes(original), 'CPF real fora da prévia guardada');
-      assert.ok(!text.includes('7250'), 'salário real fora da prévia guardada');
+      assert.ok(!REAL_SALARY.test(text), 'salário real fora da prévia guardada');
 
       const review = await sendAndApprove(app, preview.id);
       assert.equal(review.embaralhado, true);
@@ -202,7 +216,7 @@ test('A5-TC-050 MySQL: dado real sem a chave é recusado (P-112); com a chave, C
       assert.equal(saved.cpf, scrambler.cpf(original));
       assert.equal(Number(saved.salary), scrambler.salary(original));
       const audit = JSON.stringify(await query("SELECT `after` FROM `audit_entries` WHERE `entity_type` = 'collaborator'"));
-      assert.ok(!audit.includes(original) && !audit.includes('7250'), 'a trilha também só tem os embaralhados');
+      assert.ok(!audit.includes(original) && !REAL_SALARY.test(audit), 'a trilha também só tem os embaralhados');
     },
     { scrambleKey: KEY },
   );

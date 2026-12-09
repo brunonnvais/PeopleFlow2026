@@ -120,6 +120,18 @@ const lineOf = (n, registration, salary) => {
   ].join(';');
 };
 const digitsOf = (n) => payrollFields(n).cpf.replace(/\D/g, '');
+/** O salário real do MS-TC-050 (8.765,43) em qualquer forma: 8765.43, 8765,43, 8.765,43, 8765.430… Nunca só "8765". */
+const REAL_SALARY = /(?<![0-9.,])8\.?765[.,]430*(?![0-9])/;
+
+test('MS-TC-049 a busca do salário real acha toda forma dele e não acha "8765" por acaso (id aleatório, horário, duração)', () => {
+  for (const text of ['8765.43', '"salary":8765.43,', '8.765,43', 'R$ 8765,43', '8765.4300', '{"s":"8765.430"}']) {
+    assert.ok(REAL_SALARY.test(text), text);
+  }
+
+  for (const text of ['a1b28765-43cd-4e8f-9a0b-1c2d3e4f5a6b', '18765.43', '8765.431', '8765', '2026-12-09T18:76:54.3Z', '"ms":28765']) {
+    assert.ok(!REAL_SALARY.test(text), text);
+  }
+});
 
 let lgpdDone = false;
 async function completeLgpdRegister(app) {
@@ -173,19 +185,19 @@ test('MS-TC-050 MySQL (homologação, AA-17): cadastrado sem salário + folha co
       assert.equal(Number(saved.salary), scrambler.salary(digitsOf(701)));
       assert.notEqual(Number(saved.salary), 8765.43);
 
-      const [{ total }] = await query(
-        "SELECT COUNT(*) AS total FROM `audit_entries` WHERE CAST(`before` AS CHAR) LIKE '%8765%' OR CAST(`after` AS CHAR) LIKE '%8765%'",
-      );
-      assert.equal(Number(total), 0, 'nem na trilha');
+      // O salário real procurado nas formas que ele pode ter (8765.43, 8765,43, 8.765,43, com zeros a mais), com limite de
+      // número dos dois lados. Antes a busca era só "8765", que aparece por acaso em ids aleatórios (UUID), horários e
+      // durações do log: ~140 ids por execução × 0,03% cada ≈ 5% de falha falsa (09/12). A busca larga não protegia mais.
+      const leaked = (text) => REAL_SALARY.test(text);
+      const audit = await query('SELECT CAST(`before` AS CHAR) AS b, CAST(`after` AS CHAR) AS a FROM `audit_entries`');
+      assert.ok(audit.length > 0 && !leaked(JSON.stringify(audit)), 'nem na trilha');
       const executions = await query(
         'SELECT CAST(`rows` AS CHAR) AS r, CAST(`totals` AS CHAR) AS t, CAST(`review` AS CHAR) AS v, CAST(`result` AS CHAR) AS s FROM `import_executions`',
       );
-      assert.ok(executions.length >= 2 && !JSON.stringify(executions).includes('8765'), 'nem na prévia guardada');
-      const [{ requests }] = await query(
-        "SELECT COUNT(*) AS requests FROM `approval_requests` WHERE CAST(`payload` AS CHAR) LIKE '%8765%'",
-      );
-      assert.equal(Number(requests), 0, 'nem no pedido');
-      assert.ok(!logLines.join('\n').includes('8765') && !logLines.join('\n').includes('8.765'), 'nem no log');
+      assert.ok(executions.length >= 2 && !leaked(JSON.stringify(executions)), 'nem na prévia guardada');
+      const requests = await query('SELECT CAST(`payload` AS CHAR) AS p FROM `approval_requests`');
+      assert.ok(requests.length > 0 && !leaked(JSON.stringify(requests)), 'nem no pedido');
+      assert.ok(!leaked(logLines.join('\n')), 'nem no log');
 
       const detail = await (await app.call('rh.ficticio', 'GET', `/api/colaboradores/${saved.id}`)).json();
       assert.equal(detail.salarioMascarado, true, 'a ficha avisa');
