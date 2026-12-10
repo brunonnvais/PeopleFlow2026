@@ -85,18 +85,38 @@ export function buildAfd({
  *           reason?: string, rep?: string }[], absences?: { bond: string, code: string, date: string, minutes?: string }[],
  *           trailer?: string|null, employer?: string }} options
  */
-export function buildAej({ bonds = [], punches = [], absences = [], trailer = null, employer = FICT_CNPJ } = {}) {
+/** AEJ fictício. 04 no formato da norma (hhmm); `schedules` troca os horários (padrão: H1, 08:00–12:00 e 13:00–17:00). */
+export function buildAej({
+  bonds = [],
+  punches = [],
+  absences = [],
+  trailer = null,
+  employer = FICT_CNPJ,
+  schedules = ['04|H1|480|0800|1200|1300|1700'],
+} = {}) {
   const lines = [`01|1|${employer}|||EMPRESA FICTICIA DE TESTE LTDA|2027-03-01|2027-03-31|2027-04-01T08:00:00-0300|002`];
   lines.push(`02|1|3|${FICT_REP}`);
   for (const bond of bonds) lines.push(`03|${bond.id}|${bond.cpf}|NOME FICTICIO ${bond.id}`);
-  lines.push('04|H1|480|08:00|12:00|13:00|17:00');
+  lines.push(...schedules);
   for (const punch of punches) {
-    lines.push(`05|${punch.bond}|${punch.at}|${punch.rep ?? '1'}|${punch.kind ?? 'E'}|1|${punch.source ?? 'O'}|H1|${punch.reason ?? ''}`);
+    lines.push(
+      `05|${punch.bond}|${punch.at}|${punch.rep ?? '1'}|${punch.kind ?? 'E'}|${punch.seq ?? 1}|${punch.source ?? 'O'}|${punch.schedule ?? 'H1'}|${punch.reason ?? ''}`,
+    );
   }
 
-  for (const absence of absences) lines.push(`07|${absence.bond}|${absence.code}|${absence.date}|${absence.minutes ?? ''}|`);
+  for (const absence of absences)
+    lines.push(`07|${absence.bond}|${absence.code}|${absence.date}|${absence.minutes ?? ''}|${absence.move ?? ''}`);
   lines.push('08|PROGRAMA FICTICIO|1.0|1|99000000000199|DESENVOLVEDORA FICTICIA|ficticio@example.invalid');
-  const counts = { '01': 1, '02': 1, '03': bonds.length, '04': 1, '05': punches.length, '06': 0, '07': absences.length, '08': 1 };
+  const counts = {
+    '01': 1,
+    '02': 1,
+    '03': bonds.length,
+    '04': schedules.length,
+    '05': punches.length,
+    '06': 0,
+    '07': absences.length,
+    '08': 1,
+  };
   lines.push(trailer ?? `99|${Object.values(counts).join('|')}`);
   lines.push('ASSINATURA_DIGITAL_EM_ARQUIVO_P7S');
   return lines.join('\r\n') + '\r\n';

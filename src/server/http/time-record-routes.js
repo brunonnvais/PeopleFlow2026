@@ -7,6 +7,7 @@
 // - POST /api/ponto/justificativas { colaborador, dia, ocorrencia, motivo }   vira pedido na Central (DP) → 202
 // - POST /api/ponto/arquivos?origem=ficticio[&enviar=1]  texto do AFD/AEJ: prévia; com enviar=1, vira pedido (DP) → 202
 import express from 'express';
+import { AEJ_ABSENCE_CODES } from '../core/time-clock/aej-reader.js';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, PendingDecisionError, ValidationError } from '../core/shared/errors.js';
 import { MAX_PUNCH_FILE_BYTES, PUNCH_MODULE } from '../core/time-clock/punch-import.js';
 import { sendApprovalOutcome } from './approval-responses.js';
@@ -79,6 +80,9 @@ export function createTimeRecordRoutes({ timeRecordService, punchImportService, 
     dia: day.date,
     diaDaSemana: day.weekday,
     diaDeTrabalho: day.workday,
+    // P-150: horário contratual do AEJ (04) e o que o AEJ apontou no dia (07), pelo nome do código da norma
+    horario: day.schedule ? day.schedule.pairs.map((pair) => `${pair.entry}–${pair.exit}`) : null,
+    apontadoNoAej: (day.aejAbsences ?? []).map((code) => AEJ_ABSENCE_CODES[code] ?? `código ${code}`),
     marcacoes: day.punches.map((punch) => punch.time),
     ausencia: day.absence?.typeName ?? null,
     feriados: day.holidays,

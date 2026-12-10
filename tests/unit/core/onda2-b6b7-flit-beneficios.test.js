@@ -49,7 +49,7 @@ const ROWS = [
   [CPF_B, '15/03/2027', '17:00'],
 ];
 const csv = (rows, { header = 'cpf;data;hora', eol = '\r\n' } = {}) => [header, ...rows.map((row) => row.join(';'))].join(eol) + eol;
-const ON = { workdays: 'Segunda a sexta', entryTime: '08:00', lateToleranceMinutes: 5 };
+const ON = { lateToleranceMinutes: 5, dailyToleranceMinutes: 10 }; // P-150: a jornada vem do AEJ; só a tolerância é parâmetro
 
 async function submitted(work) {
   try {
@@ -125,6 +125,29 @@ async function setup({ lastDay = null, parameters = {} } = {}) {
   await grant('DP', BENEFIT_REPORT_MODULE, 'view');
   await grant('DP', BENEFIT_REPORT_MODULE, 'export');
   return { env, imports, report, values, store };
+}
+
+/**
+ * P-150 (10/12): os dias de trabalho e as faltas vêm do AEJ. Março/2027 fictício de c1, como se um AEJ já tivesse sido
+ * importado: horário nos dias úteis (o feriado 10 também), falta (07, código 2) em 11 e 12 e DSR (07, código 1) nos fins
+ * de semana.
+ */
+async function seedAej(store) {
+  const days = [];
+  const absences = [];
+  for (let day = 1; day <= 31; day += 1) {
+    const date = `2027-03-${String(day).padStart(2, '0')}`;
+    const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+    const base = { companyCode: '91', cpf: PEOPLE[0].cpf, collaboratorId: 'c1', date };
+    if (weekday === 0 || weekday === 6) absences.push({ ...base, key: `dsr-${date}`, code: '1', minutes: null, bankMove: null });
+    else if (date === '2027-03-11' || date === '2027-03-12')
+      absences.push({ ...base, key: `falta-${date}`, code: '2', minutes: null, bankMove: null });
+    else days.push({ ...base, key: `dia-${date}`, scheduleCode: 'H1', durationMinutes: 480, pairs: [{ entry: '08:00', exit: '17:00' }] });
+  }
+
+  const at = { fileId: 'aej-ficticio', importedAt: '2027-04-01T12:00:00.000Z' };
+  await store.insertJournalDays(days, at);
+  await store.insertAejAbsences(absences, at);
 }
 
 async function importCsv(env, imports, content) {
@@ -303,8 +326,9 @@ test('BEN-TC-001 contagem: sem regra (ON2-14) só os dias; cada opção conta do
 });
 
 test('BEN-TC-002 relatório: só com a permissão; sem a regra, sem coluna de benefício e com o aviso; mês padrão = o anterior', async () => {
-  const { env, imports, report, values } = await setup();
+  const { env, imports, report, values, store } = await setup();
   await importCsv(env, imports, csv(ROWS));
+  await seedAej(store);
   await assert.rejects(report.grid(env.as('rh'), new URLSearchParams()), AccessDeniedError);
 
   values.policy = ON;
@@ -316,14 +340,15 @@ test('BEN-TC-002 relatório: só com a permissão; sem a regra, sem coluna de be
   );
   assert.match(page.regras.nota, /VA, refeição e VT/);
   const c1 = page.rows.find((row) => row.id === 'c1');
-  // 23 dias úteis; marcação em 08, 09 e 15; feriado 10; ausência 12; falta 11; arquivo cobre 08 a 15
+  // 23 dias de trabalho no AEJ; marcação em 08, 09 e 15; feriado 10; ausência 12 (o AEJ diz falta, mas está abonada); falta 11
   assert.deepEqual([c1.marcacao, c1.trabalho, c1.faltas, c1.ausencias, c1.feriados, c1.emendas, c1.semarquivo], [3, 23, 1, 1, 1, 0, 23]);
   await assert.rejects(report.grid(env.as('dp'), new URLSearchParams(), '2027-3'), { code: 'invalid-month' });
 });
 
 test('BEN-TC-003 com a regra preenchida, a coluna do benefício aparece (e vai ao CSV); exportar pede a permissão própria', async () => {
-  const { env, imports, report, values } = await setup();
+  const { env, imports, report, values, store } = await setup();
   await importCsv(env, imports, csv(ROWS));
+  await seedAej(store);
   Object.assign(values, {
     policy: ON,
     'beneficios.va-dias': 'Dias com marcação',

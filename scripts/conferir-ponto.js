@@ -151,6 +151,16 @@ function checkAej(text) {
     `Leitor: marcações ${parsed.punches.length}; ausências ${parsed.absences.length}; matrículas ${Object.keys(parsed.registrations).length}`,
   );
   out.push(`Totais por registro: ${JSON.stringify(parsed.counts)}`);
+  // 04 e 07 (P-150, 10/12): só quantidades — nunca o horário nem a data
+  const pairs = new Map();
+  for (const schedule of parsed.schedules ?? [])
+    pairs.set(`${schedule.pairs.length} par(es)`, (pairs.get(`${schedule.pairs.length} par(es)`) ?? 0) + 1);
+  out.push(
+    `Horários contratuais (04): ${(parsed.schedules ?? []).length} (${showHistogram(pairs) || 'nenhum'}); dias com horário pela 1ª entrada: ${(parsed.days ?? []).length}`,
+  );
+  const codes = new Map();
+  for (const absence of parsed.absences) codes.set(`código ${absence.code}`, (codes.get(`código ${absence.code}`) ?? 0) + 1);
+  out.push(`Ausências (07) por código (1 DSR, 2 falta, 3 banco de horas, 4 folga de feriado): ${showHistogram(codes) || 'nenhuma'}`);
   if (markKinds.size) out.push(`Marcações por tipo (E/S/D): ${showHistogram(markKinds)}; por fonte: ${showHistogram(markSources)}`);
   out.push(`Cabeçalho reconhecido: ${parsed.header ? 'sim' : 'não'}; assinatura reconhecida: ${parsed.signature ? 'sim' : 'não'}`);
   out.push(`Erros: ${parsed.errors.length}`, ...groupByCode(parsed.errors));

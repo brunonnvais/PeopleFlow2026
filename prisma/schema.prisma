@@ -386,25 +386,25 @@ model CostImport {
 /// cifrados (AES-256-GCM, chave PF_COST_KEY fora do banco). department/costCenter/jobFunction/name: do cadastro, na importação.
 /// extra: colunas de outras origens (fase 2), por origem — a tabela recebe a segunda importação sem refazer a estrutura.
 model CostRow {
-  id             String     @id @db.VarChar(36)
-  importId       String     @map("import_id") @db.VarChar(36)
-  competence     String     @db.Char(7)
-  employer       String     @db.VarChar(20)
-  companyCode    String?    @map("company_code") @db.VarChar(20)
-  cpf            String     @db.Char(11)
-  registration   String?    @db.VarChar(30)
+  id                  String     @id @db.VarChar(36)
+  importId            String     @map("import_id") @db.VarChar(36)
+  competence          String     @db.Char(7)
+  employer            String     @db.VarChar(20)
+  companyCode         String?    @map("company_code") @db.VarChar(20)
+  cpf                 String     @db.Char(11)
+  registration        String?    @db.VarChar(30)
   /// a matrícula como veio no eSocial (atributo da linha; a ligação com o cadastro é CPF + empresa, D55)
-  esocialRegistration String? @map("esocial_registration") @db.VarChar(40)
-  inRegistry     Boolean    @map("in_registry")
-  collaboratorId String?    @map("collaborator_id") @db.VarChar(36)
-  name           String?    @db.VarChar(200)
-  department     String?    @db.VarChar(200)
-  costCenter     String?    @map("cost_center") @db.VarChar(200)
-  jobFunction    String?    @map("job_function") @db.VarChar(200)
-  amounts        Json?
-  sealed         String?    @db.Text
-  extra          Json?
-  costImport     CostImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+  esocialRegistration String?    @map("esocial_registration") @db.VarChar(40)
+  inRegistry          Boolean    @map("in_registry")
+  collaboratorId      String?    @map("collaborator_id") @db.VarChar(36)
+  name                String?    @db.VarChar(200)
+  department          String?    @db.VarChar(200)
+  costCenter          String?    @map("cost_center") @db.VarChar(200)
+  jobFunction         String?    @map("job_function") @db.VarChar(200)
+  amounts             Json?
+  sealed              String?    @db.Text
+  extra               Json?
+  costImport          CostImport @relation(fields: [importId], references: [id], onDelete: Restrict)
 
   @@index([importId])
   @@index([competence])
@@ -430,9 +430,9 @@ model CostRubric {
 
 /// 1.2-esocial-custo: de/para de rubricas — a classe escolhida pelo DP sobrescreve a automática (D10/D51: vale depois de aprovada).
 model CostRubricOverride {
-  key        String @id @db.VarChar(80)
-  costClass  String @map("cost_class") @db.VarChar(20)
-  version    Int
+  key       String @id @db.VarChar(80)
+  costClass String @map("cost_class") @db.VarChar(20)
+  version   Int
 
   @@map("cost_rubric_overrides")
 }
@@ -481,6 +481,43 @@ model TimePunch {
   @@index([companyCode, cpf])
   @@index([fileId])
   @@map("time_punches")
+}
+
+/// P-150 (Bruno, 10/12): horário contratual do AEJ (registro 04) de cada pessoa em cada dia, pela 1ª entrada (05).
+/// key = sha256 de empresa + CPF + dia. pairs = [{ entry: "hh:mm", exit: "hh:mm" }].
+model TimeJournalDay {
+  key             String   @id @db.Char(64)
+  companyCode     String   @map("company_code") @db.VarChar(20)
+  cpf             String   @db.Char(11)
+  collaboratorId  String?  @map("collaborator_id") @db.VarChar(36)
+  date            String   @db.Char(10)
+  scheduleCode    String   @map("schedule_code") @db.VarChar(30)
+  durationMinutes Int      @map("duration_minutes")
+  pairs           Json
+  fileId          String   @map("file_id") @db.VarChar(36)
+  importedAt      DateTime @map("imported_at") @db.DateTime(3)
+
+  @@index([collaboratorId, date])
+  @@index([companyCode, cpf])
+  @@map("time_journal_days")
+}
+
+/// P-150: registro 07 do AEJ como veio. code: 1 DSR, 2 falta não justificada, 3 banco de horas, 4 folga de feriado.
+model TimeAejAbsence {
+  key            String   @id @db.Char(64)
+  companyCode    String   @map("company_code") @db.VarChar(20)
+  cpf            String   @db.Char(11)
+  collaboratorId String?  @map("collaborator_id") @db.VarChar(36)
+  date           String   @db.Char(10)
+  code           String   @db.Char(1)
+  minutes        Int?
+  bankMove       String?  @map("bank_move") @db.Char(1)
+  fileId         String   @map("file_id") @db.VarChar(36)
+  importedAt     DateTime @map("imported_at") @db.DateTime(3)
+
+  @@index([collaboratorId, date])
+  @@index([companyCode, cpf])
+  @@map("time_aej_absences")
 }
 
 /// Onda 2 / B5: justificativa APROVADA de uma ocorrência do ponto (atraso, marcações ímpares, falta). Motivo = cadastro do RH

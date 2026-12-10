@@ -25,13 +25,12 @@ export const CENTRAL_DEADLINE_DAYS = 'central.prazo-dias-uteis';
  */
 export const VACATION_ACCUMULATION_LIMIT = 'ferias.limite-acumulo-dias';
 /**
- * Onda 2 / B5 (05: faltas no D+1 e atrasos). A jornada não está na v2.4 e o turno da folha é só texto: dias de trabalho,
- * horário de entrada e tolerância ficam sem valor até a ON2-12 (Meire e Ivonilda). Sem eles, falta e atraso não são calculados
- * (as marcações ímpares, sim).
+ * Onda 2 / B5 (05: faltas no D+1 e atrasos). P-150 (Bruno, 10/12): a jornada e as faltas vêm do AEJ (registros 04 e 07); os
+ * parâmetros "dias de trabalho" e "horário de entrada" saíram. Só a tolerância de atraso continua parâmetro: 5 min por
+ * marcação e 10 min por dia (art. 58, § 1º, da CLT).
  */
-export const PUNCH_WORKDAYS = 'ponto.dias-de-trabalho';
-export const PUNCH_ENTRY_TIME = 'ponto.horario-entrada';
 export const PUNCH_LATE_TOLERANCE = 'ponto.tolerancia-atraso-minutos';
+export const PUNCH_DAILY_TOLERANCE = 'ponto.tolerancia-atraso-diaria-minutos';
 /** Onda 2 / B6: fim da convivência com o FLIT (P-152). Sem valor: o CSV da ponte não é cortado por data. */
 export const PUNCH_FLIT_LAST_DAY = 'ponto.flit-ultimo-dia';
 /**
@@ -82,34 +81,22 @@ export const PARAMETER_CATALOG = Object.freeze([
     max: 365,
   }),
   Object.freeze({
-    key: PUNCH_WORKDAYS,
-    label: 'Ponto — dias de trabalho (para apontar falta)',
-    type: 'text',
-    origin: '05 [DEF] (faltas no D+1); jornada em aberto (ON2-12): sem valor inicial',
-    initialValue: null,
-    pendingQuestion: 'ON2-12',
-    options: ['Segunda a sexta', 'Segunda a sábado'],
-  }),
-  Object.freeze({
-    key: PUNCH_ENTRY_TIME,
-    label: 'Ponto — horário de entrada (hh:mm, para apontar atraso)',
-    type: 'text',
-    origin: '05 (atrasos); jornada em aberto (ON2-12): sem valor inicial',
-    initialValue: null,
-    pendingQuestion: 'ON2-12',
-    maxLength: 5,
-    pattern: /^([01]\d|2[0-3]):[0-5]\d$/,
-    patternHint: 'no formato hh:mm (ex.: 08:00)',
-  }),
-  Object.freeze({
     key: PUNCH_LATE_TOLERANCE,
-    label: 'Ponto — tolerância de atraso (minutos)',
+    label: 'Ponto — tolerância de atraso por marcação (minutos)',
     type: 'integer',
-    origin: '05 (atrasos); tolerância em aberto (ON2-12): sem valor inicial',
-    initialValue: null,
-    pendingQuestion: 'ON2-12',
+    origin: '05 (atrasos); P-150 (Bruno, 10/12): 5 min por marcação, art. 58, § 1º, da CLT; o horário vem do AEJ (04)',
+    initialValue: 5,
     min: 0,
     max: 120,
+  }),
+  Object.freeze({
+    key: PUNCH_DAILY_TOLERANCE,
+    label: 'Ponto — tolerância de atraso por dia (minutos)',
+    type: 'integer',
+    origin: '05 (atrasos); P-150 (Bruno, 10/12): 10 min por dia, art. 58, § 1º, da CLT; o horário vem do AEJ (04)',
+    initialValue: 10,
+    min: 0,
+    max: 240,
   }),
   Object.freeze({
     key: PUNCH_FLIT_LAST_DAY,

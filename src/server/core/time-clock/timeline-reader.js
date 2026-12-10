@@ -52,7 +52,20 @@ export function createTimelineReader({ store, absenceStore, hrRecords, costCente
     return map;
   }
 
-  async function timelineOf(ctx, collaborator, from, to, punches, absences, justifications) {
+  /** P-150: horário do dia (AEJ 04) e registros 07 em mapas por data. */
+  function aejMaps(days, aejAbsences) {
+    const journal = new Map(days.map((day) => [day.date, day]));
+    const codes = new Map();
+    for (const item of aejAbsences) codes.set(item.date, [...(codes.get(item.date) ?? []), item.code]);
+    return { journal, aejAbsences: codes };
+  }
+
+  /** `aej` = { days, absences } já lidos (consulta de várias pessoas); sem ele, lê os do colaborador no período. */
+  async function timelineOf(ctx, collaborator, from, to, punches, absences, justifications, aej = null) {
+    const { days, absences: aejAbsences } = aej ?? {
+      days: await store.listJournalDays({ collaboratorId: collaborator.id, from, to }),
+      absences: await store.listAejAbsences({ collaboratorId: collaborator.id, from, to }),
+    };
     const center = ctx.centers.get(caseInsensitiveKey(collaborator.costCenter ?? '')) ?? null;
     return buildTimeline({
       from,
@@ -65,6 +78,7 @@ export function createTimelineReader({ store, absenceStore, hrRecords, costCente
       holidays: holidaysForScope(ctx.holidays, collaboratorScope(center)),
       bridgeDays: approvedBridgeDays(ctx.campaigns, ctx.forms, collaborator.id),
       coverage: await coverageOf(ctx, collaborator.companyCode),
+      ...aejMaps(days, aejAbsences),
       justified: justifiedMap(justifications),
       policy: ctx.policy,
     });
@@ -77,10 +91,12 @@ export function createTimelineReader({ store, absenceStore, hrRecords, costCente
   async function timelinesFor(people, from, to) {
     const ctx = await context();
     const ids = new Set(people.map((item) => item.id));
-    const [punches, absences, justifications] = await Promise.all([
+    const [punches, absences, justifications, journalDays, aejAbsences] = await Promise.all([
       store.listPunches(instantsOf(from, to)),
       absenceStore.listAbsences({}),
       store.listJustifications({}),
+      store.listJournalDays({ from, to }),
+      store.listAejAbsences({ from, to }),
     ]);
     const group = (list) => {
       const map = new Map();
@@ -91,7 +107,13 @@ export function createTimelineReader({ store, absenceStore, hrRecords, costCente
       return map;
     };
 
-    const [punchesOf, absencesOf, justifiedOf] = [group(punches), group(absences), group(justifications)];
+    const [punchesOf, absencesOf, justifiedOf, daysOf, aejOf] = [
+      group(punches),
+      group(absences),
+      group(justifications),
+      group(journalDays),
+      group(aejAbsences),
+    ];
     const timelines = new Map();
     for (const person of people) {
       timelines.set(
@@ -104,6 +126,7 @@ export function createTimelineReader({ store, absenceStore, hrRecords, costCente
           punchesOf.get(person.id) ?? [],
           absencesOf.get(person.id) ?? [],
           justifiedOf.get(person.id) ?? [],
+          { days: daysOf.get(person.id) ?? [], absences: aejOf.get(person.id) ?? [] },
         ),
       );
     }

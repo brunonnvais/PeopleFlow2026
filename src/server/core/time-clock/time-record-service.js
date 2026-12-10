@@ -132,10 +132,7 @@ export function createTimeRecordService({
       nota:
         current.absenceRuleOn && current.lateRuleOn
           ? null
-          : [
-              current.absenceRuleOn ? null : 'faltas (sem os dias de trabalho)',
-              current.lateRuleOn ? null : 'atrasos (sem o horário de entrada e a tolerância)',
-            ]
+          : [current.absenceRuleOn ? null : 'faltas', current.lateRuleOn ? null : 'atrasos (sem a tolerância por marcação ou por dia)']
               .filter(Boolean)
               .join(' e '),
     };

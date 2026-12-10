@@ -34,4 +34,6 @@ sem ele, a Onda 2 entrega batidas e batidas inconsistentes, e as faltas esperam.
 **Riscos:** o RHiD pode não exportar o AEJ (pergunta ao Fabiano); o campo do CPF de um dos arquivos foge um pouco da norma
 (o importador aceita); a ponte do FLIT vira ponto único de falha se a implantação atrasar.
 
+> **Atualização (Bruno, 10/12):** o RHiD exporta o AEJ completo (P-150a respondida). As faltas e a jornada vêm do próprio AEJ, e a decisão 4 caiu (P-150b). Detalhe na seção AL de `docs/decisoes-em-aberto.md`.
+
 Decisão: \_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_\_ Antonio Tadeu · Data: \_\_\_\_/\_\_\_\_/2026

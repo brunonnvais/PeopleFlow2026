@@ -123,9 +123,8 @@ import { createPresenceRoutes } from './http/presence-routes.js';
 import { P2P_LINKS_MODULE, createP2pLinkService, p2pLinkExecutor } from './core/presence/p2p-link-service.js';
 import {
   PUNCH_FLIT_LAST_DAY,
-  PUNCH_ENTRY_TIME,
+  PUNCH_DAILY_TOLERANCE,
   PUNCH_LATE_TOLERANCE,
-  PUNCH_WORKDAYS,
   VACATION_ACCUMULATION_LIMIT,
 } from './core/parameters/parameter-definitions.js';
 
@@ -669,9 +668,8 @@ export function composeApp({ prisma, logger, config }) {
     bridge: createPrismaHolidayBridgeStore(context),
     policy: async () =>
       punchPolicy({
-        workdays: await parameterValue(PUNCH_WORKDAYS),
-        entryTime: await parameterValue(PUNCH_ENTRY_TIME),
         lateToleranceMinutes: await parameterValue(PUNCH_LATE_TOLERANCE),
+        dailyToleranceMinutes: await parameterValue(PUNCH_DAILY_TOLERANCE),
       }),
   };
   const timeRecordService = createTimeRecordService({

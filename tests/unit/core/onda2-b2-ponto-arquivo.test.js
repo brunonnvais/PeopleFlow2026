@@ -134,7 +134,7 @@ test('PT-TC-004 AEJ: vínculos (sem nome), marcações E/S/D com fonte, ausênci
   assert.doesNotMatch(JSON.stringify(parsed), /NOME FICTICIO|MOTIVO FICTICIO/);
 });
 
-test('PT-TC-005 AEJ: vínculo ou REP desconhecido, tipo de marcação fora da norma, trailer que não confere', () => {
+test('PT-TC-005 AEJ: vínculo desconhecido, tipo de marcação fora da norma, trailer que não confere; REP fora do 02 só avisa', () => {
   const parsed = readAej(
     buildAej({
       bonds: [{ id: '1', cpf: CPF_A }],
@@ -148,7 +148,108 @@ test('PT-TC-005 AEJ: vínculo ou REP desconhecido, tipo de marcação fora da no
   );
   assert.deepEqual(
     parsed.errors.map((e) => e.code),
-    ['unknown-bond', 'unknown-rep', 'invalid-mark-kind', 'trailer-mismatch'],
+    ['unknown-bond', 'invalid-mark-kind', 'trailer-mismatch'],
+  );
+  // P-150 (10/12): o RHiD real cita REPs fora do registro 02 — a marcação entra com o código do arquivo e a prévia avisa
+  assert.deepEqual(
+    parsed.notices.map((n) => n.code),
+    ['unknown-rep'],
+  );
+  assert.ok(parsed.punches.some((p) => p.repNumber === 'AEJ-REP-7'));
+});
+
+test('PT-TC-020 P-150: 04 vira horário (pares hhmm, minutos); cada dia ganha o horário da 1ª entrada; 06 com 3 campos', () => {
+  const parsed = readAej(
+    buildAej({
+      bonds: [
+        { id: '1', cpf: CPF_A },
+        { id: '2', cpf: CPF_C },
+      ],
+      schedules: ['04|H1|480|0800|1200|1300|1700', '04|N1|360|2200|0400||'],
+      punches: [
+        { bond: '1', at: '2027-03-08T08:03:00-0300', kind: 'E', seq: 1, schedule: 'H1' },
+        { bond: '1', at: '2027-03-08T12:00:00-0300', kind: 'S', seq: 1, schedule: '' },
+        { bond: '1', at: '2027-03-08T13:00:00-0300', kind: 'E', seq: 2, schedule: '' },
+        { bond: '2', at: '2027-03-08T22:00:00-0300', kind: 'E', seq: 1, schedule: 'N1' },
+      ],
+    }),
+  );
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(
+    parsed.schedules.map((item) => [item.code, item.durationMinutes, item.pairs.map((pair) => `${pair.entry}-${pair.exit}`)]),
+    [
+      ['H1', 480, ['08:00-12:00', '13:00-17:00']],
+      ['N1', 360, ['22:00-04:00']],
+    ],
+  );
+  assert.deepEqual(
+    parsed.days.map((day) => [day.cpf, day.date, day.scheduleCode]),
+    [
+      [CPF_A, '2027-03-08', 'H1'],
+      [CPF_C, '2027-03-08', 'N1'],
+    ],
+  );
+  const withRegistration = readAej(
+    buildAej({ bonds: [{ id: '1', cpf: CPF_A }] })
+      .replace('08|', '06|1|MAT-FIC-1\r\n08|')
+      .replace(/99\|1\|1\|1\|1\|0\|0\|/, '99|1|1|1|1|0|1|'),
+  );
+  assert.deepEqual(withRegistration.errors, []);
+  assert.deepEqual(withRegistration.registrations, { 1: { esocial: 'MAT-FIC-1', payroll: null } });
+});
+
+test('PT-TC-021 P-150: 04 fora do formato, marcação com horário que não existe, dois horários no mesmo dia → erro', () => {
+  const parsed = readAej(
+    buildAej({
+      bonds: [{ id: '1', cpf: CPF_A }],
+      schedules: ['04|H1|480|08:00|12:00', '04|H2|480|0800|1200', '04|H3|480|0900|1300'],
+      punches: [
+        { bond: '1', at: '2027-03-08T08:00:00-0300', kind: 'E', seq: 1, schedule: 'H9' },
+        { bond: '1', at: '2027-03-09T08:00:00-0300', kind: 'E', seq: 1, schedule: 'H2' },
+        { bond: '1', at: '2027-03-09T13:00:00-0300', kind: 'E', seq: 1, schedule: 'H3' },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    parsed.errors.map((e) => e.code),
+    ['invalid-schedule', 'unknown-schedule', 'conflicting-schedule'],
+  );
+});
+
+test('PT-TC-022 P-150: 07 com os códigos da norma (1 DSR, 2 falta, 3 banco de horas, 4 folga de feriado); 3 exige minutos e movimento', () => {
+  const ok = readAej(
+    buildAej({
+      bonds: [{ id: '1', cpf: CPF_A }],
+      absences: [
+        { bond: '1', code: '1', date: '2027-03-07' },
+        { bond: '1', code: '2', date: '2027-03-08' },
+        { bond: '1', code: '3', date: '2027-03-09', minutes: 30, move: '1' },
+        { bond: '1', code: '4', date: '2027-03-10' },
+      ],
+    }),
+  );
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(
+    ok.absences.map((a) => [a.code, a.minutes, a.bankType]),
+    [
+      ['1', null, null],
+      ['2', null, null],
+      ['3', 30, '1'],
+      ['4', null, null],
+    ],
+  );
+  const wrong = readAej(
+    buildAej({
+      bonds: [{ id: '1', cpf: CPF_A }],
+      absences: [
+        { bond: '1', code: '5', date: '2027-03-07' },
+        { bond: '1', code: '3', date: '2027-03-09' },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    wrong.errors.map((e) => e.code),
+    ['invalid-absence', 'invalid-hour-bank'],
   );
 });
 

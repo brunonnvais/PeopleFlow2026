@@ -19,6 +19,8 @@ after(async () => {
 });
 
 async function emptyStore() {
+  await database.prisma.$executeRawUnsafe('DELETE FROM `time_journal_days`');
+  await database.prisma.$executeRawUnsafe('DELETE FROM `time_aej_absences`');
   await database.prisma.$executeRawUnsafe('DELETE FROM `time_punches`');
   await database.prisma.$executeRawUnsafe('DELETE FROM `time_punch_files`');
   return createPrismaTimePunchStore(createPrismaContext(database.prisma));

@@ -71,7 +71,7 @@ RHiD até a credencial própria da Control iD e o registro LGPD do ponto (P-151)
 
 **[PENDÊNCIA TÉCNICA] Nomes de campo da API:** a Control iD não publica o Swagger (o endereço base responde "metadata
 publishing disabled"). Os nomes que o resumo do plano não traz estão todos em `RHID_FIELDS`, marcados com "?", para conferir
-num lugar só quando chegar a credencial (junto com as 12 perguntas do plano).
+num lugar só quando chegar a credencial (junto com as 12 perguntas do plano, enviadas à Control iD em 10/12, chamado CIDINT-4490).
 
 Testes: rápidos `tests/unit/core/onda2-b2b-rhid.test.js` (RHID-TC-001 a 009) e o contrato em memória
 `tests/unit/onda2-rhid-store.test.js`; MySQL 8.4 `tests/integration/onda2-rhid-store.test.js` (contrato, RHID-TC-020 leitura
@@ -116,19 +116,20 @@ Tela **Pessoas › Ponto e ocorrências** (`/ponto`), com três abas: Ocorrênci
 
 | Parte | Arquivo | O que faz |
 |---|---|---|
-| Linha do tempo | `time-clock/timeline.js` | Dia a dia: marcações (horário de Brasília, [ASSUNÇÃO TÉCNICA TEMPORÁRIA]), ausência aprovada, feriados, dia emendado (com o tipo de efeito: "gera falta" Sim/Não, 44) e se o dia está coberto por arquivo importado. Até 62 dias. |
-| Ocorrências | idem | **Marcações ímpares** (sempre). **Falta**: dia de trabalho, sem marcação, sem ausência/feriado/emenda que abona, só no D+1 e dentro do período coberto pelos arquivos da empresa. **Atraso**: primeira marcação depois de entrada + tolerância. Falta e atraso só com os parâmetros da jornada (ON2-12); **sem valor, não rodam** e a tela diz o que ainda não é apontado. |
-| Parâmetros | `parameter-definitions.js` | "Ponto — dias de trabalho" (Segunda a sexta / Segunda a sábado), "Ponto — horário de entrada (hh:mm)" e "Ponto — tolerância de atraso (minutos)": **sem valor inicial** (ON2-12). |
+| Linha do tempo | `time-clock/timeline.js` | Dia a dia: marcações (horário de Brasília, [ASSUNÇÃO TÉCNICA TEMPORÁRIA]), ausência aprovada, feriados, dia emendado (com o tipo de efeito: "gera falta" Sim/Não, 44) e se o dia está coberto por arquivo importado. Com o AEJ (10/12): o horário contratual do dia (tipo 04) e as ausências apontadas (tipo 07). Até 62 dias. |
+| Ocorrências | idem | **Marcações ímpares** (sempre). **Falta** (10/12): tipo 07 código 2 do AEJ, só no D+1, sem ausência aprovada, feriado ou emenda que abona. **Dia de trabalho**: dia com horário pelo AEJ (ou falta apontada); DSR e folga de feriado (códigos 1 e 4) não são dia de trabalho. **Atraso**: cada entrada comparada com a entrada do par de mesma ordem do horário; atrasa quando uma passa da tolerância por marcação ou a soma passa da tolerância do dia (só as entradas contam, [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]). Quem só tem FLIT ou AFD fica sem falta e sem dia de trabalho. |
+| Parâmetros | `parameter-definitions.js` | "Ponto — tolerância de atraso por marcação (minutos)" (valor inicial 5) e "Ponto — tolerância de atraso por dia (minutos)" (valor inicial 10) — Bruno, 10/12. Saíram "dias de trabalho" e "horário de entrada": a jornada vem do AEJ (ON2-12). |
 | Justificativa | `time-record-service.js` | Motivo do novo cadastro do RH **"Motivos de justificativa do ponto"** (lista vazia; outro RH aprova). Vai à Central com etapa do **DP** (ON2-13, assunção); a ocorrência é conferida de novo na aprovação. Sem texto livre. Falta por doença continua sendo pedido de ausência (B3). |
 | Importação | `time-record-routes.js` | Liga a importação do B2: prévia (só totais; CPF nunca inteiro), envio → DP aprova. **Só origem "fictício"**; arquivo real responde 422 até o registro LGPD do ponto (P-151). |
 | Matriz | `catalog.js` | Ponto e ocorrências (todos) × ver, criar; … da minha equipe × ver, criar; Motivos de justificativa × ver, editar, exportar: 90 → 97 caixas. Nenhum grupo recebe nas sementes. |
 | Tabela | migração `20261209090000_time_justifications` | Só acréscimo; uma justificativa por colaborador, dia e ocorrência. |
+| Jornada do AEJ | migração `20261210090000_aej_journal` | `time_journal_days` (horário do dia pela 1ª entrada) e `time_aej_absences` (tipo 07), gravadas na mesma transação da importação. Só acréscimo. |
 
 **Correção do B2 (achada ao ligar):** a empresa do arquivo era procurada num formato de cadastro antigo; agora usa o de "Empresas do grupo" (1.1-A14: estabelecimento CNPJ completo ou CPF do empregador). Os testes do B2/B2b passaram ao formato real.
 
 **Permissões sugeridas para a homologação (B5):** RH: importação (criar), Ponto e ocorrências (ver, criar), Motivos (ver, editar); DP: Ponto e ocorrências (ver) e aprova na Central; Gestor: … da minha equipe (ver, criar).
 
-Testes: rápidos `tests/unit/core/onda2-b5-ponto-ocorrencias.test.js` (PTO-TC-001 a 008), contrato do repositório (memória e MySQL) e F36-TC-020; MySQL 8.4 `tests/integration/onda2-ponto-http.test.js` (PTO-TC-060 fluxo completo pela API, PTO-TC-061 sem colunas proibidas).
+Testes: rápidos `tests/unit/core/onda2-b5-ponto-ocorrencias.test.js` (PTO-TC-001 a 009), PT-TC-020 a 022 (leitor do AEJ: tipos 04, 06 e 07), contrato do repositório (memória e MySQL) e F36-TC-020; MySQL 8.4 `tests/integration/onda2-ponto-http.test.js` (PTO-TC-060 fluxo completo pela API, PTO-TC-061 sem colunas proibidas).
 
 ### Calendário de ausências da equipe (C3)
 
@@ -164,6 +165,8 @@ MySQL 8.4 `onda2-ponto-http.test.js` (PTO-TC-062: CSV do FLIT pela API → DP ap
 
 ## Aguardando terceiros (Ondas 2 e 3)
 
+> **Bruno, 10/12:** situação atualizada (seção AL de `docs/decisoes-em-aberto.md`). O leiaute do mov_dp veio pelo link da Alterdata (Maria Clara, 06/11) e saiu da lista.
+>
 > **Bruno, 08/12:** a Onda 2 não para; constrói-se tudo o que der e as perguntas (ON2-1 a ON2-15, P-151 e P-152) vão **todas juntas, a enviar**, no fim.
 >
 > Espelho da seção de mesmo nome em `docs/status-implementacao.md` (que só existe na branch do servidor). Juntar quando as
@@ -171,18 +174,21 @@ MySQL 8.4 `onda2-ponto-http.test.js` (PTO-TC-062: CSV do FLIT pela API → DP ap
 
 | O quê | Com quem (situação do envio) | Desde | O que destrava |
 |---|---|---|---|
-| Marcações e ausências reais (B5): AEJ completo do RHiD (P-150a) ou "só AFD" (P-150b) | Fabiano / Control iD | 04/11 | Batidas inconsistentes, faltas D+1, atestado, fechamento semanal com dado real |
-| Registro LGPD do ponto (P-151): dado real de ponto, CPF de quem não está no cadastro, leitura do RHiD real | **Tadeu (a enviar)** | 04/11 | Arquivo real (B2), RHiD real (B2b), B5 |
+| ~~Marcações e ausências reais (B5): AEJ completo do RHiD (P-150a) ou "só AFD" (P-150b)~~ — **respondida em 10/12:** o RHiD exporta o AEJ completo; faltas e jornada vêm do AEJ (P-150b caiu). Leitor ajustado (seção AL) | — | 04/11 | — |
+| Registro LGPD do ponto (P-151): dado real de ponto, CPF de quem não está no cadastro, leitura do RHiD real | **Tadeu (enviada em 10/12, aguardando)** | 04/11 | Arquivo real (B2), RHiD real (B2b), B5 |
 | Ponte do FLIT (B6): itens 2–3 da D28 (API do FLIT; fim da convivência, P-152), exemplo do PDF, IA com dado real e LGPD (ON2-15) | **Tadeu / Fabiano (a enviar)** | 09/11 | Importação do FLIT para quem ainda não migrou |
-| Relatório VA/VT/refeição (B7): regra D5 (ON2-14), origem da cobrança (P-119), D9 | **Ivonilda e Meire (a enviar)** | 30/10 (novo prazo no ClickUp: 18/12) | F08 (relatório) |
-| Credencial da Control iD (usuário próprio de integração, mínimo de permissão) e as 12 perguntas do plano | Fabiano → Control iD | 07/12 | Adaptador RHiD contra a API real (até lá, simulador); nomes de campo de `RHID_FIELDS` |
+| Relatório VA/VT/refeição (B7): regra D5 (ON2-14), origem da cobrança (P-119), D9 | **Meire (dona da D5 desde 10/12; perguntada em 10/12, aguardando)** | 30/10 (novo prazo no ClickUp: 18/12) | F08 (relatório) |
+| Credencial da Control iD (usuário de integração só de leitura) e as perguntas (validade do token, ambiente de teste, limite de chamadas, fuso, paginação e filtro por data de alteração, person.id estável e desligados, registro de acesso e LGPD) | **Control iD (enviado em 10/12, chamado CIDINT-4490; aguardando)** | 07/12 | Adaptador RHiD contra a API real (até lá, simulador); nomes de campo de `RHID_FIELDS` |
 | Planilha de saldos iniciais de férias | Meire (DP) | a confirmar | Carga dos saldos (B4) com dado real |
 | ON2-1 contagem corridos/úteis; ON2-3 tipos que usam saldo; ON2-4 sobreposição; ON2-5 limite de acúmulo e alerta | **Meire e Ivonilda (a enviar)** | 08/12 | Tirar a marca de assunção do motor (B1) e dos pedidos (B3); limite e alerta dos saldos (B4) |
 | ON2-2 tipos que exigem anexo e formatos (o tamanho já foi decidido: 10 MB, Bruno, 08/12) | **Meire e Ivonilda (a enviar)** | 08/12 | Lista final de formatos |
 | ON2-6 CPF sem colaborador no arquivo; ON2-7 quem importa e quem aprova o ponto | **Meire e Ivonilda (a enviar)**; a parte de guardar CPF depende da P-151 (Tadeu) | 08/12 | Importação de ponto em uso (B2) |
-| Conferência do layout AEJ3 com arquivo real (script `scripts/conferir-ponto.js`, imprime só totais) | Bruno (roda na própria máquina) | 08/12 | Primeiro arquivo real |
+| AEJ de 16 a 30/11, todas as unidades (pedido à Maria Clara em 10/12) × cadastro: `node scripts/comparar-aej-cadastro.js --cadastro <planilha> <AEJ ou pasta>` imprime só totais por empresa (CPFs sem marcação; CPFs do AEJ sem cadastro). Substitui a pergunta "quem bate ponto fora do RHiD" | Maria Clara → Bruno (roda na própria máquina) | 10/12 | Saber quem ainda está fora do RHiD (P-152) |
 | Acesso do colaborador (P-158) e escopo do pedido da Ivonilda de 03/12 | Tadeu / TI | 03/12 | Solicitação pelo próprio colaborador (B3) |
 | ON2-8 quem aprova primeiro cada tipo; ON2-10 layout da planilha de saldos; ON2-11 quem pede e quem vê | **Meire e Ivonilda (a enviar)** | 08/12 | Tirar a assunção do B3/B4 e conceder as permissões |
-| ON2-9 anexo de ausência como dado de saúde (quem vê, retenção) | **Tadeu (a enviar)** | 08/12 | Anexo real no B3 |
+| ON2-9 anexo de ausência como dado de saúde (quem vê, retenção) | **Tadeu (enviada em 10/12, aguardando)** | 08/12 | Anexo real no B3 |
 | ON3-3 presença pelo P2P (item 7 do Tadeu, versão de 09/12): entrada sem saída, tolerância, fora do local, justificativa do gestor, retenção e quem vê os eventos | **Tadeu, com Meire e Ivonilda (a enviar)** | 09/12 | Regras do O3-3 com valor; "fora do local" no painel; justificativa na Central; P2P com dado real (AK-6) |
-| ON3-4 quem pode exportar "Presentes agora" (CSV com permissão própria, auditado; nenhum grupo recebe por padrão) | **Tadeu (a enviar)** | 09/12 | Conceder a exportação pela tela Grupos |
+| ON3-4 quem pode exportar "Presentes agora" (CSV com permissão própria, auditado; nenhum grupo recebe por padrão) | **Tadeu (enviada em 10/12, aguardando)** | 09/12 | Conceder a exportação pela tela Grupos |
+| Tadeu — 4 confirmações enviadas em 10/12: grupo "Visualiza salário" (P-153), LGPD do ponto e do atestado (P-151, ON2-9), quem exporta "Presentes agora" (ON3-4), aprovação por grupos | **Tadeu (aguardando)** | 10/12 | Regras finais de salário, ponto, atestado, exportação e aprovação |
+| Funções repetidas (`funcoes-repetidas-para-RH-DP-07-12.xlsx`, fora do Git), reenviada em 10/12 | **Ivonilda (aguardando)** | 07/12 | Tabela de funções sem repetição |
+| PJ e terceiros: complemento (colunas amarelas da planilha de 26/11), no mínimo os gestores dos PJ; a lista veio em 12/11 | **Meire (aguardando; prazo 11/12)** | 26/11 | Ficha dos PJ e gestor por ficha |

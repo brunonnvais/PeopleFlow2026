@@ -1,0 +1,104 @@
+// Bruno, 10/12 — Quem ainda bate ponto fora do RHiD. Roda NA MÁQUINA de quem tem os arquivos e imprime SÓ totais por
+// empresa: CPFs do cadastro sem marcação no AEJ e CPFs do AEJ sem cadastro. Nunca imprime CPF, nome, horário, CNPJ, matrícula
+// nem trecho de arquivo. Não grava nada, não chama a rede e não toca no banco. [DECISÃO TÉCNICA DE SEGURANÇA]
+//
+// Uso (PowerShell, na pasta do projeto):
+//   node scripts/comparar-aej-cadastro.js --cadastro "C:\caminho\cadastro.xlsx" "C:\caminho\aej1.txt" "C:\caminho\pasta-dos-aej"
+//
+// - Cadastro: planilha .xlsx (só a 1ª aba) ou CSV com ";", cabeçalho na linha 1, com as colunas "cpf" e "empresa" (a carga de
+//   colaboradores ou a exportação da lista). Se houver uma coluna "situação", quem estiver "desligado" fica de fora.
+// - AEJ: arquivos .txt da Portaria 671 (o .p7s da assinatura é ignorado) ou pastas com eles. O .zip precisa ser extraído antes.
+// - Arquivo com erro de leitura entra assim mesmo (o que foi lido) e aparece no resumo com o total de erros por código.
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { readAej } from '../src/server/core/time-clock/aej-reader.js';
+import { parseXlsx } from '../src/server/adapters/xlsx/xlsx-table-reader.js';
+import { parseCsv } from '../src/server/adapters/csv/csv-table-reader.js';
+import { normalizeText } from '../src/server/core/shared/values.js';
+import { compareAejWithRegistry, cpfOf } from './lib/aej-cadastro.js';
+
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+
+function usage(message) {
+  console.error(message);
+  console.error('Uso: node scripts/comparar-aej-cadastro.js --cadastro <planilha.xlsx|.csv> <AEJ.txt ou pasta> [...]');
+  process.exit(2);
+}
+
+function readRegistry(path) {
+  const bytes = readFileSync(path);
+  const table = extname(path).toLowerCase() === '.xlsx' ? parseXlsx(new Uint8Array(bytes)) : parseCsv(bytes.toString('utf8'));
+  const header = table.header.map((name) => normalizeText(name).toLowerCase());
+  const column = (...names) => header.findIndex((name) => names.includes(name));
+  const cpf = column('cpf');
+  const company = column('empresa', 'codigo da empresa', 'código da empresa');
+  const status = column('situacao', 'situação');
+  if (cpf < 0 || company < 0) usage('O cadastro precisa das colunas "cpf" e "empresa".');
+  return table.records.map((record) => ({
+    cpf: cpfOf(record.values[cpf]),
+    company: String(record.values[company] ?? '').trim() || '(sem empresa)',
+    active: status < 0 || !/deslig/i.test(String(record.values[status] ?? '')),
+  }));
+}
+
+function aejPaths(paths) {
+  const found = [];
+  for (const path of paths) {
+    if (statSync(path).isDirectory()) {
+      for (const name of readdirSync(path).sort()) if (extname(name).toLowerCase() === '.txt') found.push(join(path, name));
+    } else if (extname(path).toLowerCase() !== '.p7s') found.push(path);
+  }
+
+  return found;
+}
+
+const args = process.argv.slice(2);
+const at = args.indexOf('--cadastro');
+if (at < 0 || !args[at + 1]) usage('Falta o cadastro (--cadastro).');
+const registryPath = args[at + 1];
+const inputs = args.filter((_value, index) => index !== at && index !== at + 1);
+if (inputs.length === 0) usage('Falta pelo menos um arquivo AEJ (ou uma pasta).');
+
+const files = [];
+const summary = [];
+for (const [index, path] of aejPaths(inputs).entries()) {
+  if (statSync(path).size > MAX_FILE_BYTES) {
+    summary.push(`Arquivo ${index + 1}: grande demais (mais de 50 MB), ignorado.`);
+    continue;
+  }
+
+  const text = readFileSync(path).toString('latin1');
+  if (!text.startsWith('01|')) {
+    summary.push(`Arquivo ${index + 1}: não é um AEJ (não começa pelo registro 01), ignorado.`);
+    continue;
+  }
+
+  const parsed = readAej(text);
+  files.push({ parsed });
+  const errors = new Map();
+  for (const error of parsed.errors) errors.set(error.code, (errors.get(error.code) ?? 0) + 1);
+  summary.push(
+    `Arquivo ${index + 1}: marcações ${parsed.punches.length}; ausências ${parsed.absences.length}; erros ${parsed.errors.length}` +
+      (errors.size ? ` (${[...errors.entries()].map(([code, count]) => `${code}×${count}`).join(', ')})` : '') +
+      (parsed.header?.period ? `; período ${parsed.header.period.from} a ${parsed.header.period.to}` : ''),
+  );
+}
+
+if (files.length === 0) usage('Nenhum AEJ lido.');
+const result = compareAejWithRegistry({ files, people: readRegistry(registryPath) });
+
+const out = ['=== AEJ × cadastro (só totais) ===', ...summary, ''];
+out.push('Cadastro (ativos), por empresa: com marcação no AEJ | SEM marcação no AEJ');
+for (const item of result.registry) {
+  out.push(`  ${item.company}: ${item.active} ativos — com marcação ${item.withPunch} | sem marcação ${item.withoutPunch}`);
+}
+
+out.push('', 'AEJ, por empresa do arquivo: CPFs no AEJ | SEM cadastro | no cadastro de outra empresa');
+for (const item of result.aej) {
+  out.push(
+    `  ${item.company} (${item.files} arquivo(s)): ${item.cpfs} CPFs — sem cadastro ${item.noRegistry} | de outra empresa ${item.otherCompany}`,
+  );
+}
+
+out.push('', `Fora da conta: ${result.ignored.inactive} desligados no cadastro; ${result.ignored.invalidCpf} linhas sem CPF válido.`);
+console.log(out.join('\n'));

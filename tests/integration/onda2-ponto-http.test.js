@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createTestDatabase } from '../helpers/test-database.js';
-import { buildAfd } from '../helpers/punch-files.js';
+import { buildAej } from '../helpers/punch-files.js';
 import { createPrismaContext } from '../../src/server/adapters/prisma/prisma-context.js';
 import { createPrismaAccessStore } from '../../src/server/adapters/prisma/prisma-access-store.js';
 import { createPrismaCredentialStore } from '../../src/server/adapters/prisma/prisma-credential-store.js';
@@ -105,7 +105,7 @@ async function setParameter(key, valor) {
   );
 }
 
-test('PTO-TC-060 MySQL: AFD fictício → DP aprova → linha do tempo e ocorrências; jornada pelos parâmetros; justificativa → DP', async () => {
+test('PTO-TC-060 MySQL: AEJ fictício → DP aprova → linha do tempo e ocorrências; jornada e faltas do AEJ (P-150); justificativa → DP', async () => {
   // a empresa FIC-01 (estabelecimento CNPJ fictício) e dois colaboradores dela
   const [{ registry }] = await database.prisma.$queryRawUnsafe(
     "SELECT `value` AS registry FROM `parameter_values` WHERE `key` = 'companies.registry'",
@@ -116,50 +116,61 @@ test('PTO-TC-060 MySQL: AFD fictício → DP aprova → linha do tempo e ocorrê
   );
   assert.equal(people.length, 2);
   const [first, second] = people;
-  // 2026-11-09 (segunda): o primeiro chega às 08:20 e só tem 3 marcações; o segundo só marca no dia 09
+  // 2026-11-09 (segunda): o primeiro chega às 08:20 (horário H1, 08:00) e só tem 3 marcações; o segundo só marca no dia 10 e
+  // o AEJ aponta a falta dele no dia 09 (registro 07, código 2)
   const punches = [
-    ['2026-11-09T08:20:00-0300', first.cpf],
-    ['2026-11-09T12:00:00-0300', first.cpf],
-    ['2026-11-09T13:00:00-0300', first.cpf],
-    ['2026-11-10T08:00:00-0300', first.cpf],
-    ['2026-11-10T17:00:00-0300', first.cpf],
-    ['2026-11-10T08:00:00-0300', second.cpf],
-    ['2026-11-10T17:00:00-0300', second.cpf],
-  ].map(([at, cpf], index) => ({ nsr: index + 1, at, cpf }));
-  const afd = buildAfd({ punches, employer: company.establishment });
+    ['1', '2026-11-09T08:20:00-0300', 'E', 1, 'H1'],
+    ['1', '2026-11-09T12:00:00-0300', 'S', 1],
+    ['1', '2026-11-09T13:00:00-0300', 'E', 2],
+    ['1', '2026-11-10T08:00:00-0300', 'E', 1, 'H1'],
+    ['1', '2026-11-10T17:00:00-0300', 'S', 1],
+    ['2', '2026-11-10T08:00:00-0300', 'E', 1, 'H1'],
+    ['2', '2026-11-10T17:00:00-0300', 'S', 1],
+  ].map(([bond, at, kind, seq, schedule = '']) => ({ bond, at, kind, seq, schedule }));
+  const aej = buildAej({
+    employer: company.establishment,
+    bonds: [
+      { id: '1', cpf: first.cpf },
+      { id: '2', cpf: second.cpf },
+    ],
+    punches,
+    absences: [{ bond: '2', code: '2', date: '2026-11-09' }],
+  });
 
   // arquivo real: recusado até o registro LGPD do ponto; fictício: prévia sem CPF inteiro → Central → DP
-  const real = await raw('rh.ficticio', '/api/ponto/arquivos?origem=rhid', 'text/plain', afd);
+  const real = await raw('rh.ficticio', '/api/ponto/arquivos?origem=rhid', 'text/plain', aej);
   assert.equal(real.status, 422);
   assert.doesNotMatch(JSON.stringify(await real.json()), /P-151/); // sem código de pergunta na tela
-  assert.equal((await raw('dp.ficticio', '/api/ponto/arquivos?origem=ficticio', 'text/plain', afd)).status, 403);
-  const preview = await (await raw('rh.ficticio', '/api/ponto/arquivos?origem=ficticio', 'text/plain', afd)).json();
+  assert.equal((await raw('dp.ficticio', '/api/ponto/arquivos?origem=ficticio', 'text/plain', aej)).status, 403);
+  const preview = await (await raw('rh.ficticio', '/api/ponto/arquivos?origem=ficticio', 'text/plain', aej)).json();
   assert.deepEqual([preview.ok, preview.empresa, preview.totais.new, preview.totais.linked], [true, 'FIC-01', 7, 7]);
+  assert.deepEqual([preview.totais.scheduleDays, preview.totais.missedDays], [3, 1]); // P-150: horário de 3 dias, 1 falta
   assert.ok(!JSON.stringify(preview).includes(first.cpf));
-  const fileRequest = await accepted(await raw('rh.ficticio', '/api/ponto/arquivos?origem=ficticio&enviar=1', 'text/plain', afd));
+  const fileRequest = await accepted(await raw('rh.ficticio', '/api/ponto/arquivos?origem=ficticio&enviar=1', 'text/plain', aej));
   const fileDetail = await (await get('dp.ficticio', `/api/aprovacoes/${fileRequest}`)).json();
   assert.ok(fileDetail.mudancas.some((item) => item.campo === 'Marcações novas' && item.depois === '7'));
+  assert.ok(fileDetail.mudancas.some((item) => item.campo === 'Faltas apontadas no AEJ' && item.depois === '1'));
   await approve('dp.ficticio', fileRequest);
   const [{ total }] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS total FROM `time_punches`');
   assert.equal(Number(total), 7);
+  const [{ days, missed }] = await database.prisma.$queryRawUnsafe(
+    "SELECT (SELECT COUNT(*) FROM `time_journal_days`) AS days, (SELECT COUNT(*) FROM `time_aej_absences` WHERE `code` = '2') AS missed",
+  );
+  assert.deepEqual([Number(days), Number(missed)], [3, 1]);
 
-  // sem a jornada: só marcações ímpares
+  // a jornada vem do AEJ e a tolerância tem valor inicial (5 min por marcação, 10 por dia): atraso e falta já aparecem
   const before = await (await get('dp.ficticio', `/api/ponto/colaboradores/${first.id}?de=2026-11-09&ate=2026-11-10`)).json();
   assert.deepEqual(before.dias[0].marcacoes, ['08:20', '12:00', '13:00']);
+  assert.deepEqual(before.dias[0].horario, ['08:00–12:00', '13:00–17:00']);
   assert.deepEqual(
     before.dias[0].ocorrencias.map((item) => item.tipo),
-    ['marcacoes-impares'],
+    ['marcacoes-impares', 'atraso'],
   );
-  assert.equal(before.regras.faltas, false);
-
-  // com a jornada (parâmetros, com aprovação): atraso no dia 08 e falta do segundo no dia 08
-  await setParameter('ponto.dias-de-trabalho', 'Segunda a sexta');
-  await setParameter('ponto.horario-entrada', '08:00');
-  await setParameter('ponto.tolerancia-atraso-minutos', 5);
+  assert.deepEqual([before.regras.faltas, before.regras.atrasos], [true, true]);
   const grid = await (await get('rh.ficticio', '/api/ponto/ocorrencias?de=2026-11-09&ate=2026-11-10')).json();
   assert.deepEqual(
     grid.itens
-      .filter((item) => [first.id, second.id].includes(item.id.split('|')[0])) // os outros da FIC-01 não marcaram: faltas deles
+      .filter((item) => [first.id, second.id].includes(item.id.split('|')[0]))
       .map((item) => [item.id.split('|')[0] === first.id, item.data, item.ocorrencia])
       .sort(),
     [
@@ -189,6 +200,15 @@ test('PTO-TC-060 MySQL: AFD fictício → DP aprova → linha do tempo e ocorrê
   await approve('dp.ficticio', justification);
   const done = await (await get('rh.ficticio', '/api/ponto/ocorrencias?de=2026-11-09&ate=2026-11-10&filtro.situacao=justificada')).json();
   assert.deepEqual([done.total, done.itens[0].ocorrencia], [1, 'atraso']);
+
+  // a tolerância continua parâmetro (com aprovação): com 30 min, 08:20 deixa de ser atraso
+  await setParameter('ponto.tolerancia-atraso-minutos', 30);
+  await setParameter('ponto.tolerancia-atraso-diaria-minutos', 30);
+  const relaxed = await (await get('dp.ficticio', `/api/ponto/colaboradores/${first.id}?de=2026-11-09&ate=2026-11-09`)).json();
+  assert.deepEqual(
+    relaxed.dias[0].ocorrencias.map((item) => item.tipo),
+    ['marcacoes-impares'],
+  );
 });
 
 test('PTO-TC-062 MySQL: CSV fictício da ponte do FLIT (empresa escolhida) → DP aprova; relatório VA/VT × presença com a regra como parâmetro', async () => {

@@ -6,11 +6,16 @@
 // Ocorrências:
 // - "Marcações ímpares" (batida inconsistente): número ímpar de marcações no dia. Regra objetiva, sempre ligada.
 //   [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] ON2-12: o que mais conta como inconsistente (intervalo curto demais, marcação repetida).
-// - "Falta": dia de trabalho sem nenhuma marcação, sem ausência aprovada, sem feriado e sem dia emendado que "não gera falta".
-//   Só aparece no D+1 (o dia já passou) e só dentro do período coberto pelos arquivos importados da empresa (antes do primeiro
-//   e depois do último arquivo não há como saber). Depende dos dias de trabalho (parâmetro sem valor, ON2-12): sem ele, não roda.
-// - "Atraso": primeira marcação do dia depois do horário de entrada + tolerância (parâmetros sem valor, ON2-12): sem eles,
-//   não roda.
+// P-150 (Bruno, 10/12): a jornada e as faltas vêm do próprio AEJ, não de parâmetro.
+// - "Falta": o AEJ apontou "falta não justificada" (registro 07, código 2) no dia, e o PeopleFlow não tem ausência aprovada,
+//   feriado nem dia emendado que "não gera falta" nesse dia. Só no D+1 (o dia já passou).
+// - "Atraso": o dia tem horário contratual no AEJ (registro 04, pela marcação da primeira entrada). Cada entrada é comparada
+//   com a entrada do par correspondente do horário. Há atraso quando uma entrada passa da tolerância por marcação, ou quando a
+//   soma dos atrasos do dia passa da tolerância diária. Os valores são parâmetros: 5 min por marcação e 10 min por dia (Bruno,
+//   10/12; a regra do art. 58, § 1º, da CLT). [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] só as entradas contam (saída antecipada não
+//   vira ocorrência).
+// - Dia de trabalho: tem horário no AEJ ou falta apontada → sim; DSR (1) ou folga compensatória de feriado (4) → não; sem
+//   nada no AEJ, dentro do período importado → não; fora dele → não se sabe (null).
 // O horário local é o de Brasília (America/Sao_Paulo) [ASSUNÇÃO TÉCNICA TEMPORÁRIA]: as unidades (Anhanguera, Ceagesp) estão
 // todas nesse fuso; o arquivo traz o fuso de cada marcação, mas a tabela guarda o instante.
 
@@ -25,15 +30,12 @@ export const OCCURRENCE_LABELS = Object.freeze({
   [OCCURRENCE.late]: 'Atraso',
   [OCCURRENCE.oddPunches]: 'Marcações ímpares',
 });
-/** Dias de trabalho (parâmetro ON2-12): rótulo → dias da semana (0 = domingo). */
-export const WORKDAY_OPTIONS = Object.freeze({
-  'Segunda a sexta': Object.freeze([1, 2, 3, 4, 5]),
-  'Segunda a sábado': Object.freeze([1, 2, 3, 4, 5, 6]),
-});
+/** Códigos do registro 07 do AEJ usados aqui (leiaute do AEJ). */
+const AEJ_ABSENT = '2';
+const AEJ_DAY_OFF = new Set(['1', '4']);
 export const MAX_TIMELINE_DAYS = 62;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const localParts = new Intl.DateTimeFormat('en-CA', {
   timeZone: TIMEZONE,
   year: 'numeric',
@@ -62,18 +64,33 @@ export function addDays(iso, days) {
 export const weekdayOfIso = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
-/** Política do ponto a partir dos parâmetros (null = sem valor; a regra correspondente não roda). */
-export function punchPolicy({ workdays = null, entryTime = null, lateToleranceMinutes = null } = {}) {
-  const days = typeof workdays === 'string' && Object.hasOwn(WORKDAY_OPTIONS, workdays) ? new Set(WORKDAY_OPTIONS[workdays]) : null;
-  const entry = typeof entryTime === 'string' && TIME.test(entryTime) ? entryTime : null;
-  const tolerance = Number.isSafeInteger(lateToleranceMinutes) && lateToleranceMinutes >= 0 ? lateToleranceMinutes : null;
+const minutesOrNull = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
+
+/** Política do ponto: só as tolerâncias são parâmetro (null = sem valor; o atraso não roda). A falta vem do AEJ. */
+export function punchPolicy({ lateToleranceMinutes = null, dailyToleranceMinutes = null } = {}) {
+  const perMark = minutesOrNull(lateToleranceMinutes);
+  const perDay = minutesOrNull(dailyToleranceMinutes);
   return Object.freeze({
-    workdays: days,
-    entryTime: entry,
-    lateToleranceMinutes: tolerance,
-    absenceRuleOn: days !== null,
-    lateRuleOn: entry !== null && tolerance !== null,
+    lateToleranceMinutes: perMark,
+    dailyToleranceMinutes: perDay,
+    absenceRuleOn: true,
+    lateRuleOn: perMark !== null && perDay !== null,
   });
+}
+
+/** Atraso do dia contra o horário do AEJ: cada entrada × a entrada do par de mesma ordem. */
+export function isLate(dayPunches, schedule, policy) {
+  const entries = dayPunches.some((punch) => punch.kind)
+    ? dayPunches.filter((punch) => punch.kind === 'E')
+    : dayPunches.filter((_punch, index) => index % 2 === 0); // sem o tipo (AFD), as posições ímpares são entradas
+  let total = 0;
+  for (let index = 0; index < Math.min(entries.length, schedule.pairs.length); index += 1) {
+    const delay = Math.max(0, minutes(entries[index].time) - minutes(schedule.pairs[index].entry));
+    if (delay > policy.lateToleranceMinutes) return true;
+    total += delay;
+  }
+
+  return total > policy.dailyToleranceMinutes;
 }
 
 /**
@@ -83,12 +100,28 @@ export function punchPolicy({ workdays = null, entryTime = null, lateToleranceMi
  *   holidays: Map<string, string[]>,
  *   bridgeDays: Map<string, { effectType: { name?: string, generatesAbsence?: string }|null }>,
  *   coverage: { from: string, to: string }|null,
+ *   journal?: Map<string, { scheduleCode: string, durationMinutes: number, pairs: { entry: string, exit: string }[] }>,
+ *   aejAbsences?: Map<string, string[]>,
  *   justified?: Map<string, Set<string>>,
  *   policy: ReturnType<typeof punchPolicy> }} input
  * `coverage`: primeiro e último dia com marcação importada da empresa do colaborador (null = nada importado).
+ * `journal`: data → horário contratual do AEJ (04). `aejAbsences`: data → códigos do registro 07 do AEJ.
  * `justified`: data → ocorrências já justificadas (aprovadas).
  */
-export function buildTimeline({ from, to, today, punches, absences, holidays, bridgeDays, coverage, justified = new Map(), policy }) {
+export function buildTimeline({
+  from,
+  to,
+  today,
+  punches,
+  absences,
+  holidays,
+  bridgeDays,
+  coverage,
+  journal = new Map(),
+  aejAbsences = new Map(),
+  justified = new Map(),
+  policy,
+}) {
   const byDate = new Map();
   for (const punch of punches) {
     const local = localDateTime(punch.occurredAt);
@@ -103,19 +136,19 @@ export function buildTimeline({ from, to, today, punches, absences, holidays, br
     const holidayNames = holidays.get(date) ?? [];
     const bridge = bridgeDays.get(date) ?? null;
     const bridgeExcuses = bridge !== null && bridge.effectType?.generatesAbsence !== 'Sim';
-    const workday = policy.workdays === null ? null : policy.workdays.has(weekdayOfIso(date));
     const covered = coverage !== null && coverage.from <= date && date <= coverage.to;
+    const schedule = journal.get(date) ?? null;
+    const codes = aejAbsences.get(date) ?? [];
+    const workday =
+      schedule !== null || codes.includes(AEJ_ABSENT) ? true : codes.some((code) => AEJ_DAY_OFF.has(code)) || covered ? false : null;
     const occurrences = [];
 
     if (dayPunches.length % 2 === 1) occurrences.push(OCCURRENCE.oddPunches);
     const excused = absence !== null || holidayNames.length > 0 || bridgeExcuses;
     // D+1: só dias que já passaram
-    if (policy.absenceRuleOn && workday && covered && date < today && dayPunches.length === 0 && !excused) {
-      occurrences.push(OCCURRENCE.absent);
-    }
-
-    if (policy.lateRuleOn && dayPunches.length > 0 && absence === null) {
-      if (minutes(dayPunches[0].time) > minutes(policy.entryTime) + policy.lateToleranceMinutes) occurrences.push(OCCURRENCE.late);
+    if (policy.absenceRuleOn && codes.includes(AEJ_ABSENT) && date < today && !excused) occurrences.push(OCCURRENCE.absent);
+    if (policy.lateRuleOn && schedule !== null && dayPunches.length > 0 && absence === null && isLate(dayPunches, schedule, policy)) {
+      occurrences.push(OCCURRENCE.late);
     }
 
     const done = justified.get(date) ?? new Set();
@@ -124,6 +157,8 @@ export function buildTimeline({ from, to, today, punches, absences, holidays, br
         date,
         weekday: weekdayOfIso(date),
         workday,
+        schedule: schedule ? Object.freeze({ code: schedule.scheduleCode, pairs: schedule.pairs }) : null,
+        aejAbsences: Object.freeze([...codes]),
         punches: Object.freeze(dayPunches),
         absence: absence ? Object.freeze({ typeName: absence.typeName }) : null,
         holidays: Object.freeze(holidayNames),

@@ -13,7 +13,7 @@
 // Ainda NÃO ligado: sem rota, tela nem executor na composição (vem com o B5, depois da P-151).
 import { createHash, randomUUID } from 'node:crypto';
 import { readAfd } from './afd-reader.js';
-import { readAej } from './aej-reader.js';
+import { AEJ_ABSENCE, readAej } from './aej-reader.js';
 import { flitCutoffErrors, isFlitBridgeCsv, readFlitBridge } from './flit-bridge-reader.js';
 import { applyChange } from '../shared/apply-change.js';
 import { NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
@@ -101,7 +101,17 @@ export function planPunchImport({ parsed, companies, collaborators, existingKeys
   }
 
   if (errors.length > 0)
-    return Object.freeze({ ok: false, errors, notices: parsed.notices, company: null, records: [], totals: null, notFound: [] });
+    return Object.freeze({
+      ok: false,
+      errors,
+      notices: parsed.notices,
+      company: null,
+      records: [],
+      journalDays: [],
+      aejAbsences: [],
+      totals: null,
+      notFound: [],
+    });
 
   const byCpf = new Map();
   for (const person of collaborators) {
@@ -148,6 +158,40 @@ export function planPunchImport({ parsed, companies, collaborators, existingKeys
     );
   }
 
+  // P-150 (Bruno, 10/12): do AEJ também o horário de cada dia (04) e as ausências (07), ligados pelo mesmo CPF da empresa.
+  const aej = parsed.kind === 'aej';
+  const journalDays = aej
+    ? parsed.days.map((day) =>
+        Object.freeze({
+          key: sha256(`aej-dia|${company.code}|${day.cpf}|${day.date}`),
+          companyCode: company.code,
+          cpf: day.cpf,
+          collaboratorId: byCpf.get(day.cpf) ?? null,
+          date: day.date,
+          scheduleCode: day.scheduleCode,
+          durationMinutes: day.durationMinutes,
+          pairs: day.pairs.map((pair) => ({ entry: pair.entry, exit: pair.exit })),
+        }),
+      )
+    : [];
+  const aejAbsences = aej
+    ? parsed.absences
+        .filter((absence) => absence.cpf)
+        .map((absence) =>
+          Object.freeze({
+            key: sha256(
+              `aej-ausencia|${company.code}|${absence.cpf}|${absence.date}|${absence.code}|${absence.minutes ?? ''}|${absence.bankType ?? ''}`,
+            ),
+            companyCode: company.code,
+            cpf: absence.cpf,
+            collaboratorId: byCpf.get(absence.cpf) ?? null,
+            date: absence.date,
+            code: absence.code,
+            minutes: absence.minutes,
+            bankMove: absence.bankType,
+          }),
+        )
+    : [];
   const people = new Set(parsed.punches.map((punch) => punch.cpf));
   return Object.freeze({
     ok: true,
@@ -155,6 +199,8 @@ export function planPunchImport({ parsed, companies, collaborators, existingKeys
     notices: parsed.notices,
     company: { code: company.code },
     records,
+    journalDays,
+    aejAbsences,
     totals: Object.freeze({
       punches: parsed.punches.length,
       new: records.length,
@@ -164,7 +210,13 @@ export function planPunchImport({ parsed, companies, collaborators, existingKeys
       notFound: records.filter((record) => !record.collaboratorId).length,
       people: people.size,
       peopleNotFound: notFound.size,
-      ...(parsed.kind === 'aej' ? { absences: parsed.absences.length } : {}),
+      ...(aej
+        ? {
+            absences: parsed.absences.length,
+            missedDays: parsed.absences.filter((absence) => absence.code === AEJ_ABSENCE.absent).length,
+            scheduleDays: journalDays.length,
+          }
+        : {}),
     }),
     // quem não casou: CPF mascarado (***.456.789-**) e quantas marcações — nunca o CPF inteiro na prévia
     notFound: [...notFound.entries()].map(([cpf, punches]) => ({ cpf: maskCpf(cpf), punches })),
@@ -334,7 +386,15 @@ export function createPunchImportService({
         if (!result.ok) throw new ValidationError('punch-file-invalid', result.errors[0].message, { line: result.errors[0].line });
         const importedAt = clock();
         const inserted = await store.insertPunches(result.records, { fileId: file.id, importedAt });
-        const totals = { ...result.totals, inserted };
+        // P-150: o horário do dia e as ausências do AEJ entram na mesma transação (só os de chave nova)
+        const aejTotals =
+          file.kind === 'aej'
+            ? {
+                scheduleDaysInserted: await store.insertJournalDays(result.journalDays, { fileId: file.id, importedAt }),
+                absencesInserted: await store.insertAejAbsences(result.aejAbsences, { fileId: file.id, importedAt }),
+              }
+            : {};
+        const totals = { ...result.totals, inserted, ...aejTotals };
         await store.finishFile(file.id, { totals, importedAt });
         // na trilha só totais (nunca CPF nem horários)
         return { before: null, after: { status: PUNCH_FILE_STATUS.imported, ...totals }, result: { fileId: file.id, totals } };
