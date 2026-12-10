@@ -96,9 +96,13 @@ for (const item of result.registry) {
 out.push('', 'AEJ, por empresa do arquivo: CPFs no AEJ | SEM cadastro | no cadastro de outra empresa');
 for (const item of result.aej) {
   out.push(
-    `  ${item.company} (${item.files} arquivo(s)): ${item.cpfs} CPFs — sem cadastro ${item.noRegistry} | de outra empresa ${item.otherCompany}`,
+    `  ${item.company} (${item.files} arquivo(s)): ${item.cpfs} CPFs com marcação ou ausência — sem cadastro ${item.noRegistry} | de outra empresa ${item.otherCompany}; vínculos (03) ${item.bonds}, sem marcação no período ${item.bondsWithoutPunches} (não é falta)`,
   );
 }
 
+out.push(
+  '',
+  `Empresas do cadastro com zero marcações no AEJ: ${result.companiesWithoutPunches.length}${result.companiesWithoutPunches.length ? ` (${result.companiesWithoutPunches.join(', ')})` : ''}`,
+);
 out.push('', `Fora da conta: ${result.ignored.inactive} desligados no cadastro; ${result.ignored.invalidCpf} linhas sem CPF válido.`);
 console.log(out.join('\n'));

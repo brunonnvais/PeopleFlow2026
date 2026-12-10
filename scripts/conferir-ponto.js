@@ -158,6 +158,10 @@ function checkAej(text) {
   out.push(
     `Horários contratuais (04): ${(parsed.schedules ?? []).length} (${showHistogram(pairs) || 'nenhum'}); dias com horário pela 1ª entrada: ${(parsed.days ?? []).length}`,
   );
+  if (parsed.bonds)
+    out.push(
+      `Vínculos (03): ${parsed.bonds.total}; sem marcação no período: ${parsed.bonds.withoutPunches}; com CPF de dígito errado: ${parsed.bonds.invalidCpf}`,
+    );
   const codes = new Map();
   for (const absence of parsed.absences) codes.set(`código ${absence.code}`, (codes.get(`código ${absence.code}`) ?? 0) + 1);
   out.push(`Ausências (07) por código (1 DSR, 2 falta, 3 banco de horas, 4 folga de feriado): ${showHistogram(codes) || 'nenhuma'}`);

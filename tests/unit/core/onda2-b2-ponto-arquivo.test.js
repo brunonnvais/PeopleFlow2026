@@ -453,3 +453,81 @@ test('PT-TC-014 quem enviou não aprova (D51)', async () => {
   const id = await submit(() => service.submit(env.as('dp'), { content: buildAfd({ punches: afdPunches }), origin: 'synthetic' }, 'c'));
   await assert.rejects(() => decide(env, 'dp', id), AccessDeniedError);
 });
+
+test('PT-TC-023 AEJ sem o registro 02 (como o de 16 a 30/11): aviso, não erro; vínculo sem marcação é só contado (não é falta)', () => {
+  const parsed = readAej(
+    buildAej({
+      withoutRepRegistry: true,
+      bonds: [
+        { id: '1', cpf: CPF_A },
+        { id: '2', cpf: CPF_B }, // sem nenhuma marcação no período
+      ],
+      punches: [{ bond: '1', at: '2027-03-08T08:00:00-0300', rep: '7' }],
+    }),
+  );
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(
+    parsed.notices.map((n) => n.code),
+    ['no-rep-registry'],
+  );
+  assert.equal(parsed.punches[0].repType, null);
+  assert.deepEqual(parsed.bonds, { total: 2, withoutPunches: 1, invalidCpf: 0 });
+  assert.equal(parsed.absences.length, 0); // nenhuma falta inventada para quem não marcou
+});
+
+test('PT-TC-024 vínculo do 03 com CPF de dígito errado: sem marcação → aviso e ausências fora; com marcação → erro', () => {
+  const wrongCpf = `${CPF_A.slice(0, 10)}${(Number(CPF_A[10]) + 1) % 10}`;
+  const noPunch = readAej(
+    buildAej({
+      bonds: [
+        { id: '1', cpf: CPF_A },
+        { id: '2', cpf: wrongCpf },
+      ],
+      punches: [{ bond: '1', at: '2027-03-08T08:00:00-0300' }],
+      absences: [{ bond: '2', code: '1', date: '2027-03-07' }],
+    }),
+  );
+  assert.deepEqual(noPunch.errors, []);
+  assert.deepEqual(
+    noPunch.notices.map((n) => n.code),
+    ['invalid-bond-cpf'],
+  );
+  assert.equal(noPunch.absences.length, 0);
+  assert.deepEqual(noPunch.bonds, { total: 1, withoutPunches: 0, invalidCpf: 1 });
+  assert.doesNotMatch(JSON.stringify(noPunch.notices), new RegExp(wrongCpf));
+
+  const withPunch = readAej(buildAej({ bonds: [{ id: '2', cpf: wrongCpf }], punches: [{ bond: '2', at: '2027-03-08T08:00:00-0300' }] }));
+  assert.deepEqual(
+    withPunch.errors.map((e) => e.code),
+    ['invalid-bond-cpf'],
+  );
+});
+
+test('PT-TC-025 AEJ sem 02 depois do AFD: o REP vem do AFD já importado (mesmo CPF e instante) e a marcação não duplica', async () => {
+  const { env, store, service } = await setup();
+  const afd = { content: buildAfd({ punches: afdPunches.slice(0, 2) }), origin: 'synthetic' };
+  await decide(env, 'dp', await submit(() => service.submit(env.as('rh'), afd, 'c-afd')));
+  const aej = {
+    content: buildAej({
+      withoutRepRegistry: true,
+      bonds: [{ id: '1', cpf: CPF_A }],
+      punches: [
+        { bond: '1', at: afdPunches[0].at, rep: '9' }, // a mesma marcação do AFD
+        { bond: '1', at: afdPunches[1].at, rep: '9', kind: 'S', seq: 1, schedule: '' }, // idem
+        { bond: '1', at: '2027-03-09T08:00:00-0300', rep: '9' }, // só no AEJ
+      ],
+    }),
+    origin: 'synthetic',
+  };
+  const preview = await service.preview(env.as('rh'), aej);
+  assert.equal(preview.ok, true);
+  assert.equal(preview.totals.repFromAfd, 2);
+  assert.equal(preview.totals.new, 1);
+  await decide(env, 'dp', await submit(() => service.submit(env.as('rh'), aej, 'c-aej')));
+  const punches = await store.listPunches();
+  assert.equal(punches.length, 3);
+  assert.deepEqual(
+    punches.map((p) => p.repNumber),
+    [FICT_REP, FICT_REP, 'AEJ-REP-9'],
+  );
+});

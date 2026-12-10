@@ -93,9 +93,10 @@ export function buildAej({
   trailer = null,
   employer = FICT_CNPJ,
   schedules = ['04|H1|480|0800|1200|1300|1700'],
+  withoutRepRegistry = false, // como o AEJ real de 16 a 30/11: sem o registro 02
 } = {}) {
   const lines = [`01|1|${employer}|||EMPRESA FICTICIA DE TESTE LTDA|2027-03-01|2027-03-31|2027-04-01T08:00:00-0300|002`];
-  lines.push(`02|1|3|${FICT_REP}`);
+  if (!withoutRepRegistry) lines.push(`02|1|3|${FICT_REP}`);
   for (const bond of bonds) lines.push(`03|${bond.id}|${bond.cpf}|NOME FICTICIO ${bond.id}`);
   lines.push(...schedules);
   for (const punch of punches) {
@@ -109,7 +110,7 @@ export function buildAej({
   lines.push('08|PROGRAMA FICTICIO|1.0|1|99000000000199|DESENVOLVEDORA FICTICIA|ficticio@example.invalid');
   const counts = {
     '01': 1,
-    '02': 1,
+    '02': withoutRepRegistry ? 0 : 1,
     '03': bonds.length,
     '04': schedules.length,
     '05': punches.length,

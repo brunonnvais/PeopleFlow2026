@@ -17,8 +17,12 @@
 //      tpMarc "E" e seqEntSaida 1) traz o codHorContratual do dia: é assim que cada dia de cada vínculo ganha o seu horário.
 // 07 → tipoAusenOuComp da norma: 1 DSR, 2 falta não justificada, 3 movimento no banco de horas (qtMinutos e tipoMovBH
 //      obrigatórios; tipoMovBH 1 inclusão, 2 compensação), 4 folga compensatória de feriado.
-// REP: o RHiD real cita nas marcações REPs que não estão no registro 02. [DECISÃO TÉCNICA] a marcação entra (com o REP
-// identificado pelo código do arquivo) e a prévia avisa; não é erro.
+// REP: o RHiD real cita nas marcações REPs que não estão no registro 02, e o AEJ de 16 a 30/11 nem traz o 02. Confirmado
+// (Bruno, 10/12): a marcação entra (com o REP identificado pelo código do arquivo) e a prévia avisa; não é erro. Na
+// importação, o REP é procurado no AFD já importado (mesmo CPF e mesmo instante).
+// 03 → vínculos do período, com ou sem marcação: vínculo sem marcação é só "sem marcação no período", nunca falta (a falta
+//      vem só do 07). Vínculo com CPF de dígito errado e sem marcação vira aviso e as ausências dele ficam de fora
+//      ([DECISÃO TÉCNICA]); com marcação, é erro (a marcação não teria a quem ligar).
 // O MOTIVO da marcação (05) é texto livre e pode trazer dado pessoal: aqui só vira "tem motivo" (P-151 decide quem vê).
 import { parseNormDateTime } from './afd-reader.js';
 import { isValidCpf } from '../shared/values.js';
@@ -71,6 +75,7 @@ export function readAej(input) {
   const counts = Object.fromEntries(TYPES.map((type) => [type, 0]));
   const reps = new Map(); // idRepAej → { repType, repNumber }
   const bonds = new Map(); // idtVinculoAej → cpf
+  const invalidCpfBonds = new Set(); // idtVinculoAej com CPF de dígito errado
   const registrations = new Map(); // idtVinculoAej → { esocial, payroll }
   const schedules = new Map(); // codHorContratual → { durationMinutes, pairs: [{ entry, exit }] }
   const rawPunches = [];
@@ -116,9 +121,10 @@ export function readAej(input) {
       else reps.set(fields[1], { repType: AEJ_REP_TYPES[fields[2]], repNumber: fields[3].trim().slice(0, 30) });
     } else if (type === '03') {
       const cpf = cpfOf(fields[2]);
-      if (fields.length < 3 || !/^\d{1,9}$/.test(fields[1]) || !cpf)
-        fail(number, 'invalid-bond', 'Vínculo fora do formato ou CPF inválido.');
-      else if (bonds.has(fields[1])) fail(number, 'repeated-bond', 'Identificador de vínculo repetido.');
+      if (fields.length < 3 || !/^\d{1,9}$/.test(fields[1]) || !/^\d{11}$/.test(String(fields[2] ?? '').trim()))
+        fail(number, 'invalid-bond', 'Vínculo fora do formato.');
+      else if (bonds.has(fields[1]) || invalidCpfBonds.has(fields[1])) fail(number, 'repeated-bond', 'Identificador de vínculo repetido.');
+      else if (!cpf) invalidCpfBonds.add(fields[1]);
       else bonds.set(fields[1], cpf);
     } else if (type === '04') {
       const schedule = readSchedule(fields);
@@ -164,7 +170,7 @@ export function readAej(input) {
   const punches = [];
   const unknownReps = { count: 0 };
   for (const { number, fields } of rawPunches) {
-    const punch = readPunch(fields, number, { bonds, reps, unknownReps }, fail);
+    const punch = readPunch(fields, number, { bonds, invalidCpfBonds, reps, unknownReps }, fail);
     if (punch) punches.push(punch);
   }
 
@@ -198,9 +204,21 @@ export function readAej(input) {
       );
   }
 
+  let droppedAbsences = 0;
   for (const absence of absences) {
-    if (!bonds.has(absence.bondId)) fail(absence.line, 'unknown-bond', 'Ausência de um vínculo que não está no arquivo.');
+    if (invalidCpfBonds.has(absence.bondId)) droppedAbsences += 1;
+    else if (!bonds.has(absence.bondId)) fail(absence.line, 'unknown-bond', 'Ausência de um vínculo que não está no arquivo.');
   }
+
+  if (invalidCpfBonds.size > 0) {
+    notices.push({
+      code: 'invalid-bond-cpf',
+      message: `${invalidCpfBonds.size} vínculo(s) com CPF de dígito errado, sem marcação: ficam de fora${droppedAbsences > 0 ? `, com ${droppedAbsences} registro(s) de ausência` : ''}.`,
+    });
+  }
+
+  const bondsWithPunches = new Set(punches.map((punch) => punch.bondId));
+  const bondsWithoutPunches = [...bonds.keys()].filter((id) => !bondsWithPunches.has(id)).length;
 
   if (header === null && lines.length === 0) fail(1, 'missing-header', 'O arquivo está vazio.');
   if (trailer === null) fail(lines.length, 'missing-trailer', 'Falta o trailer (registro 99).');
@@ -214,7 +232,12 @@ export function readAej(input) {
     });
   }
 
-  if (unknownReps.count > 0) {
+  if (counts['02'] === 0 && punches.length > 0) {
+    notices.push({
+      code: 'no-rep-registry',
+      message: `O arquivo não tem o registro 02 (REPs): as ${punches.length} marcação(ões) entram com o código do REP do arquivo; o REP é procurado no AFD já importado.`,
+    });
+  } else if (unknownReps.count > 0) {
     notices.push({
       code: 'unknown-rep',
       message: `${unknownReps.count} marcação(ões) citam um REP que não está no registro 02; entram com o código do arquivo.`,
@@ -231,7 +254,11 @@ export function readAej(input) {
     kind: 'aej',
     header,
     punches,
-    absences: absences.map(({ line: _line, ...rest }) => ({ ...rest, cpf: bonds.get(rest.bondId) ?? null })),
+    absences: absences
+      .filter((absence) => !invalidCpfBonds.has(absence.bondId))
+      .map(({ line: _line, ...rest }) => ({ ...rest, cpf: bonds.get(rest.bondId) ?? null })),
+    // 03: vínculos do período; sem marcação = "sem marcação no período" (nunca falta automática)
+    bonds: Object.freeze({ total: bonds.size, withoutPunches: bondsWithoutPunches, invalidCpf: invalidCpfBonds.size }),
     registrations: Object.fromEntries(registrations),
     schedules: Object.freeze([...schedules.values()]),
     days: Object.freeze([...days.values()]),
@@ -283,7 +310,7 @@ function readSchedule(fields) {
   return Object.freeze({ code, durationMinutes: Number(duration), pairs: Object.freeze(pairs) });
 }
 
-function readPunch(fields, number, { bonds, reps, unknownReps }, fail) {
+function readPunch(fields, number, { bonds, invalidCpfBonds, reps, unknownReps }, fail) {
   if (fields.length < 7) {
     fail(number, 'invalid-punch', 'Marcação fora do formato.');
     return null;
@@ -291,6 +318,11 @@ function readPunch(fields, number, { bonds, reps, unknownReps }, fail) {
 
   const [, bondId, when, repId, kind, sequence, source, scheduleCode = '', reason = ''] = fields;
   const cpf = bonds.get(bondId);
+  if (!cpf && invalidCpfBonds.has(bondId)) {
+    fail(number, 'invalid-bond-cpf', 'Marcação de um vínculo com CPF inválido.');
+    return null;
+  }
+
   if (!cpf) {
     fail(number, 'unknown-bond', 'Marcação de um vínculo que não está no arquivo.');
     return null;

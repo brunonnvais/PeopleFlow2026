@@ -295,6 +295,9 @@ function importTab(parts, status) {
                   el('p', {}, [
                     `Do AEJ: dias com horário contratual: ${t.scheduleDays}. Faltas apontadas: ${t.missedDays}. Registros de ausência e banco de horas: ${t.absences}.`,
                   ]),
+                  el('p', {}, [
+                    `Vínculos no arquivo: ${t.bonds}; sem marcação no período: ${t.bondsWithoutPunches} (não é falta). Marcações que já vieram por AFD: ${t.repFromAfd}.`,
+                  ]),
                 ]
               : []),
             ...(body.jaImportadoEm ? [el('p', {}, ['Este mesmo arquivo já foi importado antes.'])] : []),

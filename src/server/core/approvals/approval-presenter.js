@@ -258,6 +258,8 @@ export function presentChanges(request, viewer = {}) {
       // P-150: só no AEJ — dias com horário contratual (04) e faltas apontadas (07, código 2)
       ['scheduleDays', 'Dias com horário (AEJ)', true],
       ['missedDays', 'Faltas apontadas no AEJ', true],
+      ['bondsWithoutPunches', 'Vínculos sem marcação no período (não é falta)', true],
+      ['repFromAfd', 'Marcações que já vieram por AFD', true],
     ]
       .filter(([field, , aejOnly]) => !aejOnly || after?.[field] !== undefined)
       .map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));

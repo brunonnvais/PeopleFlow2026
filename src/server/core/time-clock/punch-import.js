@@ -35,6 +35,7 @@ export const PUNCH_ORIGINS = Object.freeze({
 export const MAX_PUNCH_FILE_BYTES = 20 * 1024 * 1024;
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const afdRepKey = (cpf, instant) => `${cpf}|${new Date(instant).toISOString()}`;
 
 /** Origens que aceitam o CSV da ponte do FLIT (B6). */
 const FLIT_BRIDGE_ORIGINS = new Set(['synthetic', 'flit-file']);
@@ -76,9 +77,18 @@ export function companyOfEmployer(employer, companies) {
  * Prévia (sem gravar). `parsed` = resultado de readAfd/readAej/readFlitBridge. No CSV da ponte do FLIT a empresa vem da
  * tela (`companyCode`) e `flitLastDay` (aaaa-mm-dd ou null, P-152) corta as marcações depois do último dia aceito.
  * @param {{ parsed: object, companies: object[], collaborators: { id: string, cpf: string|null, companyCode: string|null }[],
- *           existingKeys: Set<string>, companyCode?: string|null, flitLastDay?: string|null }} input
+ *           existingKeys: Set<string>, companyCode?: string|null, flitLastDay?: string|null,
+ *           afdReps?: Map<string, string> }} input  afdReps: `cpf|instante ISO` → REP das marcações já importadas por AFD
  */
-export function planPunchImport({ parsed, companies, collaborators, existingKeys, companyCode = null, flitLastDay = null }) {
+export function planPunchImport({
+  parsed,
+  companies,
+  collaborators,
+  existingKeys,
+  companyCode = null,
+  flitLastDay = null,
+  afdReps = new Map(),
+}) {
   const errors = parsed.errors.map((error) => ({ ...error }));
   const flit = parsed.kind === 'flit';
   const chosen = flit ? companies.filter((item) => item.code === companyCode) : [];
@@ -124,6 +134,7 @@ export function planPunchImport({ parsed, companies, collaborators, existingKeys
   const notFound = new Map();
   let alreadyImported = 0;
   let repeatedInFile = 0;
+  let repFromAfd = 0;
   for (const punch of parsed.punches) {
     const key = punchKey(parsed.kind, punch, repNumber, company.code);
     if (seen.has(key)) {
@@ -132,6 +143,13 @@ export function planPunchImport({ parsed, companies, collaborators, existingKeys
     }
 
     seen.add(key);
+    // AEJ sem o REP no registro 02 (Bruno, 10/12): se a mesma marcação (CPF e instante) já veio por um AFD, o REP é o do
+    // AFD e a marcação já está gravada; não entra de novo.
+    if (parsed.kind === 'aej' && punch.repType === null && afdReps.has(afdRepKey(punch.cpf, punch.occurredAt))) {
+      repFromAfd += 1;
+      continue;
+    }
+
     if (existingKeys.has(key)) {
       alreadyImported += 1;
       continue;
@@ -212,6 +230,9 @@ export function planPunchImport({ parsed, companies, collaborators, existingKeys
       peopleNotFound: notFound.size,
       ...(aej
         ? {
+            repFromAfd,
+            bonds: parsed.bonds.total,
+            bondsWithoutPunches: parsed.bonds.withoutPunches,
             absences: parsed.absences.length,
             missedDays: parsed.absences.filter((absence) => absence.code === AEJ_ABSENCE.absent).length,
             scheduleDays: journalDays.length,
@@ -273,6 +294,7 @@ export function createPunchImportService({
     const repNumber = kind === 'flit' ? FLIT_REP : (parsed.header?.repNumber ?? null);
     const keys = parsed.punches.map((punch) => punchKey(kind, punch, repNumber, companyCode));
     return planPunchImport({
+      afdReps: kind === 'aej' ? await afdRepsFor(parsed.punches) : new Map(),
       parsed,
       companies: await companies(),
       collaborators: await collaborators(),
@@ -280,6 +302,20 @@ export function createPunchImportService({
       companyCode,
       flitLastDay: kind === 'flit' ? await flitLastDay() : null,
     });
+  }
+
+  /** REP das marcações do AEJ sem registro 02, pelo AFD já gravado no mesmo período (mesmo CPF e instante). */
+  async function afdRepsFor(punches) {
+    const unknown = punches.filter((punch) => punch.repType === null);
+    if (unknown.length === 0) return new Map();
+    const instants = unknown.map((punch) => new Date(punch.occurredAt).getTime());
+    const stored = await store.listPunches({
+      fromInstant: new Date(Math.min(...instants)).toISOString(),
+      toInstant: new Date(Math.max(...instants)).toISOString(),
+    });
+    return new Map(
+      stored.filter((punch) => punch.sourceKind === 'afd').map((punch) => [afdRepKey(punch.cpf, punch.occurredAt), punch.repNumber]),
+    );
   }
 
   const summaryOf = (result) => ({
