@@ -228,6 +228,9 @@ function timelineTab(parts, user, status, navigate) {
     holder.replaceChildren(
       ...[rulesNote(data.regras)].filter(Boolean),
       el('h2', {}, [`${data.colaborador.nome}${data.colaborador.centroCusto ? ` · ${data.colaborador.centroCusto}` : ''}`]),
+      ...(data.colaborador.dispensado
+        ? [el('p', { class: 'pf-field-hint' }, ['Dispensado de registro de ponto: não gera falta nem "sem marcação".'])]
+        : []),
       el(
         'ol',
         { class: 'pf-ponto-dias' },

@@ -218,6 +218,29 @@ test('PTO-TC-003 falta = registro 07 código 2 do AEJ, só no D+1 e sem ausênci
   assert.equal(byDate.get('2027-03-11').bridge.generatesAbsence, false);
 });
 
+test('PTO-TC-010 dispensado de registro de ponto (Bruno, 11/12): falta do AEJ e atraso não viram ocorrência; o dia diz "dispensado"', () => {
+  const common = {
+    from: '2027-03-08',
+    to: '2027-03-09',
+    today: '2027-04-02',
+    punches: [
+      { occurredAt: '2027-03-09T11:30:00.000Z', markKind: 'E' },
+      { occurredAt: '2027-03-09T20:00:00.000Z', markKind: 'S' },
+    ],
+    absences: [],
+    holidays: new Map(),
+    bridgeDays: new Map(),
+    coverage: { from: '2027-03-08', to: '2027-03-09' },
+    journal: new Map([['2027-03-09', { scheduleCode: 'H1', durationMinutes: 480, pairs: [{ entry: '08:00', exit: '17:00' }] }]]),
+    aejAbsences: new Map([['2027-03-08', ['2']]]),
+    policy: punchPolicy(ON),
+  };
+  assert.deepEqual(buildTimeline(common).map(kinds), [[OCCURRENCE.absent], [OCCURRENCE.late]]);
+  const exempt = buildTimeline({ ...common, exempt: true });
+  assert.deepEqual(exempt.map(kinds), [[], []]);
+  assert.ok(exempt.every((day) => day.exempt === true));
+});
+
 test('PTO-TC-009 atraso contra o horário do AEJ: cada entrada × o par da mesma ordem; por marcação e pela soma do dia', () => {
   const schedule = {
     scheduleCode: 'H1',

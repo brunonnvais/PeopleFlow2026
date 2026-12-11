@@ -82,6 +82,18 @@ export const COLLABORATOR_FIELDS = Object.freeze({
   salary: 'salário',
 });
 
+/**
+ * Ponto (Bruno, 11/12): "Dispensado de registro de ponto" (sim/não). Fica fora dos campos do cadastro: não entra pela edição
+ * comum nem pela carga. Só muda pelo caso de uso próprio, com a permissão "Dispensa de registro de ponto × editar" (RH e DP
+ * nas sementes), o portão D10 e a trilha (quem mudou e quando). Dispensado nunca gera falta nem "sem marcação"; no painel e
+ * nos relatórios aparece como "Dispensado".
+ */
+export const TIME_CLOCK_EXEMPT_FIELD = 'timeClockExempt';
+export const TIME_CLOCK_EXEMPTION_MODULE = 'time-clock-exemption';
+export const TIME_CLOCK_EXEMPT_LABEL = 'Dispensado de registro de ponto';
+export const EXEMPT_SHORT_LABEL = 'Dispensado';
+export const isTimeClockExempt = (record) => record?.[TIME_CLOCK_EXEMPT_FIELD] === true;
+
 /** 1.1-A6: o salário não é editado nem digitado na tela; só a carga o grava. */
 export const SALARY_FIELD = 'salary';
 

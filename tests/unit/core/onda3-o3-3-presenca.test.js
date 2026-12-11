@@ -272,6 +272,10 @@ test('PR-TC-005 presença × ponto do dia: confere; horário diferente só com a
   assert.equal(checkDay(p2p(['07:40']), day([]), null).situation, CHECK_SITUATION.noPunch);
   assert.equal(checkDay(p2p(['07:40']), day([], false), null).situation, CHECK_SITUATION.noFile);
   assert.equal(checkDay(p2p([]), day(['08:00', '17:00']), null).situation, CHECK_SITUATION.noPassage);
+  // ponto (Bruno, 11/12): dispensado de registro de ponto aparece como "Dispensado", nunca "Passagem sem marcação"
+  assert.equal(checkDay(p2p(['07:40']), day([]), null, { exempt: true }).situation, CHECK_SITUATION.exempt);
+  assert.equal(checkDay(p2p(['07:40']), day([], false), null, { exempt: true }).situation, 'Dispensado');
+  assert.equal(checkDay(p2p(['07:40']), day(['09:30']), 15, { exempt: true }).situation, 'Dispensado');
 });
 
 test('PR-TC-006 presença × ponto: só CLT; a equipe vê só a hierarquia abaixo; sem permissão, 403; presentes agora exige a própria permissão', async () => {

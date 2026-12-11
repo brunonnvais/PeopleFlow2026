@@ -15,7 +15,8 @@
 // - Só CLT (PJ e terceiros: presença e acesso, sem indicador de jornada). Por pessoa e dia: primeira entrada e última saída no
 //   P2P × primeira e última marcação do ponto (B5, mesma linha do tempo).
 // - Situação: "Confere"; "Horário diferente" (só com a tolerância preenchida, ON3-3); "Passagem sem marcação"; "Marcação
-//   sem passagem" (ex.: quem trabalha fora das unidades com barreira); "Sem arquivo de ponto" (dia sem arquivo importado:
+//   sem passagem" (ex.: quem trabalha fora das unidades com barreira); "Dispensado" (dispensado de registro de ponto, Bruno,
+//   11/12: nunca "sem marcação"); "Sem arquivo de ponto" (dia sem arquivo importado:
 //   não dá para concluir).
 // - A justificativa do gestor e a validação do RH esperam a ON3-3 (rota na Central). O alerta antecipado do dia corrente
 //   espera o ponto em tempo real (hoje o ponto chega por arquivo).
@@ -27,7 +28,7 @@ import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
 import { gridPage } from '../absences/absence-grids.js';
-import { CLT } from '../collaborators/collaborator.js';
+import { CLT, EXEMPT_SHORT_LABEL, isTimeClockExempt } from '../collaborators/collaborator.js';
 import { addDays, checkPeriod, localDateTime } from '../time-clock/timeline.js';
 import { PRESENCE_HOURS_WITHOUT_EXIT, PRESENCE_PUNCH_TOLERANCE } from '../parameters/parameter-definitions.js';
 import { hierarchyBelow } from '../manager-panel/manager-panel-service.js';
@@ -47,6 +48,7 @@ export const CHECK_SITUATION = Object.freeze({
   noPunch: 'Passagem sem marcação',
   noPassage: 'Marcação sem passagem',
   noFile: 'Sem arquivo de ponto',
+  exempt: EXEMPT_SHORT_LABEL, // ponto (Bruno, 11/12): dispensado de registro de ponto, nunca "sem marcação"
 });
 const LEVEL_SHORT = Object.freeze({ site: 'No site', posto: 'No posto' });
 
@@ -72,6 +74,7 @@ const SITUATION_VALUES = {
   'sem-marcacao': CHECK_SITUATION.noPunch,
   'sem-passagem': CHECK_SITUATION.noPassage,
   'sem-arquivo': CHECK_SITUATION.noFile,
+  dispensado: CHECK_SITUATION.exempt,
 };
 
 export const PRESENCE_NOW_GRID = defineGrid({
@@ -176,7 +179,7 @@ export function presentNow(events, { now, people, points, p2pPoints, hoursWithou
  * @param {{ entries: string[], exits: string[] }} passages horários (hh:mm) do P2P
  * @param {{ punches: { time: string }[], covered: boolean }} day dia da linha do tempo do ponto (B5)
  */
-export function checkDay(passages, day, tolerance) {
+export function checkDay(passages, day, tolerance, { exempt = false } = {}) {
   const entries = [...passages.entries].sort();
   const exits = [...passages.exits].sort();
   const punches = day.punches.map((item) => item.time).sort();
@@ -184,7 +187,9 @@ export function checkDay(passages, day, tolerance) {
   const firstPunch = punches[0] ?? null;
   const difference = firstEntry && firstPunch ? Math.abs(minutesOf(firstEntry) - minutesOf(firstPunch)) : null;
   let situation;
-  if (entries.length + exits.length > 0 && punches.length > 0) {
+  // ponto (Bruno, 11/12): dispensado de registro de ponto não tem alerta de ponto; aparece como "Dispensado"
+  if (exempt) situation = CHECK_SITUATION.exempt;
+  else if (entries.length + exits.length > 0 && punches.length > 0) {
     situation = tolerance !== null && difference !== null && difference > tolerance ? CHECK_SITUATION.time : CHECK_SITUATION.ok;
   } else if (punches.length > 0) situation = CHECK_SITUATION.noPassage;
   else situation = day.covered ? CHECK_SITUATION.noPunch : CHECK_SITUATION.noFile;
@@ -318,7 +323,7 @@ export function createPresenceService({
           collaborator: person.name,
           costCenter: person.costCenter ?? null,
           date: day.date,
-          ...checkDay(dayPassages, day, tolerance),
+          ...checkDay(dayPassages, day, tolerance, { exempt: isTimeClockExempt(person) }),
         });
       }
     }

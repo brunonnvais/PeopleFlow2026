@@ -15,6 +15,7 @@ import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../
 import { countMatching, pageOf } from '../grid/in-memory.js';
 import { gridPage } from '../absences/absence-grids.js';
 import { OCCURRENCE, addDays, localDateTime } from '../time-clock/timeline.js';
+import { EXEMPT_SHORT_LABEL, isTimeClockExempt } from '../collaborators/collaborator.js';
 import { BENEFIT_DAY_BASIS, BENEFIT_DAY_BASIS_OPTIONS } from '../parameters/parameter-definitions.js';
 
 export const BENEFIT_REPORT_MODULE = 'benefit-presence';
@@ -44,6 +45,8 @@ export function benefitReportGrid(activeBenefits) {
     columns: [
       { key: 'colaborador', label: 'Colaborador', type: 'text', field: 'collaborator', filter: true, searchable: true, principal: true },
       { key: 'centrocusto', label: 'Centro de custo', type: 'text', field: 'costCenter', filter: true, searchable: true, secondary: true },
+      // ponto (Bruno, 11/12): "Dispensado" para quem é dispensado de registro de ponto (nunca tem falta)
+      { key: 'ponto', label: 'Registro de ponto', type: 'text', field: 'punchControl', filter: true },
       ...COUNT_COLUMNS.map((column) => ({ ...column, type: 'number' })),
       ...BENEFIT_COLUMNS.filter((column) => activeBenefits.has(column.key)).map((column) => ({
         key: column.key,
@@ -126,6 +129,7 @@ export function createBenefitPresenceReport({ reader, collaborators, parameterVa
       id: person.id,
       collaborator: person.name,
       costCenter: person.costCenter ?? null,
+      punchControl: isTimeClockExempt(person) ? EXEMPT_SHORT_LABEL : null,
       ...countDays(timelines.get(person.id), active),
     }));
     const pending = BENEFIT_COLUMNS.filter((column) => !active.has(column.key)).map((column) => BENEFIT_DAY_BASIS[column.parameter]);

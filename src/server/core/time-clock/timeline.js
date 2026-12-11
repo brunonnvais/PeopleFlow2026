@@ -103,10 +103,13 @@ export function isLate(dayPunches, schedule, policy) {
  *   journal?: Map<string, { scheduleCode: string, durationMinutes: number, pairs: { entry: string, exit: string }[] }>,
  *   aejAbsences?: Map<string, string[]>,
  *   justified?: Map<string, Set<string>>,
+ *   exempt?: boolean,
  *   policy: ReturnType<typeof punchPolicy> }} input
  * `coverage`: primeiro e último dia com marcação importada da empresa do colaborador (null = nada importado).
  * `journal`: data → horário contratual do AEJ (04). `aejAbsences`: data → códigos do registro 07 do AEJ.
  * `justified`: data → ocorrências já justificadas (aprovadas).
+ * `exempt`: "Dispensado de registro de ponto" (Bruno, 11/12): nunca gera falta; [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] nem atraso
+ * (sem controle de jornada, não há horário a cumprir). Marcações ímpares continuam, se houver marcação.
  */
 export function buildTimeline({
   from,
@@ -120,6 +123,7 @@ export function buildTimeline({
   journal = new Map(),
   aejAbsences = new Map(),
   justified = new Map(),
+  exempt = false,
   policy,
 }) {
   const byDate = new Map();
@@ -146,8 +150,15 @@ export function buildTimeline({
     if (dayPunches.length % 2 === 1) occurrences.push(OCCURRENCE.oddPunches);
     const excused = absence !== null || holidayNames.length > 0 || bridgeExcuses;
     // D+1: só dias que já passaram
-    if (policy.absenceRuleOn && codes.includes(AEJ_ABSENT) && date < today && !excused) occurrences.push(OCCURRENCE.absent);
-    if (policy.lateRuleOn && schedule !== null && dayPunches.length > 0 && absence === null && isLate(dayPunches, schedule, policy)) {
+    if (!exempt && policy.absenceRuleOn && codes.includes(AEJ_ABSENT) && date < today && !excused) occurrences.push(OCCURRENCE.absent);
+    if (
+      !exempt &&
+      policy.lateRuleOn &&
+      schedule !== null &&
+      dayPunches.length > 0 &&
+      absence === null &&
+      isLate(dayPunches, schedule, policy)
+    ) {
       occurrences.push(OCCURRENCE.late);
     }
 
@@ -164,6 +175,7 @@ export function buildTimeline({
         holidays: Object.freeze(holidayNames),
         bridge: bridge ? Object.freeze({ effectName: bridge.effectType?.name ?? null, generatesAbsence: !bridgeExcuses }) : null,
         covered,
+        exempt,
         occurrences: Object.freeze(
           occurrences.map((kind) => Object.freeze({ kind, label: OCCURRENCE_LABELS[kind], justified: done.has(kind) })),
         ),

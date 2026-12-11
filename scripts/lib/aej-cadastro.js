@@ -10,6 +10,8 @@
 // - A empresa de cada arquivo: pelo estabelecimento do cabeçalho na planilha de empresas, quando ela é dada; senão, a que mais
 //   aparece entre os CPFs do arquivo que estão no cadastro. Sem nenhum dos dois: "empresa não identificada".
 // - Vínculos do 03 sem marcação no período: só contados (nunca falta automática; Bruno, 10/12).
+// - Dispensados de registro de ponto (Bruno, 11/12): contados à parte. Sem marcação, não entram em "no AEJ sem marcação"
+//   nem em "fora do AEJ" (não são "fora do RHiD"): ficam em "dispensados sem marcação", por departamento.
 // [DECISÃO TÉCNICA DE SEGURANÇA] nada do resultado identifica uma pessoa: são contagens, códigos e nomes de empresa e de
 // departamento.
 import { cpfDigits } from '../../src/server/core/shared/values.js';
@@ -35,7 +37,7 @@ const sortedCounts = (map, label) =>
 
 /**
  * @param {{ files: { parsed: object }[],
- *           people: { cpf: string|null, company: string, active: boolean, department?: string|null }[],
+ *           people: { cpf: string|null, company: string, active: boolean, department?: string|null, exempt?: boolean }[],
  *           companies?: { code: string, name: string, establishment: string|null }[] }} input
  */
 export function compareAejWithRegistry({ files, people, companies = [] }) {
@@ -93,15 +95,23 @@ export function compareAejWithRegistry({ files, people, companies = [] }) {
       absenceCodes: {}, // código do 07 → pessoas (uma pessoa pode ter mais de um código)
       notInAej: 0,
       notInAejByDepartment: new Map(),
+      // dispensados de registro de ponto (Bruno, 11/12): à parte, nunca "fora do RHiD"
+      exempt: 0,
+      exemptNoPunch: 0,
+      exemptNoPunchByDepartment: new Map(),
       byDepartment: new Map(), // todos os ativos, por departamento (para a empresa sem marcação)
     };
     entry.active += 1;
     const department = String(person.department ?? '').trim() || NO_DEPARTMENT;
     add(entry.byDepartment, department);
+    if (person.exempt === true) entry.exempt += 1;
     if (withPunch.has(person.cpf)) entry.withPunch += 1;
     else {
       entry.withoutPunch += 1;
-      if (inAej.has(person.cpf)) {
+      if (person.exempt === true) {
+        entry.exemptNoPunch += 1;
+        add(entry.exemptNoPunchByDepartment, department);
+      } else if (inAej.has(person.cpf)) {
         entry.inAejNoPunch += 1;
         const codes = absenceCodes.get(person.cpf);
         if (codes) {
@@ -134,12 +144,15 @@ export function compareAejWithRegistry({ files, people, companies = [] }) {
   }
 
   const byName = (a, b) => a.company.localeCompare(b.company, 'pt-BR');
-  const registryList = [...registry.values()].sort(byName).map(({ notInAejByDepartment, byDepartment, ...rest }) => ({
-    ...rest,
-    name: nameOf.get(rest.company) ?? null,
-    notInAejByDepartment: sortedCounts(notInAejByDepartment, 'department'),
-    byDepartment: sortedCounts(byDepartment, 'department'),
-  }));
+  const registryList = [...registry.values()]
+    .sort(byName)
+    .map(({ notInAejByDepartment, exemptNoPunchByDepartment, byDepartment, ...rest }) => ({
+      ...rest,
+      name: nameOf.get(rest.company) ?? null,
+      notInAejByDepartment: sortedCounts(notInAejByDepartment, 'department'),
+      exemptNoPunchByDepartment: sortedCounts(exemptNoPunchByDepartment, 'department'),
+      byDepartment: sortedCounts(byDepartment, 'department'),
+    }));
   return {
     registry: registryList,
     aej: [...aejByCompany.values()].sort(byName),

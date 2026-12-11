@@ -16,6 +16,7 @@ import { defineGrid } from '../grid/grid.js';
 import { gridPage } from '../absences/absence-grids.js';
 import { OCCURRENCE, OCCURRENCE_LABELS, addDays, checkPeriod, isIsoDate } from './timeline.js';
 import { createTimelineReader } from './timeline-reader.js';
+import { isTimeClockExempt } from '../collaborators/collaborator.js';
 
 export const TIME_RECORDS_MODULE = 'time-records';
 export const TIME_RECORDS_TEAM_MODULE = 'time-records-team';
@@ -164,7 +165,12 @@ export function createTimeRecordService({
       const days = await timelineOf(ctx, collaborator, from, to, punches, absences, justifications);
       const queued = new Set(pending.map(pendingKey));
       return {
-        collaborator: { id: collaborator.id, name: collaborator.name, costCenter: collaborator.costCenter ?? null },
+        collaborator: {
+          id: collaborator.id,
+          name: collaborator.name,
+          costCenter: collaborator.costCenter ?? null,
+          exempt: isTimeClockExempt(collaborator), // ponto (Bruno, 11/12): "Dispensado"
+        },
         regras: presentPolicy(ctx.policy),
         days: days.map((day) => ({
           ...day,

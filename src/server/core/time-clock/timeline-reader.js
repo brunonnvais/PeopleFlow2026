@@ -6,6 +6,7 @@ import { ABSENCE_TYPE_REGISTER } from '../absences/absence-types.js';
 import { approvedBridgeDays, collaboratorScope, holidaysForScope } from '../absences/absence-calendar.js';
 import { ABSENCE_STATUS } from '../absences/absence-service.js';
 import { addDays, buildTimeline, localDateTime } from './timeline.js';
+import { isTimeClockExempt } from '../collaborators/collaborator.js';
 
 /**
  * @param {{ store: object, absenceStore: object, hrRecords: { list: (register: string) => Promise<object[]> },
@@ -80,6 +81,7 @@ export function createTimelineReader({ store, absenceStore, hrRecords, costCente
       coverage: await coverageOf(ctx, collaborator.companyCode),
       ...aejMaps(days, aejAbsences),
       justified: justifiedMap(justifications),
+      exempt: isTimeClockExempt(collaborator), // ponto (Bruno, 11/12)
       policy: ctx.policy,
     });
   }

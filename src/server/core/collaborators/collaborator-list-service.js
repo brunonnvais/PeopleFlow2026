@@ -99,6 +99,8 @@ export function createCollaboratorListService({
         record,
         canEdit: record.status !== 'terminated' && (await authorizer.can(identity, MODULE, 'edit')), // QA da A1 (d)
         canTerminate: await authorizer.can(identity, 'collaborator-termination', 'create'), // 1.1-A1 (Q-T1)
+        // ponto (Bruno, 11/12): RH e DP marcam a dispensa de registro de ponto (permissão própria)
+        canEditExemption: record.status !== 'terminated' && (await authorizer.can(identity, 'time-clock-exemption', 'edit')),
         canSeeCpf: await canSeeCpf(identity),
         canSeeSalary: await salaryAccess.ofCollaborator(identity, record), // 1.1-A6; 1.1-S1 (T-16): total ou da equipe
       };

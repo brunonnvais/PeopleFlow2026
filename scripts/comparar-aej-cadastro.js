@@ -8,6 +8,8 @@
 // - Cadastro: planilha .xlsx (só a 1ª aba) ou CSV com ";", cabeçalho na linha 1, com as colunas "cpf" e "empresa" (a carga de
 //   colaboradores ou a exportação da lista). Se houver uma coluna "situação", quem estiver "desligado" fica de fora.
 //   Com a coluna "departamento", os sem marcação fora do AEJ saem por departamento (só o nome do departamento).
+//   Com a coluna "dispensado de registro de ponto" (sim/não; Bruno, 11/12), os dispensados saem à parte e não contam como
+//   "fora do AEJ" (não são ponto fora do RHiD).
 // - Empresas (opcional): a planilha "Empresas do grupo" (colunas "código da empresa", "inscrição (estabelecimento)", "dígito
 //   verificador" e "nome da empresa"): dá o nome da empresa e liga cada AEJ à empresa pelo estabelecimento do cabeçalho.
 //   Do CNPJ só sai a filial e o dígito (ex.: 0001-40).
@@ -64,12 +66,14 @@ function readRegistry(path) {
   const company = column('empresa', 'codigo da empresa', 'código da empresa');
   const status = column('situacao', 'situação');
   const department = column('departamento');
+  const exempt = column('dispensado de registro de ponto', 'dispensado', 'dispensa de registro de ponto');
   if (cpf < 0 || company < 0) usage('O cadastro precisa das colunas "cpf" e "empresa".');
   return table.records.map((record) => ({
     cpf: cpfOf(record.values[cpf]),
     company: String(record.values[company] ?? '').trim() || '(sem empresa)',
     active: status < 0 || !/deslig/i.test(String(record.values[status] ?? '')),
     department: department < 0 ? null : String(record.values[department] ?? '').trim() || null,
+    exempt: exempt >= 0 && /^(sim|s|x|true|1)$/i.test(String(record.values[exempt] ?? '').trim()),
   }));
 }
 
@@ -141,8 +145,12 @@ for (const item of result.registry) {
   out.push(
     `    no AEJ (03) sem marcação no período: ${item.inAejNoPunch}; destes, com registro 07: ${item.inAejNoPunchWithAbsence}${codes ? ` (${codes})` : ''}`,
     `    fora do AEJ: ${item.notInAej} — por departamento: ${list(item.notInAejByDepartment, 'department')}`,
+    // Bruno, 11/12: dispensados de registro de ponto à parte (não são "fora do RHiD")
+    `    dispensados de registro de ponto sem marcação: ${item.exemptNoPunch} — por departamento: ${list(item.exemptNoPunchByDepartment, 'department')}`,
   );
 }
+
+out.push('', `Dispensados de registro de ponto no cadastro (ativos): ${result.registry.reduce((sum, item) => sum + item.exempt, 0)}`);
 
 out.push('', 'AEJ, por empresa do arquivo: CPFs no AEJ | SEM cadastro | no cadastro de outra empresa');
 for (const item of result.aej) {

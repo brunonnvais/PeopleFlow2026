@@ -23,7 +23,7 @@ import {
 import { ExportTooLargeError } from '../core/grid/grid.js';
 import { sendCsv } from './csv-response.js';
 import { sendApprovalOutcome } from './approval-responses.js';
-import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
+import { COLLABORATOR_STATUS, isTimeClockExempt } from '../core/collaborators/collaborator.js';
 import { CPF_PERMISSION } from '../core/collaborators/collaborator-grid.js';
 import { formatCpf, maskCpf } from '../core/shared/values.js';
 import { formatMoney, salaryShownIn } from '../core/job-titles/job-title-definitions.js';
@@ -102,6 +102,7 @@ const toApiDetail = (record, canEdit, canSeeCpf, canTerminate = false, canSeeSal
   turno: record.shift ?? null,
   unidade: record.unit ?? null,
   prestadora: record.provider ?? null, // 1.1-F2
+  dispensadoPonto: isTimeClockExempt(record), // ponto (Bruno, 11/12)
   situacao: COLLABORATOR_STATUS[record.status] ?? null,
   // 1.1-A6: o salário (vindo da carga) só para quem tem "Salário × ver"; para os demais, o campo nem vem.
   ...(canSeeSalary ? { salario: record.salary === null || record.salary === undefined ? null : formatMoney(record.salary) } : {}),
@@ -301,7 +302,7 @@ export function createCollaboratorRoutes({
   }
 
   async function detail(_request, response, identity, id) {
-    const { record, canEdit, canSeeCpf, canTerminate, canSeeSalary } = await listService.get(identity, id);
+    const { record, canEdit, canSeeCpf, canTerminate, canSeeSalary, canEditExemption } = await listService.get(identity, id);
     if (canSeeCpf && record.cpf) await logCpf(identity, response, 'Detalhe do colaborador', { entityId: id, label: labelOf(record) });
     if (canSeeSalary && record.salary !== null && record.salary !== undefined) {
       await logSalary(identity, response, 'Detalhe do colaborador', { entityId: id, label: labelOf(record) }); // 1.1-A6 (P-105)
@@ -312,6 +313,7 @@ export function createCollaboratorRoutes({
       ...toApiDetail(record, canEdit, canSeeCpf, canTerminate, canSeeSalary),
       ...(salaryMasked && canSeeSalary && record.salary !== null && record.salary !== undefined ? { salarioMascarado: true } : {}),
       aprovacaoPendente: pending ? pending.id : null,
+      podeEditarDispensaPonto: canEditExemption === true, // ponto (Bruno, 11/12): RH e DP
     });
   }
 
@@ -344,6 +346,23 @@ export function createCollaboratorRoutes({
     const record = await service.terminate(identity, id, readVersion(body), response.locals.correlationId);
     logWrite('terminate', identity, id, response);
     sendJson(response, 200, toApiDetail(record, ...(await abilities(identity))));
+  }
+
+  /** Ponto (Bruno, 11/12): { dispensado: true|false, versao } → pedido de mudança da dispensa (202 até a aprovação). */
+  async function timeClockExemption(request, response, identity, id) {
+    const service = requireWrite();
+    const body = await readBody(request, response);
+    for (const key of Object.keys(body ?? {})) {
+      if (key !== 'dispensado' && key !== 'versao') {
+        throw new ValidationError('unknown-field', 'Campo não pertence à dispensa de registro de ponto.', { field: key });
+      }
+    }
+
+    const version = readVersion(body);
+    const record = await service.setTimeClockExemption(identity, id, body.dispensado, version, response.locals.correlationId);
+    const unchanged = record.version === version;
+    if (!unchanged) logWrite('time-clock-exemption', identity, id, response);
+    sendJson(response, 200, { ...toApiDetail(record, ...(await abilities(identity))), semMudanca: unchanged });
   }
 
   async function history(request, response, identity, id) {
@@ -389,6 +408,8 @@ export function createCollaboratorRoutes({
     if (parts.length === 5) {
       // 1.1-A1 (Q-T1): desligar é permissão própria (o DP), não "editar" (o RH).
       if (parts[4] === 'desligar' && method === 'POST') return [terminate, parts[3], ['collaborator-termination', 'create']];
+      // ponto (Bruno, 11/12): permissão própria (RH e DP), não "editar" o cadastro
+      if (parts[4] === 'dispensa-ponto' && method === 'POST') return [timeClockExemption, parts[3], ['time-clock-exemption', 'edit']];
       return parts[4] === 'historico' && read ? [history, parts[3]] : null;
     }
 

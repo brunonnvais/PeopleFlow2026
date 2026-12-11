@@ -163,6 +163,8 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DIRETORIA', 'personnel-cost', ['view'], 'AA-18 (Diretoria, 12/11)'),
   ...grants('DIRETORIA', 'personnel-cost-individual', ['view'], 'AA-18 (Diretoria, 12/11)'),
   ...grants('RH', 'pending-items', ['view', 'export'], 'P-118; T-08 (assunção: o RH troca o centro de custo, T-11)'),
+  // Ponto (Bruno, 11/12): "Dispensado de registro de ponto" editável só por RH e DP. Na homologação, pela tela Grupos.
+  ...['RH', 'DP'].flatMap((profile) => grants(profile, 'time-clock-exemption', ['edit'], 'Bruno, 11/12 (dispensa de registro de ponto)')),
 ]);
 
 /**

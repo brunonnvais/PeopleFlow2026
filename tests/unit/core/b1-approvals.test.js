@@ -330,3 +330,21 @@ test('B1-TC-012 registro de gestores (P-89): o ADMIN pede, o RH aprova (P-94); s
   await decide(env, 'rh', id, 'approve');
   assert.deepEqual(await env.managerStore.find('fic.02.001'), { costCenter: 'FIC.02.001', userId: 'u-gestor', version: 1 });
 });
+
+test('DSP-TC-004 dispensa de registro de ponto pela fila (Bruno, 11/12): o RH pede, o DP aprova e só então grava; a trilha guarda quem pediu e quem aprovou', async () => {
+  const env = await setup();
+  const id = await submit(() => env.collaborators.setTimeClockExemption(env.as('rh'), 'c1', true, 1, 'c'));
+  assert.equal((await env.collaboratorStore.findById('c1')).timeClockExempt, false); // nada muda até aprovar
+  const { request } = await env.approvals.get(env.as('rh'), id);
+  assert.deepEqual([request.requestedByLogin, request.steps.map((step) => step.kind)], ['rh.ficticio', ['dp']]);
+  await assert.rejects(decide(env, 'rh', id, 'approve', null)); // quem pediu não aprova (D51)
+  await decide(env, 'dp', id, 'approve', null);
+  assert.equal((await env.collaboratorStore.findById('c1')).timeClockExempt, true);
+  const [entry] = await env.world.audit.list({ entityType: 'collaborator' });
+  assert.deepEqual(
+    [entry.actorUserId, entry.before.timeClockExempt, entry.after.timeClockExempt, entry.context.approvedBy],
+    ['u-rh', false, true, 'dp.ficticio'],
+  );
+  assert.equal(entry.context.approvalRef, id);
+  assert.ok(entry.occurredAt);
+});

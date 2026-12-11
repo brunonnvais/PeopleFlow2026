@@ -100,7 +100,12 @@ export function createTimeRecordRoutes({ timeRecordService, punchImportService, 
     const { from, to } = periodOf(request);
     const result = await timeRecordService.timeline(identity, id, from, to);
     sendJson(response, 200, {
-      colaborador: { id: result.collaborator.id, nome: result.collaborator.name, centroCusto: result.collaborator.costCenter },
+      colaborador: {
+        id: result.collaborator.id,
+        nome: result.collaborator.name,
+        centroCusto: result.collaborator.costCenter,
+        dispensado: result.collaborator.exempt === true, // ponto (Bruno, 11/12)
+      },
       regras: result.regras,
       dias: result.days.map(presentDay),
     });

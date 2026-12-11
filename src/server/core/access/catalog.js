@@ -118,6 +118,8 @@ export const MODULES = Object.freeze({
     feature: 'F05',
     actions: Object.freeze(['view', 'create']),
   }),
+  // Ponto (Bruno, 11/12): marcar o colaborador como "Dispensado de registro de ponto" (o pedido passa pela aprovação, D10).
+  'time-clock-exemption': Object.freeze({ label: 'Dispensa de registro de ponto', feature: 'F05', actions: Object.freeze(['edit']) }),
   'time-records-team': Object.freeze({
     label: 'Ponto e ocorrências da minha equipe',
     feature: 'F05',

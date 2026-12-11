@@ -48,6 +48,7 @@ const toRecord = (row, names) => ({
   provider: row.provider ?? null, // 1.1-F2
   status: row.status,
   salary: row.salary === null || row.salary === undefined ? null : Number(row.salary), // 1.1-A6 (Decimal → número)
+  timeClockExempt: row.timeClockExempt === true, // ponto (Bruno, 11/12)
   version: row.version,
 });
 
@@ -68,6 +69,7 @@ const toData = (record, key) => ({
   provider: record.provider ?? null, // 1.1-F2
   status: record.status,
   salary: record.salary ?? null,
+  timeClockExempt: record.timeClockExempt === true,
   version: record.version,
 });
 

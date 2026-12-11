@@ -336,7 +336,7 @@ test('BEN-TC-002 relatório: só com a permissão; sem a regra, sem coluna de be
   assert.equal(page.month, '2027-03'); // hoje = 02/04/2027
   assert.deepEqual(
     page.columns.map((column) => column.key),
-    ['colaborador', 'centrocusto', 'marcacao', 'trabalho', 'faltas', 'ausencias', 'feriados', 'emendas', 'semarquivo'],
+    ['colaborador', 'centrocusto', 'ponto', 'marcacao', 'trabalho', 'faltas', 'ausencias', 'feriados', 'emendas', 'semarquivo'],
   );
   assert.match(page.regras.nota, /VA, refeição e VT/);
   const c1 = page.rows.find((row) => row.id === 'c1');

@@ -62,6 +62,9 @@ test('AEJC-TC-001 sem marcação dividido (no AEJ sem marcação, com 07; fora d
       absenceCodes: { 2: 1 },
       notInAej: 1,
       notInAejByDepartment: [{ department: 'Depto Fict 2', count: 1 }],
+      exempt: 0,
+      exemptNoPunch: 0,
+      exemptNoPunchByDepartment: [],
       byDepartment: undefined,
     },
   );
@@ -93,4 +96,40 @@ test('AEJC-TC-002 sem planilha de empresas nem CPF do cadastro: empresa não ide
   assert.equal(cpfOf('123.456.789-09'), '12345678909');
   assert.equal(cpfOf('1234567890'), '01234567890');
   assert.equal(cpfOf(''), null);
+});
+
+test('AEJC-TC-003 dispensado de registro de ponto (Bruno, 11/12): à parte, nunca "fora do AEJ" nem "no AEJ sem marcação"', () => {
+  const file = readAej(
+    buildAej({
+      bonds: [
+        { id: '1', cpf: A },
+        { id: '2', cpf: E }, // no AEJ sem marcação, mas dispensado
+      ],
+      punches: [{ bond: '1', at: '2027-03-08T08:00:00-0300' }],
+    }),
+  );
+  const people = [
+    { cpf: A, company: 'FIC-01', active: true, department: 'Depto Fict 1', exempt: true }, // dispensado que marca: só contado
+    { cpf: B, company: 'FIC-01', active: true, department: 'Depto Fict 2', exempt: true }, // fora do AEJ, dispensado
+    { cpf: C, company: 'FIC-01', active: true, department: 'Depto Fict 2' }, // fora do AEJ, não dispensado
+    { cpf: E, company: 'FIC-01', active: true, department: 'Depto Fict 3', exempt: true },
+  ];
+  const [fic1] = compareAejWithRegistry({ files: [{ parsed: file }], people }).registry;
+  assert.deepEqual(
+    (({ active, withPunch, withoutPunch, inAejNoPunch, notInAej, exempt, exemptNoPunch }) => ({
+      active,
+      withPunch,
+      withoutPunch,
+      inAejNoPunch,
+      notInAej,
+      exempt,
+      exemptNoPunch,
+    }))(fic1),
+    { active: 4, withPunch: 1, withoutPunch: 3, inAejNoPunch: 0, notInAej: 1, exempt: 3, exemptNoPunch: 2 },
+  );
+  assert.deepEqual(fic1.notInAejByDepartment, [{ department: 'Depto Fict 2', count: 1 }]);
+  assert.deepEqual(fic1.exemptNoPunchByDepartment, [
+    { department: 'Depto Fict 2', count: 1 },
+    { department: 'Depto Fict 3', count: 1 },
+  ]);
 });
