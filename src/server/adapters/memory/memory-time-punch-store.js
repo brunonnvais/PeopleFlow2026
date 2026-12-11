@@ -1,6 +1,7 @@
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] Marcações do ponto em memória (testes rápidos), mesmo contrato do adaptador Prisma.
 // Onda 2 / B2. Datas devolvidas em ISO (como o adaptador Prisma).
 import { transactional } from './memory-transaction.js';
+import { AEJ_UNKNOWN_REP_PREFIX } from '../../core/time-clock/aej-reader.js';
 
 const iso = (value) => (value === null || value === undefined ? null : new Date(value).toISOString());
 
@@ -71,6 +72,22 @@ export function createMemoryTimePunchStore() {
       }
 
       return inserted;
+    },
+
+    /**
+     * AFD depois do AEJ (Bruno, 11/12): completa o REP e o NSR da marcação do AEJ cujo REP só tinha o código do arquivo.
+     * Nunca troca um REP já conhecido. Devolve quantas mudaram.
+     */
+    async completeRep(completions) {
+      let changed = 0;
+      for (const { key, repNumber, nsr } of completions) {
+        const punch = punches.get(key);
+        if (!punch || !punch.repNumber.startsWith(AEJ_UNKNOWN_REP_PREFIX)) continue;
+        punches.set(key, { ...punch, repNumber, nsr });
+        changed += 1;
+      }
+
+      return changed;
     },
 
     /** P-150: horários do dia (AEJ 04) e registros 07; só chave nova entra, nada gravado muda. */

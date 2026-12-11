@@ -38,6 +38,8 @@ export const AEJ_MARK_SOURCES = Object.freeze({
   X: 'por exceção',
   T: 'outras',
 });
+/** REP citado na marcação e ausente do registro 02: identificado pelo código do arquivo até o AFD completar. */
+export const AEJ_UNKNOWN_REP_PREFIX = 'AEJ-REP-';
 export const AEJ_REP_TYPES = Object.freeze({ 1: 'REP-C', 2: 'REP-A', 3: 'REP-P' });
 /** 07 tipoAusenOuComp (leiaute do AEJ). */
 export const AEJ_ABSENCE_CODES = Object.freeze({
@@ -259,6 +261,7 @@ export function readAej(input) {
       .map(({ line: _line, ...rest }) => ({ ...rest, cpf: bonds.get(rest.bondId) ?? null })),
     // 03: vínculos do período; sem marcação = "sem marcação no período" (nunca falta automática)
     bonds: Object.freeze({ total: bonds.size, withoutPunches: bondsWithoutPunches, invalidCpf: invalidCpfBonds.size }),
+    bondCpfs: Object.freeze([...new Set(bonds.values())]), // CPFs do 03 (com ou sem marcação)
     registrations: Object.fromEntries(registrations),
     schedules: Object.freeze([...schedules.values()]),
     days: Object.freeze([...days.values()]),
@@ -337,7 +340,7 @@ function readPunch(fields, number, { bonds, invalidCpfBonds, reps, unknownReps }
     }
 
     unknownReps.count += 1;
-    rep = { repType: null, repNumber: `AEJ-REP-${repId}` };
+    rep = { repType: null, repNumber: `${AEJ_UNKNOWN_REP_PREFIX}${repId}` };
   }
 
   const occurredAt = dateTimeOf(when);

@@ -13,7 +13,7 @@
 // Ainda NÃO ligado: sem rota, tela nem executor na composição (vem com o B5, depois da P-151).
 import { createHash, randomUUID } from 'node:crypto';
 import { readAfd } from './afd-reader.js';
-import { AEJ_ABSENCE, readAej } from './aej-reader.js';
+import { AEJ_ABSENCE, AEJ_UNKNOWN_REP_PREFIX, readAej } from './aej-reader.js';
 import { flitCutoffErrors, isFlitBridgeCsv, readFlitBridge } from './flit-bridge-reader.js';
 import { applyChange } from '../shared/apply-change.js';
 import { NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
@@ -35,7 +35,7 @@ export const PUNCH_ORIGINS = Object.freeze({
 export const MAX_PUNCH_FILE_BYTES = 20 * 1024 * 1024;
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-const afdRepKey = (cpf, instant) => `${cpf}|${new Date(instant).toISOString()}`;
+const punchInstantKey = (cpf, instant) => `${cpf}|${new Date(instant).toISOString()}`;
 
 /** Origens que aceitam o CSV da ponte do FLIT (B6). */
 const FLIT_BRIDGE_ORIGINS = new Set(['synthetic', 'flit-file']);
@@ -78,7 +78,8 @@ export function companyOfEmployer(employer, companies) {
  * tela (`companyCode`) e `flitLastDay` (aaaa-mm-dd ou null, P-152) corta as marcações depois do último dia aceito.
  * @param {{ parsed: object, companies: object[], collaborators: { id: string, cpf: string|null, companyCode: string|null }[],
  *           existingKeys: Set<string>, companyCode?: string|null, flitLastDay?: string|null,
- *           afdReps?: Map<string, string> }} input  afdReps: `cpf|instante ISO` → REP das marcações já importadas por AFD
+ *           storedOther?: Map<string, { key: string, repNumber: string }> }} input
+ *   storedOther: `cpf|instante ISO` → marcação já gravada pela OUTRA fonte (no AEJ, as do AFD; no AFD, as do AEJ)
  */
 export function planPunchImport({
   parsed,
@@ -87,7 +88,7 @@ export function planPunchImport({
   existingKeys,
   companyCode = null,
   flitLastDay = null,
-  afdReps = new Map(),
+  storedOther = new Map(),
 }) {
   const errors = parsed.errors.map((error) => ({ ...error }));
   const flit = parsed.kind === 'flit';
@@ -135,6 +136,8 @@ export function planPunchImport({
   let alreadyImported = 0;
   let repeatedInFile = 0;
   let repFromAfd = 0;
+  let fromAej = 0;
+  const repCompletions = [];
   for (const punch of parsed.punches) {
     const key = punchKey(parsed.kind, punch, repNumber, company.code);
     if (seen.has(key)) {
@@ -143,10 +146,18 @@ export function planPunchImport({
     }
 
     seen.add(key);
-    // AEJ sem o REP no registro 02 (Bruno, 10/12): se a mesma marcação (CPF e instante) já veio por um AFD, o REP é o do
-    // AFD e a marcação já está gravada; não entra de novo.
-    if (parsed.kind === 'aej' && punch.repType === null && afdReps.has(afdRepKey(punch.cpf, punch.occurredAt))) {
+    // AEJ × AFD, nos dois sentidos (Bruno, 10 e 11/12): a mesma marcação (CPF e instante) fica uma vez só.
+    // - AEJ depois do AFD: a do AFD já está gravada (com o REP); a do AEJ não entra.
+    // - AFD depois do AEJ: a do AEJ já está gravada; a do AFD não entra e só completa o REP (e o NSR) que o AEJ não trouxe.
+    const other = punch.cpf ? storedOther.get(punchInstantKey(punch.cpf, punch.occurredAt)) : undefined;
+    if (other && parsed.kind === 'aej') {
       repFromAfd += 1;
+      continue;
+    }
+
+    if (other && parsed.kind === 'afd') {
+      fromAej += 1;
+      if (other.repNumber.startsWith(AEJ_UNKNOWN_REP_PREFIX)) repCompletions.push({ key: other.key, repNumber, nsr: punch.nsr ?? null });
       continue;
     }
 
@@ -217,6 +228,7 @@ export function planPunchImport({
     notices: parsed.notices,
     company: { code: company.code },
     records,
+    repCompletions,
     journalDays,
     aejAbsences,
     totals: Object.freeze({
@@ -228,6 +240,7 @@ export function planPunchImport({
       notFound: records.filter((record) => !record.collaboratorId).length,
       people: people.size,
       peopleNotFound: notFound.size,
+      ...(parsed.kind === 'afd' ? { fromAej, repCompleted: repCompletions.length } : {}),
       ...(aej
         ? {
             repFromAfd,
@@ -294,7 +307,7 @@ export function createPunchImportService({
     const repNumber = kind === 'flit' ? FLIT_REP : (parsed.header?.repNumber ?? null);
     const keys = parsed.punches.map((punch) => punchKey(kind, punch, repNumber, companyCode));
     return planPunchImport({
-      afdReps: kind === 'aej' ? await afdRepsFor(parsed.punches) : new Map(),
+      storedOther: kind === 'aej' || kind === 'afd' ? await storedFrom(parsed.punches, kind === 'aej' ? 'afd' : 'aej') : new Map(),
       parsed,
       companies: await companies(),
       collaborators: await collaborators(),
@@ -304,17 +317,22 @@ export function createPunchImportService({
     });
   }
 
-  /** REP das marcações do AEJ sem registro 02, pelo AFD já gravado no mesmo período (mesmo CPF e instante). */
-  async function afdRepsFor(punches) {
-    const unknown = punches.filter((punch) => punch.repType === null);
-    if (unknown.length === 0) return new Map();
-    const instants = unknown.map((punch) => new Date(punch.occurredAt).getTime());
-    const stored = await store.listPunches({
-      fromInstant: new Date(Math.min(...instants)).toISOString(),
-      toInstant: new Date(Math.max(...instants)).toISOString(),
-    });
+  /** Marcações já gravadas por outra fonte (`sourceKind`) no período do arquivo, por CPF e instante. */
+  async function storedFrom(punches, sourceKind) {
+    let from = Infinity;
+    let to = -Infinity;
+    for (const punch of punches) {
+      const time = new Date(punch.occurredAt).getTime();
+      if (time < from) from = time;
+      if (time > to) to = time;
+    }
+
+    if (from === Infinity) return new Map();
+    const stored = await store.listPunches({ fromInstant: new Date(from).toISOString(), toInstant: new Date(to).toISOString() });
     return new Map(
-      stored.filter((punch) => punch.sourceKind === 'afd').map((punch) => [afdRepKey(punch.cpf, punch.occurredAt), punch.repNumber]),
+      stored
+        .filter((punch) => punch.sourceKind === sourceKind && punch.cpf)
+        .map((punch) => [punchInstantKey(punch.cpf, punch.occurredAt), { key: punch.key, repNumber: punch.repNumber }]),
     );
   }
 
@@ -366,7 +384,7 @@ export function createPunchImportService({
         });
       }
 
-      if (result.totals.new === 0) {
+      if (result.totals.new === 0 && !(result.totals.repCompleted > 0)) {
         throw new ValidationError('nothing-to-import', 'Nada novo para gravar: todas as marcações do arquivo já foram importadas.');
       }
 
@@ -422,6 +440,8 @@ export function createPunchImportService({
         if (!result.ok) throw new ValidationError('punch-file-invalid', result.errors[0].message, { line: result.errors[0].line });
         const importedAt = clock();
         const inserted = await store.insertPunches(result.records, { fileId: file.id, importedAt });
+        // AFD depois do AEJ: só completa o REP das marcações do AEJ (nunca troca um REP já conhecido)
+        const repTotals = file.kind === 'afd' ? { repCompletedApplied: await store.completeRep(result.repCompletions) } : {};
         // P-150: o horário do dia e as ausências do AEJ entram na mesma transação (só os de chave nova)
         const aejTotals =
           file.kind === 'aej'
@@ -430,7 +450,7 @@ export function createPunchImportService({
                 absencesInserted: await store.insertAejAbsences(result.aejAbsences, { fileId: file.id, importedAt }),
               }
             : {};
-        const totals = { ...result.totals, inserted, ...aejTotals };
+        const totals = { ...result.totals, inserted, ...repTotals, ...aejTotals };
         await store.finishFile(file.id, { totals, importedAt });
         // na trilha só totais (nunca CPF nem horários)
         return { before: null, after: { status: PUNCH_FILE_STATUS.imported, ...totals }, result: { fileId: file.id, totals } };

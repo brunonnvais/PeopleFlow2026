@@ -290,6 +290,9 @@ function importTab(parts, status) {
             el('p', {}, [
               `Ligadas a um colaborador: ${t.linked}. Sem colaborador na empresa: ${t.notFound} (pessoas: ${t.peopleNotFound}).`,
             ]),
+            ...(t.fromAej
+              ? [el('p', {}, [`Já vieram pelo AEJ: ${t.fromAej} (não entram de novo). REP completado nelas: ${t.repCompleted}.`])]
+              : []),
             ...(t.scheduleDays !== undefined
               ? [
                   el('p', {}, [

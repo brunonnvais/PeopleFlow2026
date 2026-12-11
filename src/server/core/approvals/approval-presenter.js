@@ -260,6 +260,9 @@ export function presentChanges(request, viewer = {}) {
       ['missedDays', 'Faltas apontadas no AEJ', true],
       ['bondsWithoutPunches', 'Vínculos sem marcação no período (não é falta)', true],
       ['repFromAfd', 'Marcações que já vieram por AFD', true],
+      // AFD depois do AEJ (11/12): a marcação já veio pelo AEJ; o AFD só completa o REP
+      ['fromAej', 'Marcações que já vieram pelo AEJ', true],
+      ['repCompleted', 'REP completado nas marcações do AEJ', true],
     ]
       .filter(([field, , aejOnly]) => !aejOnly || after?.[field] !== undefined)
       .map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));

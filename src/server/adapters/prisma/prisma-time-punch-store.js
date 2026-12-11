@@ -1,6 +1,7 @@
 // Onda 2 / B2 — Marcações do ponto sobre Prisma/MySQL. A chave da marcação (sha256 de REP + NSR, ou REP + CPF + horário) é
 // a chave primária: duas importações ao mesmo tempo nunca gravam a mesma marcação duas vezes (createMany com skipDuplicates
-// ignora a repetida) e nada já gravado é alterado.
+// ignora a repetida) e nada já gravado é alterado, exceto completar o REP/NSR de uma marcação do AEJ pelo AFD (completeRep).
+import { AEJ_UNKNOWN_REP_PREFIX } from '../../core/time-clock/aej-reader.js';
 
 const toFile = (row) => ({
   id: row.id,
@@ -144,6 +145,20 @@ export function createPrismaTimePunchStore({ db }) {
         _max: { occurredAt: true },
       });
       return _min.occurredAt ? { from: _min.occurredAt.toISOString(), to: _max.occurredAt.toISOString() } : null;
+    },
+
+    /** AFD depois do AEJ (Bruno, 11/12): completa REP e NSR da marcação do AEJ de REP só com o código do arquivo. */
+    async completeRep(completions) {
+      let changed = 0;
+      for (const { key, repNumber, nsr } of completions) {
+        const { count } = await db().timePunch.updateMany({
+          where: { key, repNumber: { startsWith: AEJ_UNKNOWN_REP_PREFIX } },
+          data: { repNumber, nsr },
+        });
+        changed += count;
+      }
+
+      return changed;
     },
 
     /** P-150: horários do dia (AEJ 04) — só os de chave nova; devolve quantos entraram. */

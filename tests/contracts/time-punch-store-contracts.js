@@ -115,6 +115,27 @@ export function defineTimePunchStoreContracts(test, createStore) {
     assert.deepEqual(await store.listJustifications({ collaboratorId: 'outro' }), []);
   });
 
+  test('contrato de marcações (AEJ × AFD): completeRep só completa o REP de código do arquivo; REP conhecido nunca muda', async () => {
+    const store = await createStore();
+    const at = { fileId: 'arq-aej', importedAt: new Date('2027-04-02T12:00:00.000Z') };
+    const fromAej = punchRecord(1, { key: key('aej|AEJ-REP-7|x'), sourceKind: 'aej', repNumber: 'AEJ-REP-7', nsr: null });
+    const known = punchRecord(2, { key: key('aej|REPFICT|y'), sourceKind: 'aej' });
+    assert.equal(await store.insertPunches([fromAej, known], at), 2);
+    assert.equal(
+      await store.completeRep([
+        { key: fromAej.key, repNumber: 'REPAFD', nsr: 41 },
+        { key: known.key, repNumber: 'OUTRO', nsr: 42 },
+        { key: key('nenhuma'), repNumber: 'REPAFD', nsr: 43 },
+      ]),
+      1,
+    );
+    const byKey = new Map((await store.listPunches()).map((p) => [p.key, p]));
+    assert.equal(byKey.get(fromAej.key).repNumber, 'REPAFD');
+    assert.equal(byKey.get(fromAej.key).nsr, 41);
+    assert.equal(byKey.get(known.key).repNumber, 'REPFICT');
+    assert.equal(await store.completeRep([{ key: fromAej.key, repNumber: 'OUTRO', nsr: 1 }]), 0); // já completado
+  });
+
   test('contrato de marcações (P-150): horário do dia e registros 07 do AEJ; só chave nova entra; filtro por colaborador e dias', async () => {
     const store = await createStore();
     const at = { fileId: 'arq-aej', importedAt: new Date('2027-04-02T12:00:00.000Z') };

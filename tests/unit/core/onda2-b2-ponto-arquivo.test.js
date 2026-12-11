@@ -284,6 +284,8 @@ test('PT-TC-007 prévia: vínculo CPF + empresa; CPF de outra empresa não liga;
     notFound: 2,
     people: 3,
     peopleNotFound: 2,
+    fromAej: 0,
+    repCompleted: 0,
   });
   assert.deepEqual(
     plan.records.map((r) => [r.collaboratorId, r.linkStatus]),
@@ -529,5 +531,49 @@ test('PT-TC-025 AEJ sem 02 depois do AFD: o REP vem do AFD já importado (mesmo 
   assert.deepEqual(
     punches.map((p) => p.repNumber),
     [FICT_REP, FICT_REP, 'AEJ-REP-9'],
+  );
+});
+
+test('PT-TC-026 AFD depois do AEJ sem 02: a marcação não duplica; o AFD só completa o REP e o NSR da do AEJ', async () => {
+  const { env, store, service } = await setup();
+  const aej = {
+    content: buildAej({
+      withoutRepRegistry: true,
+      bonds: [{ id: '1', cpf: CPF_A }],
+      punches: [
+        { bond: '1', at: afdPunches[0].at, rep: '9' },
+        { bond: '1', at: afdPunches[1].at, rep: '9', kind: 'S', seq: 1, schedule: '' },
+        { bond: '1', at: '2027-03-09T08:00:00-0300', rep: '9' }, // só no AEJ
+      ],
+    }),
+    origin: 'synthetic',
+  };
+  await decide(env, 'dp', await submit(() => service.submit(env.as('rh'), aej, 'c-aej')));
+
+  const afd = { content: buildAfd({ punches: afdPunches.slice(0, 2) }), origin: 'synthetic' };
+  const preview = await service.preview(env.as('rh'), afd);
+  assert.equal(preview.ok, true);
+  assert.equal(preview.totals.new, 0);
+  assert.equal(preview.totals.fromAej, 2);
+  assert.equal(preview.totals.repCompleted, 2);
+  await decide(env, 'dp', await submit(() => service.submit(env.as('rh'), afd, 'c-afd')));
+
+  const punches = await store.listPunches();
+  assert.equal(punches.length, 3); // uma marcação por instante
+  assert.deepEqual(
+    punches.map((p) => [p.sourceKind, p.repNumber, p.nsr]),
+    [
+      ['aej', FICT_REP, 1],
+      ['aej', FICT_REP, 2],
+      ['aej', 'AEJ-REP-9', null],
+    ],
+  );
+
+  // o mesmo AFD de novo: nada a gravar nem a completar
+  const again = await service.preview(env.as('rh'), afd);
+  assert.deepEqual([again.totals.new, again.totals.fromAej, again.totals.repCompleted], [0, 2, 0]);
+  await assert.rejects(
+    () => service.submit(env.as('rh'), afd, 'c-afd-2'),
+    (error) => error.code === 'nothing-to-import',
   );
 });
