@@ -55,11 +55,11 @@ const sessionCookie = (response) =>
     .find((cookie) => cookie.startsWith('__Host-pf_session='))
     ?.split(';')[0];
 
-test('DEV-USERS-TC-001 o seed é idempotente: 6 grupos oficiais + o grupo de teste de salário (F8-g) e 8 usuários (três do RH, P-125/P-132); o rh2 e o rh3 também no de salário', async () => {
+test('DEV-USERS-TC-001 o seed é idempotente: 8 grupos oficiais (+ Visualiza salário e Segurança, Tadeu 10/12) + o grupo de teste de salário (F8-g) e 9 usuários (três do RH, P-125/P-132; o da Segurança); o rh2 e o rh3 também no de salário; o gestor também no Visualiza salário', async () => {
   const [profiles] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM profiles');
   const [users] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM users');
   const [links] = await database.prisma.$queryRawUnsafe('SELECT COUNT(*) AS n FROM user_profiles');
-  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [7, 8, 10]);
+  assert.deepEqual([Number(profiles.n), Number(users.n), Number(links.n)], [9, 9, 12]);
 });
 
 for (const { login, profile, extraGroups = [] } of FICTITIOUS_USERS) {
@@ -92,8 +92,10 @@ for (const { login, profile, extraGroups = [] } of FICTITIOUS_USERS) {
       salaryViewers.includes(profile) || extraGroups.includes('SALARIO_TESTE'),
       'ver salário',
     );
-    // AG-6 (Tadeu, 16/11): ver salário não vem do grupo Gestor; o seed não dá "Salário da minha equipe × ver" a ninguém
-    assert.equal(body.permissions.includes('salary-team:view'), false, 'ver salário da equipe (AG-6)');
+    // AG-6 (Tadeu, 16/11 e 10/12): ver salário não vem do grupo Gestor; vem do grupo "Visualiza salário" (o gestor fictício está nos dois)
+    assert.equal(body.permissions.includes('salary-team:view'), extraGroups.includes('VISUALIZA_SALARIO'), 'ver salário da equipe (AG-6)');
+    // Tadeu, 10/12 (ON3-4): o grupo Segurança só vê e exporta "Presentes agora"
+    if (profile === 'SEGURANCA') assert.deepEqual(body.permissions, ['presence-now:view', 'presence-now:export']);
     assert.equal(body.permissions.includes('collaborators:export'), ['DP', 'RH'].includes(profile), 'exportar colaboradores (T-13)');
 
     const logout = await fetch(`${base}/api/logout`, { method: 'POST', headers: { cookie, origin: base } });

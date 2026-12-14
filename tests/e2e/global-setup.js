@@ -69,19 +69,13 @@ export default async function globalSetup() {
       await credentials.setCredentials(ids[profile], `e2e.${profile.toLowerCase()}`, hash);
     }
 
-    // AG-6 (Tadeu, 16/11): ver salário não vem do grupo Gestor. Como os gestores do piloto, o e2e.gestor também está num
-    // grupo próprio de TESTE com "Salário da minha equipe × ver" (o papel do "Visualiza salário").
-    const teamSalaryGroup = randomUUID();
-    await access.insertProfile({
-      id: teamSalaryGroup,
-      systemKey: null,
-      code: 'VISUALIZA_SALARIO_TESTE',
-      name: 'Visualiza salário (teste)',
+    // AG-6 (Tadeu, 16/11; grupo aprovado em 10/12): ver salário não vem do grupo Gestor. Como os gestores do piloto, o
+    // e2e.gestor também está no grupo oficial "Visualiza salário" ("Salário da minha equipe × ver").
+    await access.saveUser({
+      id: ids.GESTOR,
       active: true,
-      version: 1,
+      profileIds: [profileIds.get('GESTOR'), profileIds.get('VISUALIZA_SALARIO')],
     });
-    await access.addGrant({ profileId: teamSalaryGroup, module: 'salary-team', action: 'view' });
-    await access.saveUser({ id: ids.GESTOR, active: true, profileIds: [profileIds.get('GESTOR'), teamSalaryGroup] });
 
     // 1.1-B (P-125): o pedido do RH nos cadastros do RH é aprovado por OUTRA pessoa do RH.
     ids.RH2 = randomUUID();

@@ -9,7 +9,8 @@
 //   emendados aprovados (45), sobreposição com as ausências aprovadas E com os pedidos ainda na fila, saldo de férias (B4) e
 //   anexo. Feriado e dia emendado no período só avisam (ON2-4).
 // - Anexo: enviado antes, em separado (bytes, até 10 MB, PDF/JPG/PNG pelo conteúdo); o nome do arquivo não é guardado. Pode ser
-//   atestado (dado de saúde, LGPD art. 11): quem vê e por quanto tempo é a ON2-9 (Tadeu). Só dados fictícios até lá.
+//   atestado (dado de saúde, LGPD art. 11). Tadeu, 10/12 (ON2-9): abrir o anexo exige "Ver CID e anexo do atestado" (só RH e
+//   DP, exceção provisória [A CONFIRMAR COM O TADEU]). Não há campo de CID: o CID só existe dentro do anexo. Retenção: em aberto.
 import { randomUUID } from 'node:crypto';
 import { applyChange } from '../shared/apply-change.js';
 import { AccessDeniedError, NotFoundError, ValidationError } from '../shared/errors.js';
@@ -21,6 +22,8 @@ import { ABSENCE_GRID, ABSENCE_SITUATION, gridPage } from './absence-grids.js';
 
 export const ABSENCE_MODULE = 'absences';
 export const ABSENCE_TEAM_MODULE = 'absences-team';
+/** CID e anexo do atestado (Tadeu, 10/12; exceção provisória [A CONFIRMAR COM O TADEU]): só RH e DP. */
+export const ABSENCE_MEDICAL_MODULE = 'absence-medical';
 export const ABSENCE_ENTITY = 'absence';
 export const ABSENCE_STATUS = Object.freeze({ approved: 'approved' });
 const ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -409,10 +412,15 @@ export function createAbsenceService({
       );
     },
 
-    /** Bytes do anexo: quem enviou, ou quem vê ausências de todos (RH/DP), ou o gestor da equipe do colaborador. ON2-9. */
+    /**
+     * Bytes do anexo (pode ser atestado, com o CID). Tadeu, 10/12 (ON2-9), exceção provisória [A CONFIRMAR COM O TADEU]: só
+     * quem tem "Ver CID e anexo do atestado" (RH e DP), sempre — nem quem enviou nem o gestor da equipe abrem sem ela. Com a
+     * permissão, ainda é preciso alcançar a ausência (escopo de "Férias e ausências") ou o pedido na Central.
+     */
     async attachment(identity, attachmentId) {
       const file = typeof attachmentId === 'string' && ID.test(attachmentId) ? await store.getAttachment(attachmentId) : null;
       if (!file) throw new NotFoundError();
+      if (!(await authorizer.can(identity, ABSENCE_MEDICAL_MODULE, 'view'))) throw new NotFoundError();
       if (file.uploadedBy === identity.userId) return file;
       if (file.absenceId) {
         const absence = await store.getAbsence(file.absenceId);

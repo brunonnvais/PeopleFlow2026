@@ -213,7 +213,7 @@ test('AUS-TC-023 férias só com saldo: sem carga, recusado; carga aprovada pelo
   assert.equal(await balances.availableFor('c1'), 20); // agora usados (aprovada), não mais reservados
 });
 
-test('AUS-TC-024 anexo: exigido pelo tipo; PDF/JPG/PNG pelo conteúdo, até 10 MB; só quem enviou usa; depois de aprovado, quem vê a ausência baixa', async () => {
+test('AUS-TC-024 anexo: exigido pelo tipo; PDF/JPG/PNG pelo conteúdo, até 10 MB; só quem enviou usa; baixar o anexo (atestado, com o CID) só com "Ver CID e anexo do atestado" (RH e DP, Tadeu 10/12): o gestor vê a ausência da equipe, não o anexo', async () => {
   const { env, service, store } = await setup();
   await assert.rejects(
     () => service.submit(env.as('rh'), ask('c1', 't-atestado', '2027-03-15', '2027-03-16'), 'c'),
@@ -245,8 +245,17 @@ test('AUS-TC-024 anexo: exigido pelo tipo; PDF/JPG/PNG pelo conteúdo, até 10 M
   await decide(env, 'rh2', id);
   await decide(env, 'dp', id);
   assert.equal((await store.getAttachment(file.id)).absenceId, (await store.listAbsences({}))[0].id);
-  assert.equal((await service.attachment(env.as('gestor'), file.id)).size, PDF.length); // equipe do gestor
+  assert.equal((await service.attachment(env.as('dp'), file.id)).size, PDF.length); // DP: vê todas e tem a permissão do atestado
+  // Tadeu, 10/12 (ON2-9): o gestor vê a ausência da equipe (tipo, período), mas não o CID nem o anexo do atestado
+  assert.ok((await service.list(env.as('gestor'))).some((row) => row.collaboratorId === 'c1'));
+  await assert.rejects(() => service.attachment(env.as('gestor'), file.id), NotFoundError);
   await assert.rejects(() => service.attachment(env.as('gestorArea'), file.id), NotFoundError);
+  await assert.rejects(() => service.attachment(env.as('diretoria'), file.id), NotFoundError); // vê o ponto, não o atestado
+  // a permissão sozinha não basta: é preciso alcançar a ausência
+  await env.world.store.addGrant({ profileId: env.world.profileIds.get('GESTOR'), module: 'absence-medical', action: 'view' });
+  assert.equal((await service.attachment(env.as('gestor'), file.id)).size, PDF.length);
+  await env.managerStore.save({ costCenter: 'FIC.01.001', userId: 'u-outro', version: 2 }, 1);
+  await assert.rejects(() => service.attachment(env.as('gestor'), file.id), NotFoundError); // deixou de ser gestor do centro
 });
 
 test('AUS-TC-025 carga de saldos: prévia linha a linha (CPF mascarado), tudo ou nada, repetido é erro; a mesma planilha de novo não muda nada', async () => {

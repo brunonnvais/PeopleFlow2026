@@ -40,7 +40,9 @@ before(async () => {
     ['RH', 'p2p-links', ['view', 'edit']],
   ];
   for (const [code, module, actions] of grants) {
-    for (const action of actions) await database.prisma.grant.create({ data: { profileId: profiles[code], module, action } });
+    // skipDuplicates: parte destas permissões já vem das sementes (Tadeu, 10/12)
+    for (const action of actions)
+      await database.prisma.grant.createMany({ data: [{ profileId: profiles[code], module, action }], skipDuplicates: true });
   }
 
   const app = composeApp({

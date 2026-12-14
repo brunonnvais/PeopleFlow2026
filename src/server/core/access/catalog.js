@@ -155,6 +155,15 @@ export const MODULES = Object.freeze({
     feature: 'F04',
     actions: Object.freeze(['view', 'create']),
   }),
+  // Tadeu, 10/12 (ON2-9): o CID e o anexo do atestado (dado de saúde, LGPD art. 11) ficam numa permissão à parte, só RH e DP —
+  // exceção provisória [A CONFIRMAR COM O TADEU]. Ver a ausência (tipo, período, dias) continua com "Férias e ausências".
+  'absence-medical': Object.freeze({
+    label: 'Ver CID e anexo do atestado',
+    feature: 'F04',
+    sensitive: true,
+    sensitiveNote: 'Permissão sensível: dado de saúde (CID e anexo do atestado). Exceção provisória: só RH e DP, a confirmar com o Tadeu.',
+    actions: Object.freeze(['view']),
+  }),
   'absences-team': Object.freeze({
     label: 'Férias e ausências da minha equipe',
     feature: 'F04',

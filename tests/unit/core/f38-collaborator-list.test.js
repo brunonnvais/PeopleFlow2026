@@ -250,6 +250,8 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
     'collaborators-team:view', // 1.1-A1 (Q-T2)
     'holiday-bridge-forms:edit', // 1.1-C4.2 (45)
     'manager-delegations:create', // 1.1-C4 parte 3 (47; 6.5 PC1)
+    'time-records-team:view', // P-151 (Tadeu, 10/12): o gestor vê o ponto e as ausências do próprio departamento
+    'absences-team:view',
     'org-chart:view', // 1.1-D (G10); sem "Salário da minha equipe" (AG-6, Tadeu 16/11)
   ]);
   assert.deepEqual(await world.authorizer.permissionsOf(world.identity('diretoria')), [
@@ -263,6 +265,10 @@ test('F38-TC-035 permissões do usuário para a interface: mesma regra do autori
     'approval-matrix:view', // 1.1-C4 parte 4 (assunção)
     'lgpd:view',
     'lgpd:approve',
+    'time-records:view', // P-151 (Tadeu, 10/12): Tadeu e AAV
+    'presence-now:view', // ON3-4 (Tadeu, 10/12)
+    'presence-now:export',
+    'absences:view',
     'org-chart:view', // G10 (1.1-D)
     'cost-centers:view', // P-124 (1.1-A)
     'personnel-cost:view', // AA-18 (Diretoria, 12/11): só consulta

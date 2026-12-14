@@ -450,7 +450,7 @@ test('PR-TC-008 O3-4 (AK-5) ligação à mão: pendências por matrícula e loca
   await assert.rejects(service.pending(env.as('gestor'), new URLSearchParams()), AccessDeniedError);
 });
 
-test('PR-TC-009 CSV de presentes agora: só com a permissão própria de exportar (nenhum grupo inicial recebe); a auditoria guarda quem e quando, só a lista e a quantidade', async () => {
+test('PR-TC-009 CSV de presentes agora: só com a permissão própria de exportar (RH, DP, Diretoria e Segurança; Tadeu 10/12); a auditoria guarda quem e quando, só a lista e a quantidade', async () => {
   const store = createMemoryP2pStore();
   await store.insertEvents(
     [{ ...ev('resident-1', '2026-12-09T10:40:00.000Z'), externalEmployeeId: '9001', unitId: SIMULATED_UNIT, passage: 'pedestrian' }],
@@ -473,10 +473,16 @@ test('PR-TC-009 CSV de presentes agora: só com a permissão própria de exporta
       clock: () => new Date('2026-12-09T12:00:00.000Z'),
     });
 
-  // nenhum grupo inicial recebe a exportação de presença (quem pode exportar: pergunta ao Tadeu, ON3-4)
+  // Tadeu, 10/12 (ON3-4): exportam RH, DP, Tadeu e AAV (Diretoria) e Segurança; o grupo Segurança só tem essa lista
   assert.deepEqual(
-    INITIAL_GRANTS.filter((grant) => grant.module.startsWith('presence') || grant.module.startsWith('p2p')),
-    [],
+    INITIAL_GRANTS.filter((grant) => grant.module.startsWith('presence') || grant.module.startsWith('p2p')).map(
+      (grant) => `${grant.profile}:${grant.module}:${grant.action}`,
+    ),
+    ['RH', 'DP', 'DIRETORIA', 'SEGURANCA'].flatMap((profile) => [`${profile}:presence-now:view`, `${profile}:presence-now:export`]),
+  );
+  assert.deepEqual(
+    INITIAL_GRANTS.filter((grant) => grant.profile === 'SEGURANCA').map((grant) => `${grant.module}:${grant.action}`),
+    ['presence-now:view', 'presence-now:export'],
   );
 
   const viewer = await service(['presence-now:view']).now(IDENTITY, new URLSearchParams());
