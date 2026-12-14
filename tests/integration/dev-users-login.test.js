@@ -142,6 +142,8 @@ test('DEV-USERS-TC-003 banco anterior ao b6: o seed cria DIRETORIA e GESTOR DE √
       'GESTOR_AREA',
       'RH',
       'SALARIO_TESTE',
+      'SEGURANCA', // Tadeu, 10/12: o seed cria os grupos oficiais que faltam no banco
+      'VISUALIZA_SALARIO',
     ]);
     assert.deepEqual([byCode.COLABORADOR.active, byCode.COLABORADOR.id], [false, ids.COLABORADOR]); // inativado, n√£o apagado
     assert.equal((await access.getUser(oldUser)).active, false);

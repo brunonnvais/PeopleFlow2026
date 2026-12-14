@@ -113,7 +113,7 @@ test('PR-TC-020 HTTP: "Ler agora" do simulador grava e liga as passagens fictíc
   const exportAfter = typeof exportEntry.depois === 'string' ? JSON.parse(exportEntry.depois) : exportEntry.depois;
   assert.deepEqual(Object.keys(exportAfter).sort(), ['linhas', 'lista']);
   assert.equal(exportAfter.linhas, nowBody.total);
-  assert.equal((await get('dp.ficticio', '/api/presenca/agora.csv')).status, 403);
+  assert.equal((await get('gestor.ficticio', '/api/presenca/agora.csv')).status, 403); // o DP exporta desde 10/12 (Tadeu)
 
   // ontem: entradas e saídas fictícias, sem arquivo de ponto importado → "Sem arquivo de ponto"
   const check = await (await get('rh.ficticio', '/api/presenca/ponto')).json();
@@ -133,8 +133,9 @@ test('PR-TC-020 HTTP: "Ler agora" do simulador grava e liga as passagens fictíc
   assert.equal((await refused.json()).codigo, 'not-ambiguous');
 
   for (const path of ['/api/presenca/leitura', '/api/presenca/agora', '/api/presenca/ponto', '/api/presenca/pendencias']) {
-    assert.equal((await get('dp.ficticio', path)).status, 403, path);
+    assert.equal((await get('gestor.ficticio', path)).status, 403, path); // o gestor não tem nenhuma permissão de presença
   }
 
-  assert.equal((await post('dp.ficticio', '/api/presenca/leitura')).status, 403);
+  assert.equal((await post('gestor.ficticio', '/api/presenca/leitura')).status, 403);
+  assert.equal((await get('dp.ficticio', '/api/presenca/leitura')).status, 403); // o DP vê só "Presentes agora" (Tadeu, 10/12)
 });

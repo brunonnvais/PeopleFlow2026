@@ -130,12 +130,14 @@ test('F35-TC-052 MySQL produção: a fila vale em todo ambiente — a matriz vir
       versao: version,
     });
     assert.equal(response.status, 202);
-    // Só o do seed (1.1-D, G10; 1.1-A1, Q-T2; sem salário da equipe desde a AG-6): nada mudou.
+    // Só o do seed (1.1-D, G10; 1.1-A1, Q-T2; sem salário da equipe desde a AG-6; ponto e ausências da equipe, Tadeu 10/12): nada mudou.
     assert.deepEqual(await matrixOf('GESTOR'), [
+      { modulo: 'absences-team', acao: 'view' },
       { modulo: 'collaborators-team', acao: 'view' },
       { modulo: 'holiday-bridge-forms', acao: 'edit' }, // 1.1-C4.2 (45)
       { modulo: 'manager-delegations', acao: 'create' }, // 1.1-C4 parte 3 (47)
       { modulo: 'org-chart', acao: 'view' },
+      { modulo: 'time-records-team', acao: 'view' },
     ]);
     const [{ n }] = await query("SELECT COUNT(*) AS n FROM `approval_requests` WHERE `status` = 'pending' AND `entity_id` = ?", gestor);
     assert.equal(Number(n), 1);
