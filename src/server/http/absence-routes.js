@@ -206,7 +206,7 @@ export function createAbsenceRoutes({ absenceService, balanceService, authorizer
   }
 
   async function download(_request, response, identity, id) {
-    const file = await absenceService.attachment(identity, id);
+    const file = await absenceService.attachment(identity, id, response.locals.correlationId);
     response
       .status(200)
       .set({

@@ -1,6 +1,7 @@
 // 1.1-C4 parte 3 (47; 6.5 PC1; 6.9 A5) — Procurações de gestor: lista (grid F38, cartões no celular), nova procuração e o
 // detalhe com "Encerrar antes". Tudo vira pedido de aprovação (o RH aprova, P3-Q3). Sem regra aqui: quem pede, quem vê, as
 // datas e o efeito na Central são do servidor.
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -164,7 +165,7 @@ export function delegationDetailPage(id, { navigate, takeFlash }) {
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
     open.addEventListener('click', () => {
-      dialog.showModal();
+      openInline(dialog);
       cancel.focus();
     });
     cancel.addEventListener('click', () => dialog.close());

@@ -2,6 +2,7 @@
 // conferência e a aprovação por outra pessoa (6.8 C3–C7). Sem regra de negócio: leitura, validação, repetições, amostra,
 // conferência e permissões são do servidor. A tela confere tamanho e UTF-8 (CSV) só para avisar antes.
 // Só arquivos FICTÍCIOS até o registro LGPD da carga (P-25/P-26).
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -543,7 +544,7 @@ export function importReviewPage(id, { navigate, takeFlash }) {
             pendingWrong = { line: row.linha, trigger: wrong };
             wrongTitle.textContent = `Marcar a linha ${row.linha} como errada?`;
             wrongMessage.replaceChildren();
-            wrongDialog.showModal();
+            openInline(wrongDialog);
             wrongNo.focus();
           });
           buttons.push(wrong);

@@ -69,15 +69,23 @@ test('F35-TC-040 os 5 perfis: só o ADMIN vê e altera perfis; os demais recebem
   });
 });
 
-test('F35-TC-041 lista no grid: 8 grupos oficiais (sem COLABORADOR; + Visualiza salário e Segurança, Tadeu 10/12), busca e filtro por tipo; o ADMIN pode exportar (P-64)', async () => {
+test('F35-TC-041 lista no grid: 9 grupos com identidade técnica (sem COLABORADOR; Visualiza salário, Segurança e Gestão de pessoas com o tipo "Decisão do Tadeu, 10/12"), busca e filtro por tipo; o ADMIN pode exportar (P-64)', async () => {
   await withCollaboratorServer(async ({ get }) => {
     const body = await (await get('/api/grupos', 'admin')).json();
     assert.deepEqual(
       body.itens.map((item) => item.codigo),
-      ['ADMIN', 'DIRETORIA', 'DP', 'GESTOR', 'GESTOR_AREA', 'RH', 'SEGURANCA', 'VISUALIZA_SALARIO'],
+      ['ADMIN', 'DIRETORIA', 'DP', 'GESTAO_PESSOAS', 'GESTOR', 'GESTOR_AREA', 'RH', 'SEGURANCA', 'VISUALIZA_SALARIO'],
     );
-    assert.deepEqual([body.total, body.podeExportar, body.podeCriar], [8, true, true]);
+    assert.deepEqual([body.total, body.podeExportar, body.podeCriar], [9, true, true]);
     assert.equal(body.itens[0].tipo, 'oficial');
+    const tadeu = await (await get('/api/grupos?filtro.tipo=tadeu', 'admin')).json();
+    assert.deepEqual(
+      tadeu.itens.map((item) => item.codigo),
+      ['GESTAO_PESSOAS', 'SEGURANCA', 'VISUALIZA_SALARIO'],
+    );
+    const securityId = await profileIdByCode(get, 'SEGURANCA');
+    assert.equal((await (await get(`/api/grupos/${securityId}`, 'admin')).json()).tipo, 'Decisão do Tadeu, 10/12');
+    assert.equal((await (await get('/api/grupos?filtro.tipo=oficial', 'admin')).json()).total, 6);
     assert.equal((await (await get('/api/grupos?busca=pessoal', 'admin')).json()).total, 1);
     assert.equal((await (await get('/api/grupos?filtro.tipo=criado', 'admin')).json()).total, 0);
   });
@@ -97,7 +105,7 @@ test('F35-TC-042 novo perfil: todos os erros de uma vez; nome único sem maiúsc
     assert.equal(created.status, 201);
     const body = await created.json();
     assert.deepEqual([body.codigo, body.ativo, body.oficial, body.podeInativar], ['AUDITORIA', true, false, true]);
-    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 116); // NSI-12: + presença × ponto da minha equipe (criar); Tadeu, 10/12: + ver CID e anexo do atestado (1); ponto (Bruno, 11/12): + dispensa de registro de ponto (1); Onda 3 / O3-4: + passagens sem ligação (2); Onda 3 / O3-3: + leitura do P2P (2), presentes agora (2), presença × ponto (2) e da minha equipe (2); Onda 3 / O3-2: + painel do gestor (1); Onda 3 / O3-1: + pontos de acesso (3); Onda 2 / B7: + relatório VA/VT × presença (2); Onda 2 / B5: + ponto e ocorrências (2), da minha equipe (2), motivos de justificativa (3); Onda 2 / B3-B4: + tipos de ausência (3), ausências (2), da minha equipe (2), saldos de férias (2); Onda 2 / B2: + ponto (importação) × criar; 1.2-esocial-custo (AA-18): + custo (ver, criar, editar, aprovar) e visão individual (ver, exportar); 1.1-F1: + lista "Aguardando" (ver, editar, aprovar); 1.1-C4 parte 4: + matriz de aprovadores (ver, editar, exportar); 1.1-C4 parte 3: + procurações (ver, criar, editar, exportar); 1.1-C4.2: + aprovações (Diretoria), emenda (ver, criar, exportar), formulário da emenda (editar); // 1.1-A10: DE → PARA (ver, editar, exportar); 1.1-A9: pendências (ver, exportar); // 1.1-A1: + desligamento, minha equipe, aprovações (DP); 1.1-S1 (T-16): + salário da minha equipe
+    assert.equal(body.matriz.flatMap((entry) => entry.acoes).length, 117); // NSI-12: + presença × ponto da minha equipe (criar); Tadeu (26/11): + organograma provisório (editar); Tadeu, 10/12: + ver CID e anexo do atestado (1); ponto (Bruno, 11/12): + dispensa de registro de ponto (1); Onda 3 / O3-4: + passagens sem ligação (2); Onda 3 / O3-3: + leitura do P2P (2), presentes agora (2), presença × ponto (2) e da minha equipe (2); Onda 3 / O3-2: + painel do gestor (1); Onda 3 / O3-1: + pontos de acesso (3); Onda 2 / B7: + relatório VA/VT × presença (2); Onda 2 / B5: + ponto e ocorrências (2), da minha equipe (2), motivos de justificativa (3); Onda 2 / B3-B4: + tipos de ausência (3), ausências (2), da minha equipe (2), saldos de férias (2); Onda 2 / B2: + ponto (importação) × criar; 1.2-esocial-custo (AA-18): + custo (ver, criar, editar, aprovar) e visão individual (ver, exportar); 1.1-F1: + lista "Aguardando" (ver, editar, aprovar); 1.1-C4 parte 4: + matriz de aprovadores (ver, editar, exportar); 1.1-C4 parte 3: + procurações (ver, criar, editar, exportar); 1.1-C4.2: + aprovações (Diretoria), emenda (ver, criar, exportar), formulário da emenda (editar); // 1.1-A10: DE → PARA (ver, editar, exportar); 1.1-A9: pendências (ver, exportar); // 1.1-A1: + desligamento, minha equipe, aprovações (DP); 1.1-S1 (T-16): + salário da minha equipe
     assert.ok(body.matriz.flatMap((entry) => entry.acoes).every((item) => item.concedida === false));
     const notes = Object.fromEntries(body.matriz.filter((entry) => entry.sensivel).map((entry) => [entry.modulo, entry.avisoSensivel]));
     assert.match(notes['collaborator-cpf'], /CPF completo.*\(P-83\)/);
@@ -207,11 +215,12 @@ test('F35-TC-048 CSV da lista de perfis (F-07): respeita busca e filtro; BOM, ";
       'ADMIN;Administrador;Ativo;Oficial (da especificação)',
       'DIRETORIA;Diretoria;Ativo;Oficial (da especificação)',
       'DP;Departamento Pessoal;Ativo;Oficial (da especificação)',
+      'GESTAO_PESSOAS;Gestão de pessoas — Tadeu e AAV;Ativo;Decisão do Tadeu, 10/12',
       'GESTOR;Gestor;Ativo;Oficial (da especificação)',
       'GESTOR_AREA;Gestor de área;Ativo;Oficial (da especificação)',
       'RH;Recursos Humanos;Ativo;Oficial (da especificação)',
-      'SEGURANCA;Segurança;Ativo;Oficial (da especificação)',
-      'VISUALIZA_SALARIO;Visualiza salário;Ativo;Oficial (da especificação)',
+      'SEGURANCA;Segurança;Ativo;Decisão do Tadeu, 10/12',
+      'VISUALIZA_SALARIO;Visualiza salário;Ativo;Decisão do Tadeu, 10/12',
       '',
     ]);
     const filtered = await get('/api/grupos/exportar.csv?busca=pessoal&ordem=nome&direcao=desc', 'admin');

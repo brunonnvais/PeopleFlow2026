@@ -79,10 +79,14 @@ export function createPrismaImportExecutionStore({ db }) {
     },
 
     async findCommittedByFingerprint(fingerprint, layout) {
-      const row = await db().importExecution.findFirst({
+      // 1.2.9: a ordenação lê só o id e a data. Com as colunas JSON (as linhas de uma folha de ~500 pessoas passam do
+      // sort_buffer_size padrão de 256 KB), o MySQL 8.4 recusava com 1038 "Out of sort memory" e a prévia dava 500.
+      const first = await db().importExecution.findFirst({
         where: { fingerprint, layout, status: 'committed' },
         orderBy: { createdAt: 'asc' },
+        select: { id: true },
       });
+      const row = first ? await db().importExecution.findUnique({ where: { id: first.id } }) : null;
       return row ? toExecution(row) : null;
     },
   });

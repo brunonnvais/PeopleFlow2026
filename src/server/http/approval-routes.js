@@ -36,6 +36,7 @@ import { sendCsv } from './csv-response.js';
 import { JOB_TITLE_MODULE, SALARY_PERMISSION, salaryShownIn } from '../core/job-titles/job-title-definitions.js';
 import { sendApprovalOutcome } from './approval-responses.js';
 import { createSalaryAccess } from '../core/collaborators/salary-access.js';
+import { NO_SALARY_MASK } from '../core/lgpd/salary-read-mask.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
@@ -92,7 +93,20 @@ export function createApprovalRoutes({
   restrictedAccess = NO_ACCESS_LOG,
   salaryAccess = createSalaryAccess({ authorizer }),
   accessEmailStatus = null,
+  salaryMask = NO_SALARY_MASK, // 1.2.8 (AA-17 na leitura): o salário dos pedidos sai mascarado
 }) {
+  /** O salário do pedido como sai do servidor: do colaborador (pelo CPF do pedido) ou do cargo (pelo id do cargo). */
+  function salaryValueOf(request) {
+    if (!salaryMask.active) return null;
+    if (request.module === 'collaborators') {
+      const cpf = request.after?.cpf ?? request.before?.cpf ?? null;
+      return (value) => salaryMask.collaborator(value, cpf);
+    }
+
+    if (request.module === JOB_TITLE_MODULE) return (value) => salaryMask.jobTitle(value, request.entityId ?? null);
+    return null;
+  }
+
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
     if (error instanceof UnsupportedMediaError) {
@@ -197,6 +211,7 @@ export function createApprovalRoutes({
         request.module === 'collaborators'
           ? await canSeeCollaboratorSalary(identity, request)
           : await authorizer.can(identity, SALARY_PERMISSION.module, SALARY_PERMISSION.action),
+      ...(salaryValueOf(request) ? { salaryValue: salaryValueOf(request) } : {}),
     };
     return {
       id: request.id,

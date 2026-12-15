@@ -209,3 +209,73 @@ test('CC-TC-050 MySQL (1.1-carga-cc): depois do DE → PARA aprovado, a mesma fo
   const pendencias = await (await call('rh.ficticio', 'GET', '/api/pendencias?tamanho=25')).json();
   assert.ok(!pendencias.itens.some((item) => JSON.stringify(item).includes('FIC-DP-2'))); // a pendência some
 });
+
+test('CC-TC-051 MySQL (1.2.9): reenviar a folha de 494 linhas já gravada (cadastros sem centro de custo, DE → PARA aprovado) gera a prévia, sem "Out of sort memory"', async () => {
+  // Mesmo formato do arquivo da carga de 28/10 (10 colunas, sem "centro de custo" e sem salário), com dado FICTÍCIO.
+  const { buildXlsx } = await import('../helpers/xlsx-fixtures.js');
+  const header = ['cpf', 'empresa', 'matrícula', 'nome', 'admissão', 'função', 'vínculo', 'departamento', 'turno', 'unidade'];
+  const departments = Array.from({ length: 40 }, (_, n) => `SETOR FICTICIO DE OPERACOES ${String(n + 1).padStart(2, '0')}`);
+  const rows = Array.from({ length: 494 }, (_, n) => [
+    fictitiousCpf(74_000 + n),
+    'FIC-01',
+    `FIC-OR-${String(n + 1).padStart(4, '0')}`,
+    `PESSOA FICTICIA DA CARGA NUMERO ${n + 1}`,
+    '01/04/2024',
+    'AUXILIAR FICTICIO DE OPERACOES',
+    'CLT',
+    departments[n % departments.length],
+    '1º TURNO 06:00 AS 14:20',
+    'UNIDADE FICTICIA',
+  ]);
+  const xlsx = buildXlsx([header, ...rows]);
+  const preview = async () => {
+    const response = await fetch(`${base}/api/importacoes/colaboradores/previa`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'x-nome-arquivo': encodeURIComponent('carga-ficticia.xlsx'),
+        origin: base,
+        cookie: await cookieOf('rh.ficticio'),
+      },
+      body: xlsx,
+    });
+    assert.equal(
+      response.status,
+      200,
+      await response
+        .clone()
+        .text()
+        .then((text) => text.slice(0, 200)),
+    );
+    return response.json();
+  };
+  const approveLoad = async (id) => {
+    const sent = await call('rh.ficticio', 'POST', `/api/importacoes/${id}/enviar`);
+    assert.equal(sent.status, 202);
+    const { aprovacao } = await sent.json();
+    const review = await (await call('dp.ficticio', 'GET', `/api/importacoes/${id}/conferencia`)).json();
+    for (const { linha } of review.linhas) {
+      assert.equal((await call('dp.ficticio', 'PUT', `/api/importacoes/${id}/conferencia/${linha}`, { correta: true })).status, 200);
+    }
+    assert.equal((await decide('dp.ficticio', aprovacao)).status, 200);
+  };
+
+  // 1) A carga de 28/10: nenhum departamento no DE → PARA, todos gravados sem centro de custo.
+  const first = await preview();
+  assert.equal(first.totais.novas, 494);
+  await approveLoad(first.id);
+  const blank = "SELECT COUNT(*) AS n FROM `collaborators` WHERE `registration` LIKE 'FIC-OR-%' AND `cost_center` IS NULL";
+  assert.equal(Number((await query(blank))[0].n), 494);
+
+  // 2) O DE → PARA aprovado (dp.ficticio envia, rh.ficticio aprova).
+  const sheet = ['Departamento;Centro de custo', ...departments.map((name) => `${name};01.01.01.02`)].join('\n');
+  const mapping = await (await upload('dp.ficticio', `${SHEET}?enviar=1`, sheet, 'de-para-organograma.csv')).json();
+  assert.equal((await decide('rh.ficticio', mapping.aprovacao)).status, 200);
+
+  // 3) O mesmo arquivo de novo: antes da correção, 500 (MySQL 1038) ao procurar a carga já gravada com a mesma impressão.
+  const again = await preview();
+  assert.equal(again.totais.centroCustoAPreencher, 494);
+  assert.equal(again.totais.erros ?? 0, 0);
+  await approveLoad(again.id);
+  assert.equal(Number((await query(blank))[0].n), 0);
+});

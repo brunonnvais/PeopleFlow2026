@@ -16,6 +16,7 @@ export const SYSTEM_PROFILE_KEYS = Object.freeze({
   gestorArea: 'system:gestor-area',
   visualizaSalario: 'system:visualiza-salario',
   seguranca: 'system:seguranca',
+  gestaoPessoas: 'system:gestao-pessoas',
   /** Grupo oficial retirado (P-88): não é mais criado; num banco que já o tem, é inativado, nunca apagado. */
   colaborador: 'system:colaborador',
 });
@@ -24,8 +25,27 @@ export const SYSTEM_PROFILE_KEYS = Object.freeze({
 export const RETIRED_PROFILE_KEYS = Object.freeze([SYSTEM_PROFILE_KEYS.colaborador]);
 
 /**
+ * Grupos que nasceram de decisão do Tadeu em 10/12, não da especificação: a tela Grupos mostra o tipo "Decisão do Tadeu, 10/12"
+ * (Bruno, 14/12). Continuam com identidade técnica (as regras os acham pela systemKey, nunca pelo texto).
+ */
+export const TADEU_10_12_PROFILE_KEYS = Object.freeze([
+  SYSTEM_PROFILE_KEYS.visualizaSalario,
+  SYSTEM_PROFILE_KEYS.seguranca,
+  SYSTEM_PROFILE_KEYS.gestaoPessoas,
+]);
+
+/** Tipo do grupo, em texto de tela (lista, CSV e detalhe). */
+export const PROFILE_KINDS = Object.freeze({
+  official: 'Oficial (da especificação)',
+  tadeu: 'Decisão do Tadeu, 10/12',
+  custom: 'Criado na aplicação',
+});
+export const profileKind = (systemKey) => (!systemKey ? 'custom' : TADEU_10_12_PROFILE_KEYS.includes(systemKey) ? 'tadeu' : 'official');
+
+/**
  * Grupos iniciais (v2.4 35: ADMIN, RH, DP, GESTOR e DIRETORIA [PROPOSTA]; GESTOR DE ÁREA: S7 [DEF], D58). VISUALIZA SALÁRIO
- * (AG-6, aprovado pelo Tadeu em 10/12) e SEGURANÇA (Tadeu, 10/12: só ver e exportar "Presentes agora").
+ * (AG-6, aprovado pelo Tadeu em 10/12), SEGURANÇA (Tadeu, 10/12: só ver e exportar "Presentes agora") e GESTÃO DE PESSOAS —
+ * TADEU E AAV (Tadeu, 10/12: "Tadeu e AAV veem tudo de todos" no ponto e nas ausências; grupo próprio, Bruno, 14/12).
  */
 export const INITIAL_PROFILES = Object.freeze([
   { systemKey: SYSTEM_PROFILE_KEYS.admin, code: 'ADMIN', name: 'Administrador' },
@@ -36,6 +56,7 @@ export const INITIAL_PROFILES = Object.freeze([
   { systemKey: SYSTEM_PROFILE_KEYS.gestorArea, code: 'GESTOR_AREA', name: 'Gestor de área' },
   { systemKey: SYSTEM_PROFILE_KEYS.visualizaSalario, code: 'VISUALIZA_SALARIO', name: 'Visualiza salário' },
   { systemKey: SYSTEM_PROFILE_KEYS.seguranca, code: 'SEGURANCA', name: 'Segurança' },
+  { systemKey: SYSTEM_PROFILE_KEYS.gestaoPessoas, code: 'GESTAO_PESSOAS', name: 'Gestão de pessoas — Tadeu e AAV' },
 ]);
 
 const grants = (profile, module, actions, origin) => actions.map((action) => ({ profile, module, action, origin }));
@@ -134,6 +155,7 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('ADMIN', 'holiday-bridge', ['view'], '45 (6.4: o ADMIN parametriza)'),
   ...grants('GESTOR', 'holiday-bridge-forms', ['edit'], '45 (6.4: o gestor preenche a sua equipe)'),
   ...grants('DIRETORIA', 'approvals-board', ['approve'], '45 (6.4, passo 5); Q-C4-1'),
+  ...grants('ADMIN', 'org-chart-provisional', ['edit'], 'Organograma provisório (Tadeu, 26/11): o ADMIN pede; a Diretoria aprova'),
   // 1.1-C4 parte 3 (47; 6.5 PC1 "o gestor atribui; quando não puder, o RH atribui"; P3-Q3 o RH aprova). Quem vê todas:
   // [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] RH, DP e ADMIN, como o registro de gestores (P-127).
   ...grants('GESTOR', 'manager-delegations', ['create'], '47 (6.5 PC1)'),
@@ -175,10 +197,9 @@ export const INITIAL_GRANTS = Object.freeze([
   // Ponto (Bruno, 11/12): "Dispensado de registro de ponto" editável só por RH e DP. Na homologação, pela tela Grupos.
   ...['RH', 'DP'].flatMap((profile) => grants(profile, 'time-clock-exemption', ['edit'], 'Bruno, 11/12 (dispensa de registro de ponto)')),
   // Tadeu, 10/12 (P-151, ON2-9): ponto e atestado — o gestor vê tudo do próprio departamento (os centros de custo de que é
-  // gestor); RH, DP, Tadeu e AAV veem tudo de todos. Tadeu e AAV = grupo Diretoria ([ASSUNÇÃO FUNCIONAL TEMPORÁRIA]: se a
-  // Diretoria tiver outras pessoas, elas também veem; nesse caso, um grupo próprio). Só VER: quem pede ausência e quem
-  // justifica o ponto continuam em aberto (ON2-11, ON2-13).
-  ...['RH', 'DP', 'DIRETORIA'].flatMap((profile) => [
+  // gestor); RH, DP, Tadeu e AAV veem tudo de todos. Tadeu e AAV = grupo próprio "Gestão de pessoas — Tadeu e AAV" (Bruno,
+  // 14/12; a Diretoria não recebe). Só VER: quem pede ausência e quem justifica o ponto seguem a ON2-11 e a ON2-13.
+  ...['RH', 'DP', 'GESTAO_PESSOAS'].flatMap((profile) => [
     ...grants(profile, 'time-records', ['view'], 'P-151 (Tadeu, 10/12)'),
     ...grants(profile, 'absences', ['view'], 'P-151; ON2-9 (Tadeu, 10/12)'),
   ]),
@@ -186,9 +207,9 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('GESTOR', 'absences-team', ['view'], 'P-151; ON2-9 (Tadeu, 10/12)'),
   // Exceção provisória [A CONFIRMAR COM O TADEU]: o CID e o anexo do atestado, só RH e DP.
   ...['RH', 'DP'].flatMap((profile) => grants(profile, 'absence-medical', ['view'], 'ON2-9 (Tadeu, 10/12) [A CONFIRMAR]')),
-  // Tadeu, 10/12 (ON3-4): exportam "Presentes agora" RH, DP, Tadeu e AAV (Diretoria) e Segurança; cada exportação fica na
-  // auditoria. O grupo Segurança só vê e exporta essa lista.
-  ...['RH', 'DP', 'DIRETORIA', 'SEGURANCA'].flatMap((profile) =>
+  // Tadeu, 10/12 (ON3-4): exportam "Presentes agora" RH, DP, Tadeu e AAV (Gestão de pessoas) e Segurança; cada exportação
+  // fica na auditoria. O grupo Segurança só vê e exporta essa lista.
+  ...['RH', 'DP', 'GESTAO_PESSOAS', 'SEGURANCA'].flatMap((profile) =>
     grants(profile, 'presence-now', ['view', 'export'], 'ON3-4 (Tadeu, 10/12)'),
   ),
 ]);
@@ -203,6 +224,10 @@ export const RETIRED_INITIAL_GRANTS = Object.freeze([
   ...grants('RH', 'imports', ['approve'], 'Q-T1: o lote é aprovado pelo DP'),
   ...grants('GESTOR_AREA', 'collaborator-cpf', ['view'], 'P-86 (Tadeu, 20/10): o Gestor de área vê só parte do CPF'),
   ...grants('GESTOR', 'salary-team', ['view'], 'AG-6 (Tadeu, 16/11 e 10/12): salário pelo grupo Visualiza salário'),
+  // Bruno, 14/12: a Diretoria volta ao que era; Tadeu e AAV veem ponto, ausências e "Presentes agora" pelo grupo próprio.
+  ...grants('DIRETORIA', 'time-records', ['view'], 'Bruno, 14/12: grupo Gestão de pessoas'),
+  ...grants('DIRETORIA', 'absences', ['view'], 'Bruno, 14/12: grupo Gestão de pessoas'),
+  ...grants('DIRETORIA', 'presence-now', ['view', 'export'], 'Bruno, 14/12: grupo Gestão de pessoas'),
 ]);
 
 /**

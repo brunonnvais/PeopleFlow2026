@@ -112,7 +112,7 @@ export const MODULES = Object.freeze({
   'time-punches': Object.freeze({ label: 'Ponto (importação de marcações)', feature: 'F05', actions: Object.freeze(['create']) }),
   // Onda 2 / B5 (05): linha do tempo (marcações + ausências), faltas, atrasos e marcações ímpares, e as justificativas (criar =
   // pedir a justificativa; o DP aprova na Central, ON2-13). "Todos" para o RH/DP; "da minha equipe" para o gestor. Sementes
-  // (Tadeu, 10/12): só VER — RH, DP e Diretoria (todos), GESTOR (a equipe). Pedir a justificativa: nenhum grupo (ON2-13).
+  // (Tadeu, 10/12): só VER — RH, DP e Gestão de pessoas (todos; Bruno, 14/12), GESTOR (a equipe). Pedir a justificativa: nenhum grupo (ON2-13).
   'time-records': Object.freeze({
     label: 'Ponto e ocorrências (todos os colaboradores)',
     feature: 'F05',
@@ -133,7 +133,7 @@ export const MODULES = Object.freeze({
   'manager-panel': Object.freeze({ label: 'Painel do gestor', feature: 'F30', actions: Object.freeze(['view']) }),
   // Onda 3 / O3-3 (06, 07; AK-4 a AK-6): leitura do P2P (ver o registro; "Ler agora" = criar uma leitura), presentes agora
   // (todos, também para emergência) e presença × ponto (CLT; todos ou a hierarquia abaixo). Sementes: só "Presentes agora" —
-  // RH, DP, Diretoria e Segurança veem e exportam (Tadeu, 10/12; ON3-4). Os demais, nenhum grupo.
+  // RH, DP, Gestão de pessoas e Segurança veem e exportam (Tadeu, 10/12; ON3-4). Os demais, nenhum grupo.
   'p2p-reading': Object.freeze({ label: 'Leitura do P2P', feature: 'F06', actions: Object.freeze(['view', 'create']) }),
   // Onda 3 / O3-4 (AK-5): passagens sem ligação com o cadastro; editar = pedir a ligação à mão (outra pessoa do RH aprova).
   'p2p-links': Object.freeze({ label: 'Passagens sem ligação (P2P)', feature: 'F06', actions: Object.freeze(['view', 'edit']) }),
@@ -177,6 +177,9 @@ export const MODULES = Object.freeze({
   // 1.1-D (01; G10 [DEF] "organograma geral visível a todos; o detalhe segue o perfil"): ver a árvore. Abrir o cadastro de
   // uma caixa continua exigindo "Cadastro de colaboradores × ver" (P-129).
   'org-chart': Object.freeze({ label: 'Organograma', feature: 'F01', actions: Object.freeze(['view']) }),
+  // Pedido do Tadeu (26/11): organograma provisório de áreas (dado carregado pela tela) e a troca para o automático (P-78).
+  // Editar = pedir a carga ou a troca; a Diretoria aprova (etapa "board"). Ver é o mesmo do organograma.
+  'org-chart-provisional': Object.freeze({ label: 'Organograma provisório', feature: 'F01', actions: Object.freeze(['edit']) }),
   // 1.1-F8 (02): cargos e salários. O salário praticado é visto só com "Salário × ver" (S1; P-122) — permissão à parte.
   'job-titles': Object.freeze({ label: 'Cargos e salários', feature: 'F02', actions: Object.freeze(['view', 'edit', 'export']) }),
   // 1.1-A (03; 7.1): cópia SOMENTE LEITURA dos centros de custo do ERP (não há criar/editar: o dono é o ERP, E2) e o registro

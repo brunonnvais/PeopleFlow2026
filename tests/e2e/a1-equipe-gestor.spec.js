@@ -119,7 +119,7 @@ test('2. o Gestor vê só a sua equipe: lista com o colaborador do seu centro de
     .getByRole('link', { name: /Visualizar/ })
     .click();
   await expect(page.locator('h1')).toHaveText(`Colaborador Pessoa ${created.inTeam}`);
-  await expect(page.locator('.pf-details')).toContainText(/\*\*\*\.\d{3}\.\d{3}-\*\*/); // CPF mascarado (sem "CPF × ver")
+  await expect(page.locator('.pf-ficha')).toContainText(/\*\*\*\.\d{3}\.\d{3}-\*\*/); // CPF mascarado (sem "CPF × ver")
   await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Desligar' })).toHaveCount(0);
 });
