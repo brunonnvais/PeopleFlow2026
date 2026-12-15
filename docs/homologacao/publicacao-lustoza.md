@@ -387,3 +387,40 @@ Bruno confirmou às 16h que **não foi uso real**: não houve login nem chamada 
 - **Banco:** 40 tabelas, 59 linhas: 34 de migrações; 12 centros de custo, 1 sincronização e 12 entradas da trilha, todos do **simulador** (empresas e filiais "Fictícia"; o `.env` dos pilotos não tem chave do Vértice). Pessoas, colaboradores, salários, custo, ponto, P2P, grupos e usuários: **0**. Os grupos oficiais entram com o 1º administrador (`criar-primeiro-admin.js`).
 - **Memória com as duas instâncias:** 28% (293 de 1024 MB): peopleflow 50 MB, peopleflow-pilotos 58 MB, mysql 262 MB. Disco 15%.
 - **Primeira cópia:** `pf_homolog_pilotos-20261215-165938-primeira-copia.sql.gz.enc` (10.928 bytes, sha256 `a28090d4d017b2dd…`), baixada pelo `baixar-backups.ps1` com o mesmo sha256 (e o `.hmac`).
+
+## Firewall do CT101 (ufw): preparado em 15/12/2026, NÃO ligado
+
+**Hoje:** o `ufw` está **desligado**. As portas 5090 e 5091 respondem a qualquer máquina da rede interna ou da VPN. O login continua protegido pela origem (403 fora do endereço HTTPS).
+
+**O que o `deploy/servidor/firewall-ct101.sh` faz:**
+- Libera a 22 só da faixa `--ssh`. Hoje a sessão do Bruno vem de `20.2.0.3`, a interface OpenVPN `/24`, então a faixa é `20.2.0.0/24`.
+- Libera a 5090 e a 5091 só do `--proxy` (hoje `10.210.0.4`).
+- Nega todo o resto de entrada. A saída continua livre (SMTP, Vértice, apt).
+- A conexão já aberta não cai.
+
+**As travas:**
+- Recusa ligar se alguma sessão SSH aberta vier de fora da faixa.
+- Guarda as regras de hoje.
+- **Antes de ligar**, agenda o "desfazer" para daqui a 5 minutos.
+- Só o `confirmar`, rodado numa conexão SSH **nova**, cancela o agendamento.
+- Sem confirmação, o servidor desliga o ufw e volta as regras de hoje.
+- Qualquer erro no meio desfaz na hora.
+
+**Antes de rodar:** confirmar com o Henrique o IP do proxy e a faixa da VPN (`docs/pedido-henrique-pilotos.md`, item 5).
+
+**Como rodar (Bruno, com a senha do deploy):**
+1. Janela A: `ssh -t peopleflow-hmg 'sudo bash /tmp/firewall/firewall-ct101.sh ativar --proxy 10.210.0.4 --ssh 20.2.0.0/24'`. Termina em "LIGADO, COM TRAVA" e mostra a hora do desfazer.
+2. Janela B, nova, em até 5 minutos: `ssh -t peopleflow-hmg 'sudo /opt/peopleflow/firewall-ct101.sh confirmar'`. Termina em "CONFIRMADO" e mostra o `/health/live` das duas portas.
+3. Se a janela B não entrar, não fazer nada: em 5 minutos tudo volta como hoje.
+- Depois: `situacao` (regras e trava) ou `desfazer` (volta ao de hoje, à mão).
+
+**Teste:** `bash deploy/servidor/testes/testar-firewall.sh` (no computador do Bruno). Usa ufw e iptables de verdade, em containers numa rede Docker própria: servidor, "proxy", "VPN" e "outra máquina". **33 de 33 conferências passaram em 15/12:**
+- o proxy chega na 5090 e na 5091, e não no SSH;
+- a VPN abre conexão nova no SSH, e não na 5090;
+- a outra máquina não chega em nada;
+- a sessão aberta antes continua viva;
+- sem confirmar, a trava desliga o ufw e as regras de antes voltam iguais (sha256 do `user.rules`);
+- com o `confirmar`, continua ligado depois do prazo;
+- sessão SSH de fora da faixa impede ligar.
+
+O teste achou um erro que foi corrigido: a validação da faixa recusaria `20.2.0.0/24`.
