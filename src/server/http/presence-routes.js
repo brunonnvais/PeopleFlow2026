@@ -9,6 +9,9 @@
 // - GET  /api/presenca/pendencias[?…grid]          O3-4: passagens sem ligação, por matrícula e local
 // - GET  /api/presenca/pendencias/candidatos?matricula&local   quem pode receber as passagens (mesma matrícula)
 // - POST /api/presenca/pendencias/ligar { matricula, local, colaborador }   ligar à mão (vira pedido; 202)
+// - GET  /api/presenca/ponto/dia?colaborador&dia     NSI-12: o dia a justificar (só a equipe direta)
+// - GET  /api/presenca/ponto/motivos               NSI-12: motivos ativos de justificativa (cadastro do RH)
+// - POST /api/presenca/ponto/justificativas { colaborador, dia, motivo }   o gestor direto justifica (Central, RH; 202)
 import express from 'express';
 import { AccessDeniedError, NotFoundError, ValidationError } from '../core/shared/errors.js';
 import { sendApprovalOutcome } from './approval-responses.js';
@@ -21,6 +24,7 @@ const JSON_TYPE = 'application/json; charset=utf-8';
 const sendJson = (response, status, body) => response.status(status).type(JSON_TYPE).end(JSON.stringify(body));
 const parseJsonBody = express.json({ inflate: false, limit: '2kb', strict: true, type: 'application/json' });
 const LINK_FIELDS = ['matricula', 'local', 'colaborador'];
+const JUSTIFY_FIELDS = ['colaborador', 'dia', 'motivo'];
 
 const presentRun = (run) => ({
   id: run.id,
@@ -41,7 +45,11 @@ export function createPresenceRoutes({ presenceService, p2pSync, linkService, lo
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
     if (error instanceof NotFoundError) {
-      sendJson(response, 404, { error: 'Não há passagens sem ligação para esta matrícula e local.' });
+      sendJson(response, 404, {
+        error: response.locals.path.startsWith('/api/presenca/ponto/')
+          ? 'Este colaborador não está na sua equipe direta ou não tem passagem nem marcação neste dia.'
+          : 'Não há passagens sem ligação para esta matrícula e local.',
+      });
     } else if (error instanceof ExportTooLargeError) {
       sendJson(response, 400, { error: error.message, codigo: error.code });
     } else if (error instanceof P2pReadRunningError) {
@@ -66,7 +74,7 @@ export function createPresenceRoutes({ presenceService, p2pSync, linkService, lo
     };
   }
 
-  async function readBody(request, response) {
+  async function readBody(request, response, fields = LINK_FIELDS) {
     if (!request.is('application/json')) throw new ValidationError('invalid-body', 'Envie os dados em JSON.');
     try {
       await new Promise((resolve, reject) => parseJsonBody(request, response, (error) => (error ? reject(error) : resolve())));
@@ -77,7 +85,7 @@ export function createPresenceRoutes({ presenceService, p2pSync, linkService, lo
     const body = request.body;
     if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('invalid-body', 'Requisição inválida.');
     for (const key of Object.keys(body)) {
-      if (!LINK_FIELDS.includes(key)) throw new ValidationError('unknown-field', 'Campo inválido.', { field: key });
+      if (!fields.includes(key)) throw new ValidationError('unknown-field', 'Campo inválido.', { field: key });
     }
 
     return body;
@@ -104,6 +112,7 @@ export function createPresenceRoutes({ presenceService, p2pSync, linkService, lo
       sendJson(response, 200, {
         ...gridBody(result),
         podeExportar: result.canExport,
+        podeJustificar: result.canJustify,
         de: result.from,
         ate: result.to,
         regras: result.regras,
@@ -148,6 +157,22 @@ export function createPresenceRoutes({ presenceService, p2pSync, linkService, lo
           centroCusto: item.costCenter,
         })),
       });
+    },
+    'GET /api/presenca/ponto/dia': async (request, response, identity) => {
+      const params = searchParams(request);
+      sendJson(response, 200, await presenceService.day(identity, { collaboratorId: params.get('colaborador'), date: params.get('dia') }));
+    },
+    'GET /api/presenca/ponto/motivos': async (request, response, identity) => {
+      const reasons = await presenceService.reasons(identity);
+      sendJson(response, 200, { motivos: reasons.map((item) => ({ id: item.id, nome: item.name })) });
+    },
+    'POST /api/presenca/ponto/justificativas': async (request, response, identity) => {
+      const body = await readBody(request, response, JUSTIFY_FIELDS);
+      await presenceService.justify(
+        identity,
+        { collaboratorId: body.colaborador, date: body.dia, reasonId: body.motivo },
+        response.locals.correlationId,
+      );
     },
     'POST /api/presenca/pendencias/ligar': async (request, response, identity) => {
       const result = await linkService.link(identity, await readBody(request, response), response.locals.correlationId);

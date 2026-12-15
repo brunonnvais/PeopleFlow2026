@@ -4,7 +4,8 @@
 // - Quem vê: "Ponto e ocorrências × ver" (todos) ou "… da minha equipe × ver" (os centros de custo de que é gestor). O escopo
 //   vem da identidade (P4), nunca do navegador.
 // - Justificar: "… × criar". Motivo do cadastro do RH "Motivos de justificativa do ponto" (sem texto livre). Vira pedido na
-//   Central com etapa do DP; quem pede não aprova (D51). [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] ON2-13 (quem justifica, quem aprova,
+//   Central com etapa do DP; quem pede não aprova (D51). AM-12 [PROPOSTA — BRUNO DECIDE]: a v2.4 §9.1 diz "Gestor direto
+//   justifica → RH valida"; a troca DP → RH está pronta atrás de PF_PONTO_JUSTIFICATIVA_RH=sim (desligada por padrão). [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] ON2-13 (quem justifica, quem aprova,
 //   a lista de motivos). Falta por doença vira pedido de ausência com atestado (B3), não justificativa.
 // - A ocorrência é recalculada na aprovação: se não existir mais (ex.: o arquivo do dia chegou depois), o pedido é recusado.
 // - Só arquivo fictício até o registro LGPD do ponto (P-151): o que está gravado em time_punches.
@@ -67,7 +68,8 @@ export const OCCURRENCE_GRID = defineGrid({
  *   collaborators: { findById: Function, list: () => Promise<object[]> }, costCenters: () => Promise<object[]>,
  *   bridge: { listCampaigns: Function, listForms: Function }, teamCostCenters: (userId: string) => Promise<string[]>,
  *   pendingRequests: () => Promise<object[]>, policy: () => Promise<object>, authorizer: object, gate: object, audit: object,
- *   transaction?: Function, clock?: () => Date, newId?: () => string }} deps
+ *   transaction?: Function, clock?: () => Date, newId?: () => string, validator?: 'dp' | 'hr' }} deps
+ *   validator: quem valida a justificativa na Central (AM-12; padrão 'dp', como hoje).
  */
 export function createTimeRecordService({
   store,
@@ -85,7 +87,9 @@ export function createTimeRecordService({
   transaction,
   clock = () => new Date(),
   newId = randomUUID,
+  validator = 'dp',
 }) {
+  if (validator !== 'dp' && validator !== 'hr') throw new Error('Ponto: o validador da justificativa é dp ou hr.');
   async function scopeOf(identity, action) {
     if (await authorizer.can(identity, TIME_RECORDS_MODULE, action)) return null;
     await authorizer.ensure(identity, TIME_RECORDS_TEAM_MODULE, action);
@@ -140,6 +144,9 @@ export function createTimeRecordService({
   }
 
   const service = Object.freeze({
+    /** Quem valida a justificativa na Central (texto de tela): DP, ou RH com a AM-12 ligada. */
+    validatorLabel: validator === 'hr' ? 'RH' : 'DP',
+
     /** Colaboradores que a pessoa alcança (ativos e afastados), para escolher a linha do tempo. */
     async people(identity) {
       const scope = await scopeOf(identity, 'view');
@@ -238,7 +245,7 @@ export function createTimeRecordService({
     },
 
     /**
-     * Justificativa: sem `approval` vira pedido na Central (etapa do DP); com `approval` (o executor) confere de novo e grava.
+     * Justificativa: sem `approval` vira pedido na Central (etapa do DP; do RH com a AM-12 ligada); com `approval` (o executor) confere de novo e grava.
      */
     async justify(identity, raw, correlationId, { approval = null, id = null } = {}) {
       const scope = await scopeOf(identity, 'create');
@@ -286,7 +293,7 @@ export function createTimeRecordService({
             lockKey: `time-justification:${collaborator.id}|${input.date}|${input.kind}`,
             before: null,
             after,
-            routing: { steps: [{ kind: 'dp' }] },
+            routing: { steps: [{ kind: validator }] },
             replay: { action: 'justify', args: { id: justificationId, input } },
           },
         },

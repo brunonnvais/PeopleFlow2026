@@ -18,18 +18,27 @@
 //   sem passagem" (ex.: quem trabalha fora das unidades com barreira); "Dispensado" (dispensado de registro de ponto, Bruno,
 //   11/12: nunca "sem marcação"); "Sem arquivo de ponto" (dia sem arquivo importado:
 //   não dá para concluir).
-// - A justificativa do gestor e a validação do RH esperam a ON3-3 (rota na Central). O alerta antecipado do dia corrente
-//   espera o ponto em tempo real (hoje o ponto chega por arquivo).
+// - JUSTIFICATIVA (NSI-12; v2.4 §9.1 [DEF]: "Justificativa de ponto (P2P × ponto): Gestor direto justifica → RH valida"; 06:
+//   "justificativa do gestor direto"): "Presença × ponto da minha equipe × criar". Só o GESTOR DIRETO (os centros de custo de
+//   que a pessoa é gestora, nível 1 da hierarquia; os níveis abaixo veem, mas não justificam). Só para "Horário diferente",
+//   "Passagem sem marcação" e "Marcação sem passagem". Motivo do cadastro do RH "Motivos de justificativa do ponto" (o mesmo da
+//   B5, sem texto livre). Vira pedido na Central com etapa do RH; quem pede não aprova (D51). Gravada em time_justifications
+//   com o tipo "presenca" (não mexe nas ocorrências do ponto). Na aprovação, a situação do dia é conferida de novo.
+//   Só registra no PeopleFlow: o ajuste da marcação continua no sistema de ponto.
+// - O alerta antecipado do dia corrente espera o ponto em tempo real (hoje o ponto chega por arquivo).
 // - Quem vê: "Presença × ponto × ver" (todos os CLT) ou "Presença × ponto da minha equipe × ver" (a hierarquia abaixo, a
 //   mesma regra do painel do gestor). Exportar: "× exportar".
-import { ValidationError } from '../shared/errors.js';
+import { randomUUID } from 'node:crypto';
+import { applyChange } from '../shared/apply-change.js';
+import { NotFoundError, ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey } from '../shared/values.js';
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
 import { gridPage } from '../absences/absence-grids.js';
 import { CLT, EXEMPT_SHORT_LABEL, isTimeClockExempt } from '../collaborators/collaborator.js';
-import { addDays, checkPeriod, localDateTime } from '../time-clock/timeline.js';
+import { addDays, checkPeriod, isIsoDate, localDateTime } from '../time-clock/timeline.js';
+import { JUSTIFICATION_REASON_REGISTER } from '../time-clock/time-record-service.js';
 import { PRESENCE_HOURS_WITHOUT_EXIT, PRESENCE_PUNCH_TOLERANCE } from '../parameters/parameter-definitions.js';
 import { hierarchyBelow } from '../manager-panel/manager-panel-service.js';
 import { ACCESS_POINT_REGISTER } from './access-points.js';
@@ -39,6 +48,16 @@ export const PRESENCE_NOW_MODULE = 'presence-now';
 export const PRESENCE_CHECK_MODULE = 'presence-check';
 export const PRESENCE_CHECK_TEAM_MODULE = 'presence-check-team';
 export const DEFAULT_CHECK_DAYS = 7;
+/** Tipo gravado em time_justifications para a justificativa de presença × ponto (as do ponto usam o tipo da ocorrência). */
+export const PRESENCE_JUSTIFICATION_KIND = 'presenca';
+export const PRESENCE_JUSTIFICATION_ENTITY = 'presence-justification';
+export const PRESENCE_JUSTIFICATION = Object.freeze({
+  open: 'Sem justificativa',
+  pending: 'Justificativa na fila',
+  justified: 'Justificada',
+});
+const ID = /^[A-Za-z0-9-]{1,64}$/;
+const brDate = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 export const PRESENCE_KIND = Object.freeze({ collaborator: 'Colaborador', unlinked: 'Sem ligação com o cadastro', visitor: 'Visitante' });
 export const PRESENCE_STATE = Object.freeze({ present: 'Presente', noExit: 'Entrada sem saída' });
@@ -111,9 +130,20 @@ export const PRESENCE_CHECK_GRID = defineGrid({
       'sem-marcacao': 'pendente',
       'sem-passagem': 'aguardando',
     }),
+    // NSI-12: só nos dias que pedem justificativa; "Sem justificativa" só onde quem vê pode justificar (gestor direto)
+    listColumn(
+      'justificativa',
+      'Justificativa',
+      'justification',
+      { aberta: PRESENCE_JUSTIFICATION.open, fila: PRESENCE_JUSTIFICATION.pending, justificada: PRESENCE_JUSTIFICATION.justified },
+      { aberta: 'pendente', fila: 'aguardando', justificada: 'aprovada' },
+    ),
   ],
   defaultSort: { key: 'data', direction: 'desc' },
 });
+
+/** Situações do dia que o gestor direto justifica. */
+const JUSTIFIABLE = new Set([CHECK_SITUATION.time, CHECK_SITUATION.noPunch, CHECK_SITUATION.noPassage]);
 
 const minutesOf = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
@@ -207,7 +237,10 @@ export function checkDay(passages, day, tolerance, { exempt = false } = {}) {
  * @param {{ p2pStore: object, reader: { timelinesFor: Function }, collaborators: { list: () => Promise<object[]> },
  *   hrRecords: { list: (register: string) => Promise<object[]> }, managers: () => Promise<object[]>,
  *   users: () => Promise<object[]>, parameterValue: (key: string) => Promise<unknown>, authorizer: object,
- *   audit: { record: Function }, clock?: () => Date }} deps
+ *   audit: { record: Function }, clock?: () => Date, justifications?: { listJustifications: Function,
+ *   insertJustification: Function }, pendingRequests?: () => Promise<object[]>, gate?: object, transaction?: Function,
+ *   newId?: () => string }} deps
+ *   justifications, pendingRequests, gate, transaction: a justificativa do gestor direto (NSI-12); sem eles, só leitura.
  */
 export function createPresenceService({
   p2pStore,
@@ -220,6 +253,11 @@ export function createPresenceService({
   authorizer,
   audit,
   clock = () => new Date(),
+  justifications = { listJustifications: async () => [], insertJustification: null },
+  pendingRequests = async () => [],
+  gate = null,
+  transaction = undefined,
+  newId = randomUUID,
 }) {
   const numberParameter = async (key) => {
     const value = await parameterValue(key);
@@ -283,20 +321,59 @@ export function createPresenceService({
     return { from: start, to: end };
   }
 
-  async function checkRows(scope, period) {
+  /** Centros de custo de que a pessoa é gestora direta (nível 1 da hierarquia). */
+  async function directScope(identity) {
+    const [allManagers, allUsers, people] = await Promise.all([managers(), users(), collaborators.list()]);
+    const below = hierarchyBelow(identity.userId, { managers: allManagers, users: allUsers, people });
+    return new Set([...below].filter(([, entry]) => entry.depth === 1).map(([key]) => key));
+  }
+
+  /** null = quem vê não justifica (vê a situação de todas); senão, os centros de custo que justifica. */
+  async function justifyScope(identity) {
+    if (!(await authorizer.can(identity, PRESENCE_CHECK_TEAM_MODULE, 'create'))) return null;
+    return directScope(identity);
+  }
+
+  /** O dia de um colaborador da equipe DIRETA de quem pede (fora dela, ou sem passagem nem marcação = não existe). */
+  async function directRow(identity, raw) {
+    await authorizer.ensure(identity, PRESENCE_CHECK_TEAM_MODULE, 'create');
+    const text = (value) => (typeof value === 'string' ? value.trim() : '');
+    const input = { collaboratorId: text(raw?.collaboratorId), date: text(raw?.date), reasonId: text(raw?.reasonId) };
+    if (!isIsoDate(input.date)) throw new ValidationError('invalid-date', 'Informe o dia.', { field: 'dia' });
+    if (!ID.test(input.collaboratorId)) throw new NotFoundError();
+    const direct = await directScope(identity);
+    const period = { from: input.date, to: input.date };
+    const [row] = (await checkRows(direct, period, { justifiable: direct, onlyId: input.collaboratorId })).rows;
+    if (!row) throw new NotFoundError();
+    return { input, row };
+  }
+
+  const pendingKey = (request) => {
+    const input = request.replay?.args?.input ?? {};
+    return `${input.collaboratorId}|${input.date}`;
+  };
+
+  async function checkRows(scope, period, { justifiable = null, onlyId = null } = {}) {
     const people = (await collaborators.list()).filter(
       (person) =>
         person.status !== 'terminated' &&
+        (onlyId === null || person.id === onlyId) &&
         (person.employmentType || CLT) === CLT &&
         (scope === null || (Boolean(person.costCenter) && scope.has(caseInsensitiveKey(person.costCenter)))),
     );
     const ids = new Set(people.map((person) => person.id));
-    const [{ timelines }, events, p2pPoints, tolerance] = await Promise.all([
+    const [{ timelines }, events, p2pPoints, tolerance, stored, pending] = await Promise.all([
       reader.timelinesFor(people, period.from, period.to),
       p2pStore.listEvents({ from: `${addDays(period.from, -1)}T00:00:00.000Z`, to: `${addDays(period.to, 1)}T23:59:59.999Z` }),
       p2pStore.listAccessPoints(),
       numberParameter(PRESENCE_PUNCH_TOLERANCE),
+      justifications.listJustifications(onlyId === null ? {} : { collaboratorId: onlyId }),
+      pendingRequests(),
     ]);
+    const done = new Set(
+      stored.filter((item) => item.kind === PRESENCE_JUSTIFICATION_KIND).map((item) => `${item.collaboratorId}|${item.date}`),
+    );
+    const queued = new Set(pending.map(pendingKey));
     const pointMap = new Map(p2pPoints.map((point) => [point.accessPointId, point]));
     const passages = new Map();
     for (const event of events) {
@@ -317,13 +394,26 @@ export function createPresenceService({
         const key = `${person.id}|${day.date}`;
         const dayPassages = passages.get(key) ?? { entries: [], exits: [] };
         if (dayPassages.entries.length + dayPassages.exits.length === 0 && day.punches.length === 0) continue;
+        const checked = checkDay(dayPassages, day, tolerance, { exempt: isTimeClockExempt(person) });
+        const canJustifyRow =
+          justifiable === null || (Boolean(person.costCenter) && justifiable.has(caseInsensitiveKey(person.costCenter)));
         rows.push({
           id: key,
           collaboratorId: person.id,
           collaborator: person.name,
           costCenter: person.costCenter ?? null,
           date: day.date,
-          ...checkDay(dayPassages, day, tolerance, { exempt: isTimeClockExempt(person) }),
+          ...checked,
+          punches: day.punches.map((item) => item.time),
+          justification: !JUSTIFIABLE.has(checked.situation)
+            ? null
+            : done.has(key)
+              ? PRESENCE_JUSTIFICATION.justified
+              : queued.has(key)
+                ? PRESENCE_JUSTIFICATION.pending
+                : canJustifyRow
+                  ? PRESENCE_JUSTIFICATION.open
+                  : null,
         });
       }
     }
@@ -384,11 +474,101 @@ export function createPresenceService({
     async check(identity, entries, range = {}) {
       const scope = await checkScope(identity, 'view');
       const period = periodOf(range);
-      const { rows, regras } = await checkRows(scope, period);
+      const justifiable = await justifyScope(identity);
+      const { rows, regras } = await checkRows(scope, period, { justifiable });
       const canExport =
         (await authorizer.can(identity, PRESENCE_CHECK_MODULE, 'export')) ||
         (scope !== null && (await authorizer.can(identity, PRESENCE_CHECK_TEAM_MODULE, 'export')));
-      return { ...gridPage(PRESENCE_CHECK_GRID, rows, entries), ...period, regras, canExport };
+      return {
+        ...gridPage(PRESENCE_CHECK_GRID, rows, entries),
+        ...period,
+        regras,
+        canExport,
+        canJustify: justifiable !== null && justifiable.size > 0,
+      };
+    },
+
+    /** O dia a justificar (tela do gestor direto). */
+    async day(identity, raw) {
+      const { row } = await directRow(identity, raw);
+      return projectRow(row, PRESENCE_CHECK_GRID.columns);
+    },
+
+    /** Motivos ativos para justificar (o mesmo cadastro do RH da B5). */
+    async reasons(identity) {
+      await authorizer.ensure(identity, PRESENCE_CHECK_TEAM_MODULE, 'create');
+      return (await hrRecords.list(JUSTIFICATION_REASON_REGISTER))
+        .filter((record) => record.active === true)
+        .map((record) => ({ id: record.id, name: record.name }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    },
+
+    /**
+     * NSI-12 — justificativa do gestor direto para a diferença entre P2P e ponto de um dia. Sem `approval` vira pedido na
+     * Central (etapa do RH, v2.4 §9.1); com `approval` (o executor) confere de novo e grava.
+     */
+    async justify(identity, raw, correlationId, { approval = null, id = null } = {}) {
+      const { input, row } = await directRow(identity, raw);
+      const reason = (await hrRecords.list(JUSTIFICATION_REASON_REGISTER)).find(
+        (record) => record.id === input.reasonId && record.active === true,
+      );
+      if (!reason) throw new ValidationError('invalid-reason', 'Escolha um motivo ativo.', { field: 'motivo' });
+      if (!JUSTIFIABLE.has(row.situation)) {
+        throw new ValidationError('nothing-to-justify', 'Neste dia não há diferença entre a presença e o ponto para justificar.', {
+          field: 'dia',
+        });
+      }
+
+      if (row.justification === PRESENCE_JUSTIFICATION.justified) {
+        throw new ValidationError('already-justified', 'Este dia já foi justificado.');
+      }
+
+      const justificationId = id ?? newId();
+      const after = {
+        colaborador: row.collaborator,
+        centroCusto: row.costCenter ?? '—',
+        dia: brDate(input.date),
+        situacao: row.situation,
+        passagens:
+          [row.firstEntry && `entrada ${row.firstEntry}`, row.lastExit && `saída ${row.lastExit}`].filter(Boolean).join(', ') || 'Nenhuma',
+        marcacoes: row.punches.length === 0 ? 'Nenhuma' : row.punches.join(', '),
+        motivo: reason.name,
+      };
+      return applyChange(
+        { gate, audit, transaction },
+        {
+          actorUserId: identity.userId,
+          actorLogin: identity.login,
+          module: PRESENCE_CHECK_TEAM_MODULE,
+          operation: 'create',
+          entityType: PRESENCE_JUSTIFICATION_ENTITY,
+          entityId: justificationId,
+          correlationId,
+          approval,
+          proposal: {
+            label: `Justificativa de presença × ponto (${row.situation}): ${row.collaborator}, ${after.dia}`,
+            lockKey: `presence-justification:${input.collaboratorId}|${input.date}`,
+            before: null,
+            after,
+            routing: { steps: [{ kind: 'hr' }] },
+            replay: { action: 'justify', args: { id: justificationId, input } },
+          },
+        },
+        async () => {
+          const record = {
+            id: justificationId,
+            collaboratorId: input.collaboratorId,
+            date: input.date,
+            kind: PRESENCE_JUSTIFICATION_KIND,
+            reasonId: reason.id,
+            requestId: approval?.requestId ?? null,
+            requestedBy: identity.userId,
+            approvedAt: clock(),
+          };
+          await justifications.insertJustification(record);
+          return { before: null, after, result: record };
+        },
+      );
     },
 
     async exportCheck(identity, entries, range = {}) {
@@ -398,3 +578,11 @@ export function createPresenceService({
     },
   });
 }
+
+/** Executor da fila: refaz a justificativa de presença × ponto aprovada como quem pediu, com o mesmo id. */
+export const presenceJustificationExecutor = (service) => (request, approval) => {
+  if (request.replay.action !== 'justify') throw new Error(`Presença × ponto: ação desconhecida na fila (${request.replay.action}).`);
+  const identity = { userId: request.requestedBy, login: request.requestedByLogin };
+  const { id, input } = request.replay.args;
+  return service.justify(identity, input, request.correlationId, { approval, id });
+};

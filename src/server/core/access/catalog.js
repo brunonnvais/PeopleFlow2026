@@ -139,10 +139,12 @@ export const MODULES = Object.freeze({
   'p2p-links': Object.freeze({ label: 'Passagens sem ligação (P2P)', feature: 'F06', actions: Object.freeze(['view', 'edit']) }),
   'presence-now': Object.freeze({ label: 'Presentes agora', feature: 'F07', actions: Object.freeze(['view', 'export']) }),
   'presence-check': Object.freeze({ label: 'Presença × ponto (todos)', feature: 'F06', actions: Object.freeze(['view', 'export']) }),
+  // NSI-12 (v2.4 §9.1 [DEF]: "Gestor direto justifica → RH valida"): criar = o gestor direto justifica a diferença entre P2P e
+  // ponto; vira pedido na Central com etapa do RH. Nenhum grupo recebe nas sementes (o ADMIN concede em Grupos).
   'presence-check-team': Object.freeze({
     label: 'Presença × ponto da minha equipe',
     feature: 'F06',
-    actions: Object.freeze(['view', 'export']),
+    actions: Object.freeze(['view', 'create', 'export']),
   }),
   'benefit-presence': Object.freeze({
     label: 'Relatório de VA, refeição e VT × presença',

@@ -56,7 +56,7 @@ const AEJ_ABSENCES = [
 ];
 const ON = { lateToleranceMinutes: 5, dailyToleranceMinutes: 10 };
 
-async function setup({ policy = {} } = {}) {
+async function setup({ policy = {}, validator = undefined } = {}) {
   const env = await createApprovalWorld();
   for (const person of PEOPLE) await env.collaboratorStore.insert(person, collaboratorKey(person));
   await env.managerStore.save({ costCenter: 'FIC.01.001', userId: 'u-gestor', version: 1 }, 0);
@@ -108,6 +108,7 @@ async function setup({ policy = {} } = {}) {
     policy: async () => punchPolicy(current),
     clock,
     newId: sequentialIds('justificativa'),
+    ...(validator ? { validator } : {}),
   });
   env.approvals.registerExecutor(PUNCH_MODULE, punchImportExecutor(imports));
   env.approvals.registerExecutor(TIME_RECORDS_MODULE, timeJustificationExecutor(service));
@@ -399,4 +400,28 @@ test('PTO-TC-008 a ocorrência é conferida de novo na aprovação: se a regra m
   );
   Object.assign(current, { lateToleranceMinutes: 30, dailyToleranceMinutes: 30 }); // a tolerância mudou: 20 min já não é atraso
   await assert.rejects(() => decide(env, 'dp', requestId), { code: 'occurrence-not-found' });
+});
+
+test('PTO-TC-011 AM-12 (desligada por padrão): com o validador "hr" (PF_PONTO_JUSTIFICATIVA_RH=sim), a justificativa vai ao RH e o DP não aprova', async () => {
+  const input = { collaboratorId: 'c1', date: '2027-03-09', kind: OCCURRENCE.late, reasonId: 'm1' };
+  const standard = await setup({ policy: ON });
+  assert.equal(standard.service.validatorLabel, 'DP');
+  const dpId = await submitted(() => standard.service.justify(standard.env.as('gestor'), input, 'c-dp'));
+  assert.deepEqual(
+    (await standard.env.approvals.get(standard.env.as('dp'), dpId)).request.steps.map((step) => step.kind),
+    ['dp'],
+  );
+
+  const { env, service } = await setup({ policy: ON, validator: 'hr' });
+  assert.equal(service.validatorLabel, 'RH');
+  const requestId = await submitted(() => service.justify(env.as('gestor'), input, 'c-rh'));
+  assert.deepEqual(
+    (await env.approvals.get(env.as('rh'), requestId)).request.steps.map((step) => step.kind),
+    ['hr'],
+  );
+  await assert.rejects(() => decide(env, 'dp', requestId));
+  await decide(env, 'rh', requestId);
+  const done = await service.timeline(env.as('rh'), 'c1', '2027-03-09', '2027-03-09');
+  assert.equal(done.days[0].occurrences.find((item) => item.kind === OCCURRENCE.late).situation, 'Justificada');
+  assert.throws(() => createTimeRecordService({ validator: 'board' }), /dp ou hr/);
 });

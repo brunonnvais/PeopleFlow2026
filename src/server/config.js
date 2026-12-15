@@ -67,6 +67,7 @@ export function loadConfig(env = process.env) {
   const ipLimits = parseIpLimits(env);
   const rhid = parseRhid(environment, env); // Onda 2 / B2b
   const p2p = parseP2p(environment, env);
+  const timeJustificationValidator = parseTimeJustificationValidator(env.PF_PONTO_JUSTIFICATIVA_RH);
   return Object.freeze({
     environment,
     port,
@@ -87,7 +88,20 @@ export function loadConfig(env = process.env) {
     ipLimits,
     rhid,
     p2p,
+    timeJustificationValidator,
   });
+}
+
+/**
+ * AM-12 [PROPOSTA — BRUNO DECIDE] (15/12): a v2.4 §9.1 diz "Justificativa de ponto: Gestor direto justifica → RH valida"; hoje a
+ * justificativa das ocorrências do ponto vai ao DP. PF_PONTO_JUSTIFICATIVA_RH=sim troca o validador para o RH; sem a variável
+ * (ou "nao"), continua o DP. Desligada em todos os ambientes até a decisão. Pedidos já na fila mantêm a etapa com que entraram.
+ */
+function parseTimeJustificationValidator(value) {
+  const choice = (value ?? '').trim().toLowerCase();
+  if (choice === '' || choice === 'nao' || choice === 'não') return 'dp';
+  if (choice === 'sim') return 'hr';
+  throw new Error('PF_PONTO_JUSTIFICATIVA_RH deve ser sim ou nao (ou não).');
 }
 
 /**

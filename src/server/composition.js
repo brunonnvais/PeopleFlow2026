@@ -118,7 +118,7 @@ import { SIMULATED_UNIT, createSimulatedP2pTransport } from './adapters/p2p/simu
 import { fictitiousDayEvents } from './adapters/p2p/simulated-p2p-day.js';
 import { createPrismaP2pStore } from './adapters/prisma/prisma-p2p-store.js';
 import { createP2pSyncService } from './core/presence/p2p-sync-service.js';
-import { createPresenceService } from './core/presence/presence-service.js';
+import { PRESENCE_CHECK_TEAM_MODULE, createPresenceService, presenceJustificationExecutor } from './core/presence/presence-service.js';
 import { createPresenceRoutes } from './http/presence-routes.js';
 import { P2P_LINKS_MODULE, createP2pLinkService, p2pLinkExecutor } from './core/presence/p2p-link-service.js';
 import {
@@ -681,6 +681,7 @@ export function composeApp({ prisma, logger, config }) {
     gate,
     audit,
     transaction: context.transaction,
+    validator: config.timeJustificationValidator ?? 'dp', // AM-12: desligada (DP) até a decisão do Bruno
   });
   // Onda 2 / B7 (08, D41): VA, refeição e VT × presença; a regra D5 são parâmetros sem valor (só conta os dias até lá)
   const benefitReport = createBenefitPresenceReport({
@@ -714,7 +715,13 @@ export function composeApp({ prisma, logger, config }) {
     parameterValue,
     authorizer,
     audit,
+    // NSI-12: justificativa do gestor direto (Central, etapa do RH), gravada em time_justifications com o tipo "presenca"
+    justifications: timePunchStore,
+    pendingRequests: () => approvals.pendingOfModule(PRESENCE_CHECK_TEAM_MODULE),
+    gate,
+    transaction: context.transaction,
   });
+  approvals.registerExecutor(PRESENCE_CHECK_TEAM_MODULE, presenceJustificationExecutor(presenceService));
   // Onda 3 / O3-4 (AK-5): passagens ambíguas ligadas à mão pelo RH (outra pessoa do RH aprova)
   const p2pLinkService = createP2pLinkService({
     p2pStore,

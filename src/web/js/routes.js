@@ -91,6 +91,14 @@ export const ROUTES = Object.freeze([
   { path: '/presenca/ponto', title: 'Presença × ponto', page: 'presenceCheck', permission: 'presence-check:view|presence-check-team:view' },
   { path: '/presenca/leitura', title: 'Leitura do P2P', page: 'presenceReading', permission: 'p2p-reading:view' },
   { path: '/presenca/pendencias', title: 'Passagens sem ligação', page: 'presencePending', permission: 'p2p-links:view' }, // O3-4
+  // NSI-12: o gestor direto justifica a diferença do dia (Central, etapa do RH)
+  {
+    path: '/presenca/ponto/justificar',
+    title: 'Justificar presença × ponto',
+    page: 'presenceJustify',
+    permission: 'presence-check-team:create',
+    section: '/presenca/ponto',
+  },
   {
     path: '/presenca/pendencias/ligar',
     title: 'Ligar passagens à mão',
