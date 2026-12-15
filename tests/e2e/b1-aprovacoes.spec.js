@@ -72,7 +72,7 @@ test('roteiro: RH altera → pendente; RH não aprova (nem pela API); DP reprova
     await page.getByLabel('Turno').selectOption('3º turno'); // 1.1-ajustes-rh: na edição, escolhido da lista
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.locator('.pf-flash')).toHaveText('Enviado para aprovação. O cadastro só muda depois de aprovado.');
-    await expect(page.locator('.pf-details')).toContainText('1º turno');
+    await expect(page.locator('.pf-ficha')).toContainText('1º turno');
     await page.getByRole('link', { name: 'Ver o pedido' }).click();
 
     // 2. Quem gerou não aprova: sem botões e aviso; pela API, 403.
@@ -117,7 +117,7 @@ test('roteiro: RH altera → pendente; RH não aprova (nem pela API); DP reprova
     await dp.page.locator('dialog[open]').getByRole('button', { name: 'Aprovar' }).click();
     await expect(dp.page.locator('.pf-flash')).toHaveText('Pedido aprovado. A alteração foi aplicada e registrada na auditoria.');
     await page.goto(`/colaboradores/${created.id}`);
-    await expect(page.locator('.pf-details')).toContainText('2º turno');
+    await expect(page.locator('.pf-ficha')).toContainText('2º turno');
     await expect(page.locator('.pf-history-item').first()).toContainText('por e2e.rh · aprovada por e2e.dp');
   } finally {
     await dp.close();
@@ -173,10 +173,10 @@ test('desligamento (o DP pede) vai ao gestor do centro de custo e ao RH (A2 + Q-
     await expect(gestor.page.locator('.pf-flash')).toHaveText('Sua aprovação foi registrada. O pedido segue para a próxima etapa.');
     expect(await rh.pendingIds()).toEqual([requestId]);
     await page.reload();
-    await expect(page.locator('.pf-details')).toContainText('Ativo'); // falta o RH
+    await expect(page.locator('.pf-ficha')).toContainText('Ativo'); // falta o RH
     await rh.decide(requestId);
     await page.reload();
-    await expect(page.locator('.pf-details')).toContainText('Desligado');
+    await expect(page.locator('.pf-ficha')).toContainText('Desligado');
   } finally {
     await Promise.all([rh.close(), gestor.close(), admin.close(), dpApprover.close()]);
   }

@@ -112,6 +112,7 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
     filters: EMPTY_FILTERS(),
     sort: { key: null, dir: 1 }, // F38: toda coluna ordenável (no navegador; as linhas da competência já vieram filtradas)
     allRows: null,
+    waiting: null, // tarefa do envio que espera a escolha da competência ({ job, previous })
   };
 
   const competenceBox = el('p', { class: 'pf-muted pf-cost-sub' }, ['Carregando…']);
@@ -332,6 +333,14 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
     }
 
     function askCompetence(job, previous) {
+      // a pergunta sobrevive a um novo desenho do painel (ex.: um carregamento que termina depois do envio)
+      state.waiting = { job, previous };
+      if (!confirmBox.isConnected) {
+        renderImport(); // o painel foi redesenhado durante o envio: o novo desenho repõe a pergunta
+        return;
+      }
+
+      go.disabled = true;
       progress.hidden = true;
       const options = job.competencias.map(({ period, count: total }, index) =>
         el('label', { class: 'pf-cost-check' }, [
@@ -349,19 +358,36 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
         const chosen = confirmBox.querySelector('input[name="pf-custo-escolha"]:checked')?.value;
         confirm.disabled = true;
         const result = await requestJson('POST', `/api/custo-pessoal/tarefas/${job.id}/competencia`, { competencia: chosen });
+        state.waiting = null;
         confirmBox.replaceChildren();
         if (result.status !== 202) {
+          go.disabled = false; // ex.: a escolha expirou (30 min) — envie de novo
           say(result.body.error ?? 'Não foi possível confirmar.', 'warn');
           return;
         }
 
         await follow(result.body, previous);
       });
+      // revisão do Thiago (18/11, N3): desistir libera a importação para os demais (nada é gravado)
+      const cancel = button('Cancelar importação');
+      cancel.addEventListener('click', async () => {
+        cancel.disabled = true;
+        confirm.disabled = true;
+        const result = await requestJson('POST', `/api/custo-pessoal/tarefas/${job.id}/cancelar`);
+        state.waiting = null;
+        confirmBox.replaceChildren();
+        go.disabled = false;
+        say(
+          result.status === 200 ? 'Importação cancelada. Nada foi gravado.' : (result.body.error ?? 'Não foi possível cancelar.'),
+          'warn',
+        );
+      });
       confirmBox.replaceChildren(
         el('fieldset', { class: 'pf-cost-fieldset' }, [
           el('legend', {}, ['O pacote mistura competências. Escolha qual importar:']),
           ...options,
-          confirm,
+          el('div', { class: 'pf-cost-row' }, [confirm, cancel]),
+          el('p', { class: 'pf-muted' }, ['Sem escolha em 30 minutos, a importação expira e nada é gravado.']),
         ]),
       );
     }
@@ -411,6 +437,7 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
       ]),
       summaryCard(),
     );
+    if (state.waiting) askCompetence(state.waiting.job, state.waiting.previous);
   }
 
   function summaryCard() {
@@ -429,10 +456,24 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
         tile(count(conference.aprovacao?.semClassificacao ?? 0), 'Rubricas sem classificação'),
       ]),
       muted(
-        `Importado por ${conference.importadoPor ?? '—'} às ${shortWhen(conference.importadoEm)} (${summary.modo === 'complement' ? 'complemento' : 'substituição'}${summary.verbasRescisorias ? ', com rescisões' : ', sem rescisões'}). Próximo passo: o DP confere e aprova.`,
+        `Importado por ${conference.importadoPor ?? '—'} às ${shortWhen(conference.importadoEm)} (${summary.modo === 'complement' ? 'complemento' : 'substituição'}${summary.verbasRescisorias ? ', com rescisões' : ', sem rescisões'}). ${nextStepOf(conference)}`,
       ),
       ...(summary.leiauteS12 ? [note('warn', summary.leiauteS12)] : []),
     ]);
+  }
+
+  /** Revisão da Priscila (04/12, item 15): o "próximo passo" segue a situação real da importação. */
+  function nextStepOf(conference) {
+    switch (conference.codigoSituacao) {
+      case 'approved':
+        return `Aprovada por ${conference.aprovadoPor ?? '—'} em ${when(conference.aprovadoEm)}.`;
+      case 'rejected':
+        return 'Reprovada: importe o pacote de novo para uma nova conferência.';
+      case 'replaced':
+        return 'Substituída por uma importação mais nova desta competência.';
+      default:
+        return 'Próximo passo: o DP confere e aprova.';
+    }
   }
 
   // ------------------------------------------------------------------ Rubricas
@@ -551,6 +592,11 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
         return {
           kind: 'warn',
           text: `Há ${approval.semClassificacao} rubrica${approval.semClassificacao > 1 ? 's' : ''} sem classificação. Classifique na etapa Rubricas para liberar a aprovação.`,
+        };
+      case 'reimport': // revisão do Thiago (18/11, N1)
+        return {
+          kind: 'warn',
+          text: `O de/para de ${approval.desatualizadas} rubrica${approval.desatualizadas > 1 ? 's' : ''} desta importação mudou depois dela: os valores da tabela ainda não o incluem. Importe de novo (com todos os pacotes da competência) para aplicar e liberar a aprovação.`,
         };
       case 'not-pending':
         return { kind: 'warn', text: 'Esta importação foi substituída ou reprovada: não há o que aprovar.' };
@@ -893,7 +939,7 @@ export function costWorkspace(context, { tab = 'importar', importId = null } = {
         ? [
             note(
               'warn',
-              'Valores individuais SINTÉTICOS (homologação, AA-17): não são os do eSocial. Os totais reais estão na conferência.',
+              'Valores individuais SINTÉTICOS (dado real embaralhado, P-112): não são os do eSocial. Os totais reais estão na conferência.',
             ),
           ]
         : []),

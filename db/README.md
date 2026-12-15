@@ -1,7 +1,7 @@
 # Banco de dados (MySQL + Prisma)
 
 - **MySQL está definido** (v2.1, P1/D30). Versão local: 8.4 em Docker (`docker-compose.yml`, porta 3310, fuso UTC).
-- **Acesso a dados e migrations: Prisma** (padrão da casa; versão 6.19.1, a mesma do ImobGest). A casa usa SQL Server; o PeopleFlow usa MySQL (DV-R13).
+- **Acesso a dados e migrations: Prisma** (padrão da casa; versão 6.19.3 desde 19/11/2026 — a casa usa a 6.19.1; plano do 7 em docs/planos/1.2.2-prisma-7.md). A casa usa SQL Server; o PeopleFlow usa MySQL (DV-R13).
 - Schema: `prisma/schema.prisma`. Migrations: `prisma/migrations/` (SQL gerado pelo Prisma e revisado; triggers escritos à mão).
 - A URL de conexão **nunca** fica no Git nem no `.env` como `DATABASE_URL`: é montada da configuração validada (`PF_ENV` + `PF_DB_*`), que aplica a trava de banco (teste nunca usa Development).
 - `init/01-databases.sh`: cria `peopleflow_dev` e `peopleflow_test` com usuários separados (o usuário de teste não enxerga o banco de desenvolvimento e cria bancos descartáveis `pf_test_*`).

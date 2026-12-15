@@ -1,5 +1,6 @@
-// 1.1-D (01; 6.1 G1–G7, G10) — Árvore do organograma: monta as caixas a partir de uma FONTE da hierarquia (trocável; por
-// enquanto fictícia, P-78) e do cadastro de colaboradores (nome, função e regime). Regras no servidor:
+// 1.1-D (01; 6.1 G1–G7, G10) — Árvore do organograma: monta as caixas a partir de uma FONTE da hierarquia (trocável: a
+// fictícia em desenvolvimento e teste; nos demais ambientes, a do gestor do centro de custo, P-78 decidida —
+// cost-center-hierarchy.js) e do cadastro de colaboradores (nome, função e regime). Regras no servidor:
 // - G3: até o nível de corte, a caixa mostra nome, função e a numeração (1, 1.1, 1.1.1…); posição vaga sem nome.
 // - G4: abaixo do corte, só função; quem não tem subordinados é agrupado por função (e regime) sob o mesmo superior, com a
 //   quantidade; quem tem subordinados aparece sozinho, só com a função.
@@ -47,6 +48,14 @@ export function createOrgChartService({ source, collaborators, authorizer, cutLe
   function build(positions, people, cut, canOpen, view = ORG_CHART_VIEWS.occupied) {
     const showVacant = view === ORG_CHART_VIEWS.approved;
     const byRegistration = new Map(people.filter((person) => person.registration).map((person) => [person.registration, person]));
+    // P-78 (fonte pelo gestor do centro de custo): a posição já diz o colaborador; a matrícula se repete entre empresas (D55).
+    const byId = new Map(people.map((person) => [person.id, person]));
+    const personOf = (position) =>
+      position.collaboratorId
+        ? (byId.get(position.collaboratorId) ?? null)
+        : position.registration
+          ? (byRegistration.get(position.registration) ?? null)
+          : null;
     const children = new Map();
     for (const position of positions) {
       const list = children.get(position.parentKey) ?? [];
@@ -57,13 +66,13 @@ export function createOrgChartService({ source, collaborators, authorizer, cutLe
     const kidsOf = (position) => children.get(position.key) ?? [];
     /** Ocupante em vigor (desligado não ocupa: a posição fica vaga). */
     function occupantOf(position) {
-      const person = position.registration ? byRegistration.get(position.registration) : null;
+      const person = personOf(position);
       return person && person.status !== 'terminated' ? person : null;
     }
 
     function facts(position) {
       const person = occupantOf(position);
-      const former = position.registration ? byRegistration.get(position.registration) : null;
+      const former = personOf(position);
       return {
         person,
         vacant: person === null,
@@ -179,11 +188,16 @@ export function createOrgChartService({ source, collaborators, authorizer, cutLe
       const canOpen = await authorizer.can(identity, 'collaborators', 'view');
       const canChangeCut = await authorizer.can(identity, 'parameters', 'edit');
       const cut = await cutLevel.read();
-      const roots = source ? build(await source.positions(), await collaborators.list(), cut.value, canOpen, filter) : [];
+      // A fonte devolve a lista de posições (fictícia) ou { positions, outside } (gestor do centro de custo, P-78).
+      const loaded = source ? await source.positions() : [];
+      const positions = Array.isArray(loaded) ? loaded : loaded.positions;
+      const outside = Array.isArray(loaded) ? 0 : loaded.outside;
+      const roots = source ? build(positions, await collaborators.list(), cut.value, canOpen, filter) : [];
       const pending = canChangeCut ? await pendingFor(CUT_LOCK_KEY) : null;
       const depth = depthOf(roots);
       return {
         configured: source !== null,
+        outside, // P-78: ativos fora do quadro (centro de custo sem gestor, ou gestor sem colaborador ligado)
         source: source?.kind ?? null,
         view: filter, // C1
         fictitiousQuadro: filter === ORG_CHART_VIEWS.approved && source?.kind === 'ficticia', // Q-T6

@@ -18,10 +18,14 @@ import { seedFictitiousCompanies } from '../../scripts/lib/fictitious-collaborat
 import { payrollFields } from '../helpers/collaborator-fixtures.js';
 import { LGPD_TREATMENTS } from '../../src/server/core/lgpd/lgpd-catalog.js';
 import { SALARY_MASKED_NOTICE, createScrambler } from '../../src/server/core/lgpd/scrambler.js';
+import { formatMoney } from '../../src/server/core/job-titles/job-title-definitions.js';
+import { FICTITIOUS_COMPANY_REGISTRY } from '../../scripts/lib/fictitious-collaborators.js';
+import { worker, zipOf } from '../helpers/esocial-cost-samples.js';
 
 let database;
 const password = `Senha-${randomBytes(12).toString('base64url')}`;
 const KEY = randomBytes(24).toString('base64url'); // 32 caracteres, só deste teste
+const COST_KEY = randomBytes(24).toString('base64url'); // a chave do custo (P-161: o custo continua cifrado com a máscara)
 const logLines = [];
 
 before(async () => {
@@ -52,6 +56,7 @@ async function withApp(run, { maskSalary }) {
       scrambleKey: KEY,
       scrambleRealData: false, // AA-2: CPF e nome reais
       maskSalary,
+      costKey: COST_KEY,
     },
   });
   const server = createServer(app);
@@ -93,8 +98,32 @@ async function withApp(run, { maskSalary }) {
     const { versao } = await (await call(login, 'GET', `/api/aprovacoes/${id}`)).json();
     return call(login, 'POST', `/api/aprovacoes/${id}/decisao`, { decisao: 'aprovar', versao });
   };
+  /** P-161: envia o pacote do eSocial (sintético) do custo de pessoal e espera a tarefa. */
+  const importCost = async (login, files) => {
+    const zip = zipOf(files);
+    const sent = await fetch(`${base}/api/custo-pessoal/importacoes`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/zip',
+        'x-tamanhos': String(zip.length),
+        'x-nomes-arquivos': encodeURIComponent(JSON.stringify(['pacote-agosto.zip'])),
+        origin: base,
+        cookie: await cookieOf(login),
+      },
+      body: zip,
+    });
+    assert.equal(sent.status, 202);
+    const { id } = await sent.json();
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const job = await (await call(login, 'GET', `/api/custo-pessoal/tarefas/${id}`)).json();
+      if (!['lendo', 'gravando'].includes(job.situacao)) return job;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    throw new Error('a tarefa do custo não terminou');
+  };
   try {
-    await run({ call, upload, decide });
+    await run({ call, upload, decide, importCost });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -208,4 +237,141 @@ test('MS-TC-051 MySQL (homologação, controle): com a máscara desligada, o sal
     },
     { maskSalary: false },
   );
+});
+
+test('MS-TC-052 MySQL (P-161, Bruno 23/11): com a máscara ligada, a FICHA mostra o salário mascarado e o custo de agosto (eSocial) da mesma pessoa continua com os valores e totais REAIS, cifrados', async () => {
+  const scrambler = createScrambler(KEY);
+  // a pessoa do pacote do eSocial sintético é a mesma do cadastro (CPF + empresa FIC-01, D55)
+  const company = FICTITIOUS_COMPANY_REGISTRY.find((entry) => entry.code === 'FIC-01');
+  const person = worker(703, { root: company.cnpjRoot, establishment: company.establishment, period: '2026-08' });
+  const formatted = `${person.cpf.slice(0, 3)}.${person.cpf.slice(3, 6)}.${person.cpf.slice(6, 9)}-${person.cpf.slice(9)}`;
+  const line = lineOf(703, 'MS-703', '7.654,32').replace(payrollFields(703).cpf, formatted);
+  await withApp(
+    async (app) => {
+      await completeLgpdRegister(app);
+      // cadastro: a folha com salário entra MASCARADA
+      const preview = await (await app.upload('rh.ficticio', [`${HEADER};salário`, line].join('\n'))).json();
+      assert.equal(preview.salarioMascarado, true);
+      await sendAndApprove(app, preview.id);
+      const [saved] = await query("SELECT `id`, `salary` FROM `collaborators` WHERE `registration` = 'MS-703'");
+      const masked = scrambler.salary(person.cpf);
+      assert.equal(Number(saved.salary), masked);
+      assert.notEqual(Number(saved.salary), 7654.32);
+      const detail = await (await app.call('rh.ficticio', 'GET', `/api/colaboradores/${saved.id}`)).json();
+      assert.deepEqual([detail.salario, detail.salarioMascarado], [formatMoney(masked), true], 'a ficha mostra o mascarado e avisa');
+
+      // custo de agosto: valores reais, cifrados; nada sintético
+      const job = await app.importCost('admin.ficticio', person.files);
+      assert.equal(job.situacao, 'concluida', job.erro);
+      const rows = await query(
+        'SELECT `amounts`, `sealed`, `in_registry` AS inRegistry FROM `cost_rows` WHERE `import_id` = ?',
+        job.importacao,
+      );
+      assert.equal(rows.length, 1);
+      assert.ok(rows[0].amounts === null && rows[0].sealed.startsWith('v1:'), 'cifrado, não sintético');
+      assert.equal(Number(rows[0].inRegistry), 1, 'casou com o cadastro (CPF + empresa)');
+      const table = await (await app.call('dp.ficticio', 'GET', '/api/custo-pessoal/linhas?de=2026-08&ate=2026-08')).json();
+      assert.equal(table.mascarado, false);
+      const [costLine] = table.itens;
+      assert.equal(costLine.valores.base, person.items[0].cents / 100, 'salário-base do eSocial, real (não o mascarado da ficha)');
+      assert.notEqual(costLine.valores.base, masked);
+      assert.equal(costLine.valores.inss, person.discount / 100);
+      const conference = await (await app.call('dp.ficticio', 'GET', `/api/custo-pessoal/importacoes/${job.importacao}`)).json();
+      assert.equal(conference.mascarado, false);
+      assert.equal(conference.resumo.trabalhadores, 1);
+      assert.ok(
+        conference.empresas[0].linhas.every((entry) => entry.destaque === false),
+        'totais reais: a conferência fecha',
+      );
+    },
+    { maskSalary: true },
+  );
+});
+
+test('MS-TC-053 MySQL (1.2.8, Bruno 24/11): salário gravado REAL antes da máscara (como no 8443 em 28/10) sai MASCARADO na leitura — ficha, histórico, conferência da carga antiga, pedido e Cargos e salários —, sem gravar nada; editar o cargo devolvendo o mascarado não troca o salário', async () => {
+  const scrambler = createScrambler(KEY);
+  const real = '5.432,10';
+  let collaboratorId;
+  let loadId;
+  let loadRequest;
+  let jobTitleId;
+  let jobTitleRequest;
+  // 1) máscara desligada: o salário entra real (como antes de 23/11)
+  await withApp(
+    async (app) => {
+      await completeLgpdRegister(app);
+      const preview = await (await app.upload('rh.ficticio', [`${HEADER};salário`, lineOf(704, 'MS-704', real)].join('\n'))).json();
+      assert.equal(preview.salarioMascarado, false);
+      loadId = preview.id;
+      loadRequest = (await sendAndApprove(app, preview.id)).request.id;
+      const sent = await app.call('rh2.ficticio', 'POST', '/api/cargos', {
+        departamento: 'Logística',
+        cargo: 'Conferente MS-704',
+        nivel: 'Pleno',
+        salario: '4.321,00',
+      });
+      assert.equal(sent.status, 202);
+      jobTitleRequest = (await sent.json()).aprovacao;
+      assert.equal((await app.decide('rh3.ficticio', jobTitleRequest)).status, 200);
+    },
+    { maskSalary: false },
+  );
+  const [stored] = await query("SELECT `id`, `cpf`, `salary` FROM `collaborators` WHERE `registration` = 'MS-704'");
+  collaboratorId = stored.id;
+  assert.equal(Number(stored.salary), 5432.1, 'gravado real (o cenário de antes de 23/11)');
+  [{ id: jobTitleId }] = await query("SELECT `id` FROM `hr_records` WHERE `register` = 'job-titles' AND `name` = 'Conferente MS-704'");
+
+  // 2) máscara ligada: tudo o que sai do servidor é mascarado; o banco não muda
+  await withApp(
+    async (app) => {
+      const masked = scrambler.salary(digitsOf(704));
+      const leaks = (body) => JSON.stringify(body).includes('5.432,10') || JSON.stringify(body).includes('5432.1');
+
+      const detail = await (await app.call('rh.ficticio', 'GET', `/api/colaboradores/${collaboratorId}`)).json();
+      assert.deepEqual([detail.salario, detail.salarioMascarado], [formatMoney(masked), true], 'ficha: o mascarado, com o aviso');
+
+      const history = await (await app.call('rh.ficticio', 'GET', `/api/colaboradores/${collaboratorId}/historico`)).json();
+      const salaryChange = history.itens.flatMap((item) => item.mudancas).find((change) => change.campo === 'Salário');
+      assert.equal(salaryChange.depois, formatMoney(masked), 'histórico: o mascarado');
+      assert.ok(!leaks(history), 'histórico sem o real');
+
+      const review = await (await app.call('dp.ficticio', 'GET', `/api/importacoes/${loadId}/conferencia`)).json();
+      assert.equal(review.salarioMascarado, true);
+      assert.ok(!leaks(review), 'conferência da carga antiga sem o real');
+      const summary = await (await app.call('rh.ficticio', 'GET', `/api/importacoes/${loadId}`)).json();
+      assert.ok(!leaks(summary), 'prévia da carga antiga sem o real');
+      assert.ok(!leaks(await (await app.call('dp.ficticio', 'GET', `/api/aprovacoes/${loadRequest}`)).json()), 'pedido da carga');
+
+      const maskedTitle = scrambler.jobTitleSalary(jobTitleId);
+      assert.notEqual(maskedTitle, 4321);
+      const list = await (await app.call('rh2.ficticio', 'GET', '/api/cargos')).json();
+      assert.equal(list.itens.find((item) => item.id === jobTitleId).salario, maskedTitle, 'Cargos e salários: lista');
+      const titleDetail = await (await app.call('rh2.ficticio', 'GET', `/api/cargos/${jobTitleId}`)).json();
+      assert.equal(titleDetail.salario, maskedTitle, 'Cargos e salários: detalhe');
+      const titleRequest = await (await app.call('rh3.ficticio', 'GET', `/api/aprovacoes/${jobTitleRequest}`)).json();
+      assert.equal(titleRequest.mudancas.find((change) => change.campo === 'Salário praticado').depois, formatMoney(maskedTitle));
+      const titleHistory = await (await app.call('rh2.ficticio', 'GET', `/api/cargos/${jobTitleId}/historico`)).json();
+      assert.ok(!JSON.stringify([list, titleDetail, titleRequest, titleHistory]).match(/4\.321,00|4321/), 'cargo sem o real');
+
+      // a tela devolve o mascarado ao trocar só o nível: o salário gravado continua, e o pedido não fala em salário
+      const edited = await app.call('rh2.ficticio', 'PUT', `/api/cargos/${jobTitleId}`, {
+        departamento: 'Logística',
+        cargo: 'Conferente MS-704',
+        nivel: 'Sênior',
+        salario: titleDetail.salario,
+        versao: titleDetail.versao,
+      });
+      assert.equal(edited.status, 202);
+      const { aprovacao } = await edited.json();
+      const editRequest = await (await app.call('rh3.ficticio', 'GET', `/api/aprovacoes/${aprovacao}`)).json();
+      assert.ok(!editRequest.mudancas.some((change) => change.campo === 'Salário praticado'), 'o salário não mudou');
+      assert.equal((await app.decide('rh3.ficticio', aprovacao)).status, 200);
+    },
+    { maskSalary: true },
+  );
+  const [after] = await query('SELECT `salary` FROM `collaborators` WHERE `id` = ?', collaboratorId);
+  assert.equal(Number(after.salary), 5432.1, 'a leitura mascarada não grava nada');
+  const [title] = await query('SELECT `data` FROM `hr_records` WHERE `id` = ?', jobTitleId);
+  const data = typeof title.data === 'string' ? JSON.parse(title.data) : title.data;
+  assert.deepEqual([data.level, data.salary], ['Sênior', 4321], 'o nível mudou; o salário do cargo continua o gravado');
 });

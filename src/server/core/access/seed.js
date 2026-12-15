@@ -127,6 +127,7 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('ADMIN', 'holiday-bridge', ['view'], '45 (6.4: o ADMIN parametriza)'),
   ...grants('GESTOR', 'holiday-bridge-forms', ['edit'], '45 (6.4: o gestor preenche a sua equipe)'),
   ...grants('DIRETORIA', 'approvals-board', ['approve'], '45 (6.4, passo 5); Q-C4-1'),
+  ...grants('ADMIN', 'org-chart-provisional', ['edit'], 'Organograma provisório (Tadeu, 26/11): o ADMIN pede; a Diretoria aprova'),
   // 1.1-C4 parte 3 (47; 6.5 PC1 "o gestor atribui; quando não puder, o RH atribui"; P3-Q3 o RH aprova). Quem vê todas:
   // [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] RH, DP e ADMIN, como o registro de gestores (P-127).
   ...grants('GESTOR', 'manager-delegations', ['create'], '47 (6.5 PC1)'),

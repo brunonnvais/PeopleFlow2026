@@ -108,7 +108,7 @@ const idOf = (page, registration) =>
 test('2. quem tem "Salário × ver" (e2e.rh2) vê o salário no detalhe; sem salário, "—"', async ({ page }) => {
   await signIn(page, 'e2e.rh2');
   await page.goto(`/colaboradores/${await idOf(page, withSalary)}`);
-  const details = page.locator('.pf-details');
+  const details = page.locator('.pf-ficha');
   await expect(details.locator('dt', { hasText: /^Salário$/ })).toBeVisible();
   await expect(details).toContainText('R$ 4.500,00');
   await page.goto(`/colaboradores/${await idOf(page, withoutSalary)}`);
@@ -118,7 +118,7 @@ test('2. quem tem "Salário × ver" (e2e.rh2) vê o salário no detalhe; sem sal
 test('3. sem "Salário × ver" (e2e.rh4, RH de teste sem a permissão): o detalhe não tem a linha "Salário" nem o valor', async ({ page }) => {
   await signIn(page, 'e2e.rh4'); // 1.1-S1 (Q-T4): o DP passou a ver salário
   await page.goto(`/colaboradores/${await idOf(page, withSalary)}`);
-  await expect(page.locator('.pf-details')).toContainText(withSalary);
-  await expect(page.locator('.pf-details dt', { hasText: /^Salário$/ })).toHaveCount(0);
+  await expect(page.locator('.pf-ficha')).toContainText(withSalary);
+  await expect(page.locator('.pf-ficha dt', { hasText: /^Salário$/ })).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText('4.500');
 });

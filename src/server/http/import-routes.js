@@ -20,6 +20,7 @@ import { SOURCE_ORIGINS, safeFileName } from '../core/import/input-contract.js';
 import { COLLABORATOR_STATUS } from '../core/collaborators/collaborator.js';
 import { formatCpf, maskCpf } from '../core/shared/values.js';
 import { RESTRICTED, SALARY_PERMISSION, formatMoney } from '../core/job-titles/job-title-definitions.js';
+import { NO_SALARY_MASK } from '../core/lgpd/salary-read-mask.js';
 import { decodeCsvBytes } from '../adapters/csv/csv-table-reader.js';
 import { sendApprovalOutcome } from './approval-responses.js';
 import { sendCsv } from './csv-response.js';
@@ -61,7 +62,7 @@ const toApiColumn = (column) => ({
 });
 
 /** Campos do cadastro lidos da linha (pt-BR). CPF: mascarado, salvo quando a tela da conferência pode mostrá-lo. */
-const toApiData = (data, { showCpf = false, showSalary = false } = {}) => ({
+const toApiData = (data, { showCpf = false, showSalary = false, salaryMask = NO_SALARY_MASK } = {}) => ({
   cpf: showCpf ? formatCpf(data.cpf) : maskCpf(data.cpf),
   empresa: data.companyCode ?? null,
   nome: data.name ?? null,
@@ -79,8 +80,16 @@ const toApiData = (data, { showCpf = false, showSalary = false } = {}) => ({
   prestadora: data.provider ?? null, // 1.1-F2
   situacao: COLLABORATOR_STATUS[data.status] ?? null,
   // 1.1-A6: salário só para quem tem "Salário × ver"; para os demais, "valor restrito" (nunca o número).
-  salario: data.salary === null || data.salary === undefined ? null : showSalary ? formatMoney(data.salary) : RESTRICTED,
+  // 1.2.8 (AA-17 na leitura): com a máscara ligada, também as linhas das cargas anteriores saem mascaradas
+  salario:
+    data.salary === null || data.salary === undefined
+      ? null
+      : showSalary
+        ? shownMoney(salaryMask.collaborator(data.salary, data.cpf))
+        : RESTRICTED,
 });
+/** Falha fechada: sem como calcular a máscara, "valor restrito". */
+const shownMoney = (value) => (value === null || value === undefined ? RESTRICTED : formatMoney(value));
 /** Quantas linhas mostram o salário (para a trilha de acesso a dado restrito, P-105). */
 const salaryCount = (rows) => rows.filter((row) => row.data && row.data.salary !== null && row.data.salary !== undefined).length;
 
@@ -100,17 +109,17 @@ const fillTotals = (totals) => ({
   ...(totals.toFillCostCenter ? { centroCustoAPreencher: totals.toFillCostCenter } : {}),
 });
 
-const toApiPreviewRow = ({ line, status, data, fillFields }, showSalary = false) => ({
+const toApiPreviewRow = ({ line, status, data, fillFields }, showSalary = false, salaryMask = NO_SALARY_MASK) => ({
   linha: line,
   situacaoNaImportacao: status === 'new' ? 'nova' : status === 'fill' ? fillStatus(fillFields) : 'ja-cadastrada', // P-139
-  ...toApiData(data, { showSalary }),
+  ...toApiData(data, { showSalary, salaryMask }),
 });
 
 const REVIEW_STATUS = { 'in-review': 'em-conferencia', committing: 'gravando', committed: 'gravada', rejected: 'reprovada' };
 const LOAD_STATUS = { previewed: 'previa', ...REVIEW_STATUS };
 
 /** Conferência da carga no contrato (pt-BR). */
-const toApiReview = (view, { showCpf, showSalary = false }) => ({
+const toApiReview = (view, { showCpf, showSalary = false, salaryMask = NO_SALARY_MASK }) => ({
   id: view.executionId,
   arquivo: view.fileName,
   origem: view.origin,
@@ -130,21 +139,21 @@ const toApiReview = (view, { showCpf, showSalary = false }) => ({
   podeConferir: view.canCheck,
   souQuemGerou: view.isGenerator,
   embaralhado: view.scrambled === true, // 1.1-A5 (P-112)
-  salarioMascarado: view.salaryMasked === true, // AA-17: só o salário é mascarado (CPF e nome reais)
+  salarioMascarado: view.salaryMasked === true || salaryMask.active, // AA-17 (1.2.8: também na leitura)
   linhas: view.lines.map(({ line, data, check }) => ({
     linha: line,
-    ...(data ? toApiData(data, { showCpf, showSalary }) : {}),
+    ...(data ? toApiData(data, { showCpf, showSalary, salaryMask }) : {}),
     conferencia: check ? { correta: check.correct, por: check.byLogin, em: check.at } : null,
   })),
   resultado: view.result ? { gravados: view.result.created, aprovadaPor: view.result.approvedBy ?? null } : null,
 });
 
 /** Resumo da prévia no contrato (pt-BR): totais, primeiras linhas e a gravação desligada. */
-const toApiSummary = (id, result, { showSalary = false } = {}) => ({
+const toApiSummary = (id, result, { showSalary = false, salaryMask = NO_SALARY_MASK } = {}) => ({
   id,
   arquivo: result.fileName,
   embaralhado: result.scrambled === true, // 1.1-A5 (P-112): CPF e salário não são os do arquivo
-  salarioMascarado: result.salaryMasked === true, // AA-17: só o salário não é o do arquivo
+  salarioMascarado: result.salaryMasked === true || salaryMask.active, // AA-17 (1.2.8: também na leitura)
   origem: result.origin ?? null, // b8: origem declarada no envio
   totais: {
     linhas: result.totals.lines,
@@ -159,7 +168,7 @@ const toApiSummary = (id, result, { showSalary = false } = {}) => ({
   colunasIgnoradas: result.ignoredColumns,
   // b7 (P-104): as linhas lidas foram apagadas pela retenção (fica o resumo).
   linhasApagadasEm: result.totals.purgedAt ?? null,
-  previa: result.previewRows.map((row) => toApiPreviewRow(row, showSalary)),
+  previa: result.previewRows.map((row) => toApiPreviewRow(row, showSalary, salaryMask)),
   // b4: a carga só segue sem erro e com algo novo (tudo ou nada, 6.8 C3); depois de enviada, a situação e o pedido.
   situacao: LOAD_STATUS[result.status ?? 'previewed'],
   aprovacao: result.requestId ?? null,
@@ -188,6 +197,7 @@ export function createImportRoutes({
   logger,
   restrictedAccess = NO_ACCESS_LOG,
   realDataReadiness = NO_READINESS,
+  salaryMask = NO_SALARY_MASK, // 1.2.8 (AA-17 na leitura)
 }) {
   if (!authorizer) {
     throw new Error('Rotas de importação: autorizador obrigatório.');
@@ -314,7 +324,7 @@ export function createImportRoutes({
       });
     }
 
-    return { showSalary };
+    return { showSalary, salaryMask };
   }
 
   /** Resumo de uma prévia já gerada (a tela da prévia tem endereço próprio: refresh e voltar/avançar funcionam). */
@@ -417,7 +427,7 @@ export function createImportRoutes({
       });
     }
 
-    sendJson(response, 200, toApiReview(view, { showCpf, showSalary }));
+    sendJson(response, 200, toApiReview(view, { showCpf, showSalary, salaryMask }));
   }
 
   async function check(request, response, identity, id, line) {

@@ -107,7 +107,7 @@ function parseCostKey(environment, value) {
 /** 1.2-esocial-custo: limite do envio do pacote do eSocial (MB), configurável; padrão 250 MB, máximo 1.024 MB. */
 function parseCostMaxUpload(value) {
   if (value === undefined || value === '') return 250 * 1024 * 1024;
-  if (!/^d{1,4}$/.test(value) || Number(value) < 1 || Number(value) > 1024) {
+  if (!/^\d{1,4}$/.test(value) || Number(value) < 1 || Number(value) > 1024) {
     throw new Error('PF_COST_MAX_UPLOAD_MB deve ser um número de 1 a 1024.');
   }
 
@@ -299,14 +299,21 @@ function parseVertice(environment, env) {
  * [DECISÃO TÉCNICA DE SEGURANÇA]
  */
 function parseOrgChartSource(environment, value) {
-  const source = value === undefined ? (environment === 'development' || environment === 'test' ? 'ficticia' : null) : value;
-  if (source === null || source === '' || source === 'nenhuma') return null;
+  // P-78 decidida (Tadeu, 19/10): fora de desenvolvimento e teste, a hierarquia é a do gestor do centro de custo.
+  const source =
+    value === undefined || value === ''
+      ? environment === 'development' || environment === 'test'
+        ? 'ficticia'
+        : 'centro-de-custo'
+      : value;
+  if (source === 'nenhuma') return null;
+  if (source === 'centro-de-custo') return 'centro-de-custo';
   if (source === 'ficticia') {
     if (environment === 'production') throw new Error('PF_ORG_SOURCE=ficticia não é permitido em produção (dados fictícios).');
     return 'ficticia';
   }
 
-  throw new Error('PF_ORG_SOURCE inválida: use ficticia, nenhuma ou deixe vazia (a fonte real depende da P-78).');
+  throw new Error('PF_ORG_SOURCE inválida: use centro-de-custo, ficticia, nenhuma ou deixe vazia.');
 }
 
 function parseOrigin(value) {

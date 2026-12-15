@@ -2,6 +2,7 @@
 // da cópia (entrega A), com o gestor ou "sem gestor", e os registros antigos fora da cópia ("revise"). Cada linha abre a tela
 // do centro de custo: definir ou trocar o gestor, retirar (com confirmação) e o histórico. Tudo vira pedido de aprovação
 // (outra pessoa do RH aprova, P-94). Sem regra aqui: o servidor decide quem vê, quem pede e o que é aceito.
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -132,7 +133,7 @@ export function costCenterManagerDetailPage(rawKey, { navigate, takeFlash }) {
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
     open.addEventListener('click', () => {
-      dialog.showModal();
+      openInline(dialog);
       cancel.focus();
     });
     cancel.addEventListener('click', () => dialog.close());
