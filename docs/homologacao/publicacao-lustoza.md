@@ -315,3 +315,9 @@ Antecipada para a tarde por ordem do Bruno, depois do firewall e do DNS público
 - **`enviar.ps1`:** aplicou as migrações `20261126120000_provisional_org_chart` e `20261208120000_cost_center_manager_people`. `VERSAO` = `checkpoint/1.2.10-pedidos-tadeu`, commit `64bb8d9`.
 - **Saúde:** `/health/live` 200 (pelo `127.0.0.1:5090`; o `/health/ready` não existe); serviço `active`; memória 25%. Login não conferido (sem senha, de propósito).
 - **Cópia depois:** `pf_homolog-20261215-101502-depois-1.2.10.sql.gz.enc` (sha256 `3e6bc004…`), baixada com o mesmo sha256.
+
+## Registro — publicação da 1.3.0 adiada (15/12/2026)
+
+- **Pronta:** develop `9bef9b4` (Ondas 2 e 3, PRs #2 a #5): unit 844/844, integração 163/163, navegador 246/246, lint e prettier ok. A tag `checkpoint/1.3.0` não foi criada.
+- **Parou na conferência de uso (§4):** às 15:28 houve uma carga da tela de entrada (arquivos da página e pedidos de scripts estranhos, como `/bot-connect.js` e `/licensor.js`, típicos de extensão de navegador ou varredura), sem chamada à API depois. O log não guarda o usuário e o `journalctl` pede senha ao usuário `deploy` (só o `systemctl status`, com as últimas linhas, é liberado). Sem como provar que foi só o Bruno, a publicação espera a confirmação dele. Nenhum backup, envio ou reinício foi feito.
+- **Melhoria sugerida:** liberar no sudoers `journalctl -u peopleflow --since` (só leitura) para a conferência dos 15 minutos.
