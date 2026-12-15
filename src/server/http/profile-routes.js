@@ -48,6 +48,7 @@ const toApiDetail = (detail) => ({
   ativo: detail.profile.active,
   versao: detail.profile.version,
   oficial: detail.official,
+  tipo: detail.kindLabel,
   podeInativar: detail.canDeactivate,
   podeEditar: detail.canEdit,
   matriz: detail.matrix.map((entry) => ({

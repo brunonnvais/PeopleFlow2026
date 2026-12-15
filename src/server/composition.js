@@ -638,6 +638,8 @@ export function composeApp({ prisma, logger, config }) {
     pendingRequests: pendingAbsences,
     balances: balanceService,
     canViewRequest: async (identity, requestId) => Boolean(await approvals.get(identity, requestId).catch(() => null)),
+    collaboratorOfUser: async (userId) => (await accessStore.getUser(userId))?.collaboratorId ?? null,
+    restrictedAccess,
     authorizer,
     gate,
     audit,

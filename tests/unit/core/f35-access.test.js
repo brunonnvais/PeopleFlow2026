@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS, MODULES } from '../../../src/server/core/access/catalog.js';
 import {
+  INITIAL_GRANTS,
   INITIAL_PROFILES,
   RETIRED_PROFILE_KEYS,
   SYSTEM_PROFILE_KEYS,
@@ -19,13 +20,19 @@ test('F35-TC-001 ações oficiais e grupos iniciais como dados (seed), não enum
   assert.deepEqual(Object.keys(ACTIONS), ['view', 'create', 'edit', 'approve', 'delete', 'export']);
   assert.deepEqual(
     INITIAL_PROFILES.map((p) => p.code),
-    ['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA', 'VISUALIZA_SALARIO', 'SEGURANCA'], // + Tadeu, 10/12
+    ['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA', 'VISUALIZA_SALARIO', 'SEGURANCA', 'GESTAO_PESSOAS'], // + Tadeu, 10/12
   );
   assert.equal(INITIAL_PROFILES.find((p) => p.code === 'GESTOR_AREA').name, 'Gestor de área');
   const world = await createAccessWorld();
   const stored = await world.store.listProfiles();
-  assert.equal(stored.length, 8);
+  assert.equal(stored.length, 9);
   assert.ok(stored.every((profile) => typeof profile.id === 'string' && profile.active === true));
+  // Bruno, 14/12: Tadeu e AAV num grupo próprio, só com o "vê tudo de todos" do ponto e das ausências e "Presentes agora"
+  assert.equal(INITIAL_PROFILES.find((p) => p.code === 'GESTAO_PESSOAS').name, 'Gestão de pessoas — Tadeu e AAV');
+  assert.deepEqual(
+    INITIAL_GRANTS.filter((grant) => grant.profile === 'GESTAO_PESSOAS').map((grant) => `${grant.module}:${grant.action}`),
+    ['time-records:view', 'absences:view', 'presence-now:view', 'presence-now:export'],
+  );
 });
 
 test('F35-TC-002 autorizado passa; sem permissão é negado', async () => {
@@ -270,7 +277,7 @@ test('F35-TC-014 portão D10 recusando: perfil não é criado nem auditado', asy
   const world = await createAccessWorld();
   const service = adminService(world, { gate: createApprovalRequiredGate() });
   await assert.rejects(service.createProfile(world.identity('admin'), { code: 'NOVO', name: 'Novo' }, 'c'), ChangeNotApprovedError);
-  assert.equal((await world.store.listProfiles()).length, 8);
+  assert.equal((await world.store.listProfiles()).length, 9);
   assert.equal((await world.audit.list()).length, 0);
 });
 
@@ -331,10 +338,7 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
     'approval-matrix:view', // 1.1-C4 parte 4 (assunção)
     'lgpd:view',
     'lgpd:approve',
-    'time-records:view', // P-151 (Tadeu, 10/12): Tadeu e AAV veem o ponto e as ausências de todos
-    'presence-now:view', // ON3-4 (Tadeu, 10/12)
-    'presence-now:export',
-    'absences:view',
+    // Bruno, 14/12: ponto, ausências e "Presentes agora" de Tadeu e AAV ficam no grupo Gestão de pessoas, não na Diretoria
     'org-chart:view',
     'cost-centers:view',
     'personnel-cost:view', // AA-18 (Diretoria, 12/11): conferência e tabela individual, só consulta

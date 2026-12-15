@@ -69,15 +69,23 @@ test('F35-TC-040 os 5 perfis: só o ADMIN vê e altera perfis; os demais recebem
   });
 });
 
-test('F35-TC-041 lista no grid: 8 grupos oficiais (sem COLABORADOR; + Visualiza salário e Segurança, Tadeu 10/12), busca e filtro por tipo; o ADMIN pode exportar (P-64)', async () => {
+test('F35-TC-041 lista no grid: 9 grupos com identidade técnica (sem COLABORADOR; Visualiza salário, Segurança e Gestão de pessoas com o tipo "Decisão do Tadeu, 10/12"), busca e filtro por tipo; o ADMIN pode exportar (P-64)', async () => {
   await withCollaboratorServer(async ({ get }) => {
     const body = await (await get('/api/grupos', 'admin')).json();
     assert.deepEqual(
       body.itens.map((item) => item.codigo),
-      ['ADMIN', 'DIRETORIA', 'DP', 'GESTOR', 'GESTOR_AREA', 'RH', 'SEGURANCA', 'VISUALIZA_SALARIO'],
+      ['ADMIN', 'DIRETORIA', 'DP', 'GESTAO_PESSOAS', 'GESTOR', 'GESTOR_AREA', 'RH', 'SEGURANCA', 'VISUALIZA_SALARIO'],
     );
-    assert.deepEqual([body.total, body.podeExportar, body.podeCriar], [8, true, true]);
+    assert.deepEqual([body.total, body.podeExportar, body.podeCriar], [9, true, true]);
     assert.equal(body.itens[0].tipo, 'oficial');
+    const tadeu = await (await get('/api/grupos?filtro.tipo=tadeu', 'admin')).json();
+    assert.deepEqual(
+      tadeu.itens.map((item) => item.codigo),
+      ['GESTAO_PESSOAS', 'SEGURANCA', 'VISUALIZA_SALARIO'],
+    );
+    const securityId = await profileIdByCode(get, 'SEGURANCA');
+    assert.equal((await (await get(`/api/grupos/${securityId}`, 'admin')).json()).tipo, 'Decisão do Tadeu, 10/12');
+    assert.equal((await (await get('/api/grupos?filtro.tipo=oficial', 'admin')).json()).total, 6);
     assert.equal((await (await get('/api/grupos?busca=pessoal', 'admin')).json()).total, 1);
     assert.equal((await (await get('/api/grupos?filtro.tipo=criado', 'admin')).json()).total, 0);
   });
@@ -207,11 +215,12 @@ test('F35-TC-048 CSV da lista de perfis (F-07): respeita busca e filtro; BOM, ";
       'ADMIN;Administrador;Ativo;Oficial (da especificação)',
       'DIRETORIA;Diretoria;Ativo;Oficial (da especificação)',
       'DP;Departamento Pessoal;Ativo;Oficial (da especificação)',
+      'GESTAO_PESSOAS;Gestão de pessoas — Tadeu e AAV;Ativo;Decisão do Tadeu, 10/12',
       'GESTOR;Gestor;Ativo;Oficial (da especificação)',
       'GESTOR_AREA;Gestor de área;Ativo;Oficial (da especificação)',
       'RH;Recursos Humanos;Ativo;Oficial (da especificação)',
-      'SEGURANCA;Segurança;Ativo;Oficial (da especificação)',
-      'VISUALIZA_SALARIO;Visualiza salário;Ativo;Oficial (da especificação)',
+      'SEGURANCA;Segurança;Ativo;Decisão do Tadeu, 10/12',
+      'VISUALIZA_SALARIO;Visualiza salário;Ativo;Decisão do Tadeu, 10/12',
       '',
     ]);
     const filtered = await get('/api/grupos/exportar.csv?busca=pessoal&ordem=nome&direcao=desc', 'admin');

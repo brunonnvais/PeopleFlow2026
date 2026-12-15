@@ -5,7 +5,8 @@ import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
 
-export const RESTRICTED_DATA = Object.freeze({ cpf: 'CPF sem máscara', salary: 'Salário' });
+/** medical: anexo de ausência (pode ser atestado, com o CID — LGPD art. 11), aberto por qualquer pessoa (Bruno, 14/12). */
+export const RESTRICTED_DATA = Object.freeze({ cpf: 'CPF sem máscara', salary: 'Salário', medical: 'Anexo de ausência (atestado)' });
 export const RESTRICTED_ACCESS_ENTITY = 'restricted-access';
 /** [DECISÃO TÉCNICA] a lista lê as entradas mais recentes (até este limite) e filtra em memória. */
 export const RESTRICTED_ACCESS_LIST_LIMIT = 5000;
@@ -15,7 +16,7 @@ export function createRestrictedAccessLog({ audit }) {
   return Object.freeze({
     /**
      * @param {{ userId: string, login?: string }} identity
-     * @param {{ data: 'cpf'|'salary', where: string, entityId?: string|null, label?: string|null, count?: number, correlationId: string }} access
+     * @param {{ data: 'cpf'|'salary'|'medical', where: string, entityId?: string|null, label?: string|null, count?: number, correlationId: string }} access
      *   label: o registro em texto legível (ex.: matrícula e nome; nome do arquivo) — a lista mostra o texto; o id vai só no CSV.
      */
     async record(identity, { data, where, entityId = null, label = null, count = 1, correlationId }) {

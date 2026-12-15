@@ -86,11 +86,11 @@ completa e releitura sem repetir, RHID-TC-021 sem colunas proibidas). O contrato
 |---|---|---|
 | Tipos | `absence-types.js`, `hr-register-definitions.js` | Tipos de ausência nos "Cadastros do RH" (`/cadastros-rh/tipos-ausencia`): exige anexo, usa o saldo de férias, contagem (corridos ou úteis) e **quem aprova primeiro** (gestor ou RH, ON2-8). Nenhuma escolha vem marcada. Outro RH aprova, como nos outros cadastros. |
 | Pedido | `absence-service.js` | Quem pede: "Férias e ausências × criar" (todos) ou "… da minha equipe × criar" (os centros de custo de que é gestor); o escopo vem da identidade, nunca do navegador. Prévia (dias contados, feriados e emendas como aviso, erros, saldo). Envio vira pedido na Central: primeira etapa pelo tipo, depois o DP; quem pede não aprova (D51). A avaliação roda de novo na aprovação. Sobreposição com as aprovadas **e com os pedidos ainda na fila**. |
-| Anexo | `absence-service.js`, `absence-routes.js` | Enviado antes do pedido (bytes), PDF/JPG/PNG pelo conteúdo, até 10 MB (ON2-2); o nome do arquivo não é guardado; o conteúdo nunca vai para o pedido. Baixam (Tadeu, 10/12; desde 14/12): só quem tem "Ver CID e anexo do atestado" (RH e DP, [A CONFIRMAR COM O TADEU]) e alcança a ausência ou o pedido (ON2-9). |
+| Anexo | `absence-service.js`, `absence-routes.js` | Enviado antes do pedido (bytes), PDF/JPG/PNG pelo conteúdo, até 10 MB (ON2-2); o nome do arquivo não é guardado; o conteúdo nunca vai para o pedido. Baixam (Tadeu, 10/12; desde 14/12): só quem tem "Ver CID e anexo do atestado" (RH e DP, [A CONFIRMAR COM O TADEU]) e alcança a ausência ou o pedido (ON2-9); e o titular, o dele (Bruno, 14/12). Toda abertura vai para a trilha de acesso a dado restrito (tela LGPD). |
 | Central | `approval-presenter.js` | O pedido aparece com colaborador, centro de custo, tipo, período, dias contados, feriados no período, saldo e o anexo só como tipo e tamanho. |
 | Tela | `pages/absences.js` (menu Pessoas) | Abas "Pedidos e ausências" (`/ferias-ausencias`) e "Saldos de férias" (`/ferias-ausencias/saldos`), as duas no grid padrão (F38: busca, filtros, ordem, página; cartões no celular); cada lista tem o próprio endereço porque o estado do grid fica na URL. "Abrir pedido" leva à Central. Novo pedido em `/ferias-ausencias/novo`, no formulário em blocos da 1.2.10 (Quem e o quê, Período com os dias contados, Anexo; rodapé Voltar, Conferir os dias, Enviar). A carga da planilha fica na aba de saldos. O aviso da tela não cita pessoas nem códigos de pergunta (Bruno, 08/12): "Algumas regras de férias e ausências ainda estão em definição com o RH e o DP." |
 | Tabelas | migração `20261208110000_absences` | `absences` (aprovadas), `absence_attachments`, `vacation_balances`. Só acréscimo; sem nome de arquivo, texto livre nem CPF. |
-| Matriz | `catalog.js` | Tipos de ausência (ver, editar, exportar), Férias e ausências (ver, criar), … da minha equipe (ver, criar), Saldos de férias (ver, criar): 81 → 90 caixas. Desde 14/12 (Tadeu, 10/12) as sementes dão o **ver** das ausências (gestor: o próprio departamento; RH, DP e Diretoria: todos); pedir e os saldos continuam sem grupo (ON2-11). |
+| Matriz | `catalog.js` | Tipos de ausência (ver, editar, exportar), Férias e ausências (ver, criar), … da minha equipe (ver, criar), Saldos de férias (ver, criar): 81 → 90 caixas. Desde 14/12 (Tadeu, 10/12) as sementes dão o **ver** das ausências (gestor: o próprio departamento; RH, DP e Gestão de pessoas (Tadeu e AAV; Bruno, 14/12): todos); pedir e os saldos continuam sem grupo (ON2-11). |
 
 ### B4 — Saldos de férias e alerta
 
@@ -124,7 +124,7 @@ Tela **Pessoas › Ponto e ocorrências** (`/ponto`), com três abas: Ocorrênci
 | Parâmetros | `parameter-definitions.js` | "Ponto — tolerância de atraso por marcação (minutos)" (valor inicial 5) e "Ponto — tolerância de atraso por dia (minutos)" (valor inicial 10) — Bruno, 10/12. Saíram "dias de trabalho" e "horário de entrada": a jornada vem do AEJ (ON2-12). |
 | Justificativa | `time-record-service.js` | Motivo do novo cadastro do RH **"Motivos de justificativa do ponto"** (lista vazia; outro RH aprova). Vai à Central com etapa do **DP** (ON2-13, assunção); a ocorrência é conferida de novo na aprovação. Sem texto livre. Falta por doença continua sendo pedido de ausência (B3). |
 | Importação | `time-record-routes.js` | Liga a importação do B2: prévia (só totais; CPF nunca inteiro), envio → DP aprova. **Só origem "fictício"**; arquivo real responde 422 até o registro LGPD do ponto (P-151). |
-| Matriz | `catalog.js` | Ponto e ocorrências (todos) × ver, criar; … da minha equipe × ver, criar; Motivos de justificativa × ver, editar, exportar: 90 → 97 caixas. Desde 14/12 (Tadeu, 10/12) as sementes dão o **ver**: RH, DP e Diretoria (todos), GESTOR (a equipe); pedir a justificativa, nenhum grupo. |
+| Matriz | `catalog.js` | Ponto e ocorrências (todos) × ver, criar; … da minha equipe × ver, criar; Motivos de justificativa × ver, editar, exportar: 90 → 97 caixas. Desde 14/12 (Tadeu, 10/12) as sementes dão o **ver**: RH, DP e Gestão de pessoas (Tadeu e AAV; Bruno, 14/12) (todos), GESTOR (a equipe); pedir a justificativa, nenhum grupo. |
 | Tabela | migração `20261209090000_time_justifications` | Só acréscimo; uma justificativa por colaborador, dia e ocorrência. |
 | Jornada do AEJ | migração `20261210090000_aej_journal` | `time_journal_days` (horário do dia pela 1ª entrada) e `time_aej_absences` (tipo 07), gravadas na mesma transação da importação. Só acréscimo. |
 
@@ -168,7 +168,7 @@ MySQL 8.4 `onda2-ponto-http.test.js` (PTO-TC-062: CSV do FLIT pela API → DP ap
 
 ## Aguardando terceiros (Ondas 2 e 3)
 
-> **Bruno, 14/12:** as perguntas "a enviar" foram **enviadas em 10/12**, agrupadas por pessoa: Tadeu (4 confirmações), Ivonilda
+> ~~**Bruno, 14/12:** as perguntas "a enviar" foram enviadas em 10/12~~ — **corrigido no mesmo dia (revisão do relatório):** em 10/12 só foi enviado o que está na tabela abaixo; o resto foi reclassificado (seção AM). Texto anterior: Tadeu (4 confirmações), Ivonilda
 > (funções repetidas), Meire (VA/VT/refeição, PJ, salário, férias), Maria Clara (AEJ e dispensa de ponto) e Control iD
 > (CIDINT-4490). A do FLIT **caiu** (Control iD instalada). As respostas do Tadeu de 10/12 foram aplicadas em 14/12 (AL-11).
 >
@@ -179,27 +179,18 @@ MySQL 8.4 `onda2-ponto-http.test.js` (PTO-TC-062: CSV do FLIT pela API → DP ap
 > Espelho da seção de mesmo nome em `docs/status-implementacao.md` (que só existe na branch do servidor). Juntar quando as
 > branches se encontrarem.
 
-| O quê | Com quem (situação do envio) | Desde | O que destrava |
+| O quê | Com quem | Desde | O que destrava |
 |---|---|---|---|
-| ~~Marcações e ausências reais (B5): AEJ completo do RHiD (P-150a) ou "só AFD" (P-150b)~~ — **respondida em 10/12:** o RHiD exporta o AEJ completo; faltas e jornada vêm do AEJ (P-150b caiu). Leitor ajustado (seção AL). AEJ de 16 a 30/11 recebido em 10/12, sem o tipo 02: aceito com aviso; P-150 fechada (AL-9) | — | 04/11 | — |
-| Registro LGPD do ponto (P-151): dado real de ponto, CPF de quem não está no cadastro, leitura do RHiD real | **Tadeu: quem vê respondido em 10/12 (aplicado em 14/12); base legal e retenção, aguardando** | 04/11 | Arquivo real (B2), RHiD real (B2b), B5 |
-| ~~Ponte do FLIT (B6): itens 2–3 da D28 (API do FLIT; fim da convivência, P-152), exemplo do PDF, IA com dado real e LGPD (ON2-15)~~ — **caiu (Bruno, 14/12): a Control iD foi instalada** | — | 09/11 | Importação do FLIT para quem ainda não migrou |
-| Relatório VA/VT/refeição (B7): regra D5 (ON2-14), origem da cobrança (P-119), D9 | **Meire (dona da D5 desde 10/12; perguntada em 10/12, aguardando)** | 30/10 (novo prazo no ClickUp: 18/12) | F08 (relatório) |
-| Credencial da Control iD (usuário de integração só de leitura) e as perguntas (validade do token, ambiente de teste, limite de chamadas, fuso, paginação e filtro por data de alteração, person.id estável e desligados, registro de acesso e LGPD) | **Control iD (enviado em 10/12, chamado CIDINT-4490; aguardando)** | 07/12 | Adaptador RHiD contra a API real (até lá, simulador); nomes de campo de `RHID_FIELDS` |
-| Planilha de saldos iniciais de férias | Meire (DP) | a confirmar | Carga dos saldos (B4) com dado real |
-| ON2-1 contagem corridos/úteis; ON2-3 tipos que usam saldo; ON2-4 sobreposição; ON2-5 limite de acúmulo e alerta | **Meire (enviada em 10/12, aguardando)** | 08/12 | Tirar a marca de assunção do motor (B1) e dos pedidos (B3); limite e alerta dos saldos (B4) |
-| ON2-2 tipos que exigem anexo e formatos (o tamanho já foi decidido: 10 MB, Bruno, 08/12) | **Meire (enviada em 10/12, aguardando)** | 08/12 | Lista final de formatos |
-| ON2-6 CPF sem colaborador no arquivo; ON2-7 quem importa e quem aprova o ponto | **Meire (enviada em 10/12, aguardando)**; guardar CPF depende da retenção da P-151 (Tadeu, aguardando) | 08/12 | Importação de ponto em uso (B2) |
-| ~~AEJ de 16 a 30/11 × cadastro~~ — **feita em 10 e 11/12** (só totais, seção AL, AL-2). Fora do AEJ: 00001 1 (departamento de afastados), 00002 15 (10 departamentos, a maior parte corporativos), 00005 (VS AGROPECUARIA LTDA) 8 de 8. No AEJ sem marcação no período: 00001 37, 00002 36. 6 CPFs do AEJ da 00001 estão na 00002 no cadastro | Bruno | 10/12 | Conferência por unidade dos fora do AEJ; P-152 |
-| Acesso do colaborador (P-158) e escopo do pedido da Ivonilda de 03/12 | Tadeu / TI | 03/12 | Solicitação pelo próprio colaborador (B3) |
-| ON2-8 quem aprova primeiro cada tipo; ON2-10 layout da planilha de saldos; ON2-11 quem pede (quem vê: Tadeu, 10/12) | **Meire (enviada em 10/12, aguardando)** | 08/12 | Tirar a assunção do B3/B4 e conceder as permissões |
-| ON2-9 anexo de ausência como dado de saúde (quem vê, retenção) | **Tadeu: quem vê respondido em 10/12 (aplicado em 14/12; CID e anexo só RH e DP [A CONFIRMAR COM O TADEU]); retenção, aguardando** | 08/12 | Anexo real no B3 |
-| ON3-3 presença pelo P2P (item 7 do Tadeu, versão de 09/12): entrada sem saída, tolerância, fora do local, justificativa do gestor, retenção e quem vê os eventos | **Tadeu, com Meire e Ivonilda (enviada em 10/12, aguardando)** | 09/12 | Regras do O3-3 com valor; "fora do local" no painel; justificativa na Central; P2P com dado real (AK-6) |
-| ~~ON3-4 quem pode exportar "Presentes agora"~~ — **decidida (Tadeu, 10/12), feita em 14/12:** RH, DP, Diretoria (Tadeu e AAV) e Segurança (grupo novo), com auditoria | — | 09/12 | — |
-| ON3-1 pontos de acesso (lista das barreiras, "no site" × "no posto"); ON3-2 painel do gestor (vagas, quem mais vê, tipo da ausência) | **Ivonilda (ON3-1); Ivonilda e Tadeu (ON3-2) — enviadas em 10/12, aguardando** | 09/12 | Lista final das barreiras; vagas e alcance do painel |
-| ON2-12 o resto da jornada (sábado, turno, ausência × marcação); ON2-13 justificativa de ocorrência (quem justifica, quem aprova, motivos) | **Meire (enviada em 10/12, aguardando)** | 08/12 | Atraso e justificativa sem assunção |
-| AEJ e dispensa de ponto: os 15 da 00002 fora do AEJ são cargo de confiança? e a VS Agropecuária (AL-2, AL-10) | **Maria Clara (enviada em 10/12, aguardando)** | 10/12 | Marcar os dispensados pela tela |
-| Alcance do "Visualiza salário" (P-153: só a equipe ou todos) e CID e anexo do atestado só RH e DP (AL-11) | **Tadeu [A CONFIRMAR]** | 10/12 | Regra final de salário e do atestado |
-| ~~Tadeu — 4 confirmações enviadas em 10/12: grupo "Visualiza salário" (P-153), LGPD do ponto e do atestado (P-151, ON2-9), quem exporta "Presentes agora" (ON3-4), aprovação por grupos~~ — **respondidas em 10/12, aplicadas em 14/12 (AL-11)** | — | 10/12 | Regras finais de salário, ponto, atestado, exportação e aprovação |
-| Funções repetidas (`funcoes-repetidas-para-RH-DP-07-12.xlsx`, fora do Git), reenviada em 10/12 | **Ivonilda (aguardando)** | 07/12 | Tabela de funções sem repetição |
-| PJ e terceiros: complemento (colunas amarelas da planilha de 26/11), no mínimo os gestores dos PJ; a lista veio em 12/11 | **Meire (enviada em 10/12, aguardando; o prazo de 11/12 passou)** | 26/11 | Ficha dos PJ e gestor por ficha |
+| VA, refeição e VT × presença (ON2-14, D5; relatório B7) | Meire (DP) | 30/10 (com a Meire desde 10/12; prazo no ClickUp 18/12) | F08 (relatório) |
+| PJ e terceiros: complemento (colunas amarelas da planilha de 26/11), no mínimo os gestores dos PJ | Meire (DP) | 26/11 (reenvio 10/12; o prazo de 11/12 passou) | Ficha dos PJ e gestor por ficha |
+| Planilha com salário | Meire (DP) | 10/12 | Carga com salário |
+| Relatório de férias do Alterdata (saldos iniciais) | Meire (DP) | 10/12 | Carga dos saldos (B4) e o leiaute da AM-9 |
+| Funções repetidas (`funcoes-repetidas-para-RH-DP-07-12.xlsx`, fora do Git) | Ivonilda (RH) | 07/12 (reenvio 10/12) | Tabela de funções sem repetição |
+| Dispensa de ponto: os 15 da 00002 fora do AEJ e a VS Agropecuária (AL-2, AL-10; o AEJ já chegou, AL-9) | Maria Clara (DP) | 10/12 | Marcar os dispensados pela tela |
+| Usuário de consulta e dúvidas da integração (chamado CIDINT-4490, AL-3) | Control iD | 10/12 | Leitura real do RHiD (B2b) |
+
+> **Bruno, 14/12 — o que NÃO está com ninguém:** ON2-1 a ON2-13 (menos a 9), ON3-1 a ON3-3, P-158, e a base legal e a retenção
+> da P-151/ON2-9 não foram enviadas; estão reclassificadas na seção AM de `docs/decisoes-em-aberto.md` ((a) especificação, (b)
+> lei, (c) parâmetro do RH, (d) [PROPOSTA — BRUNO DECIDE]). O FLIT (ON2-15, P-152) caiu. As 4 confirmações do Tadeu foram
+> respondidas em 10/12 (AL-11). O alcance do "Visualiza salário" (P-153) e o "CID e anexo só RH e DP" continuam
+> **[A CONFIRMAR COM O TADEU]**, mas **não foram enviados** a ele.

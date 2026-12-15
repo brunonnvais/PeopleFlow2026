@@ -153,7 +153,7 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
       el('dt', {}, ['Situação']),
       el('dd', {}, [data.ativo ? 'Ativo' : 'Inativo']),
       el('dt', {}, ['Tipo']),
-      el('dd', {}, [data.oficial ? 'Oficial (da especificação)' : 'Criado na aplicação']),
+      el('dd', {}, [data.tipo ?? (data.oficial ? 'Oficial (da especificação)' : 'Criado na aplicação')]),
     ]);
     const actions = el('div', { class: 'pf-detail-actions' }, [backToList()]);
     if (data.podeEditar) {

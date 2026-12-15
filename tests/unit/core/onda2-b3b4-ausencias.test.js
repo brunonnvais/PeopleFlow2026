@@ -87,6 +87,7 @@ async function setup({ limit = null } = {}) {
     pendingRequests,
     balances,
     canViewRequest: async (identity, requestId) => Boolean(await env.approvals.get(identity, requestId).catch(() => null)),
+    collaboratorOfUser: async (userId) => (await env.world.store.getUser(userId))?.collaboratorId ?? null,
     newId: sequentialIds('ausencia'),
   });
   env.approvals.registerExecutor(ABSENCE_MODULE, absenceExecutor(service));
@@ -256,6 +257,36 @@ test('AUS-TC-024 anexo: exigido pelo tipo; PDF/JPG/PNG pelo conteúdo, até 10 M
   assert.equal((await service.attachment(env.as('gestor'), file.id)).size, PDF.length);
   await env.managerStore.save({ costCenter: 'FIC.01.001', userId: 'u-outro', version: 2 }, 1);
   await assert.rejects(() => service.attachment(env.as('gestor'), file.id), NotFoundError); // deixou de ser gestor do centro
+});
+
+test('AUS-TC-026 atestado (Bruno, 14/12): o titular abre o atestado dele sem a permissão (LGPD art. 18, II), nunca o de outro; o gestor continua sem abrir; toda abertura fica na trilha de acesso a dado restrito, sem o conteúdo', async () => {
+  const { env, service } = await setup();
+  // usuários fictícios ligados ao cadastro (L8), sem nenhum grupo: c1 é o titular do atestado; c2 é outra pessoa
+  await env.world.store.saveUser({ id: 'u-titular', active: true, profileIds: [], collaboratorId: 'c1' });
+  await env.world.store.saveUser({ id: 'u-outro-colab', active: true, profileIds: [], collaboratorId: 'c2' });
+  const titular = { userId: 'u-titular', login: 'titular.ficticio' };
+
+  const file = await service.uploadAttachment(env.as('rh'), PDF);
+  const id = await submitted(() => service.submit(env.as('rh'), ask('c1', 't-atestado', '2027-03-15', '2027-03-16', file.id), 'c'));
+  assert.equal((await service.attachment(titular, file.id, 'corr-fila')).size, PDF.length); // ainda na fila
+  await decide(env, 'rh2', id);
+  await decide(env, 'dp', id);
+  assert.equal((await service.attachment(titular, file.id, 'corr-titular')).size, PDF.length);
+  await assert.rejects(() => service.attachment({ userId: 'u-outro-colab' }, file.id), NotFoundError);
+  await assert.rejects(() => service.attachment(env.as('gestor'), file.id), NotFoundError);
+  assert.equal((await service.attachment(env.as('dp'), file.id, 'corr-dp')).size, PDF.length);
+
+  const trail = (await env.world.audit.list()).filter((entry) => entry.entityType === 'restricted-access');
+  assert.deepEqual(
+    trail.map((entry) => [entry.actorUserId, entry.operation, entry.after.data, entry.after.where, entry.correlationId]),
+    [
+      ['u-titular', 'view', 'medical', 'Ausências — anexo', 'corr-fila'],
+      ['u-titular', 'view', 'medical', 'Ausências — anexo', 'corr-titular'],
+      ['u-dp', 'view', 'medical', 'Ausências — anexo', 'corr-dp'],
+    ],
+  );
+  assert.ok(!JSON.stringify(trail).includes('MARCA-DO-CONTEUDO'), 'a trilha nunca guarda o conteúdo do anexo');
+  assert.ok(!JSON.stringify(trail).includes(PEOPLE[0].cpf), 'nem o CPF');
 });
 
 test('AUS-TC-025 carga de saldos: prévia linha a linha (CPF mascarado), tudo ou nada, repetido é erro; a mesma planilha de novo não muda nada', async () => {

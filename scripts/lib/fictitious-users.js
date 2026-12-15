@@ -24,6 +24,7 @@ export const FICTITIOUS_USERS = Object.freeze([
   Object.freeze({ login: 'gestor-area.ficticio', profile: 'GESTOR_AREA' }),
   // Tadeu, 10/12 (ON3-4): o grupo Segurança só vê e exporta "Presentes agora".
   Object.freeze({ login: 'seguranca.ficticio', profile: 'SEGURANCA' }),
+  Object.freeze({ login: 'gestaopessoas.ficticio', profile: 'GESTAO_PESSOAS' }),
 ]);
 
 /**

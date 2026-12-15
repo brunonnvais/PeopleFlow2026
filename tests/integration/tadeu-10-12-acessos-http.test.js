@@ -129,13 +129,15 @@ test('TD-TC-060 MySQL: ausência com atestado — quem pede não aprova; o gesto
   await setManager('gestor.ficticio', centers[0]);
   await setManager('gestor2.ficticio', centers[1]);
 
-  // ponto: cada gestor alcança só o próprio departamento; RH, DP e Diretoria, todos
+  // ponto: cada gestor alcança só o próprio departamento; RH, DP e Gestão de pessoas (Tadeu e AAV, Bruno 14/12), todos; a
+  // Diretoria voltou ao que era (sem ponto)
   const reach = async (user) => (await (await get(user, '/api/ponto/colaboradores')).json()).colaboradores;
   const mine = await reach('gestor.ficticio');
   const theirs = await reach('gestor2.ficticio');
   assert.ok(mine.length > 0 && mine.every((item) => item.centroCusto === centers[0]));
   assert.ok(theirs.length > 0 && theirs.every((item) => item.centroCusto === centers[1]));
-  const everyone = await reach('diretoria.ficticio');
+  const everyone = await reach('gestaopessoas.ficticio');
+  assert.equal((await get('diretoria.ficticio', '/api/ponto/colaboradores')).status, 403);
   for (const user of ['rh.ficticio', 'dp.ficticio']) assert.equal((await reach(user)).length, everyone.length, user);
   assert.ok(everyone.length >= mine.length + theirs.length);
   person = mine[0].id;
@@ -183,23 +185,41 @@ test('TD-TC-060 MySQL: ausência com atestado — quem pede não aprova; o gesto
   await approve('rh2.ficticio', requestId);
   await approve('dp.ficticio', requestId);
 
-  // a ausência: o gestor do departamento vê; o de outro departamento, não; RH, DP e Diretoria veem
+  // a ausência: o gestor do departamento vê; o de outro departamento, não; RH, DP e Gestão de pessoas veem; a Diretoria, não
   const absences = async (user) => (await (await get(user, '/api/ausencias')).json()).total;
   assert.equal(await absences('gestor.ficticio'), 1);
   assert.equal(await absences('gestor2.ficticio'), 0);
-  for (const user of ['rh.ficticio', 'dp.ficticio', 'diretoria.ficticio']) assert.equal(await absences(user), 1, user);
+  for (const user of ['rh.ficticio', 'dp.ficticio', 'gestaopessoas.ficticio']) assert.equal(await absences(user), 1, user);
+  assert.equal((await get('diretoria.ficticio', '/api/ausencias')).status, 403);
   const calendar = await (await get('gestor2.ficticio', '/api/ausencias/calendario?mes=2027-04')).json();
   assert.deepEqual(calendar.pessoas, []);
 
-  // o anexo (onde está o CID): só RH e DP; o gestor (mesmo o do departamento) e a Diretoria, não — 404, sem revelar
+  // o anexo (onde está o CID): só RH e DP (e o titular, AUS-TC-026); o gestor (mesmo o do departamento), a Gestão de pessoas e a
+  // Diretoria, não — 404, sem revelar. Cada abertura fica na trilha de acesso a dado restrito (Bruno, 14/12)
   for (const user of ['rh.ficticio', 'rh2.ficticio', 'dp.ficticio']) {
     const file = await get(user, `/api/ausencias/anexos/${attachment}`);
     assert.equal(file.status, 200, user);
     assert.deepEqual(Buffer.from(await file.arrayBuffer()), PDF);
   }
-  for (const user of ['gestor.ficticio', 'gestor2.ficticio', 'diretoria.ficticio', 'seguranca.ficticio', 'admin.ficticio']) {
+  for (const user of [
+    'gestor.ficticio',
+    'gestor2.ficticio',
+    'gestaopessoas.ficticio',
+    'diretoria.ficticio',
+    'seguranca.ficticio',
+    'admin.ficticio',
+  ]) {
     assert.equal((await get(user, `/api/ausencias/anexos/${attachment}`)).status, 404, user);
   }
+
+  const opened = await database.prisma.$queryRawUnsafe(
+    "SELECT u.`login` AS login, a.`after` AS depois FROM `audit_entries` a JOIN `users` u ON u.`id` = a.`actor_user_id` WHERE a.`operation` = 'view' AND a.`entity_type` = 'restricted-access' ORDER BY a.`occurred_at`, a.`id`",
+  );
+  const medical = opened
+    .map((row) => ({ login: row.login, after: typeof row.depois === 'string' ? JSON.parse(row.depois) : row.depois }))
+    .filter((row) => row.after.data === 'medical');
+  assert.deepEqual(medical.map((row) => row.login).sort(), ['dp.ficticio', 'rh.ficticio', 'rh2.ficticio']);
+  assert.ok(medical.every((row) => row.after.where === 'Ausências — anexo'));
 
   // não há campo de CID em nenhuma resposta da ausência (o CID só existe dentro do anexo)
   const seen = JSON.stringify(await (await get('gestor.ficticio', '/api/ausencias')).json());
@@ -237,10 +257,16 @@ test('TD-TC-061 MySQL: o grupo Segurança vê e exporta "Presentes agora" (com a
 
   assert.equal((await get('seguranca.ficticio', `/api/ausencias/anexos/${attachment}`)).status, 404);
 
-  // exportam também RH, DP e Diretoria (Tadeu e AAV); o gestor não
-  for (const user of ['rh.ficticio', 'dp.ficticio', 'diretoria.ficticio']) {
+  // exportam também RH, DP e Gestão de pessoas (Tadeu e AAV); o gestor e a Diretoria não (Bruno, 14/12)
+  for (const user of ['rh.ficticio', 'dp.ficticio', 'gestaopessoas.ficticio']) {
     assert.equal((await get(user, '/api/presenca/agora.csv')).status, 200, user);
   }
 
-  assert.equal((await get('gestor.ficticio', '/api/presenca/agora.csv')).status, 403);
+  for (const user of ['gestor.ficticio', 'diretoria.ficticio']) {
+    assert.equal((await get(user, '/api/presenca/agora.csv')).status, 403, user);
+  }
+
+  // Gestão de pessoas: só ponto, ausências e "Presentes agora" — sem salário, cadastro nem atestado
+  const gp = await (await get('gestaopessoas.ficticio', '/api/usuarios/me')).json();
+  assert.deepEqual(gp.permissions.sort(), ['absences:view', 'presence-now:export', 'presence-now:view', 'time-records:view']);
 });

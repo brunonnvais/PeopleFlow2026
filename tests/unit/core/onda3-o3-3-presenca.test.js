@@ -473,12 +473,13 @@ test('PR-TC-009 CSV de presentes agora: só com a permissão própria de exporta
       clock: () => new Date('2026-12-09T12:00:00.000Z'),
     });
 
-  // Tadeu, 10/12 (ON3-4): exportam RH, DP, Tadeu e AAV (Diretoria) e Segurança; o grupo Segurança só tem essa lista
+  // Tadeu, 10/12 (ON3-4): exportam RH, DP, Tadeu e AAV (grupo Gestão de pessoas, Bruno 14/12) e Segurança; o grupo Segurança
+  // só tem essa lista
   assert.deepEqual(
     INITIAL_GRANTS.filter((grant) => grant.module.startsWith('presence') || grant.module.startsWith('p2p')).map(
       (grant) => `${grant.profile}:${grant.module}:${grant.action}`,
     ),
-    ['RH', 'DP', 'DIRETORIA', 'SEGURANCA'].flatMap((profile) => [`${profile}:presence-now:view`, `${profile}:presence-now:export`]),
+    ['RH', 'DP', 'GESTAO_PESSOAS', 'SEGURANCA'].flatMap((profile) => [`${profile}:presence-now:view`, `${profile}:presence-now:export`]),
   );
   assert.deepEqual(
     INITIAL_GRANTS.filter((grant) => grant.profile === 'SEGURANCA').map((grant) => `${grant.module}:${grant.action}`),
