@@ -19,6 +19,30 @@ export const ORG_CHART_CUT_LEVEL = 'organograma.nivel-corte';
  * escalonamento ao nível acima entra na parte 4 da C4.
  */
 export const CENTRAL_DEADLINE_DAYS = 'central.prazo-dias-uteis';
+/**
+ * Onda 2 / B4 (04 [DEF]: "limite parametrizável de dias acumulados; alerta dos dias pendentes de gozo"). O valor NÃO está na
+ * v2.4: sem valor inicial (null) até a resposta da ON2-5 (Meire e Ivonilda, enviada em 08/12). Sem valor, o alerta não roda.
+ */
+export const VACATION_ACCUMULATION_LIMIT = 'ferias.limite-acumulo-dias';
+/**
+ * Onda 2 / B5 (05: faltas no D+1 e atrasos). A jornada não está na v2.4 e o turno da folha é só texto: dias de trabalho,
+ * horário de entrada e tolerância ficam sem valor até a ON2-12 (Meire e Ivonilda). Sem eles, falta e atraso não são calculados
+ * (as marcações ímpares, sim).
+ */
+export const PUNCH_WORKDAYS = 'ponto.dias-de-trabalho';
+export const PUNCH_ENTRY_TIME = 'ponto.horario-entrada';
+export const PUNCH_LATE_TOLERANCE = 'ponto.tolerancia-atraso-minutos';
+/** Onda 2 / B6: fim da convivência com o FLIT (P-152). Sem valor: o CSV da ponte não é cortado por data. */
+export const PUNCH_FLIT_LAST_DAY = 'ponto.flit-ultimo-dia';
+/**
+ * Onda 2 / B7 (08, D5, D41): que dias dão direito a VA, refeição e VT no relatório × presença. A regra D5 está em aberto
+ * (Ivonilda descreve, o DP revisa): sem valor, o relatório só mostra a contagem de dias, sem a coluna do benefício.
+ */
+export const BENEFIT_VA_DAYS = 'beneficios.va-dias';
+export const BENEFIT_MEAL_DAYS = 'beneficios.refeicao-dias';
+export const BENEFIT_VT_DAYS = 'beneficios.vt-dias';
+export const BENEFIT_DAY_BASIS = Object.freeze({ [BENEFIT_VA_DAYS]: 'VA', [BENEFIT_MEAL_DAYS]: 'refeição', [BENEFIT_VT_DAYS]: 'VT' });
+export const BENEFIT_DAY_BASIS_OPTIONS = Object.freeze(['Dias com marcação', 'Dias de trabalho sem falta nem ausência']);
 export const PARAMETER_CATALOG = Object.freeze([
   Object.freeze({
     key: ORG_CHART_CUT_LEVEL,
@@ -38,11 +62,73 @@ export const PARAMETER_CATALOG = Object.freeze([
     min: 1,
     max: 30,
   }),
+  Object.freeze({
+    key: VACATION_ACCUMULATION_LIMIT,
+    label: 'Férias — limite de dias acumulados (alerta)',
+    type: 'integer',
+    origin: '04 [DEF] (limite parametrizável); valor em aberto (ON2-5): sem valor inicial',
+    initialValue: null,
+    pendingQuestion: 'ON2-5',
+    min: 1,
+    max: 365,
+  }),
+  Object.freeze({
+    key: PUNCH_WORKDAYS,
+    label: 'Ponto — dias de trabalho (para apontar falta)',
+    type: 'text',
+    origin: '05 [DEF] (faltas no D+1); jornada em aberto (ON2-12): sem valor inicial',
+    initialValue: null,
+    pendingQuestion: 'ON2-12',
+    options: ['Segunda a sexta', 'Segunda a sábado'],
+  }),
+  Object.freeze({
+    key: PUNCH_ENTRY_TIME,
+    label: 'Ponto — horário de entrada (hh:mm, para apontar atraso)',
+    type: 'text',
+    origin: '05 (atrasos); jornada em aberto (ON2-12): sem valor inicial',
+    initialValue: null,
+    pendingQuestion: 'ON2-12',
+    maxLength: 5,
+    pattern: /^([01]\d|2[0-3]):[0-5]\d$/,
+    patternHint: 'no formato hh:mm (ex.: 08:00)',
+  }),
+  Object.freeze({
+    key: PUNCH_LATE_TOLERANCE,
+    label: 'Ponto — tolerância de atraso (minutos)',
+    type: 'integer',
+    origin: '05 (atrasos); tolerância em aberto (ON2-12): sem valor inicial',
+    initialValue: null,
+    pendingQuestion: 'ON2-12',
+    min: 0,
+    max: 120,
+  }),
+  Object.freeze({
+    key: PUNCH_FLIT_LAST_DAY,
+    label: 'Ponto — último dia aceito do FLIT (dd/mm/aaaa)',
+    type: 'text',
+    origin: '05, D28 (FLIT como ponte até o ControlID); fim da convivência em aberto (P-152): sem valor, não corta',
+    initialValue: null,
+    pendingQuestion: 'P-152',
+    maxLength: 10,
+    pattern: /^(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])\/\d{4}$/,
+    patternHint: 'no formato dd/mm/aaaa (ex.: 31/01/2027)',
+  }),
+  ...Object.entries(BENEFIT_DAY_BASIS).map(([key, benefit]) =>
+    Object.freeze({
+      key,
+      label: `Benefícios — dias que dão direito a ${benefit} (relatório × presença)`,
+      type: 'text',
+      origin: '08 [AAV] (D5, regra a descrever, ON2-14; D41); opções = [ASSUNÇÃO FUNCIONAL TEMPORÁRIA]: sem valor, o relatório só conta',
+      initialValue: null,
+      pendingQuestion: 'ON2-14',
+      options: BENEFIT_DAY_BASIS_OPTIONS,
+    }),
+  ),
 ]);
 
 /**
  * @typedef {{ key: string, label: string, type: 'integer'|'decimal'|'boolean'|'text', origin: string,
- *             initialValue: unknown, min?: number, max?: number, maxLength?: number, options?: string[], sensitive?: boolean }} ParameterDefinition
+ *             initialValue: unknown, pendingQuestion?: string, min?: number, max?: number, maxLength?: number, options?: string[], pattern?: RegExp, patternHint?: string, sensitive?: boolean }} ParameterDefinition
  */
 
 const invalid = (definition, message) => new ValidationError('invalid-parameter-value', message, { field: definition.key });
@@ -82,6 +168,10 @@ export function validateParameterValue(definition, raw) {
         throw invalid(definition, `"${definition.label}" deve ter de 1 a ${maxLength} caracteres.`);
       }
 
+      if (definition.pattern && !definition.pattern.test(value)) {
+        throw invalid(definition, `"${definition.label}" deve estar ${definition.patternHint ?? 'no formato pedido'}.`);
+      }
+
       if (definition.options && !definition.options.includes(value)) {
         throw invalid(definition, `"${definition.label}" deve ser uma das opções permitidas.`);
       }
@@ -114,7 +204,11 @@ export function defineCatalog(definitions) {
       throw new TypeError(`Definição incompleta: ${definition.key}`);
     }
 
-    validateParameterValue(definition, definition.initialValue);
+    // Onda 2: valor em aberto só com a pergunta que o decide (ex.: ON2-5); sem ela, o valor inicial é obrigatório
+    if (!(definition.initialValue === null && /^[A-Z0-9]+-\d+[a-z]?$/.test(definition.pendingQuestion ?? ''))) {
+      validateParameterValue(definition, definition.initialValue);
+    }
+
     keys.add(definition.key);
   }
 

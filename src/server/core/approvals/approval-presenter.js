@@ -247,6 +247,57 @@ export function presentChanges(request, viewer = {}) {
     return presentJobTitleChanges(before, after, { canSeeSalary: viewer.canSeeSalary === true, salaryValue: viewer.salaryValue ?? null });
   }
 
+  // Onda 2 / B3 (04; 9.1): pedido de ausência — já em texto de tela; o anexo só como tipo e tamanho (o conteúdo nunca vem).
+  if (request.module === 'absences') {
+    return [
+      ['colaborador', 'Colaborador'],
+      ['centroCusto', 'Centro de custo'],
+      ['tipo', 'Tipo de ausência'],
+      ['periodo', 'Período'],
+      ['dias', 'Dias contados'],
+      ['feriados', 'Feriados e dias emendados no período'],
+      ['saldo', 'Saldo de férias'],
+      ['anexo', 'Anexo'],
+    ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
+  }
+
+  // Onda 2 / B5 (05): justificativa de uma ocorrência do ponto (já em texto de tela; o motivo vem do cadastro do RH).
+  if (request.module === 'time-records') {
+    return [
+      ['colaborador', 'Colaborador'],
+      ['centroCusto', 'Centro de custo'],
+      ['dia', 'Dia'],
+      ['ocorrencia', 'Ocorrência'],
+      ['marcacoes', 'Marcações do dia'],
+      ['motivo', 'Motivo'],
+    ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
+  }
+
+  // Onda 2 / B5 (05): arquivo de ponto (AFD/AEJ) — só totais (nunca CPF nem horários).
+  if (request.module === 'time-punches') {
+    return [
+      ['kind', 'Arquivo'],
+      ['company', 'Empresa'],
+      ['punches', 'Marcações no arquivo'],
+      ['new', 'Marcações novas'],
+      ['alreadyImported', 'Já importadas (nada muda)'],
+      ['linked', 'Ligadas a um colaborador'],
+      ['notFound', 'Sem colaborador na empresa (CPF não encontrado)'],
+      ['people', 'Pessoas no arquivo'],
+    ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
+  }
+
+  // Onda 2 / B4 (04): carga dos saldos de férias — o arquivo, as contagens e cada colaborador (saldo de antes → novo).
+  if (request.module === 'vacation-balances') {
+    return [
+      { campo: 'Arquivo', antes: null, depois: text(after?.arquivo) },
+      { campo: 'Saldos novos', antes: null, depois: text(after?.novas) },
+      { campo: 'Saldos alterados', antes: null, depois: text(after?.alteradas) },
+      { campo: 'Linhas iguais (nada muda)', antes: null, depois: text(after?.iguais) },
+      ...(after?.itens ?? []).map((item) => ({ campo: text(item.colaborador), antes: item.antes ?? null, depois: text(item.depois) })),
+    ];
+  }
+
   // 1.1-C4.2 (45): campanha da emenda (os valores já vêm em texto de tela) e o formulário do gestor (totais e cada pessoa).
   if (request.module === 'holiday-bridge') {
     return [

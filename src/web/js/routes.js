@@ -10,7 +10,8 @@ export const LOGIN_PATH = '/login';
 
 const ID = '([A-Za-z0-9-]{1,64})';
 /** 1.1-B: os cadastros do RH em lista (o servidor confere de novo; aqui só monta a tela). */
-const REGISTER = '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
+const REGISTER =
+  '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|tipos-ausencia|motivos-justificativa|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
 
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
@@ -81,6 +82,8 @@ export const ROUTES = Object.freeze([
   { path: '/esocial', title: 'Checagem eSocial', page: 'esocialUpload', permission: 'esocial:view|esocial:create' },
   // 1.2-esocial-custo (AA-18): custo de pessoal pelo eSocial
   { path: '/custo-pessoal', title: 'Custo de pessoal · eSocial', page: 'cost', permission: 'personnel-cost:view' },
+  // Onda 2 / B7 (08, D41): VA, refeição e VT × presença (regra D5 como parâmetro sem valor)
+  { path: '/beneficios/presenca', title: 'VA, refeição e VT × presença', page: 'benefitPresence', permission: 'benefit-presence:view' },
   {
     path: '/custo-pessoal/tabela',
     title: 'Custo de pessoal · tabela',
@@ -92,6 +95,55 @@ export const ROUTES = Object.freeze([
   { path: '/empresas', title: 'Empresas do grupo', page: 'companies', permission: 'companies:view', awaiting: 'empresas' },
   // 1.1-C4.2 (45): emenda de feriados — campanhas (RH, Diretoria, ADMIN) e o formulário do gestor ("nova" antes do id)
   { path: '/emenda', title: 'Emenda de feriados', page: 'holidayBridge', permission: 'holiday-bridge:view' },
+  // Onda 2 / B3-B4 (04): férias e ausências (pedido, lista e saldos); a aprovação é na Central
+  {
+    path: '/ferias-ausencias',
+    title: 'Férias e ausências',
+    page: 'absences',
+    permission: 'absences:view|absences-team:view|vacation-balances:view',
+  },
+  {
+    path: '/ferias-ausencias/calendario',
+    title: 'Calendário de ausências',
+    page: 'absenceCalendar',
+    section: '/ferias-ausencias',
+    permission: 'absences:view|absences-team:view',
+  },
+  {
+    path: '/ferias-ausencias/saldos',
+    title: 'Saldos de férias',
+    page: 'absenceBalances',
+    section: '/ferias-ausencias',
+    permission: 'vacation-balances:view|absences-team:view',
+  },
+  {
+    path: '/ferias-ausencias/novo',
+    title: 'Novo pedido de ausência',
+    page: 'absenceNew',
+    section: '/ferias-ausencias',
+    permission: 'absences:create|absences-team:create',
+  },
+  // Onda 2 / B5 (05): ponto — ocorrências, linha do tempo e importação do arquivo (só fictício até a P-151)
+  {
+    path: '/ponto',
+    title: 'Ponto e ocorrências',
+    page: 'timeRecords',
+    permission: 'time-records:view|time-records-team:view|time-punches:create',
+  },
+  {
+    path: '/ponto/linha-do-tempo',
+    title: 'Linha do tempo do ponto',
+    page: 'timeRecordTimeline',
+    section: '/ponto',
+    permission: 'time-records:view|time-records-team:view',
+  },
+  {
+    path: '/ponto/importar',
+    title: 'Importar arquivo de ponto',
+    page: 'timeRecordImport',
+    section: '/ponto',
+    permission: 'time-punches:create',
+  },
   { path: '/emenda/nova', title: 'Nova campanha da emenda', page: 'holidayBridgeNew', section: '/emenda' },
   { pattern: new RegExp(`^/emenda/formularios/${ID}$`), title: 'Formulário da emenda', page: 'holidayBridgeForm', section: '/aprovacoes' },
   { pattern: new RegExp(`^/emenda/${ID}$`), title: 'Campanha da emenda', page: 'holidayBridgeDetail', section: '/emenda' },
@@ -120,7 +172,8 @@ export const ROUTES = Object.freeze([
     path: '/cadastros-rh',
     title: 'Cadastros do RH',
     page: 'hrRegisters',
-    permission: 'regime-tags:view|holidays:view|effect-types:view|cost-center-mapping:view|awaiting-items:view',
+    permission:
+      'regime-tags:view|holidays:view|effect-types:view|absence-types:view|justification-reasons:view|cost-center-mapping:view|awaiting-items:view',
   },
   {
     pattern: new RegExp(`^/cadastros-rh/${REGISTER}$`),

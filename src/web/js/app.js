@@ -24,6 +24,9 @@ import { lgpdPage } from './pages/lgpd.js';
 import { companiesPage } from './pages/companies.js';
 import { parametersPage } from './pages/parameters.js';
 import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, holidayBridgePage } from './pages/holiday-bridge.js';
+import { absenceNewPage, absencesPage } from './pages/absences.js';
+import { benefitPresencePage } from './pages/benefit-presence.js';
+import { timeRecordsPage } from './pages/time-records.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
 import { awaitingNotice, awaitingTable } from './components/awaiting-notice.js';
@@ -100,6 +103,14 @@ const pages = {
   parameters: (_route, context) => parametersPage(context), // 1.1-C4.1
   // 1.1-C4.2 (45): emenda de feriados
   holidayBridge: (_route, context) => holidayBridgePage(context),
+  absences: (_route, context) => absencesPage('pedidos', context), // Onda 2 / B3-B4
+  absenceBalances: (_route, context) => absencesPage('saldos', context),
+  absenceCalendar: (_route, context) => absencesPage('calendario', context), // calendário de ausências (C3)
+  absenceNew: (_route, context) => absenceNewPage(context),
+  timeRecords: (_route, context) => timeRecordsPage('ocorrencias', context), // Onda 2 / B5
+  timeRecordTimeline: (_route, context) => timeRecordsPage('linha', context),
+  timeRecordImport: (_route, context) => timeRecordsPage('importar', context),
+  benefitPresence: (_route, context) => benefitPresencePage(context), // Onda 2 / B7
   holidayBridgeNew: (_route, context) => holidayBridgeNewPage(context),
   holidayBridgeDetail: (route) => holidayBridgeDetailPage(route.params.id),
   holidayBridgeForm: (route, context) => holidayBridgeFormPage(route.params.id, context),

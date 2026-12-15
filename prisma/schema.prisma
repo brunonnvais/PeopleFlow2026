@@ -464,3 +464,148 @@ model ProvisionalOrgChart {
 
   @@map("provisional_org_charts")
 }
+
+/// Onda 2 / B2 (05; D28): arquivo de ponto (AFD ou AEJ da Portaria 671) em espera até a aprovação (D10) e o registro da
+/// importação (totais). fingerprint = sha256 do conteúdo (o mesmo arquivo reimportado não grava de novo). O conteúdo fica
+/// guardado para a gravação na aprovação; com dado real, só depois do registro LGPD do ponto (P-151, retenção em aberto).
+model TimePunchFile {
+  id          String    @id @db.VarChar(36)
+  fingerprint String    @db.Char(64)
+  kind        String    @db.VarChar(8)
+  origin      String    @db.VarChar(32)
+  companyCode String    @map("company_code") @db.VarChar(20)
+  content     String    @db.LongText
+  stagedBy    String    @map("staged_by") @db.VarChar(36)
+  stagedAt    DateTime  @map("staged_at") @db.DateTime(3)
+  status      String    @db.VarChar(16)
+  importedAt  DateTime? @map("imported_at") @db.DateTime(3)
+  totals      Json?
+
+  @@index([fingerprint])
+  @@map("time_punch_files")
+}
+
+/// Onda 2 / B2 e B2b: marcação do ponto (do arquivo ou da API do RHiD). key = sha256 de REP + NSR (AFD) ou REP + CPF + horário
+/// (AEJ): reimportar não duplica e a marcação gravada nunca muda. Sem nome, foto, biometria nem o motivo em texto (P4).
+/// link_status: linked | not-found (CPF sem colaborador na empresa do arquivo; ON2-6).
+model TimePunch {
+  key            String   @id @db.Char(64)
+  sourceKind     String   @map("source_kind") @db.VarChar(8)
+  repNumber      String   @map("rep_number") @db.VarChar(30)
+  nsr            Int?
+  occurredAt     DateTime @map("occurred_at") @db.DateTime(3)
+  cpf            String   @db.Char(11)
+  companyCode    String   @map("company_code") @db.VarChar(20)
+  collaboratorId String?  @map("collaborator_id") @db.VarChar(36)
+  linkStatus     String   @map("link_status") @db.VarChar(16)
+  markKind       String?  @map("mark_kind") @db.Char(1)
+  markSource     String?  @map("mark_source") @db.Char(1)
+  collector      String?  @db.Char(2)
+  online         Boolean?
+  fileId         String   @map("file_id") @db.VarChar(36)
+  importedAt     DateTime @map("imported_at") @db.DateTime(3)
+
+  @@index([collaboratorId, occurredAt])
+  @@index([companyCode, cpf])
+  @@index([fileId])
+  @@map("time_punches")
+}
+
+/// Onda 2 / B5: justificativa APROVADA de uma ocorrência do ponto (atraso, marcações ímpares, falta). Motivo = cadastro do RH
+/// "Motivos de justificativa do ponto". Sem texto livre (pode trazer dado de saúde).
+model TimeJustification {
+  id             String   @id @db.VarChar(36)
+  collaboratorId String   @map("collaborator_id") @db.VarChar(36)
+  date           String   @db.Char(10)
+  kind           String   @db.VarChar(24)
+  reasonId       String   @map("reason_id") @db.VarChar(36)
+  requestId      String?  @map("request_id") @db.VarChar(36)
+  requestedBy    String   @map("requested_by") @db.VarChar(36)
+  approvedAt     DateTime @map("approved_at") @db.DateTime(3)
+
+  @@unique([collaboratorId, date, kind])
+  @@map("time_justifications")
+}
+
+/// Onda 2 / B2b: trilha de cada leitura do RHiD (origem, janela, situação, totais e os passos). Nunca senha, token, corpo nem CPF.
+model RhidReadRun {
+  id         String    @id @db.VarChar(36)
+  source     String    @db.VarChar(16)
+  windowFrom String    @map("window_from") @db.Char(10)
+  windowTo   String    @map("window_to") @db.Char(10)
+  startedAt  DateTime  @map("started_at") @db.DateTime(3)
+  finishedAt DateTime? @map("finished_at") @db.DateTime(3)
+  status     String    @db.VarChar(16)
+  counts     Json
+  events     Json
+
+  @@index([startedAt])
+  @@map("rhid_read_runs")
+}
+
+/// Onda 2 / B2b: justificativas lidas do RHiD (o mais próximo de afastamento que a API tem). Datas como vieram (fuso a confirmar).
+/// Sem texto livre, nome ou dado de saúde: só ids, datas, situação e "excluída".
+model RhidJustification {
+  id          String   @id @db.VarChar(40)
+  personId    String   @map("person_id") @db.VarChar(40)
+  typeId      String?  @map("type_id") @db.VarChar(40)
+  startText   String   @map("start_text") @db.VarChar(40)
+  endText     String?  @map("end_text") @db.VarChar(40)
+  approval    String?  @db.VarChar(20)
+  excluded    Boolean
+  firstSeenAt DateTime @map("first_seen_at") @db.DateTime(3)
+  updatedAt   DateTime @map("updated_at") @db.DateTime(3)
+  runId       String   @map("run_id") @db.VarChar(36)
+
+  @@index([personId])
+  @@map("rhid_justifications")
+}
+
+/// Onda 2 / B3 (04; 9.1): ausência APROVADA na Central (gestor ou RH → DP). O pedido em andamento vive na fila de aprovação.
+/// Sem texto livre (o motivo de um afastamento pode ser dado de saúde, ON2-9).
+model Absence {
+  id             String   @id @db.VarChar(36)
+  collaboratorId String   @map("collaborator_id") @db.VarChar(36)
+  typeId         String   @map("type_id") @db.VarChar(36)
+  fromDate       String   @map("from_date") @db.Char(10)
+  toDate         String   @map("to_date") @db.Char(10)
+  days           Int
+  status         String   @db.VarChar(16)
+  usesBalance    Boolean  @map("uses_balance")
+  attachmentId   String?  @map("attachment_id") @db.VarChar(36)
+  requestId      String?  @map("request_id") @db.VarChar(36)
+  requestedBy    String   @map("requested_by") @db.VarChar(36)
+  approvedAt     DateTime @map("approved_at") @db.DateTime(3)
+
+  @@index([collaboratorId, fromDate])
+  @@map("absences")
+}
+
+/// Onda 2 / B3: anexo do pedido de ausência (PDF/JPG/PNG conferidos pelo conteúdo, até 10 MB, ON2-2). O nome original do
+/// arquivo NÃO é guardado. Pode ser atestado (dado de saúde): quem vê e por quanto tempo é a ON2-9; só fictício até lá.
+model AbsenceAttachment {
+  id         String   @id @db.VarChar(36)
+  mediaType  String   @map("media_type") @db.VarChar(40)
+  extension  String   @db.VarChar(8)
+  size       Int
+  sha256     String   @db.Char(64)
+  content    Bytes    @db.LongBlob
+  uploadedBy String   @map("uploaded_by") @db.VarChar(36)
+  uploadedAt DateTime @map("uploaded_at") @db.DateTime(3)
+  absenceId  String?  @map("absence_id") @db.VarChar(36)
+
+  @@index([absenceId])
+  @@map("absence_attachments")
+}
+
+/// Onda 2 / B4 (04 [DEF]): saldo de férias de referência do colaborador, carregado da planilha do DP (aprovação do DP). O
+/// disponível é calculado (referência − ausências aprovadas que usam o saldo − pedidos na fila).
+model VacationBalance {
+  collaboratorId String   @id @map("collaborator_id") @db.VarChar(36)
+  days           Int
+  referenceDate  String   @map("reference_date") @db.Char(10)
+  loadId         String   @map("load_id") @db.VarChar(36)
+  loadedAt       DateTime @map("loaded_at") @db.DateTime(3)
+
+  @@map("vacation_balances")
+}

@@ -274,12 +274,31 @@ test('F35-TC-014 portão D10 recusando: perfil não é criado nem auditado', asy
   assert.equal((await world.audit.list()).length, 0);
 });
 
-test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entrega 1.0 ou da 1.1 já iniciada (F03, entrega A; F43, F44 e F46, entrega B; F42, entrega C; F01, entrega D; F02, entrega F8; F32, F45 e F47, entrega C4) ou ao custo de pessoal (AA-18, Bruno 12/11)', () => {
+test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entrega 1.0 ou da 1.1 já iniciada (F03, entrega A; F43, F44 e F46, entrega B; F42, entrega C; F01, entrega D; F02, entrega F8; F32, F45 e F47, entrega C4) ou ao custo de pessoal (AA-18, Bruno 12/11) ou à Onda 2 (F04 e F05, trilho B aprovado pelo Bruno em 07/12; F08 só o relatório × presença, D41)', () => {
   for (const module of Object.values(MODULES)) {
     assert.ok(
-      ['F35', 'F36', 'F37', 'F39', 'F40', 'F41', 'F03', 'F43', 'F44', 'F46', 'F42', 'F01', 'F02', 'F32', 'F45', 'F47', 'AA-18'].includes(
-        module.feature,
-      ),
+      [
+        'F35',
+        'F36',
+        'F37',
+        'F39',
+        'F40',
+        'F41',
+        'F03',
+        'F43',
+        'F44',
+        'F46',
+        'F42',
+        'F01',
+        'F02',
+        'F32',
+        'F45',
+        'F47',
+        'AA-18',
+        'F05',
+        'F04', // Onda 2 / B3-B4: férias, ausências e saldos
+        'F08', // Onda 2 / B7: só o relatório de VA, refeição e VT × presença (D41)
+      ].includes(module.feature),
       module.label,
     );
   }

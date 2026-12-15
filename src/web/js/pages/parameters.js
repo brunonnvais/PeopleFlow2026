@@ -71,7 +71,13 @@ export function parametersPage({ navigate, takeFlash }) {
     const headingId = `pf-parametro-${item.chave.replace(/[^a-z0-9]/g, '-')}-titulo`;
     const details = el('dl', { class: 'pf-details' }, [
       el('dt', {}, ['Valor em vigor']),
-      el('dd', {}, [item.ativo ? String(item.valor) : `${item.valor} (inativo: vale o valor inicial)`]),
+      el('dd', {}, [
+        item.valor === null
+          ? 'Sem valor (aguardando a definição)'
+          : item.ativo
+            ? String(item.valor)
+            : `${item.valor} (inativo: vale o valor inicial)`,
+      ]),
       el('dt', {}, ['Origem']),
       el('dd', {}, [item.origem]),
     ]);

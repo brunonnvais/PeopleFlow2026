@@ -12,7 +12,14 @@ const group = (id, label, children) => ({ id, label, children });
 export const MENU = Object.freeze([
   item('/'),
   item('/aprovacoes', { badge: 'aprovacoes' }), // contador de "Para eu decidir"
-  group('pessoas', 'Pessoas', [item('/colaboradores'), item('/importacoes/colaboradores'), item('/cadastros-rh'), item('/emenda')]),
+  group('pessoas', 'Pessoas', [
+    item('/colaboradores'),
+    item('/importacoes/colaboradores'),
+    item('/cadastros-rh'),
+    item('/emenda'),
+    item('/ferias-ausencias'),
+    item('/ponto'),
+  ]),
   group('estrutura', 'Estrutura', [
     item('/empresas'),
     item('/centros-de-custo'),
@@ -20,7 +27,7 @@ export const MENU = Object.freeze([
     item('/gestores-centro-custo'),
     item('/cargos'),
   ]),
-  group('departamento-pessoal', 'Departamento Pessoal', [item('/esocial'), item('/custo-pessoal')]),
+  group('departamento-pessoal', 'Departamento Pessoal', [item('/esocial'), item('/custo-pessoal'), item('/beneficios/presenca')]),
   group('configuracoes', 'Configurações', [item('/matriz-aprovadores'), item('/procuracoes'), item('/parametros')]),
   group('seguranca', 'Segurança', [item('/usuarios'), item('/grupos'), item('/lgpd')]),
   group('sistema', 'Sistema', [item('/sobre'), item('/ferramentas-de-teste')]),
