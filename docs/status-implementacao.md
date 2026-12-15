@@ -6,8 +6,15 @@
 
 | Ambiente | Endereço | Onde roda | Versão | Situação |
 |---|---|---|---|---|
-| **Homologação (atual)** | **https://peopleflow-hmg.serbom.com.br** | CT101 da Lustoza (`10.108.0.4:5090`, Ubuntu 24.04, MySQL 8.4, Node 24), atrás do firewall HTTPS | `checkpoint/1.2.9-previa-ordenacao` | **Em uso desde 02/12/2026.** Dados vindos da 8443 (sha256 conferido). Aceite dos pilotos em 04/12. |
+| **Homologação (atual)** | **https://peopleflow-hmg.serbom.com.br** | CT101 da Lustoza (`10.108.0.4:5090`, Ubuntu 24.04, MySQL 8.4, Node 24), atrás do firewall HTTPS | `checkpoint/1.2.10-pedidos-tadeu` (desde 15/12, commit `64bb8d9`) | **Em uso desde 02/12/2026.** Dados vindos da 8443 (sha256 conferido). Aceite dos pilotos em 04/12. |
 | Homologação antiga (8443) | `https://<PC do Bruno>:8443` | Docker no computador do Bruno | `checkpoint/1.2.9-previa-ordenacao` | **Antiga, sem uso.** No ar até o Bruno decidir desligar (depois do aceite de 04/12). Volumes e cópias guardados. |
+
+## Situação em 15/12/2026
+
+- **1.2.10 publicada no CT101** (NSI-234): `checkpoint/1.2.10-pedidos-tadeu`, PR #1. Cópias "antes-1.2.10" e "depois-1.2.10" baixadas com o sha256 conferido; `/health/live` 200. Registro em `docs/homologacao/publicacao-lustoza.md`.
+- **Ondas 2 e 3 na `develop`** (NSI-235), **sem publicar**: PR #2 (Onda 2, `1e1a5ff`) e PR #3 (Onda 3, `c77137f`), com unit, integração e navegador verdes. A dispensa de registro de ponto (NSI-238) está na `develop`; chega ao CT101 com a 1.3.0 (roteiro `docs/homologacao/roteiro-subida-1.3.0-ct101.md` na develop).
+- **Esperando o "Pode mergear":** PR #4 (docs: roteiros dos pilotos da Onda 2, guia da dispensa, decisões pendentes, cobranças, protótipo .NET arquivado) e o PR da `feature/onda3-justificativa-p2p` (NSI-12: justificativa do gestor direto em presença × ponto; NSI-13/AM-12: `PF_PONTO_JUSTIFICATIVA_RH`, desligada).
+- **Protótipo .NET arquivado** (NSI-236, decisão AN-1): só histórico, tag `prototype/v2.0-dotnet-sprint3-approved`.
 
 ## Pendências do ambiente novo
 

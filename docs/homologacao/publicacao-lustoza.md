@@ -305,3 +305,13 @@ Antecipada para a tarde por ordem do Bruno, depois do firewall e do DNS público
 - **Acesso provisório sem e-mail:** `acesso-provisorio.mjs` usa o `resendAccess` da própria aplicação (confere ativo, 1º acesso pendente e grupo; gera a provisória pela política do app; hash, "trocar no 1º acesso", sessões derrubadas e trilha com o autor, origem `resend-access-script`, exceção U-1). A senha vai só para um arquivo 600; nunca na tela, no log nem na trilha. Ensaiado em banco descartável com usuários fictícios. Usado em 02/12 para um usuário da Diretoria (provisória de 24 h); o arquivo foi apagado com `shred` depois da entrega.
 - **Memória na hora de testes (16h29–17h30, medição a cada minuto):** pico de **28%** (até 292 MB de 1024 MB, 60 medições sem falha); swap 2 MB; disco 13% (2.4G de 20G). MySQL até 288 MB, app até 63 MB.
 - **8443:** antiga, **sem uso**, no ar até a decisão do Bruno (depois do aceite de 04/12). Nada foi apagado lá.
+
+## Registro — publicação da 1.2.10 (15/12/2026, NSI-234)
+
+- **Versão:** `checkpoint/1.2.10-pedidos-tadeu` (commit `64bb8d9`, merge do PR #1 da `feature/pedidos-tadeu-26-11` na `develop`). Pacote `peopleflow-20261215-131259-64bb8d9.tar.gz`.
+- **Antes:** lint e prettier corrigidos (`org-chart-routes.js`, 10 arquivos); unit 717/717 e integração 131/131 (duas rodadas); navegador 18/18 (organograma, organograma provisório, gestores e `z-zoom-larguras`).
+- **Sem uso:** o deploy não lê o `journalctl` (pede senha); pelo `systemctl status peopleflow`, a última requisição foi às 09:03 e a publicação às 10:12.
+- **Cópia antes:** `pf_homolog-20261215-101225-antes-1.2.10.sql.gz.enc` (sha256 `be3e738c…`), baixada pelo `baixar-backups.ps1` com o mesmo sha256.
+- **`enviar.ps1`:** aplicou as migrações `20261126120000_provisional_org_chart` e `20261208120000_cost_center_manager_people`. `VERSAO` = `checkpoint/1.2.10-pedidos-tadeu`, commit `64bb8d9`.
+- **Saúde:** `/health/live` 200 (pelo `127.0.0.1:5090`; o `/health/ready` não existe); serviço `active`; memória 25%. Login não conferido (sem senha, de propósito).
+- **Cópia depois:** `pf_homolog-20261215-101502-depois-1.2.10.sql.gz.enc` (sha256 `3e6bc004…`), baixada com o mesmo sha256.
