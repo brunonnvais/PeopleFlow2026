@@ -119,7 +119,10 @@ export function createTimeRecordRoutes({ timeRecordService, punchImportService, 
   }
 
   async function reasons(_request, response, identity) {
-    sendJson(response, 200, { motivos: (await timeRecordService.reasons(identity)).map((item) => ({ id: item.id, nome: item.name })) });
+    sendJson(response, 200, {
+      motivos: (await timeRecordService.reasons(identity)).map((item) => ({ id: item.id, nome: item.name })),
+      validador: timeRecordService.validatorLabel, // AM-12: DP (padrão) ou RH
+    });
   }
 
   async function justify(request, response, identity) {

@@ -273,6 +273,19 @@ export function presentChanges(request, viewer = {}) {
     ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
   }
 
+  // NSI-12: justificativa do gestor direto para a diferença entre presença (P2P) e ponto (já em texto de tela).
+  if (request.module === 'presence-check-team') {
+    return [
+      ['colaborador', 'Colaborador'],
+      ['centroCusto', 'Centro de custo'],
+      ['dia', 'Dia'],
+      ['situacao', 'Situação (presença × ponto)'],
+      ['passagens', 'Passagens nas barreiras'],
+      ['marcacoes', 'Marcações do dia'],
+      ['motivo', 'Motivo'],
+    ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
+  }
+
   // Onda 2 / B5 (05): arquivo de ponto (AFD/AEJ) — só totais (nunca CPF nem horários).
   if (request.module === 'time-punches') {
     return [

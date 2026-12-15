@@ -70,7 +70,8 @@ export function presenceNowPage({ navigate }) {
 }
 
 /** /presenca/ponto[?de&ate] */
-export function presenceCheckPage({ navigate }) {
+export function presenceCheckPage({ navigate, takeFlash }) {
+  const status = createStatusRegion({ notice: takeFlash?.() });
   const form = periodForm(navigate, '/presenca/ponto');
   const from = form.querySelector('#pf-ponto-de');
   const to = form.querySelector('#pf-ponto-ate');
@@ -90,8 +91,14 @@ export function presenceCheckPage({ navigate }) {
       ...(body.regras.nota ? [el('p', { class: 'pf-field-hint pf-ponto-regras' }, [`${body.regras.nota} ${PARAMETER_HINT}`])] : []),
     );
   });
+  // NSI-12: "Sem justificativa" só aparece onde quem vê é o gestor direto e pode justificar (o servidor decide)
+  const justifyHref = (item) => {
+    const [collaboratorId, date] = item.id.split('|');
+    return `/presenca/ponto/justificar?${new URLSearchParams({ colaborador: collaboratorId, dia: date })}`;
+  };
   return [
     el('h1', {}, ['Presença × ponto']),
+    status.node,
     el('p', { class: 'pf-field-hint' }, [
       'Para os CLT: a primeira entrada e a última saída nas barreiras comparadas com as marcações do ponto importado. "Marcação sem passagem" é comum para quem trabalha fora das unidades com barreira. O ponto oficial continua sendo o do relógio.',
     ]),
@@ -103,6 +110,13 @@ export function presenceCheckPage({ navigate }) {
       label: 'presença × ponto',
       singular: 'dia',
       emptyText: 'Nenhuma passagem nem marcação no período.',
+      rowAction: (item) =>
+        item.justificativa === 'aberta'
+          ? el('a', { href: justifyHref(item), 'data-link': '', class: 'pf-button pf-button--view pf-button--small' }, [
+              'Justificar',
+              el('span', { class: 'pf-visually-hidden' }, [` o dia de ${item.colaborador}`]),
+            ])
+          : el('span', { class: 'pf-muted' }, ['—']),
     }),
   ];
 }
@@ -272,3 +286,87 @@ export function presenceLinkPage({ navigate }) {
   });
   return [el('h1', {}, ['Ligar passagens à mão']), body];
 }
+
+/** /presenca/ponto/justificar?colaborador&dia — NSI-12: o gestor direto escolhe o motivo; vira pedido na Central (RH). */
+export function presenceJustifyPage({ navigate }) {
+  const params = new URLSearchParams(window.location.search);
+  const collaboratorId = params.get('colaborador') ?? '';
+  const date = params.get('dia') ?? '';
+  const region = createStatusRegion();
+  const body = el('div', {}, [stateView('loading', 'Carregando o dia…')]);
+  const query = new URLSearchParams({ colaborador: collaboratorId, dia: date });
+  Promise.all([requestJson('GET', `/api/presenca/ponto/dia?${query}`), requestJson('GET', '/api/presenca/ponto/motivos')]).then(
+    ([day, reasons]) => {
+      const failed = [day, reasons].find((item) => item.status !== 200);
+      if (failed) {
+        const state = failed.status === 403 ? 'denied' : failed.status === 404 ? 'empty' : 'error';
+        body.replaceChildren(stateView(state, failed.body?.error ?? 'Não foi possível carregar.'));
+        return;
+      }
+
+      const row = day.body;
+      if (row.justificativa !== 'aberta') {
+        body.replaceChildren(stateView('empty', 'Não há o que justificar neste dia para este colaborador.'));
+        return;
+      }
+
+      if (reasons.body.motivos.length === 0) {
+        body.replaceChildren(
+          stateView('empty', 'Nenhum motivo cadastrado. O RH cadastra em Cadastros do RH › Motivos de justificativa do ponto.'),
+        );
+        return;
+      }
+
+      const select = el('select', { id: 'pf-justificar-motivo', required: '' }, [
+        el('option', { value: '' }, ['Escolha o motivo']),
+        ...reasons.body.motivos.map((item) => el('option', { value: item.id }, [item.nome])),
+      ]);
+      const form = el('form', { class: 'pf-form', novalidate: '' }, [
+        el('div', { class: 'pf-field' }, [el('label', { for: 'pf-justificar-motivo' }, ['Motivo']), select]),
+        el('div', { class: 'pf-form-actions' }, [
+          el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, ['Enviar justificativa']),
+          el('a', { href: '/presenca/ponto', 'data-link': '', class: 'pf-button pf-button--cancel' }, ['Voltar']),
+        ]),
+      ]);
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        region.clear();
+        if (!select.value) {
+          region.error('Escolha o motivo.');
+          return;
+        }
+
+        const { status: code, body: result } = await requestJson('POST', '/api/presenca/ponto/justificativas', {
+          colaborador: collaboratorId,
+          dia: date,
+          motivo: select.value,
+        });
+        if (code === 202) {
+          navigate('/presenca/ponto', { notice: 'Justificativa enviada para validação do RH na Central.' });
+          return;
+        }
+
+        region.error(result?.error ?? 'Não foi possível enviar.');
+      });
+      const label = SITUATION_LABELS[row.situacao] ?? row.situacao;
+      body.replaceChildren(
+        el('p', {}, [`${row.colaborador}${row.centrocusto ? ` · ${row.centrocusto}` : ''} · ${br(date)}`]),
+        el('p', { class: 'pf-field-hint' }, [
+          `${label}. Barreiras: entrada ${row.entrada ?? '—'}, saída ${row.saida ?? '—'}. Ponto: ${row.marcacao1 ?? '—'}${row.marcacao2 ? ` a ${row.marcacao2}` : ''}.`,
+        ]),
+        el('p', { class: 'pf-field-hint' }, [
+          'A justificativa só fica registrada no PeopleFlow, depois da validação do RH. O ajuste da marcação continua no sistema de ponto.',
+        ]),
+        region.node,
+        form,
+      );
+    },
+  );
+  return [el('h1', {}, ['Justificar presença × ponto']), body];
+}
+
+const SITUATION_LABELS = {
+  horario: 'Horário diferente',
+  'sem-marcacao': 'Passagem sem marcação',
+  'sem-passagem': 'Marcação sem passagem',
+};

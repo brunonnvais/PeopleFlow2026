@@ -121,8 +121,8 @@ function occurrencesTab(parts, navigate) {
   );
 }
 
-/** Justificar uma ocorrência: motivo do cadastro do RH → Central (DP). */
-function justifyForm(collaboratorId, day, occurrence, reasons, status, onSent) {
+/** Justificar uma ocorrência: motivo do cadastro do RH → Central (DP; RH com a AM-12 ligada no servidor). */
+function justifyForm(collaboratorId, day, occurrence, reasons, status, onSent, validator = 'DP') {
   const id = `pf-just-${day.dia}-${occurrence.tipo}`;
   const reason = el('select', { id, name: 'motivo' }, [
     el('option', { value: '' }, ['Escolha o motivo']),
@@ -140,7 +140,7 @@ function justifyForm(collaboratorId, day, occurrence, reasons, status, onSent) {
       motivo: reason.value,
     });
     if (code === 202) {
-      onSent('Justificativa enviada para aprovação do DP na Central.');
+      onSent(`Justificativa enviada para aprovação do ${validator} na Central.`);
       return;
     }
 
@@ -149,7 +149,7 @@ function justifyForm(collaboratorId, day, occurrence, reasons, status, onSent) {
   return form;
 }
 
-function dayCard(collaboratorId, day, reasons, user, status, reload) {
+function dayCard(collaboratorId, day, reasons, user, status, reload, validator) {
   const tags = [];
   if (day.ausencia) tags.push(el('span', { class: 'pf-ponto-tag' }, [`Ausência: ${day.ausencia}`]));
   for (const name of day.feriados) tags.push(el('span', { class: 'pf-ponto-tag' }, [`Feriado: ${name}`]));
@@ -171,7 +171,7 @@ function dayCard(collaboratorId, day, reasons, user, status, reload) {
         [`${item.rotulo}: ${item.situacao.toLowerCase()}`],
       ),
       ...(item.situacao === 'Sem justificativa' && canJustify(user) && reasons.length > 0
-        ? [justifyForm(collaboratorId, day, item, reasons, status, reload)]
+        ? [justifyForm(collaboratorId, day, item, reasons, status, reload, validator)]
         : []),
     ]),
   );
@@ -234,7 +234,9 @@ function timelineTab(parts, user, status, navigate) {
       el(
         'ol',
         { class: 'pf-ponto-dias' },
-        data.dias.map((day) => dayCard(data.colaborador.id, day, reasons.body?.motivos ?? [], user, status, reload)),
+        data.dias.map((day) =>
+          dayCard(data.colaborador.id, day, reasons.body?.motivos ?? [], user, status, reload, reasons.body?.validador ?? 'DP'),
+        ),
       ),
     );
   });

@@ -27,7 +27,14 @@ import { holidayBridgeDetailPage, holidayBridgeFormPage, holidayBridgeNewPage, h
 import { absenceNewPage, absencesPage } from './pages/absences.js';
 import { benefitPresencePage } from './pages/benefit-presence.js';
 import { managerPanelPage } from './pages/manager-panel.js';
-import { presenceCheckPage, presenceLinkPage, presenceNowPage, presencePendingPage, presenceReadingPage } from './pages/presence.js';
+import {
+  presenceCheckPage,
+  presenceJustifyPage,
+  presenceLinkPage,
+  presenceNowPage,
+  presencePendingPage,
+  presenceReadingPage,
+} from './pages/presence.js';
 import { timeRecordsPage } from './pages/time-records.js';
 import { costCenterSyncPage, costCentersPage } from './pages/cost-centers.js';
 import { delegationDetailPage, delegationNewPage, delegationsPage } from './pages/delegations.js';
@@ -119,6 +126,7 @@ const pages = {
   presenceReading: (_route, context) => presenceReadingPage(context),
   presencePending: (_route, context) => presencePendingPage(context), // O3-4
   presenceLink: (_route, context) => presenceLinkPage(context),
+  presenceJustify: (_route, context) => presenceJustifyPage(context), // NSI-12
   holidayBridgeNew: (_route, context) => holidayBridgeNewPage(context),
   holidayBridgeDetail: (route) => holidayBridgeDetailPage(route.params.id),
   holidayBridgeForm: (route, context) => holidayBridgeFormPage(route.params.id, context),

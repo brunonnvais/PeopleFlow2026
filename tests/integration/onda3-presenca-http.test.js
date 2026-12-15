@@ -139,3 +139,33 @@ test('PR-TC-020 HTTP: "Ler agora" do simulador grava e liga as passagens fictíc
   assert.equal((await post('gestor.ficticio', '/api/presenca/leitura')).status, 403);
   assert.equal((await get('dp.ficticio', '/api/presenca/leitura')).status, 403); // o DP vê só "Presentes agora" (Tadeu, 10/12)
 });
+
+test('PJ-TC-020 HTTP (NSI-12): justificar exige "Presença × ponto da minha equipe × criar"; fora da equipe direta, 404; campo desconhecido, 400', async () => {
+  const send = async (user, body) =>
+    fetch(`${base}/api/presenca/ponto/justificativas`, {
+      method: 'POST',
+      headers: { cookie: await login(user), origin: base, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await (await get('rh.ficticio', '/api/presenca/ponto')).json()).podeJustificar, false);
+  assert.equal((await get('gestor.ficticio', '/api/presenca/ponto/motivos')).status, 403);
+  assert.equal((await send('gestor.ficticio', { colaborador: 'x', dia: '2026-12-08', motivo: 'y' })).status, 403);
+
+  const [profile] = await database.prisma.$queryRawUnsafe("SELECT `id` FROM `profiles` WHERE `code` = 'GESTOR'");
+  await database.prisma.grant.createMany({
+    data: [{ profileId: profile.id, module: 'presence-check-team', action: 'create' }],
+    skipDuplicates: true,
+  });
+  const reasons = await get('gestor.ficticio', '/api/presenca/ponto/motivos');
+  assert.equal(reasons.status, 200);
+  assert.ok(Array.isArray((await reasons.json()).motivos));
+  const [someone] = await database.prisma.$queryRawUnsafe('SELECT `id` FROM `collaborators` LIMIT 1');
+  const outside = await send('gestor.ficticio', { colaborador: someone.id, dia: '2026-12-08', motivo: 'm' });
+  assert.equal(outside.status, 404);
+  assert.match((await outside.json()).error, /equipe direta/);
+  const day = await get('gestor.ficticio', `/api/presenca/ponto/dia?colaborador=${someone.id}&dia=2026-12-08`);
+  assert.equal(day.status, 404);
+  const unknown = await send('gestor.ficticio', { colaborador: someone.id, dia: '2026-12-08', motivo: 'm', extra: 1 });
+  assert.equal(unknown.status, 400);
+  assert.equal((await send('gestor.ficticio', { colaborador: someone.id, dia: '08/12/2026', motivo: 'm' })).status, 400);
+});
