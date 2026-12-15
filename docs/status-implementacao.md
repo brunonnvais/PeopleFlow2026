@@ -13,8 +13,9 @@
 
 - **1.2.10 publicada no CT101** (NSI-234): `checkpoint/1.2.10-pedidos-tadeu`, PR #1. Cópias "antes-1.2.10" e "depois-1.2.10" baixadas com o sha256 conferido; `/health/live` 200. Registro em `docs/homologacao/publicacao-lustoza.md`.
 - **Ondas 2 e 3 na `develop`** (NSI-235), **sem publicar**: PR #2 (Onda 2, `1e1a5ff`) e PR #3 (Onda 3, `c77137f`), com unit, integração e navegador verdes. A dispensa de registro de ponto (NSI-238) está na `develop`; chega ao CT101 com a 1.3.0 (roteiro `docs/homologacao/roteiro-subida-1.3.0-ct101.md` na develop).
-- **Esperando o "Pode mergear":** PR #4 (docs: roteiros dos pilotos da Onda 2, guia da dispensa, decisões pendentes, cobranças, protótipo .NET arquivado) e o PR da `feature/onda3-justificativa-p2p` (NSI-12: justificativa do gestor direto em presença × ponto; NSI-13/AM-12: `PF_PONTO_JUSTIFICATIVA_RH`, desligada).
-- **Protótipo .NET arquivado** (NSI-236, decisão AN-1): só histórico, tag `prototype/v2.0-dotnet-sprint3-approved`.
+- **PR #4 (docs) mesclado** em 15/12 (`cf18014`): roteiros dos pilotos da Onda 2, guia da dispensa, decisões pendentes, cobranças e protótipo .NET arquivado.
+- **PR #5 mesclado** em 15/12 (`9bef9b4`, `feature/onda3-justificativa-p2p`; teste de navegador da tela "Justificar" e prévia a 1366 e 375 px) (NSI-12: justificativa do gestor direto em presença × ponto; NSI-13/AM-12: `PF_PONTO_JUSTIFICATIVA_RH` **desligada**; a permissão nova não está em nenhum grupo — o ADMIN concede em Grupos).
+- **Protótipo .NET arquivado** (NSI-236, decisão AN-1): só histórico, tag `prototype/v2.0-dotnet-sprint3-approved`. O aviso "ARQUIVADO" no README e no CLAUDE.md de lá está no commit `9bc495c`, **só local**: o repositório .NET (`C:\Projetos\PeopleFlow`) **não tem remoto**, então não há push (Bruno, 15/12). A cópia fica só nesse computador.
 
 ## Pendências do ambiente novo
 
