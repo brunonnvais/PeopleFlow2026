@@ -61,3 +61,20 @@ test('CSV-TC-003 perfis (F35): nome "=1+1" e "@SOMA" saem neutralizados no CSV d
     ]);
   });
 });
+
+test('CSV-TC-004 revisão do Thiago (18/11, item 3.11): coluna em lista (ex.: "Regime", etiquetas do RH) também neutraliza o rótulo da opção', () => {
+  const regime = {
+    key: 'regime',
+    label: 'Regime',
+    type: 'list',
+    options: [
+      { value: 'CLT', label: 'CLT' },
+      { value: 'X', label: '=HYPERLINK("http://exemplo.invalido")' },
+      { value: 'Y', label: '@SOMA' },
+    ],
+  };
+  assert.equal(csvRow({ regime: 'CLT' }, [regime]), 'CLT\r\n');
+  assert.equal(csvRow({ regime: 'X' }, [regime]), `"'=HYPERLINK(""http://exemplo.invalido"")"\r\n`);
+  assert.equal(csvRow({ regime: 'Y' }, [regime]), "'@SOMA\r\n");
+  assert.equal(csvRow({ regime: 'sem opção' }, [regime]), '\r\n');
+});

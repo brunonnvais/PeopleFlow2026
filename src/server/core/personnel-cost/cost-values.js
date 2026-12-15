@@ -1,8 +1,9 @@
 // 1.2-esocial-custo — Como os valores INDIVIDUAIS são gravados.
-// - Máscara ligada (AA-17, PF_MASCARAR_SALARIO=sim, só homologação): valores sintéticos, mesma lógica HMAC da
+// - Dado real embaralhado (P-112, ambientes de teste fora de produção): valores sintéticos, mesma lógica HMAC da
 //   1.1-mascara-salario (scrambler.salary(CPF) = R$ 1.500–15.000), aplicada como fator PROPORCIONAL a todas as verbas da linha;
 //   o real nunca é gravado (só os totais reais por empresa, à parte, para a conferência).
-// - Máscara desligada: os valores reais, cifrados em repouso (AES-256-GCM, chave PF_COST_KEY fora do banco e do Git).
+// - Nos demais casos, inclusive a homologação com a máscara do salário ligada (P-161, Bruno, 23/11: a AA-17 vale só para o
+//   salário do cadastro): os valores reais, cifrados em repouso (AES-256-GCM, chave PF_COST_KEY fora do banco e do Git).
 // [DECISÃO TÉCNICA DE SEGURANÇA]
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { ROW_AMOUNTS } from './cost-package.js';

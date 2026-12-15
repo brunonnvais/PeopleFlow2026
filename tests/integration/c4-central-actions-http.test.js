@@ -113,18 +113,19 @@ test('C4.1-TC-060 MySQL: duas etapas em sequência, visto, pergunta/resposta, vo
   const mine = await (await get('dp.ficticio', '/api/aprovacoes/minhas?filtro.situacao=visto')).json();
   assert.deepEqual([mine.total, mine.itens[0].prazo], [1, 'no-prazo']);
 
-  // pergunta ao ADMIN e resposta
-  const admin = opened.paraQuemPerguntar.find((user) => user.login === 'admin.ficticio').usuario;
+  // P-169: pergunta só a quem participa ou decide alguma etapa (o ADMIN, não); pergunta ao RH da 2ª etapa e resposta
+  assert.ok(!opened.paraQuemPerguntar.some((user) => user.login === 'admin.ficticio'));
+  const rhUser = opened.paraQuemPerguntar.find((user) => user.login === 'rh.ficticio').usuario;
   const asked = await send('gestor.ficticio', 'POST', `/api/aprovacoes/${id}/perguntas`, {
-    para: admin,
+    para: rhUser,
     texto: 'Há pendência de equipamento?',
     versao: opened.versao,
   });
   assert.equal(asked.status, 200);
-  const forAdmin = await detail('admin.ficticio', id);
-  const answered = await send('admin.ficticio', 'POST', `/api/aprovacoes/${id}/perguntas/${forAdmin.perguntas[0].id}/resposta`, {
+  const forRh = await detail('rh.ficticio', id);
+  const answered = await send('rh.ficticio', 'POST', `/api/aprovacoes/${id}/perguntas/${forRh.perguntas[0].id}/resposta`, {
     texto: 'Não.',
-    versao: forAdmin.versao,
+    versao: forRh.versao,
   });
   assert.equal(answered.status, 200);
 
@@ -161,7 +162,7 @@ test('C4.1-TC-060 MySQL: duas etapas em sequência, visto, pergunta/resposta, vo
   assert.deepEqual([row.status, row.pendingLock, row.reason], ['returned', null, 'Falta o aviso.']);
   assert.deepEqual(
     payload.questions.map((question) => [question.askedByLogin, question.toLogin, question.text, question.answer]),
-    [['gestor.ficticio', 'admin.ficticio', 'Há pendência de equipamento?', 'Não.']],
+    [['gestor.ficticio', 'rh.ficticio', 'Há pendência de equipamento?', 'Não.']],
   );
   assert.deepEqual(
     payload.events.map((event) => event.type),

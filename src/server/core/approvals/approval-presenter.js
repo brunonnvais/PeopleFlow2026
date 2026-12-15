@@ -87,6 +87,33 @@ export function presentChanges(request, viewer = {}) {
     ].filter((change) => change.antes !== change.depois || change.campo === 'Gestor');
   }
 
+  // 1.2.10 (Bruno, 07/12): a pessoa gestora (ficha ou nome provisório) — a planilha mostra o arquivo, as contagens e cada
+  // centro de custo; o pedido de um centro só mostra o gestor de antes e o novo (e se é provisório). Sem CPF nem matrícula.
+  if (request.module === 'cost-center-manager-people' && request.operation === 'import') {
+    return [
+      { campo: 'Arquivo', antes: null, depois: text(after?.fileName) },
+      { campo: 'Centros de custo novos', antes: null, depois: text(after?.novas) },
+      { campo: 'Centros de custo alterados', antes: null, depois: text(after?.alteradas) },
+      { campo: 'Linhas iguais (nada muda)', antes: null, depois: text(after?.iguais) },
+      { campo: 'Gestores por ficha', antes: null, depois: text(after?.ficha) },
+      { campo: 'Gestores provisórios (falta cadastro)', antes: null, depois: text(after?.provisorio) },
+      ...(after?.items ?? []).map((item) => ({
+        campo: `Centro de custo ${item.name}`,
+        antes: item.before ?? null,
+        depois: text(item.after),
+      })),
+    ];
+  }
+
+  if (request.module === 'cost-center-manager-people') {
+    const show = (snapshot) =>
+      snapshot ? `${snapshot.manager}${snapshot.kind === 'provisorio' ? ' (provisório: falta cadastro)' : ' (ficha)'}` : null;
+    return [
+      { campo: 'Centro de custo', antes: null, depois: text(after?.costCenter ?? before?.costCenter) },
+      { campo: 'Gestor', antes: show(before), depois: show(after) ?? 'sem gestor' },
+    ];
+  }
+
   if (request.module === 'users') {
     // b5: e-mail, grupos, situação e colaborador (nome e matrícula; nunca o CPF nem a senha).
     const fields = [
@@ -216,7 +243,9 @@ export function presentChanges(request, viewer = {}) {
     ];
   }
 
-  if (request.module === JOB_TITLE_MODULE) return presentJobTitleChanges(before, after, { canSeeSalary: viewer.canSeeSalary === true });
+  if (request.module === JOB_TITLE_MODULE) {
+    return presentJobTitleChanges(before, after, { canSeeSalary: viewer.canSeeSalary === true, salaryValue: viewer.salaryValue ?? null });
+  }
 
   // Onda 2 / B3 (04; 9.1): pedido de ausência — já em texto de tela; o anexo só como tipo e tamanho (o conteúdo nunca vem).
   if (request.module === 'absences') {
@@ -347,6 +376,29 @@ export function presentChanges(request, viewer = {}) {
       antes: before === null ? null : text(before[field]),
       depois: text(after?.[field]),
     }));
+  }
+
+  // Organograma provisório (Tadeu, 26/11): o resumo da versão (sem os responsáveis) ou a troca de fonte.
+  if (request.module === 'org-chart-provisional') {
+    const list = (value) => (Array.isArray(value) && value.length > 0 ? value.join(', ') : EMPTY);
+    const fields = [
+      ['source', 'Fonte do organograma', text],
+      ['areas', 'Áreas', text],
+      ['levels', 'Níveis', text],
+      ['support', 'Áreas de apoio (tracejadas)', text],
+      ['top', 'Topo', text],
+      ['secondLevel', 'Áreas logo abaixo do topo', list],
+      ['branches', 'Empresas / ramos', list],
+    ];
+    const same = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+    return fields
+      .filter(([field]) => (after && field in after) || (before && field in before))
+      .filter(([field]) => request.replay?.action === 'load' || !same(before?.[field], after?.[field]))
+      .map(([field, label, format]) => ({
+        campo: label,
+        antes: before === null ? null : format(before[field]),
+        depois: format(after?.[field]),
+      }));
   }
 
   if (request.module === 'parameters') {

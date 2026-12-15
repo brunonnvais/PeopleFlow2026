@@ -16,6 +16,13 @@ export const SCRAMBLE_KEY_MISSING = 'Dados reais só entram embaralhados nos tes
 /** 1.1-mascara-salario (AA-17): só o salário é trocado; CPF e nome continuam os do arquivo (AA-2). */
 export const SALARY_MASKED_NOTICE = 'Salário mascarado (homologação, AA-17): não é o valor do arquivo. CPF e nome são os do arquivo.';
 
+/** Valor em reais (2 casas) na faixa do salário fictício, a partir de um HMAC. */
+function inRange(digest) {
+  const { min, max } = SCRAMBLED_SALARY_RANGE;
+  const span = BigInt((max - min) * 100 + 1);
+  return (Number(digest.readBigUInt64BE(0) % span) + min * 100) / 100;
+}
+
 /** Os 2 dígitos verificadores de uma base de 9 dígitos. */
 function withCheckDigits(base) {
   let digits = base;
@@ -31,7 +38,7 @@ function withCheckDigits(base) {
 
 /**
  * @param {string} key a chave (pelo menos 32 caracteres); nunca é guardada fora deste fechamento nem exposta
- * @returns {{ cpf(original: string): string, salary(originalCpf: string): number }}
+ * @returns {{ cpf(original: string): string, salary(originalCpf: string): number, jobTitleSalary(jobTitleId: string): number }}
  */
 export function createScrambler(key) {
   if (typeof key !== 'string' || key.length < MIN_SCRAMBLE_KEY_LENGTH) {
@@ -53,10 +60,12 @@ export function createScrambler(key) {
 
     /** Salário fictício (em reais, 2 casas) na faixa, calculado do CPF original: sem relação com o valor real. */
     salary(originalCpf) {
-      const { min, max } = SCRAMBLED_SALARY_RANGE;
-      const span = BigInt((max - min) * 100 + 1);
-      const cents = Number(mac('salario', cpfDigits(originalCpf)).readBigUInt64BE(0) % span) + min * 100;
-      return cents / 100;
+      return inRange(mac('salario', cpfDigits(originalCpf)));
+    },
+
+    /** 1.2.8 (AA-17 na leitura): "Salário praticado" fictício do cargo, calculado do id do cargo (sempre o mesmo valor). */
+    jobTitleSalary(jobTitleId) {
+      return inRange(mac('salario-cargo', String(jobTitleId)));
     },
   });
 }

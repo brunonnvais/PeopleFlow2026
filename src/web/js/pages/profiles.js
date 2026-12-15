@@ -1,6 +1,7 @@
 // F35 fase A — Grupos de usuários: lista (grid F38), novo grupo e detalhe com a matriz módulo × ação (plano
 // docs/planos/f35-perfis.md; b6: grupos). Sem regra de negócio: permissões, último administrador, grupos oficiais (P-63), D10 e
 // auditoria são do servidor. A matriz vem do servidor (só as ações que o código usa) e é gravada de uma vez.
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -263,7 +264,7 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
     confirm.disabled = writesBlocked(user);
     open.addEventListener('click', () => {
       message.replaceChildren();
-      dialog.showModal();
+      openInline(dialog);
       cancel.focus();
     });
     cancel.addEventListener('click', () => dialog.close());
