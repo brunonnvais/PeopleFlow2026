@@ -106,7 +106,7 @@ test('3. trilha: o DP vê o CPF sem máscara (lista e detalhe) e a DIRETORIA vê
     .getByRole('link', { name: /Visualizar/ })
     .first()
     .click();
-  await expect(page.locator('.pf-details')).toContainText(/\d{3}\.\d{3}\.\d{3}-\d{2}/);
+  await expect(page.locator('.pf-ficha')).toContainText(/\d{3}\.\d{3}\.\d{3}-\d{2}/);
 
   const diretoria = await openSession(browser, 'e2e.diretoria', testInfo.project.use.baseURL);
   try {

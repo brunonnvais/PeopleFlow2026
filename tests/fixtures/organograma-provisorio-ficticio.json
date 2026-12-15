@@ -1,0 +1,35 @@
+{
+  "ramos": [
+    { "codigo": "dir", "nome": "Diretoria Fictícia", "cor": "vermelho" },
+    { "codigo": "adm", "nome": "Administrativo Fictício", "cor": "azul" },
+    { "codigo": "ops", "nome": "Operação Fictícia", "cor": "verde" }
+  ],
+  "areas": [
+    {
+      "codigo": "A001",
+      "superior": null,
+      "area": "Diretoria Geral Fictícia",
+      "responsaveis": [{ "nome": "Pessoa Alfa", "nomeCompleto": "Pessoa Alfa Fictícia", "papel": "Diretor fictício" }],
+      "ramo": "dir"
+    },
+    { "codigo": "A002", "superior": "A001", "area": "Administrativo Fictício", "responsaveis": [{ "nome": "Pessoa Beta" }], "ramo": "adm" },
+    { "codigo": "A003", "superior": "A002", "area": "Financeiro Fictício", "responsaveis": [{ "nome": "Pessoa Gama" }] },
+    {
+      "codigo": "A004",
+      "superior": "A002",
+      "area": "Pessoas Fictício",
+      "responsaveis": [{ "nome": "Pessoa Delta" }, { "nome": "Pessoa Épsilon" }]
+    },
+    { "codigo": "A005", "superior": "A004", "area": "Folha Fictícia", "responsaveis": [{ "nome": "Pessoa Beta" }] },
+    {
+      "codigo": "A006",
+      "superior": "A005",
+      "area": "Sistema Fictício",
+      "observacao": "Sistema em parceria fictícia",
+      "cor": "laranja"
+    },
+    { "codigo": "A007", "superior": "A001", "area": "Operação Fictícia", "responsaveis": [{ "nome": "Pessoa Zeta" }], "ramo": "ops" },
+    { "codigo": "A008", "superior": "A007", "area": "Armazém Fictício", "responsaveis": [{ "nome": "Pessoa Eta" }] },
+    { "codigo": "A009", "superior": "A001", "area": "Secretaria Fictícia", "responsaveis": [{ "nome": "Pessoa Teta" }], "apoio": true }
+  ]
+}

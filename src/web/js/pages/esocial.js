@@ -117,9 +117,7 @@ export function esocialUploadPage({ user, navigate }) {
   const form = el('form', { class: 'pf-form', novalidate: '' }, [
     el('div', { class: 'pf-field' }, [
       el('label', { for: input.id }, ['Arquivos XML ou os .zip do portal']),
-      el('p', { id: 'pf-esocial-arquivos-dica', class: 'pf-field-hint' }, [
-        'Escolha juntos todos os .zip do mês (ou os XML soltos). Gere os exemplos com "npm run esocial:exemplos" (pasta exemplos-esocial).',
-      ]),
+      el('p', { id: 'pf-esocial-arquivos-dica', class: 'pf-field-hint' }, ['Escolha juntos todos os .zip do mês (ou os XML soltos).']),
       input,
     ]),
     origin,

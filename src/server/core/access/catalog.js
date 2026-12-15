@@ -109,6 +109,9 @@ export const MODULES = Object.freeze({
   // 1.1-D (01; G10 [DEF] "organograma geral visível a todos; o detalhe segue o perfil"): ver a árvore. Abrir o cadastro de
   // uma caixa continua exigindo "Cadastro de colaboradores × ver" (P-129).
   'org-chart': Object.freeze({ label: 'Organograma', feature: 'F01', actions: Object.freeze(['view']) }),
+  // Pedido do Tadeu (26/11): organograma provisório de áreas (dado carregado pela tela) e a troca para o automático (P-78).
+  // Editar = pedir a carga ou a troca; a Diretoria aprova (etapa "board"). Ver é o mesmo do organograma.
+  'org-chart-provisional': Object.freeze({ label: 'Organograma provisório', feature: 'F01', actions: Object.freeze(['edit']) }),
   // 1.1-F8 (02): cargos e salários. O salário praticado é visto só com "Salário × ver" (S1; P-122) — permissão à parte.
   'job-titles': Object.freeze({ label: 'Cargos e salários', feature: 'F02', actions: Object.freeze(['view', 'edit', 'export']) }),
   // 1.1-A (03; 7.1): cópia SOMENTE LEITURA dos centros de custo do ERP (não há criar/editar: o dono é o ERP, E2) e o registro

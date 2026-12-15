@@ -54,7 +54,8 @@ function cell(value, column) {
   }
 
   if (column.type === 'list') {
-    return quote(column.options.find((option) => option.value === value)?.label ?? '');
+    // revisão do Thiago (18/11, item 3.11): o rótulo da opção também é texto (as etiquetas de "Regime" vêm do RH)
+    return csvText(column.options.find((option) => option.value === value)?.label ?? '');
   }
 
   const text = String(value);

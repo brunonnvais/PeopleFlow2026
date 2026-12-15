@@ -2,6 +2,7 @@
 // com Aprovar/Reprovar. 1.1-C4.1 (9.1; D40: esta fila é a Central provisória): etapas em sequência, Revisar, Reprovar
 // voltando a uma etapa, Perguntar/Responder, "visto" e prazo. Sem regra de negócio: quem pode decidir, quem gerou não aprova e o motivo obrigatório são do
 // servidor (a tela só não mostra o que ele diz que a pessoa não pode fazer). Desenhada para virar a Central (32) na 1.1.
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -239,7 +240,7 @@ function textDialog({ id, title, text, label, maxlength, confirm, confirmClass, 
     open() {
       message.replaceChildren();
       clearError();
-      dialog.showModal();
+      openInline(dialog);
       // o primeiro campo: a escolha (para quem / o que fazer), se houver; senão o texto
       (dialog.querySelector('select, input:checked') ?? input).focus();
     },
@@ -498,7 +499,7 @@ export function approvalDetailPage(id, { navigate, takeFlash }) {
     ]);
     approve.addEventListener('click', () => {
       confirmMessage.replaceChildren();
-      confirmDialog.showModal();
+      openInline(confirmDialog);
       confirmNo.focus();
     });
     confirmNo.addEventListener('click', () => confirmDialog.close());

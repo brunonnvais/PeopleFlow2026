@@ -19,7 +19,7 @@ async function terminationWithManager({ get, send }) {
   return (await terminated.json()).aprovacao;
 }
 
-test('C4.1-TC-050 HTTP: perguntar (gestor → diretoria), a diretoria vê e responde; etapas em sequência e "visto" no detalhe', async () => {
+test('C4.1-TC-050 HTTP: perguntar (gestor → RH da etapa seguinte, P-169), o RH vê e responde; a Diretoria não está na lista; etapas em sequência e "visto" no detalhe', async () => {
   await withCollaboratorServer(
     async ({ get, send }) => {
       const id = await terminationWithManager({ get, send });
@@ -34,7 +34,8 @@ test('C4.1-TC-050 HTTP: perguntar (gestor → diretoria), a diretoria vê e resp
       assert.equal(detail.etapaAtual, 0);
       assert.equal(detail.podePerguntar, true);
       assert.deepEqual(detail.prazo.dias, 2);
-      const diretoria = detail.paraQuemPerguntar.find((user) => user.login === 'diretoria.ficticio');
+      const diretoria = detail.paraQuemPerguntar.find((user) => user.login === 'rh.ficticio'); // P-169: decide a 2ª etapa
+      assert.ok(!detail.paraQuemPerguntar.some((user) => user.login === 'diretoria.ficticio')); // não participa nem decide
       assert.ok(diretoria && !detail.paraQuemPerguntar.some((user) => user.login === 'gestor.ficticio'));
 
       // o RH (etapa seguinte) não pergunta; campos desconhecidos recusados
@@ -61,11 +62,11 @@ test('C4.1-TC-050 HTTP: perguntar (gestor → diretoria), a diretoria vê e resp
       });
       assert.equal(asked.status, 200);
       const [question] = (await asked.json()).perguntas;
-      assert.deepEqual([question.de, question.para, question.resposta], ['gestor.ficticio', 'diretoria.ficticio', null]);
+      assert.deepEqual([question.de, question.para, question.resposta], ['gestor.ficticio', 'rh.ficticio', null]);
 
-      const forDiretoria = await (await get(`/api/aprovacoes/${id}`, 'diretoria')).json();
+      const forDiretoria = await (await get(`/api/aprovacoes/${id}`, 'rh')).json();
       assert.deepEqual([forDiretoria.podeDecidir, forDiretoria.perguntas[0].possoResponder], [false, true]);
-      const answered = await send('POST', `/api/aprovacoes/${id}/perguntas/${question.id}/resposta`, 'diretoria', {
+      const answered = await send('POST', `/api/aprovacoes/${id}/perguntas/${question.id}/resposta`, 'rh', {
         texto: 'Sim.',
         versao: forDiretoria.versao,
       });
@@ -189,9 +190,9 @@ test('C4.1-TC-052 HTTP: parâmetros — o RH vê o prazo da Central (2) e pede o
   );
 });
 
-test('C4.1-TC-053 HTTP (revisão): "Perguntas para mim"; quem gerou não pergunta nem devolve (D51); HEAD não marca "visto"; quem foi perguntado vê o CPF mascarado sem a permissão (X-9)', async () => {
+test('C4.1-TC-053 HTTP (revisão): "Perguntas para mim"; quem gerou não pergunta nem devolve (D51); HEAD não marca "visto"; quem foi perguntado vê o CPF mascarado sem a permissão (X-9); P-169: pergunta só a quem participa', async () => {
   await withCollaboratorServer(
-    async ({ get, send }) => {
+    async ({ get, send, world }) => {
       // o RH troca o CPF (fictício) do c1: a etapa é do DP (T-11)
       const sent = await send('PUT', '/api/colaboradores/c1', 'rh', { cpf: fictitiousCpf(77), versao: 1 });
       assert.equal(sent.status, 202);
@@ -214,25 +215,29 @@ test('C4.1-TC-053 HTTP (revisão): "Perguntas para mim"; quem gerou não pergunt
         assert.match((await response.json()).error, /D51/);
       }
 
-      const diretoria = forDp.paraQuemPerguntar.find((user) => user.login === 'diretoria.ficticio').usuario;
+      // P-169: quem gerou (RH) participa e pode ser perguntado; a Diretoria, não
+      assert.ok(!forDp.paraQuemPerguntar.some((user) => user.login === 'diretoria.ficticio'));
+      const diretoria = forDp.paraQuemPerguntar.find((user) => user.login === 'rh.ficticio').usuario;
+      // X-9: sem "CPF do colaborador × ver" (tirado do RH só neste teste), quem foi perguntado vê o CPF mascarado
+      await world.store.removeGrant({ profileId: world.profileIds.get('RH'), module: 'collaborator-cpf', action: 'view' });
       assert.equal(
         (await send('POST', `/api/aprovacoes/${id}/perguntas`, 'dp', { para: diretoria, texto: 'Confere?', versao: forDp.versao })).status,
         200,
       );
-      const questions = await (await get('/api/aprovacoes/perguntas', 'diretoria')).json();
+      const questions = await (await get('/api/aprovacoes/perguntas', 'rh')).json();
       assert.deepEqual(
         questions.itens.map((item) => item.id),
         [id],
       );
       assert.equal((await (await get('/api/aprovacoes/perguntas', 'dp')).json()).total, 0);
-      const forDiretoria = await (await get(`/api/aprovacoes/${id}`, 'diretoria')).json();
+      const forDiretoria = await (await get(`/api/aprovacoes/${id}`, 'rh')).json();
       const cpf = String(forDiretoria.mudancas.find((change) => change.campo === 'CPF').depois);
       assert.doesNotMatch(cpf, /^\d{3}\.\d{3}\.\d{3}-\d{2}$/); // sem "CPF do colaborador × ver": mascarado
-      await send('POST', `/api/aprovacoes/${id}/perguntas/${forDiretoria.perguntas[0].id}/resposta`, 'diretoria', {
+      await send('POST', `/api/aprovacoes/${id}/perguntas/${forDiretoria.perguntas[0].id}/resposta`, 'rh', {
         texto: 'Sim.',
         versao: forDiretoria.versao,
       });
-      assert.equal((await (await get('/api/aprovacoes/perguntas', 'diretoria')).json()).total, 0); // respondida: sai da lista
+      assert.equal((await (await get('/api/aprovacoes/perguntas', 'rh')).json()).total, 0); // respondida: sai da lista
     },
     { writable: true, queue: true },
   );

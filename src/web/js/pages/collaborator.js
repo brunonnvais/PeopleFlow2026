@@ -2,6 +2,7 @@
 // validação, permissões, portão D10 e auditoria são do servidor. A tela só mostra o que o servidor diz (inclusive o modo
 // da D10) e nunca declara a D10 cumprida. Campos só os da v2.1 (F39): matrícula, admissão, função, vínculo, unidade e
 // situação — e, desde a v2.4 (b2), nome, CPF (restrito: mascarado sem a permissão), empresa, centro de custo, departamento e turno.
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -9,6 +10,7 @@ import { lastListKey } from '../components/grid.js';
 import { requestJson } from '../api.js';
 import { d10Notice, writesBlocked } from '../components/d10.js';
 import { historySection } from '../components/history.js';
+import { chip, readField, recordBlock, SPAN } from '../components/record-blocks.js';
 
 // Mesma ordem das mensagens do servidor (o resumo de erros e o foco seguem a ordem dos campos): a chave CPF + empresa primeiro.
 const FIELDS = Object.freeze([
@@ -79,6 +81,41 @@ const plain = (value) =>
     .trim()
     .toLowerCase();
 const hasProvider = (regime) => ['pj', 'terceiro'].includes(plain(regime));
+/** Editar e novo em blocos (1.2.10, AL-3): mesmos assuntos e larguras do visualizar. [campo, largura na grade de 12]. */
+const FORM_BLOCKS = Object.freeze([
+  {
+    id: 'identificacao',
+    title: 'Identificação',
+    fields: [
+      ['nome', SPAN.full],
+      ['cpf', SPAN.medium],
+      ['matricula', SPAN.medium],
+      ['empresa', SPAN.medium],
+    ],
+  },
+  {
+    id: 'contrato',
+    title: 'Contrato',
+    fields: [
+      ['funcao', SPAN.half],
+      ['nivel', SPAN.short],
+      ['admissao', SPAN.short],
+      ['vinculo', SPAN.medium],
+      ['prestadora', SPAN.long],
+    ],
+  },
+  {
+    id: 'lotacao',
+    title: 'Lotação',
+    fields: [
+      ['centroCusto', SPAN.half],
+      ['departamento', SPAN.half],
+      ['unidade', SPAN.half],
+      ['turno', SPAN.half],
+    ],
+  },
+  { id: 'situacao', title: 'Situação', fields: [['situacao', SPAN.medium]] },
+]);
 const STATUS_LABELS = Object.freeze({ ativo: 'Ativo', afastado: 'Afastado', desligado: 'Desligado' });
 const SAVED = 'Alteração gravada e registrada na auditoria.';
 /** b1 (A2; A3 e P-89 a P-91 provisórios): quem aprova as alterações do cadastro. */
@@ -87,6 +124,85 @@ const APPROVAL_RULE = 'Cargo (função) e centro de custo: o gestor do centro de
 const TERMINATION_RULE = 'Desligamento: o gestor do centro de custo e o RH aprovam (sem gestor, só o RH).';
 const SENT = 'Enviado para aprovação. O cadastro só muda depois de aprovado.';
 const formatDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
+const STATUS_TONES = Object.freeze({ ativo: 'positive', afastado: 'warning', desligado: 'danger' });
+
+/**
+ * Ficha em blocos, modo visualizar (pedido do Tadeu, 26/11). Os mesmos campos de antes, agrupados por assunto. A máscara do
+ * CPF e do salário e a permissão de ver o salário continuam do servidor: o campo "Salário" só vem para quem tem a permissão.
+ */
+function viewBlocks(data) {
+  const text = (key) => data[key] ?? null;
+  const withProvider = Boolean(data.prestadora) || hasProvider(data.vinculo); // 1.1-F2: só PJ e Terceiro
+  const blocks = [
+    recordBlock({
+      id: 'identificacao',
+      title: 'Identificação',
+      help: 'A chave do cadastro é o CPF com a empresa. O CPF aparece inteiro só para quem tem a permissão.',
+      fields: [
+        readField('Nome', text('nome'), SPAN.full),
+        readField('CPF', text('cpf'), SPAN.medium),
+        readField('Matrícula', text('matricula'), SPAN.medium),
+        readField('Código da empresa', text('empresa'), SPAN.medium),
+      ],
+    }),
+    recordBlock({
+      id: 'contrato',
+      title: 'Contrato',
+      help: 'Função e nível mudam com a aprovação do gestor do centro de custo; os demais dados, com a do DP.',
+      fields: [
+        readField('Função', text('funcao'), SPAN.half),
+        readField('Nível', data.nivel ?? 'Sem nível', SPAN.short),
+        readField('Admissão', formatDate(data.admissao), SPAN.short),
+        readField('Regime de contratação', data.vinculo ? chip(data.vinculo) : null, SPAN.medium),
+        ...(withProvider ? [readField('Prestadora', text('prestadora'), SPAN.long)] : []),
+      ],
+    }),
+    recordBlock({
+      id: 'lotacao',
+      title: 'Lotação',
+      help: 'O centro de custo define o gestor da pessoa no organograma.',
+      fields: [
+        readField('Centro de custo', text('centroCusto'), SPAN.half),
+        readField('Departamento', text('departamento'), SPAN.half),
+        readField('Unidade', text('unidade'), SPAN.half),
+        readField('Turno', text('turno'), SPAN.half),
+      ],
+    }),
+  ];
+  // 1.1-A6: o salário (vindo da carga) só chega para quem tem "Salário × ver"; o servidor registra a visualização.
+  // AA-17: na homologação, o salário carregado é mascarado (não é o valor do arquivo); a ficha diz.
+  // 1.2.10 (prévia de 26/11): Remuneração e Situação lado a lado; sem a permissão de salário, só a Situação.
+  const pair = [];
+  if ('salario' in data) {
+    pair.push(
+      recordBlock({
+        id: 'remuneracao',
+        title: 'Remuneração',
+        help: 'Só aparece para quem tem a permissão de ver o salário. Cada visualização fica registrada.',
+        fields: [
+          readField('Salário', [data.salario ?? null, ...(data.salarioMascarado ? [' (mascarado na homologação)'] : [])], SPAN.half),
+        ],
+      }),
+    );
+  }
+
+  pair.push(
+    recordBlock({
+      id: 'situacao',
+      title: 'Situação',
+      help: 'Desligar é do DP e passa pela aprovação do gestor do centro de custo e do RH.',
+      fields: [
+        readField(
+          'Situação',
+          STATUS_LABELS[data.situacao] ? chip(STATUS_LABELS[data.situacao], STATUS_TONES[data.situacao]) : null,
+          SPAN.half,
+        ),
+      ],
+    }),
+  );
+  blocks.push(el('div', { class: 'pf-ficha-par' }, pair));
+  return el('div', { class: 'pf-ficha' }, blocks);
+}
 
 /** Endereço da lista com os últimos filtros usados (F38), ou a lista limpa. */
 function listHref() {
@@ -129,28 +245,9 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
     }
 
     title.textContent = `Colaborador ${data.nome ?? data.matricula}`;
-    const list = el('dl', { class: 'pf-details' });
-    for (const field of FIELDS) {
-      if (field.providerOnly && !data[field.key] && !hasProvider(data.vinculo)) continue; // 1.1-F2: só PJ e Terceiro
-      const value =
-        field.type === 'date'
-          ? formatDate(data[field.key])
-          : field.type === 'level'
-            ? (data[field.key] ?? 'Sem nível')
-            : (data[field.key] ?? '—');
-      list.append(el('dt', {}, [field.label]), el('dd', {}, [value === '' ? '—' : value]));
-    }
-
-    list.append(el('dt', {}, ['Situação']), el('dd', {}, [STATUS_LABELS[data.situacao] ?? '—']));
-    // 1.1-A6: o salário (vindo da carga) só chega para quem tem "Salário × ver"; o servidor registra a visualização.
-    // AA-17: na homologação, o salário carregado é mascarado (não é o valor do arquivo); a ficha diz.
-    if ('salario' in data) {
-      list.append(
-        el('dt', {}, ['Salário']),
-        el('dd', {}, [data.salario ?? '—', ...(data.salarioMascarado ? [' (mascarado na homologação)'] : [])]),
-      );
-    }
-    const actions = el('div', { class: 'pf-detail-actions' }, [backToList()]);
+    const sheet = viewBlocks(data);
+    // 1.2.10 (prévia de 26/11, "Editar de volta"): as ações ficam no topo, visíveis sem rolar a ficha.
+    const actions = el('div', { class: 'pf-detail-actions pf-ficha-acoes' }, [backToList()]);
     // b1 (P-92): com uma alteração esperando aprovação, outra só depois da decisão — a tela avisa e não oferece editar.
     const pending = data.aprovacaoPendente
       ? el('div', { class: 'pf-d10', role: 'note' }, [
@@ -174,14 +271,16 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
 
     body.replaceChildren(
       ...(pending ? [pending] : []),
-      list,
+      actions,
+      sheet,
       ...(data.podeEditar && !pending ? [d10Notice(user?.d10, APPROVAL_RULE)] : []),
       ...(data.podeDesligar && !pending && data.situacao !== 'desligado' ? [d10Notice(user?.d10, TERMINATION_RULE)] : []),
-      actions,
     );
     // F37: só para quem tem "auditoria × ver" (P-40 provisória: ADMIN e DP). A API confere de novo (403).
     if ((user?.permissions ?? []).includes('audit:view')) {
-      body.append(historySection(`/api/colaboradores/${encodeURIComponent(id)}/historico`));
+      const history = historySection(`/api/colaboradores/${encodeURIComponent(id)}/historico`);
+      history.classList.add('pf-bloco');
+      sheet.append(history);
     }
   }
 
@@ -201,7 +300,7 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
     confirm.disabled = writesBlocked(user);
     open.addEventListener('click', () => {
       message.replaceChildren();
-      dialog.showModal();
+      openInline(dialog);
       cancel.focus();
     });
     cancel.addEventListener('click', () => dialog.close());
@@ -288,15 +387,20 @@ export function collaboratorFormPage(id, { user, navigate }) {
 
   function render(values, version) {
     const summary = createStatusRegion();
-    const form = el('form', { class: 'pf-form', novalidate: '' }); // validação é do servidor (lição B7)
+    const form = el('form', { class: 'pf-form pf-ficha-form', novalidate: '' }); // validação é do servidor (lição B7)
     const inputs = {};
+    const nodes = {}; // campo → nó, montados depois nos blocos (1.2.10: editar/novo em blocos, como o visualizar)
+    const put = (key, node) => {
+      nodes[key] = node;
+    };
     for (const field of FIELDS) {
       const inputId = `pf-campo-${field.key}`;
       const errorId = `${inputId}-erro`;
       const hintId = `${inputId}-dica`;
       // CPF na edição sem "CPF do colaborador × ver" (P-83): mostrado mascarado, só leitura, e não reenviado.
       if (field.key === 'cpf' && !isNew && values.podeVerCpf !== true) {
-        form.append(
+        put(
+          field.key,
           el('div', { class: 'pf-field' }, [
             el('span', { class: 'pf-field-label' }, [field.label]),
             el('p', { id: inputId, class: 'pf-field-static' }, [values.cpf ?? '—']),
@@ -317,7 +421,8 @@ export function collaboratorFormPage(id, { user, navigate }) {
         );
         select.value = current;
         inputs[field.key] = select;
-        form.append(
+        put(
+          field.key,
           el('div', { class: 'pf-field' }, [
             el('label', { for: inputId }, [field.label]),
             el('p', { id: hintId, class: 'pf-field-hint' }, [field.closedHint]),
@@ -339,7 +444,8 @@ export function collaboratorFormPage(id, { user, navigate }) {
         );
         select.value = current;
         inputs[field.key] = select;
-        form.append(
+        put(
+          field.key,
           el('div', { class: 'pf-field' }, [
             el('label', { for: inputId }, [field.label]),
             el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint]),
@@ -358,7 +464,8 @@ export function collaboratorFormPage(id, { user, navigate }) {
         );
         select.value = values[field.key] ?? '';
         inputs[field.key] = select;
-        form.append(
+        put(
+          field.key,
           el('div', { class: 'pf-field' }, [
             el('label', { for: inputId }, [field.label, ' (opcional)']),
             el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint]),
@@ -383,7 +490,8 @@ export function collaboratorFormPage(id, { user, navigate }) {
           'aria-required': 'true',
         });
         inputs[field.key] = input;
-        form.append(
+        put(
+          field.key,
           el('div', { class: 'pf-field' }, [
             el('label', { for: inputId }, [field.label]),
             el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint]),
@@ -409,7 +517,8 @@ export function collaboratorFormPage(id, { user, navigate }) {
         ...(field.required ? { 'aria-required': 'true' } : {}),
       });
       inputs[field.key] = input;
-      form.append(
+      put(
+        field.key,
         el('div', { class: 'pf-field' }, [
           el('label', { for: inputId }, [field.label, field.required ? '' : ' (opcional)']),
           ...(field.hint ? [el('p', { id: hintId, class: 'pf-field-hint' }, [field.hint])] : []),
@@ -439,13 +548,31 @@ export function collaboratorFormPage(id, { user, navigate }) {
     statusControl.value = values.situacao ?? 'ativo';
     inputs.situacao = statusControl;
 
-    form.append(
+    put(
+      'situacao',
       el('div', { class: 'pf-field' }, [
         el('label', { for: statusId }, ['Situação']),
         statusControl,
         el('p', { id: `${statusId}-erro`, class: 'pf-field-error', hidden: '' }),
       ]),
     );
+
+    // Os mesmos blocos do visualizar; dentro de cada um, os campos na grade de 12 colunas (padrao-visual.md, seção 2).
+    for (const { id: blockId, title: blockTitle, fields } of FORM_BLOCKS) {
+      const present = fields.filter(([key]) => nodes[key]);
+      if (present.length === 0) continue;
+      for (const [key, span] of present) nodes[key].classList.add(`pf-col-${span}`);
+      form.append(
+        el('section', { class: 'pf-bloco', 'data-bloco': blockId }, [
+          el('h2', { id: `pf-bloco-${blockId}`, class: 'pf-bloco-titulo' }, [blockTitle]),
+          el(
+            'div',
+            { class: 'pf-grade pf-grade--form' },
+            present.map(([key]) => nodes[key]),
+          ),
+        ]),
+      );
+    }
 
     const save = el('button', { type: 'submit', class: 'pf-button pf-button--confirm' }, [isNew ? 'Cadastrar' : 'Salvar alterações']);
     save.disabled = writesBlocked(user);

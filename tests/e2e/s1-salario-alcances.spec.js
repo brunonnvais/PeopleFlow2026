@@ -161,8 +161,8 @@ const idOf = (page) =>
 test('3. T-16: o Gestor vê o salário de quem é da equipe; o valor foi preenchido pela carga', async ({ page }) => {
   await signIn(page, 'e2e.gestor');
   await page.goto(`/colaboradores/${await idOf(page)}`);
-  await expect(page.locator('.pf-details dt', { hasText: /^Salário$/ })).toBeVisible();
-  await expect(page.locator('.pf-details')).toContainText('R$ 6.250,00');
+  await expect(page.locator('.pf-ficha dt', { hasText: /^Salário$/ })).toBeVisible();
+  await expect(page.locator('.pf-ficha')).toContainText('R$ 6.250,00');
   // Cargos e salários continua fechado para o Gestor (o alcance de equipe é só do salário dos colaboradores).
   await page.goto('/cargos');
   await expect(page.locator('main')).not.toContainText('Salário praticado');

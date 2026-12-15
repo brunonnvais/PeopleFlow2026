@@ -57,7 +57,7 @@ const pages = {
   ],
   about: () => [
     el('h1', {}, ['Situação do projeto']),
-    el('p', {}, ['Baseline vigente: Especificação Funcional v2.1. Planejamento: Backlog da Fase 1 v0.4 (documento derivado).']),
+    el('p', {}, ['Baseline vigente: Especificação Funcional v2.4. Planejamento: Backlog da Fase 1 v0.4 (documento derivado).']),
     el('p', {}, ['Padrão técnico da casa: em adoção (aparência e base técnica).']),
     awaitingTable(), // 1.1-F1 (AA-15): o que falta no sistema, de quem e de onde
   ],

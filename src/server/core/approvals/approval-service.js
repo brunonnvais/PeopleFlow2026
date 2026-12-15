@@ -303,6 +303,23 @@ export function createApprovalService({
     return permission ? authorizer.can(identity, permission.module, permission.action) : false;
   }
 
+  /**
+   * P-169 (AL-1; Bruno, 26/11): a quem se pergunta. Só quem participa do pedido — quem pediu, quem decidiu uma etapa, quem
+   * perguntou ou foi perguntado — ou quem pode decidir ALGUMA etapa dele (com a permissão a mais da etapa, P-132). Quem não
+   * veria o pedido não recebe pergunta. A lista da tela e o servidor usam a mesma regra.
+   */
+  async function canBeAsked(userId, request) {
+    if (request.requestedBy === userId) return true;
+    if (request.steps.some((step) => step.decidedBy === userId)) return true;
+    if ((request.questions ?? []).some((question) => question.askedBy === userId || question.toUserId === userId)) return true;
+    const identity = { userId };
+    for (const step of request.steps) {
+      if (await canDecideStep(identity, { ...step, decision: null })) return true;
+    }
+
+    return false;
+  }
+
   /** Esta identidade pode decidir esta etapa agora? (inclui a permissão a mais da etapa, P-132) */
   async function canDecideStep(identity, step) {
     if (step.decision !== null) return false;
@@ -647,13 +664,21 @@ export function createApprovalService({
       };
     },
 
-    /** 1.1-C4.1: para quem perguntar — usuários ativos, menos quem pergunta (só para quem pode perguntar). */
+    /**
+     * 1.1-C4.1: para quem perguntar (só para quem pode perguntar). P-169: usuários ativos, menos quem pergunta, que participam
+     * do pedido ou podem decidir alguma etapa dele.
+     */
     async askCandidates(identity, id) {
       if (!identity?.userId) throw new AccessDeniedError();
       const request = await viewOf(await requireRequest(id));
       if (!(await canSee(identity, request))) throw new NotFoundError();
       if ((await decidableSteps(identity, request)).length === 0) throw new AccessDeniedError();
-      return (await users.listActive()).filter((user) => user.userId !== identity.userId);
+      const candidates = [];
+      for (const user of await users.listActive()) {
+        if (user.userId !== identity.userId && (await canBeAsked(user.userId, request))) candidates.push(user);
+      }
+
+      return candidates;
     },
 
     /** 1.1-C4.1 (X-3): prazo da etapa atual de um pedido (para a lista). */
@@ -770,6 +795,15 @@ export function createApprovalService({
         throw new ValidationError('invalid-recipient', 'Escolha para quem é a pergunta (um usuário ativo, que não seja você).', {
           field: 'para',
         });
+      }
+
+      // P-169: só quem participa do pedido ou pode decidir alguma etapa dele (a mesma regra da lista da tela)
+      if (!(await canBeAsked(toUserId, view))) {
+        throw new ValidationError(
+          'recipient-outside-request',
+          'Essa pessoa não participa deste pedido nem decide nenhuma etapa dele. Escolha alguém da lista.',
+          { field: 'para' },
+        );
       }
 
       const login = identity.login ?? (await users.loginOf(identity.userId));

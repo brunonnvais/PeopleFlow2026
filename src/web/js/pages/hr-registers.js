@@ -1,5 +1,6 @@
 // 1.1-B (36) — Cadastros do RH em lista: índice, lista (grid F38), novo, detalhe (com histórico) e alteração. Toda alteração
 // vira pedido na fila e outra pessoa do RH aprova (P-125). Sem regra aqui: o servidor confere, decide e registra.
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -435,7 +436,7 @@ export function hrRecordDetailPage(register, id, { navigate, takeFlash }) {
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
     toggle.addEventListener('click', () => {
-      dialog.showModal();
+      openInline(dialog);
       cancel.focus();
     });
     cancel.addEventListener('click', () => dialog.close());

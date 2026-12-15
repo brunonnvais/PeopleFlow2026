@@ -37,6 +37,7 @@ import { createLgpdService, lgpdExecutor } from './core/lgpd/lgpd-service.js';
 import { createRestrictedAccessListService, createRestrictedAccessLog } from './core/lgpd/restricted-access.js';
 import { createRetentionJob } from './core/lgpd/retention.js';
 import { scramblingFor } from './core/lgpd/scrambler.js';
+import { createSalaryReadMask } from './core/lgpd/salary-read-mask.js';
 import { createLgpdRoutes } from './http/lgpd-routes.js';
 import { companyExecutor, createCompanyService } from './core/companies/company-service.js';
 import { createCompanyRoutes } from './http/company-routes.js';
@@ -79,7 +80,12 @@ import { createOrgChartRoutes } from './http/org-chart-routes.js';
 import { createJobTitleRoutes } from './http/job-title-routes.js';
 import { createJobTitleService, jobTitleExecutor } from './core/job-titles/job-title-service.js';
 import { createOrgChartService } from './core/org-chart/org-chart-service.js';
+import { createProvisionalOrgChartService, provisionalOrgChartExecutor } from './core/org-chart/provisional-org-chart-service.js';
+import { createPrismaProvisionalOrgChartStore } from './adapters/prisma/prisma-provisional-org-chart-store.js';
+import { createManagerPeopleService, managerPeopleExecutor, MANAGER_PEOPLE_QUEUE_MODULE } from './core/org-chart/manager-people-service.js';
+import { createPrismaCostCenterManagerPersonStore } from './adapters/prisma/prisma-cost-center-manager-person-store.js';
 import { createFictitiousOrgChartSource } from './adapters/org-chart/fictitious-org-chart-source.js';
+import { COST_CENTER_ORG_SOURCE, createCostCenterOrgChartSource } from './core/org-chart/cost-center-hierarchy.js';
 import { createParameterService, parameterExecutor } from './core/parameters/parameter-service.js';
 import { CENTRAL_DEADLINE_DAYS, ORG_CHART_CUT_LEVEL, PARAMETER_CATALOG } from './core/parameters/parameter-definitions.js';
 import { createParameterRoutes } from './http/parameter-routes.js';
@@ -201,14 +207,18 @@ export function composeApp({ prisma, logger, config }) {
   // 1.1-A5 (P-112, Q-T3): fora de produção, dado real só entra embaralhado (chave PF_SCRAMBLE_KEY; sem ela, recusa) —
   // a não ser com PF_EMBARALHAR_DADO_REAL=nao (1.1-E, AA-2: homologação com CPF e salário reais).
   const scrambling = scramblingFor(config);
+  // 1.2.8 (AA-17 na leitura; Bruno, 24/11): com a máscara ligada, todo salário do cadastro sai mascarado, inclusive o gravado
+  // antes de 23/11. O custo de pessoal do eSocial não usa esta máscara (P-161).
+  const salaryMask = createSalaryReadMask(scrambling);
   // 1.2-esocial-custo (AA-18): custo de pessoal pelo eSocial. Valores individuais: dado real fora de produção embaralhado (P-112,
-  // CPF e valores); na homologação com a máscara (AA-17) só os valores, sintéticos; senão, reais e cifrados (PF_COST_KEY).
+  // CPF e valores); senão, reais e cifrados (PF_COST_KEY). P-161 (Bruno, 23/11): a máscara (AA-17) vale só para o salário do
+  // cadastro; com ela ligada, o custo continua real e cifrado (a Meire e a Controladoria conferem valores reais).
   const costSealerFor = ({ costKey, environment }) => {
     const key = costKey === undefined ? (['development', 'test'].includes(environment) ? DEV_COST_KEY : null) : costKey;
     return key ? createSealer(key) : null;
   };
   const costValuePolicy = Object.freeze({
-    mode: scrambling.required || scrambling.salaryOnly ? 'masked' : 'sealed',
+    mode: scrambling.required ? 'masked' : 'sealed',
     scrambleCpf: scrambling.required,
     scrambler: scrambling.scrambler,
     sealer: costSealerFor(config),
@@ -518,12 +528,24 @@ export function composeApp({ prisma, logger, config }) {
     transaction: context.transaction,
     restrictedAccess,
     currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
+    salaryMask,
   });
   approvals.registerExecutor('job-titles', jobTitleExecutor(jobTitleService));
-  // 1.1-D (01): árvore do organograma. A hierarquia vem de uma fonte trocável (PF_ORG_SOURCE; por enquanto só a fictícia,
-  // até a P-78); nome, função e regime vêm do cadastro; o nível de corte é o parâmetro da G6.
+  // 1.1-D (01): árvore do organograma. A hierarquia vem de uma fonte trocável (PF_ORG_SOURCE): a fictícia em
+  // desenvolvimento e teste; nos demais, a do gestor do centro de custo (P-78 decidida). Nome, função e regime vêm do
+  // cadastro; o nível de corte é o parâmetro da G6.
+  const orgChartSources = {
+    ficticia: () => createFictitiousOrgChartSource(),
+    [COST_CENTER_ORG_SOURCE]: () =>
+      createCostCenterOrgChartSource({
+        collaborators: collaboratorStore,
+        managers: costCenterManagerStore,
+        userOf: (userId) => accessStore.getUser(userId),
+      }),
+  };
+  const orgChartSource = orgChartSources[config.orgChartSource]?.() ?? null;
   const orgChartService = createOrgChartService({
-    source: config.orgChartSource === 'ficticia' ? createFictitiousOrgChartSource() : null,
+    source: orgChartSource,
     collaborators: collaboratorStore,
     authorizer,
     cutLevel: {
@@ -533,6 +555,40 @@ export function composeApp({ prisma, logger, config }) {
     },
     pendingFor: (lockKey) => approvals.pendingFor(lockKey),
   });
+  // Organograma provisório (Tadeu, 26/11): o de áreas da Diretoria, até os gestores e os PJ estarem completos. O automático
+  // (P-78) só pode ser escolhido com pelo menos uma caixa no topo (gestor de centro de custo com o usuário ligado à ficha).
+  const provisionalOrgChart = createProvisionalOrgChartService({
+    store: createPrismaProvisionalOrgChartStore(context),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+    automaticAvailable: async () => {
+      if (!orgChartSource) return false;
+      const loaded = await orgChartSource.positions();
+      const positions = Array.isArray(loaded) ? loaded : loaded.positions;
+      return positions.some((position) => position.parentKey === null);
+    },
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+  });
+  approvals.registerExecutor('org-chart-provisional', provisionalOrgChartExecutor(provisionalOrgChart));
+  // 1.2.10 (Bruno, 07/12): a pessoa gestora de cada centro de custo (ficha ou nome provisório), para o quadro "Gestores".
+  const managerPeople = createManagerPeopleService({
+    store: createPrismaCostCenterManagerPersonStore(context),
+    costCenters: () => costCenterStore.list(),
+    collaborators: collaboratorStore,
+    managers: costCenterManagerStore,
+    userOf: async (userId) => {
+      const user = await accessStore.getUser(userId);
+      return user ? { ...user, login: await credentials.findLoginByUserId(userId) } : null;
+    },
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+    pendingFor: (lockKey) => approvals.pendingFor(lockKey),
+  });
+  approvals.registerExecutor(MANAGER_PEOPLE_QUEUE_MODULE, managerPeopleExecutor(managerPeople));
   const hrHistoryServices = Object.fromEntries(
     HR_REGISTER_MODULES.map((module) => [
       module,
@@ -557,7 +613,7 @@ export function composeApp({ prisma, logger, config }) {
     trustProxy: config.trustProxy,
     apiRoutes: [
       createCollaboratorRoutes({
-        salaryMasked: scrambling.salaryOnly, // AA-17
+        salaryMask, // AA-17 (1.2.8: na leitura)
         restrictedAccess,
         // 1.1-S1 (T-16): o salário por alcance (total ou da equipe), o mesmo para o detalhe e o histórico.
         // 1.1-B (QA): o filtro "Regime" lista CLT e todas as etiquetas (ativas e inativas).
@@ -577,6 +633,7 @@ export function composeApp({ prisma, logger, config }) {
           authorizer,
           currentLoginOf: (userId) => credentials.findLoginByUserId(userId),
           salaryAccess,
+          salaryMask,
         }),
         authorizer,
         logger,
@@ -600,6 +657,7 @@ export function composeApp({ prisma, logger, config }) {
         logger,
         restrictedAccess,
         realDataReadiness: noticeReadiness, // 1.1-E (AA-Q2): aviso da tela
+        salaryMask,
       }),
       createCompanyRoutes({ companyService, authorizer, logger }),
       // 1.1-A9 (P-118, T-08): pendências da Central provisória, calculadas do cadastro e da cópia dos centros de custo.
@@ -614,7 +672,7 @@ export function composeApp({ prisma, logger, config }) {
       }),
       createHrRegisterRoutes({ hrRegisterService, historyServices: hrHistoryServices, authorizer, logger }),
       createAwaitingRoutes({ hrRegisterService }), // 1.1-F1 (AA-15): avisos "Aguardando" das telas
-      createOrgChartRoutes({ orgChartService, logger }),
+      createOrgChartRoutes({ orgChartService, provisionalService: provisionalOrgChart, managerPeopleService: managerPeople, logger }),
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste
@@ -652,6 +710,7 @@ export function composeApp({ prisma, logger, config }) {
         accessEmailStatus, // QA da A7: aprovar a criação de usuário diz se o e-mail já saiu
         restrictedAccess,
         salaryAccess,
+        salaryMask,
         listService: createApprovalListService({ approvals }),
         managers: costCenterManagers,
         authorizer,

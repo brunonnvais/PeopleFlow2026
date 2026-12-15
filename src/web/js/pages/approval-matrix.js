@@ -2,6 +2,7 @@
 // processo e as linhas da matriz; nova linha e o detalhe (trocar a sequência, voltar ao padrão). Toda mudança vira pedido
 // (⚠️ 3: outra pessoa do RH aprova) e vale para pedidos novos (⚠️ 10). Sem regra aqui: processos, aprovadores, escopos e qual
 // linha vale são do servidor.
+import { openInline } from '../components/inline-dialog.js';
 import { el } from '../dom.js';
 import { stateView } from '../components/state.js';
 import { createStatusRegion } from '../components/form-status.js';
@@ -259,7 +260,7 @@ export function approvalMatrixDetailPage(id, { navigate, takeFlash }) {
       el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
     ]);
     open.addEventListener('click', () => {
-      dialog.showModal();
+      openInline(dialog);
       cancel.focus();
     });
     cancel.addEventListener('click', () => dialog.close());
