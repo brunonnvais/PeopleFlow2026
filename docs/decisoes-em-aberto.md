@@ -818,3 +818,9 @@ Sem dado real: só totais. "Desde" = data do pedido.
 | AM-17 | P-151 (a) e (b); ON2-9 retenção | (b) + (d) | Base legal: **LGPD art. 7º, II** (obrigação legal: CLT art. 74, § 2º, registro de ponto) e, para o atestado, **art. 11, II, "a"**. Retenção **[PROPOSTA — BRUNO DECIDE]:** 5 anos (CF art. 7º, XXIX), para o arquivo, as marcações e os anexos. Fora da lista do Bruno de 14/12, incluída porque não estava com ninguém |
 
 **Nenhuma ficou fora das quatro classes.** Ponto de atenção: na AM-12 a v2.4 [DEF] diz "RH valida" e o código usa o DP — é a única em que a proposta muda o comportamento atual.
+
+## AN. Protótipo .NET arquivado (Bruno, 15/12/2026, NSI-236)
+
+| # | Decisão | Situação |
+|---|---|---|
+| AN-1 | **O protótipo .NET 10 / Blazor / EF Core (repositório `C:\Projetos\PeopleFlow`) está ARQUIVADO desde 15/12/2026.** Motivo: parado desde 07/10/2026; não tem nada funcional que a v2.1 em uso não tenha; não é a arquitetura-alvo (v2.1/D30: JavaScript no servidor e no navegador, MySQL). Versão de referência: tag `prototype/v2.0-dotnet-sprint3-approved` (Sprint 3 aprovada). **Nada foi apagado:** as branches `main`, `rebaseline/peopleflow-v2.1` e `wip/f02-v2.0-interrompido` continuam lá, só como histórico. O README e o CLAUDE.md daquele repositório abrem com o aviso "ARQUIVADO" (commit local; o repositório .NET não tem remoto). Não recebe código novo; serve só para lições | **Decidida (Bruno, 15/12/2026)** |

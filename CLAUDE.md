@@ -9,7 +9,7 @@ Sistema de Gestão de Pessoas do Grupo Serbom, construído pela equipe interna c
 1. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.4.pdf` — **BASELINE VIGENTE desde 14/10/2026 e única fonte de requisitos** (texto para busca: `..._v2.4.md`; em dúvida, prevalece o PDF). Origem das decisões D51–D58: `PeopleFlow_Respostas_Tadeu_2026-10-14.*`. O que mudou: `docs/rebaseline-v2.3/01-mudancas-e-impacto.md` e `docs/rebaseline-v2.4/01-respostas-e-impacto.md`. A v2.3 e o extrato de 14/10 são históricos.
 2. `docs/especificacao/PeopleFlow_Backlog_Fase1_v0.4.pdf` — **DERIVADO** (planejamento). Nunca sobrescreve a v2.4; não cobre F42–F48. O `PeopleFlow_Registro_Responsaveis_e_Pendencias_2026-10-14.md` também é derivado (gestão do projeto).
 3. `docs/especificacao/PeopleFlow_Especificacao_Funcional_v2.1.pdf` — **HISTÓRICA** desde 14/10/2026 (a v2.2 não foi recebida). `docs/rebaseline-v2.1/` — R0: ordem, divergências (registro único, DV-R01 em diante), backlog M0, LGPD, reuso do protótipo, perguntas.
-4. A v2.0 e o protótipo .NET são **históricos** (outro repositório, tag `prototype/v2.0-dotnet-sprint3-approved`): servem para lições, nunca para requisito nem para copiar código.
+4. A v2.0 e o protótipo .NET são **históricos**. O protótipo foi **ARQUIVADO em 15/12/2026** (NSI-236, decisão AN-1): outro repositório (`C:\Projetos\PeopleFlow`), referência na tag `prototype/v2.0-dotnet-sprint3-approved`, nada apagado. Serve para lições, nunca para requisito nem para copiar código; não recebe código novo.
 
 Divergência → registrar como `[DIVERGÊNCIA DOCUMENTAL]` em `docs/rebaseline-v2.1/05-divergencias-documentais.md` e avisar. Nunca escolher em silêncio.
 
