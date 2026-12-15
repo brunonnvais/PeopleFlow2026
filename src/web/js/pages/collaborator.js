@@ -122,6 +122,8 @@ const SAVED = 'Alteração gravada e registrada na auditoria.';
 // 1.1-A1 (T-11, Q-T1; P-134): o RH cadastra e altera; o DP aprova o resto. O DP desliga; o gestor e o RH aprovam.
 const APPROVAL_RULE = 'Cargo (função) e centro de custo: o gestor do centro de custo (sem gestor, o DP). Os demais dados: o DP.';
 const TERMINATION_RULE = 'Desligamento: o gestor do centro de custo e o RH aprovam (sem gestor, só o RH).';
+// ponto (Bruno, 11/12)
+const EXEMPTION_RULE = 'Dispensa de registro de ponto: o DP aprova (quem pediu não aprova).';
 const SENT = 'Enviado para aprovação. O cadastro só muda depois de aprovado.';
 const formatDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
 const STATUS_TONES = Object.freeze({ ativo: 'positive', afastado: 'warning', desligado: 'danger' });
@@ -197,6 +199,8 @@ function viewBlocks(data) {
           STATUS_LABELS[data.situacao] ? chip(STATUS_LABELS[data.situacao], STATUS_TONES[data.situacao]) : null,
           SPAN.half,
         ),
+        // ponto (Bruno, 11/12): dispensado nunca gera falta nem "sem marcação"
+        readField('Dispensado de registro de ponto', data.dispensadoPonto ? 'Sim' : 'Não', SPAN.half),
       ],
     }),
   );
@@ -269,12 +273,16 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
       actions.append(terminateButton(data));
     }
 
+    const canExempt = data.podeEditarDispensaPonto && !pending && data.situacao !== 'desligado';
+    if (canExempt) actions.append(exemptionButton(data));
+
     body.replaceChildren(
       ...(pending ? [pending] : []),
       actions,
       sheet,
       ...(data.podeEditar && !pending ? [d10Notice(user?.d10, APPROVAL_RULE)] : []),
       ...(data.podeDesligar && !pending && data.situacao !== 'desligado' ? [d10Notice(user?.d10, TERMINATION_RULE)] : []),
+      ...(canExempt ? [d10Notice(user?.d10, EXEMPTION_RULE)] : []),
     );
     // F37: só para quem tem "auditoria × ver" (P-40 provisória: ADMIN e DP). A API confere de novo (403).
     if ((user?.permissions ?? []).includes('audit:view')) {
@@ -325,6 +333,53 @@ export function collaboratorDetailPage(id, { user, navigate, takeFlash }) {
       confirm.disabled = false;
       confirm.textContent = 'Desligar';
       message.replaceChildren(stateView('error', result?.error ?? 'Não foi possível desligar agora. Tente novamente.'));
+    });
+    return el('span', {}, [open, dialog]);
+  }
+
+  /** Ponto (Bruno, 11/12): pedir a mudança da dispensa de registro de ponto (confirmação em diálogo; o DP aprova). */
+  function exemptionButton(data) {
+    const next = !data.dispensadoPonto;
+    const label = next ? 'Dispensar de registro de ponto' : 'Tirar a dispensa de registro de ponto';
+    const open = el('button', { type: 'button', class: 'pf-button pf-button--view' }, [label]);
+    const message = el('div', { class: 'pf-dialog-message' });
+    const confirm = el('button', { type: 'button', class: 'pf-button' }, ['Enviar']);
+    const cancel = el('button', { type: 'button', class: 'pf-button pf-button--cancel' }, ['Cancelar']);
+    const dialog = el('dialog', { class: 'pf-dialog', 'aria-labelledby': 'pf-dispensa-titulo' }, [
+      el('h2', { id: 'pf-dispensa-titulo' }, [`${label}: ${data.nome ?? 'colaborador'} (matrícula ${data.matricula})?`]),
+      el('p', {}, [
+        next
+          ? 'Dispensado não gera falta nem "sem marcação"; no painel e nos relatórios aparece como "Dispensado".'
+          : 'Sem a dispensa, as faltas e o "sem marcação" voltam a ser apontados.',
+      ]),
+      d10Notice(user?.d10, EXEMPTION_RULE),
+      message,
+      el('div', { class: 'pf-dialog-actions' }, [cancel, confirm]),
+    ]);
+    confirm.disabled = writesBlocked(user);
+    open.addEventListener('click', () => {
+      message.replaceChildren();
+      dialog.showModal();
+      cancel.focus();
+    });
+    cancel.addEventListener('click', () => dialog.close());
+    confirm.addEventListener('click', async () => {
+      status.clear();
+      confirm.disabled = true;
+      const { status: code, body: result } = await requestJson('POST', `/api/colaboradores/${encodeURIComponent(id)}/dispensa-ponto`, {
+        dispensado: next,
+        versao: data.versao,
+      });
+      if (code === 200 || code === 202) {
+        dialog.close();
+        navigate(`/colaboradores/${encodeURIComponent(id)}`, {
+          notice: code === 202 ? 'Pedido enviado para aprovação. O cadastro só muda depois de aprovado.' : SAVED,
+        });
+        return;
+      }
+
+      confirm.disabled = false;
+      message.replaceChildren(stateView('error', result?.error ?? 'Não foi possível enviar agora. Tente novamente.'));
     });
     return el('span', {}, [open, dialog]);
   }

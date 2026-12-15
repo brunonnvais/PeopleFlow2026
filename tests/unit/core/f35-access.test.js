@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS, MODULES } from '../../../src/server/core/access/catalog.js';
 import {
+  INITIAL_GRANTS,
   INITIAL_PROFILES,
   RETIRED_PROFILE_KEYS,
   SYSTEM_PROFILE_KEYS,
@@ -19,13 +20,19 @@ test('F35-TC-001 ações oficiais e grupos iniciais como dados (seed), não enum
   assert.deepEqual(Object.keys(ACTIONS), ['view', 'create', 'edit', 'approve', 'delete', 'export']);
   assert.deepEqual(
     INITIAL_PROFILES.map((p) => p.code),
-    ['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA'],
+    ['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA', 'VISUALIZA_SALARIO', 'SEGURANCA', 'GESTAO_PESSOAS'], // + Tadeu, 10/12
   );
   assert.equal(INITIAL_PROFILES.find((p) => p.code === 'GESTOR_AREA').name, 'Gestor de área');
   const world = await createAccessWorld();
   const stored = await world.store.listProfiles();
-  assert.equal(stored.length, 6);
+  assert.equal(stored.length, 9);
   assert.ok(stored.every((profile) => typeof profile.id === 'string' && profile.active === true));
+  // Bruno, 14/12: Tadeu e AAV num grupo próprio, só com o "vê tudo de todos" do ponto e das ausências e "Presentes agora"
+  assert.equal(INITIAL_PROFILES.find((p) => p.code === 'GESTAO_PESSOAS').name, 'Gestão de pessoas — Tadeu e AAV');
+  assert.deepEqual(
+    INITIAL_GRANTS.filter((grant) => grant.profile === 'GESTAO_PESSOAS').map((grant) => `${grant.module}:${grant.action}`),
+    ['time-records:view', 'absences:view', 'presence-now:view', 'presence-now:export'],
+  );
 });
 
 test('F35-TC-002 autorizado passa; sem permissão é negado', async () => {
@@ -270,7 +277,7 @@ test('F35-TC-014 portão D10 recusando: perfil não é criado nem auditado', asy
   const world = await createAccessWorld();
   const service = adminService(world, { gate: createApprovalRequiredGate() });
   await assert.rejects(service.createProfile(world.identity('admin'), { code: 'NOVO', name: 'Novo' }, 'c'), ChangeNotApprovedError);
-  assert.equal((await world.store.listProfiles()).length, 6);
+  assert.equal((await world.store.listProfiles()).length, 9);
   assert.equal((await world.audit.list()).length, 0);
 });
 
@@ -298,6 +305,9 @@ test('F35-TC-015 todo módulo do catálogo pertence a uma funcionalidade da entr
         'F05',
         'F04', // Onda 2 / B3-B4: férias, ausências e saldos
         'F08', // Onda 2 / B7: só o relatório de VA, refeição e VT × presença (D41)
+        'F07', // Onda 3 / O3-1: pontos de acesso (Bruno, 08/12: seguir para a Onda 3)
+        'F30', // Onda 3 / O3-2: painel do gestor
+        'F06', // Onda 3 / O3-3: leitura do P2P e presença × ponto (Bruno, 09/12: seguir o O3-3 com o simulador)
       ].includes(module.feature),
       module.label,
     );
@@ -328,6 +338,7 @@ test('F35-TC-020 grupos novos (b6): DIRETORIA só vê a lista (P-85); GESTOR DE 
     'approval-matrix:view', // 1.1-C4 parte 4 (assunção)
     'lgpd:view',
     'lgpd:approve',
+    // Bruno, 14/12: ponto, ausências e "Presentes agora" de Tadeu e AAV ficam no grupo Gestão de pessoas, não na Diretoria
     'org-chart:view',
     'cost-centers:view',
     'personnel-cost:view', // AA-18 (Diretoria, 12/11): conferência e tabela individual, só consulta
@@ -361,7 +372,8 @@ test('F35-TC-021 "Salário × ver" (S1; Q-T4): o seed dá o alcance total a RH, 
   const total = ['admin', 'rh', 'rh2', 'dp', 'diretoria'];
   for (const key of Object.keys(USERS)) {
     assert.equal(await world.authorizer.can(world.identity(key), 'salary', 'view'), total.includes(key), key);
-    assert.equal(await world.authorizer.can(world.identity(key), 'salary-team', 'view'), key === 'gestor', key);
+    // AG-6 (Tadeu, 16/11): ninguém recebe "Salário da minha equipe × ver" no seed (nem o GESTOR)
+    assert.equal(await world.authorizer.can(world.identity(key), 'salary-team', 'view'), false, key);
   }
 
   const salaryGrants = (await world.store.listGrants()).filter((grant) => ['salary', 'salary-team'].includes(grant.module));
@@ -371,8 +383,8 @@ test('F35-TC-021 "Salário × ver" (S1; Q-T4): o seed dá o alcance total a RH, 
     'ADMIN:salary:view',
     'DIRETORIA:salary:view',
     'DP:salary:view',
-    'GESTOR:salary-team:view',
     'RH:salary:view',
+    'VISUALIZA_SALARIO:salary-team:view', // AG-6 (Tadeu, 16/11 e 10/12): o grupo próprio, nunca o GESTOR
   ]);
 
   // A segregação da P-87 saiu (Q-T4): o ADMIN administra grupos E vê salário, mesmo somando grupos.

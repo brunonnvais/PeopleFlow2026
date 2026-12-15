@@ -11,7 +11,7 @@ export const LOGIN_PATH = '/login';
 const ID = '([A-Za-z0-9-]{1,64})';
 /** 1.1-B: os cadastros do RH em lista (o servidor confere de novo; aqui só monta a tela). */
 const REGISTER =
-  '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|tipos-ausencia|motivos-justificativa|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
+  '(etiquetas-regime|tipos-feriado|feriados|tipos-efeito|tipos-ausencia|motivos-justificativa|pontos-acesso|de-para-centros-custo|aguardando)'; // QA da B: endereços em português
 
 export const ROUTES = Object.freeze([
   { path: '/', title: 'Início', page: 'home' },
@@ -84,6 +84,20 @@ export const ROUTES = Object.freeze([
   { path: '/custo-pessoal', title: 'Custo de pessoal · eSocial', page: 'cost', permission: 'personnel-cost:view' },
   // Onda 2 / B7 (08, D41): VA, refeição e VT × presença (regra D5 como parâmetro sem valor)
   { path: '/beneficios/presenca', title: 'VA, refeição e VT × presença', page: 'benefitPresence', permission: 'benefit-presence:view' },
+  // Onda 3 / O3-2 (30): painel do gestor (a hierarquia de quem está logado)
+  { path: '/painel-gestor', title: 'Painel do gestor', page: 'managerPanel', permission: 'manager-panel:view' },
+  // Onda 3 / O3-3 (06, 07): presença pelo P2P
+  { path: '/presenca/agora', title: 'Presentes agora', page: 'presenceNow', permission: 'presence-now:view' },
+  { path: '/presenca/ponto', title: 'Presença × ponto', page: 'presenceCheck', permission: 'presence-check:view|presence-check-team:view' },
+  { path: '/presenca/leitura', title: 'Leitura do P2P', page: 'presenceReading', permission: 'p2p-reading:view' },
+  { path: '/presenca/pendencias', title: 'Passagens sem ligação', page: 'presencePending', permission: 'p2p-links:view' }, // O3-4
+  {
+    path: '/presenca/pendencias/ligar',
+    title: 'Ligar passagens à mão',
+    page: 'presenceLink',
+    permission: 'p2p-links:edit',
+    section: '/presenca/pendencias',
+  },
   {
     path: '/custo-pessoal/tabela',
     title: 'Custo de pessoal · tabela',
@@ -173,7 +187,7 @@ export const ROUTES = Object.freeze([
     title: 'Cadastros do RH',
     page: 'hrRegisters',
     permission:
-      'regime-tags:view|holidays:view|effect-types:view|absence-types:view|justification-reasons:view|cost-center-mapping:view|awaiting-items:view',
+      'regime-tags:view|holidays:view|effect-types:view|absence-types:view|justification-reasons:view|access-points:view|cost-center-mapping:view|awaiting-items:view',
   },
   {
     pattern: new RegExp(`^/cadastros-rh/${REGISTER}$`),

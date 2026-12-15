@@ -1,6 +1,7 @@
 // Onda 2 / B2 — Marcações do ponto sobre Prisma/MySQL. A chave da marcação (sha256 de REP + NSR, ou REP + CPF + horário) é
 // a chave primária: duas importações ao mesmo tempo nunca gravam a mesma marcação duas vezes (createMany com skipDuplicates
-// ignora a repetida) e nada já gravado é alterado.
+// ignora a repetida) e nada já gravado é alterado, exceto completar o REP/NSR de uma marcação do AEJ pelo AFD (completeRep).
+import { AEJ_UNKNOWN_REP_PREFIX } from '../../core/time-clock/aej-reader.js';
 
 const toFile = (row) => ({
   id: row.id,
@@ -35,6 +36,11 @@ const toPunch = (row) => ({
 });
 
 const KEY_CHUNK = 1_000;
+/** Filtro por dia (aaaa-mm-dd, inclusivo) nas tabelas do AEJ. */
+const dateRange = (from, to) => {
+  const date = { ...(from === null ? {} : { gte: from }), ...(to === null ? {} : { lte: to }) };
+  return Object.keys(date).length === 0 ? {} : { date };
+};
 
 /** @param {{ db: () => import('@prisma/client').PrismaClient }} context */
 export function createPrismaTimePunchStore({ db }) {
@@ -139,6 +145,98 @@ export function createPrismaTimePunchStore({ db }) {
         _max: { occurredAt: true },
       });
       return _min.occurredAt ? { from: _min.occurredAt.toISOString(), to: _max.occurredAt.toISOString() } : null;
+    },
+
+    /** AFD depois do AEJ (Bruno, 11/12): completa REP e NSR da marcação do AEJ de REP só com o código do arquivo. */
+    async completeRep(completions) {
+      let changed = 0;
+      for (const { key, repNumber, nsr } of completions) {
+        const { count } = await db().timePunch.updateMany({
+          where: { key, repNumber: { startsWith: AEJ_UNKNOWN_REP_PREFIX } },
+          data: { repNumber, nsr },
+        });
+        changed += count;
+      }
+
+      return changed;
+    },
+
+    /** P-150: horários do dia (AEJ 04) — só os de chave nova; devolve quantos entraram. */
+    async insertJournalDays(records, { fileId, importedAt }) {
+      let inserted = 0;
+      for (let start = 0; start < records.length; start += KEY_CHUNK) {
+        const { count } = await db().timeJournalDay.createMany({
+          skipDuplicates: true,
+          data: records.slice(start, start + KEY_CHUNK).map((record) => ({
+            key: record.key,
+            companyCode: record.companyCode,
+            cpf: record.cpf,
+            collaboratorId: record.collaboratorId,
+            date: record.date,
+            scheduleCode: record.scheduleCode,
+            durationMinutes: record.durationMinutes,
+            pairs: record.pairs,
+            fileId,
+            importedAt: new Date(importedAt),
+          })),
+        });
+        inserted += count;
+      }
+
+      return inserted;
+    },
+
+    /** P-150: registros 07 do AEJ — só os de chave nova; devolve quantos entraram. */
+    async insertAejAbsences(records, { fileId, importedAt }) {
+      let inserted = 0;
+      for (let start = 0; start < records.length; start += KEY_CHUNK) {
+        const { count } = await db().timeAejAbsence.createMany({
+          skipDuplicates: true,
+          data: records.slice(start, start + KEY_CHUNK).map((record) => ({
+            key: record.key,
+            companyCode: record.companyCode,
+            cpf: record.cpf,
+            collaboratorId: record.collaboratorId,
+            date: record.date,
+            code: record.code,
+            minutes: record.minutes,
+            bankMove: record.bankMove,
+            fileId,
+            importedAt: new Date(importedAt),
+          })),
+        });
+        inserted += count;
+      }
+
+      return inserted;
+    },
+
+    async listJournalDays({ collaboratorId = null, from = null, to = null } = {}) {
+      const rows = await db().timeJournalDay.findMany({
+        where: { ...(collaboratorId === null ? {} : { collaboratorId }), ...dateRange(from, to) },
+        orderBy: [{ date: 'asc' }, { key: 'asc' }],
+      });
+      return rows.map((row) => ({
+        collaboratorId: row.collaboratorId,
+        date: row.date,
+        scheduleCode: row.scheduleCode,
+        durationMinutes: row.durationMinutes,
+        pairs: row.pairs,
+      }));
+    },
+
+    async listAejAbsences({ collaboratorId = null, from = null, to = null } = {}) {
+      const rows = await db().timeAejAbsence.findMany({
+        where: { ...(collaboratorId === null ? {} : { collaboratorId }), ...dateRange(from, to) },
+        orderBy: [{ date: 'asc' }, { key: 'asc' }],
+      });
+      return rows.map((row) => ({
+        collaboratorId: row.collaboratorId,
+        date: row.date,
+        code: row.code,
+        minutes: row.minutes,
+        bankMove: row.bankMove,
+      }));
     },
 
     async insertJustification(record) {

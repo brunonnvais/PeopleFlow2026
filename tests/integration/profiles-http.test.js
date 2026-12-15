@@ -124,19 +124,20 @@ test('F35-TC-052 MySQL produção: a fila vale em todo ambiente — a matriz vir
   await withApp('production', async ({ put }) => {
     const gestor = await profileId('GESTOR');
     const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
-    // Mantém o que o seed deu e acrescenta "auditoria × ver" (sem mexer no salário da equipe: o pedido vai ao RH).
+    // Mantém o que o seed deu e acrescenta "auditoria × ver" (nada de salário: o pedido vai ao RH).
     const response = await put(`/api/grupos/${gestor}/permissoes`, 'admin.ficticio', {
       permissoes: [...(await matrixOf('GESTOR')), { modulo: 'audit', acao: 'view' }],
       versao: version,
     });
     assert.equal(response.status, 202);
-    // Só o do seed (1.1-D, G10; 1.1-A1, Q-T2; 1.1-S1, T-16): nada mudou.
+    // Só o do seed (1.1-D, G10; 1.1-A1, Q-T2; sem salário da equipe desde a AG-6; ponto e ausências da equipe, Tadeu 10/12): nada mudou.
     assert.deepEqual(await matrixOf('GESTOR'), [
+      { modulo: 'absences-team', acao: 'view' },
       { modulo: 'collaborators-team', acao: 'view' },
       { modulo: 'holiday-bridge-forms', acao: 'edit' }, // 1.1-C4.2 (45)
       { modulo: 'manager-delegations', acao: 'create' }, // 1.1-C4 parte 3 (47)
       { modulo: 'org-chart', acao: 'view' },
-      { modulo: 'salary-team', acao: 'view' },
+      { modulo: 'time-records-team', acao: 'view' },
     ]);
     const [{ n }] = await query("SELECT COUNT(*) AS n FROM `approval_requests` WHERE `status` = 'pending' AND `entity_id` = ?", gestor);
     assert.equal(Number(n), 1);
@@ -151,12 +152,12 @@ test('F35-TC-053 MySQL: "Inativação"/"Ativação" é só o nome exibido; as li
     if (pending) assert.equal((await decideAs('rh.ficticio', pending.id)).status, 200);
     const version = Number((await query('SELECT `version` AS v FROM `profiles` WHERE `id` = ?', gestor))[0].v);
     await approve(await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: false, versao: version }));
-    // 1.1-S1 (revisão): o GESTOR tem "Salário da minha equipe × ver": reativá-lo é acesso sensível (a Diretoria aprova, não o RH).
+    // AG-6 (Tadeu, 16/11): o GESTOR não tem mais salário no seed, então reativá-lo não é acesso sensível: o RH aprova.
+    // (Reativar um grupo COM salário continua indo à Diretoria: S1-TC-006.)
     const reactivated = await put(`/api/grupos/${gestor}/situacao`, 'admin.ficticio', { ativo: true, versao: version + 1 });
     assert.equal(reactivated.status, 202);
     const { aprovacao } = await reactivated.json();
-    assert.notEqual((await decideAs('rh.ficticio', aprovacao)).status, 200);
-    assert.equal((await decideAs('diretoria.ficticio', aprovacao)).status, 200);
+    assert.equal((await decideAs('rh.ficticio', aprovacao)).status, 200);
     const rows = () =>
       query(
         "SELECT `id`, `operation`, CAST(`before` AS CHAR) AS b, CAST(`after` AS CHAR) AS a FROM `audit_entries` WHERE `entity_type` = 'profile' AND `entity_id` = ? ORDER BY `seq`",

@@ -30,7 +30,7 @@ async function setup(overrides = {}) {
   return { world, service, rh: world.identity('rh') };
 }
 
-test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável — o nível de corte do organograma (01, G6), 1 a 10, inicial 4; o prazo da Central (9.1; 1.1-C4.1, X-3), 1 a 30 dias úteis, inicial 2; o limite de férias acumuladas (04), sem valor (ON2-5); a jornada do ponto (05), sem valor (ON2-12)', () => {
+test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável — o nível de corte do organograma (01, G6), 1 a 10, inicial 4; o prazo da Central (9.1; 1.1-C4.1, X-3), 1 a 30 dias úteis, inicial 2; o limite de férias acumuladas (04), sem valor (ON2-5); a tolerância de atraso do ponto (05), 5 min por marcação e 10 por dia (P-150; a jornada vem do AEJ)', () => {
   assert.deepEqual(
     PARAMETER_CATALOG.map((definition) => [definition.key, definition.type, definition.initialValue, definition.min, definition.max]),
     [
@@ -38,15 +38,18 @@ test('F36-TC-001 catálogo: só o que a especificação diz ser parametrizável 
       ['central.prazo-dias-uteis', 'integer', 2, 1, 30],
       ['ferias.limite-acumulo-dias', 'integer', null, 1, 365], // Onda 2 / B4: sem valor até a ON2-5
       // Onda 2 / B5: sem valor até a ON2-12 (falta e atraso não são calculados)
-      ['ponto.dias-de-trabalho', 'text', null, undefined, undefined],
-      ['ponto.horario-entrada', 'text', null, undefined, undefined],
-      ['ponto.tolerancia-atraso-minutos', 'integer', null, 0, 120],
+      // P-150 (Bruno, 10/12): dias de trabalho e horário de entrada saíram (vêm do AEJ); só a tolerância é parâmetro
+      ['ponto.tolerancia-atraso-minutos', 'integer', 5, 0, 120],
+      ['ponto.tolerancia-atraso-diaria-minutos', 'integer', 10, 0, 240],
       // Onda 2 / B6: sem valor até a P-152 (o CSV da ponte do FLIT não é cortado por data)
       ['ponto.flit-ultimo-dia', 'text', null, undefined, undefined],
       // Onda 2 / B7: sem valor até a ON2-14 (regra D5; o relatório só conta os dias)
       ['beneficios.va-dias', 'text', null, undefined, undefined],
       ['beneficios.refeicao-dias', 'text', null, undefined, undefined],
       ['beneficios.vt-dias', 'text', null, undefined, undefined],
+      // Onda 3 / O3-3: sem valor até a ON3-3 (registro incompleto e tolerância presença × ponto)
+      ['presenca.horas-sem-saida', 'integer', null, 1, 24],
+      ['presenca.tolerancia-minutos', 'integer', null, 0, 240],
     ],
   );
 });
@@ -138,16 +141,20 @@ test('F36-TC-009 catálogo inválido é recusado na montagem (chave repetida, va
   assert.throws(() => defineCatalog([{ ...base, key: 'SemPonto' }]), /inválida/);
 });
 
-test('F36-TC-020 Onda 2 / B5: horário de entrada só no formato hh:mm; dias de trabalho só das opções (ON2-12)', async () => {
+test('F36-TC-020 P-150 (10/12): a jornada vem do AEJ — sem "dias de trabalho" nem "horário de entrada"; tolerâncias inteiras', async () => {
   const { PARAMETER_CATALOG: catalog, validateParameterValue: check } =
     await import('../../../src/server/core/parameters/parameter-definitions.js');
-  const entry = catalog.find((definition) => definition.key === 'ponto.horario-entrada');
-  assert.equal(check(entry, ' 08:00 '), '08:00');
-  for (const wrong of ['8:00', '24:00', '08:60', '08h00', '0800'])
-    assert.throws(() => check(entry, wrong), { code: 'invalid-parameter-value' });
-  const workdays = catalog.find((definition) => definition.key === 'ponto.dias-de-trabalho');
-  assert.equal(check(workdays, 'Segunda a sexta'), 'Segunda a sexta');
-  assert.throws(() => check(workdays, 'Todos os dias'), { code: 'invalid-parameter-value' });
+  assert.equal(
+    catalog.find((definition) => definition.key === 'ponto.horario-entrada'),
+    undefined,
+  );
+  assert.equal(
+    catalog.find((definition) => definition.key === 'ponto.dias-de-trabalho'),
+    undefined,
+  );
+  const perDay = catalog.find((definition) => definition.key === 'ponto.tolerancia-atraso-diaria-minutos');
+  assert.equal(check(perDay, 10), 10);
+  for (const wrong of [-1, 241, 2.5]) assert.throws(() => check(perDay, wrong), { code: 'invalid-parameter-value' });
 });
 
 test('F36-TC-021 Onda 2 / B6 e B7: último dia do FLIT só dd/mm/aaaa (P-152); dias de VA, refeição e VT só das opções (ON2-14)', async () => {

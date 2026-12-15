@@ -18,9 +18,13 @@ export const FICTITIOUS_USERS = Object.freeze([
   // 1.1-F8b (P-132): mudança de salário só é decidida por quem vê salário, e quem pede não aprova — um segundo RH com salário.
   Object.freeze({ login: 'rh3.ficticio', profile: 'RH', extraGroups: Object.freeze(['SALARIO_TESTE']) }),
   Object.freeze({ login: 'dp.ficticio', profile: 'DP' }),
-  Object.freeze({ login: 'gestor.ficticio', profile: 'GESTOR' }),
+  // AG-6 (Tadeu, 16/11 e 10/12): como os gestores do piloto, o gestor fictício também está no "Visualiza salário".
+  Object.freeze({ login: 'gestor.ficticio', profile: 'GESTOR', extraGroups: Object.freeze(['VISUALIZA_SALARIO']) }),
   Object.freeze({ login: 'diretoria.ficticio', profile: 'DIRETORIA' }),
   Object.freeze({ login: 'gestor-area.ficticio', profile: 'GESTOR_AREA' }),
+  // Tadeu, 10/12 (ON3-4): o grupo Segurança só vê e exporta "Presentes agora".
+  Object.freeze({ login: 'seguranca.ficticio', profile: 'SEGURANCA' }),
+  Object.freeze({ login: 'gestaopessoas.ficticio', profile: 'GESTAO_PESSOAS' }),
 ]);
 
 /**

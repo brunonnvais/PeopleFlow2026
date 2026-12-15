@@ -126,6 +126,8 @@ model Collaborator {
   status             String                    @db.VarChar(16)
   // 1.1-A6 (Q-T3): salário vindo da carga da folha (embaralhado nos testes, P-112); visto só com "Salário × ver".
   salary             Decimal?                  @db.Decimal(12, 2)
+  /// Ponto (Bruno, 11/12): "Dispensado de registro de ponto"; muda só pelo caso de uso próprio (RH e DP, D10, trilha)
+  timeClockExempt    Boolean                   @default(false) @map("time_clock_exempt")
   version            Int
   managedCostCenters CostCenterManagerPerson[]
 
@@ -511,6 +513,43 @@ model TimePunch {
   @@map("time_punches")
 }
 
+/// P-150 (Bruno, 10/12): horário contratual do AEJ (registro 04) de cada pessoa em cada dia, pela 1ª entrada (05).
+/// key = sha256 de empresa + CPF + dia. pairs = [{ entry: "hh:mm", exit: "hh:mm" }].
+model TimeJournalDay {
+  key             String   @id @db.Char(64)
+  companyCode     String   @map("company_code") @db.VarChar(20)
+  cpf             String   @db.Char(11)
+  collaboratorId  String?  @map("collaborator_id") @db.VarChar(36)
+  date            String   @db.Char(10)
+  scheduleCode    String   @map("schedule_code") @db.VarChar(30)
+  durationMinutes Int      @map("duration_minutes")
+  pairs           Json
+  fileId          String   @map("file_id") @db.VarChar(36)
+  importedAt      DateTime @map("imported_at") @db.DateTime(3)
+
+  @@index([collaboratorId, date])
+  @@index([companyCode, cpf])
+  @@map("time_journal_days")
+}
+
+/// P-150: registro 07 do AEJ como veio. code: 1 DSR, 2 falta não justificada, 3 banco de horas, 4 folga de feriado.
+model TimeAejAbsence {
+  key            String   @id @db.Char(64)
+  companyCode    String   @map("company_code") @db.VarChar(20)
+  cpf            String   @db.Char(11)
+  collaboratorId String?  @map("collaborator_id") @db.VarChar(36)
+  date           String   @db.Char(10)
+  code           String   @db.Char(1)
+  minutes        Int?
+  bankMove       String?  @map("bank_move") @db.Char(1)
+  fileId         String   @map("file_id") @db.VarChar(36)
+  importedAt     DateTime @map("imported_at") @db.DateTime(3)
+
+  @@index([collaboratorId, date])
+  @@index([companyCode, cpf])
+  @@map("time_aej_absences")
+}
+
 /// Onda 2 / B5: justificativa APROVADA de uma ocorrência do ponto (atraso, marcações ímpares, falta). Motivo = cadastro do RH
 /// "Motivos de justificativa do ponto". Sem texto livre (pode trazer dado de saúde).
 model TimeJustification {
@@ -608,4 +647,64 @@ model VacationBalance {
   loadedAt       DateTime @map("loaded_at") @db.DateTime(3)
 
   @@map("vacation_balances")
+}
+
+/// AK-4 (Bruno, 26/11): pontos de acesso (faixas) do P2P. Sem dado pessoal.
+model P2pAccessPoint {
+  accessPointId String   @id @map("access_point_id") @db.VarChar(64)
+  unitId        String   @map("unit_id") @db.VarChar(20)
+  code          String   @db.VarChar(200)
+  name          String   @db.VarChar(200)
+  direction     String   @db.VarChar(8)
+  passage       String   @db.VarChar(12)
+  syncedAt      DateTime @map("synced_at") @db.DateTime(3)
+
+  @@map("p2p_access_points")
+}
+
+/// AK-4 (Bruno, 26/11): eventos de acesso do P2P (P4: só o evento; nunca imagem facial, modelo ou vetor biométrico; sem placa,
+/// por minimização). event_id é a chave: o mesmo evento lido de novo não duplica. A matrícula vem sem empresa: a ligação com o
+/// cadastro (collaborator_id) é feita depois, pela matrícula e pelo local da passagem (AK-5); o ambíguo vai para Pendências.
+/// Dado real só depois de o encarregado aprovar o tratamento pela tela (AK-6). Retenção: a definida na aprovação.
+model P2pAccessEvent {
+  eventId            String   @id @map("event_id") @db.VarChar(64)
+  kind               String   @db.VarChar(10)
+  occurredAt         DateTime @map("occurred_at") @db.DateTime(3)
+  p2pPersonId        String?  @map("p2p_person_id") @db.VarChar(40)
+  externalEmployeeId String?  @map("external_employee_id") @db.VarChar(30)
+  unitId             String   @map("unit_id") @db.VarChar(20)
+  local              String?  @db.VarChar(100)
+  accessPointId      String?  @map("access_point_id") @db.VarChar(64)
+  direction          String   @db.VarChar(8)
+  result             String   @db.VarChar(8)
+  passage            String   @db.VarChar(12)
+  collaboratorId     String?  @map("collaborator_id") @db.VarChar(36)
+  linkStatus         String   @default("pending") @map("link_status") @db.VarChar(12)
+  readRunId          String   @map("read_run_id") @db.VarChar(36)
+  receivedAt         DateTime @map("received_at") @db.DateTime(3)
+
+  @@index([occurredAt])
+  @@index([externalEmployeeId])
+  @@index([linkStatus])
+  @@index([collaboratorId])
+  @@map("p2p_access_events")
+}
+
+/// AK-4 (Bruno, 26/11): registro de cada leitura do P2P — janela, quantidades, duração e falhas (event_id e motivo, sem dado
+/// pessoal). Nunca a chave.
+model P2pReadRun {
+  id         String    @id @db.VarChar(36)
+  source     String    @db.VarChar(16)
+  trigger    String    @db.VarChar(16)
+  windowFrom DateTime  @map("window_from") @db.DateTime(3)
+  windowTo   DateTime  @map("window_to") @db.DateTime(3)
+  startedAt  DateTime  @map("started_at") @db.DateTime(3)
+  finishedAt DateTime? @map("finished_at") @db.DateTime(3)
+  status     String    @db.VarChar(16)
+  counts     Json
+  errors     Json
+  message    String?   @db.VarChar(500)
+
+  @@index([startedAt])
+  @@map("p2p_read_runs")
 }

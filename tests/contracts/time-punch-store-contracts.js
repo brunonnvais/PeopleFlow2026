@@ -114,4 +114,87 @@ export function defineTimePunchStoreContracts(test, createStore) {
     );
     assert.deepEqual(await store.listJustifications({ collaboratorId: 'outro' }), []);
   });
+
+  test('contrato de marcações (AEJ × AFD): completeRep só completa o REP de código do arquivo; REP conhecido nunca muda', async () => {
+    const store = await createStore();
+    const at = { fileId: 'arq-aej', importedAt: new Date('2027-04-02T12:00:00.000Z') };
+    const fromAej = punchRecord(1, { key: key('aej|AEJ-REP-7|x'), sourceKind: 'aej', repNumber: 'AEJ-REP-7', nsr: null });
+    const known = punchRecord(2, { key: key('aej|REPFICT|y'), sourceKind: 'aej' });
+    assert.equal(await store.insertPunches([fromAej, known], at), 2);
+    assert.equal(
+      await store.completeRep([
+        { key: fromAej.key, repNumber: 'REPAFD', nsr: 41 },
+        { key: known.key, repNumber: 'OUTRO', nsr: 42 },
+        { key: key('nenhuma'), repNumber: 'REPAFD', nsr: 43 },
+      ]),
+      1,
+    );
+    const byKey = new Map((await store.listPunches()).map((p) => [p.key, p]));
+    assert.equal(byKey.get(fromAej.key).repNumber, 'REPAFD');
+    assert.equal(byKey.get(fromAej.key).nsr, 41);
+    assert.equal(byKey.get(known.key).repNumber, 'REPFICT');
+    assert.equal(await store.completeRep([{ key: fromAej.key, repNumber: 'OUTRO', nsr: 1 }]), 0); // já completado
+  });
+
+  test('contrato de marcações (P-150): horário do dia e registros 07 do AEJ; só chave nova entra; filtro por colaborador e dias', async () => {
+    const store = await createStore();
+    const at = { fileId: 'arq-aej', importedAt: new Date('2027-04-02T12:00:00.000Z') };
+    const day = (date, collaboratorId = 'col-a') => ({
+      key: key(`aej-dia|91|${CPF}|${date}|${collaboratorId}`),
+      companyCode: '91',
+      cpf: CPF,
+      collaboratorId,
+      date,
+      scheduleCode: 'H1',
+      durationMinutes: 480,
+      pairs: [
+        { entry: '08:00', exit: '12:00' },
+        { entry: '13:00', exit: '17:00' },
+      ],
+    });
+    assert.equal(await store.insertJournalDays([day('2027-03-08'), day('2027-03-09'), day('2027-03-09', null)], at), 3);
+    assert.equal(await store.insertJournalDays([{ ...day('2027-03-08'), scheduleCode: 'OUTRO' }], at), 0); // nunca muda
+    const days = await store.listJournalDays({ collaboratorId: 'col-a', from: '2027-03-09', to: '2027-03-31' });
+    assert.deepEqual(days, [
+      {
+        collaboratorId: 'col-a',
+        date: '2027-03-09',
+        scheduleCode: 'H1',
+        durationMinutes: 480,
+        pairs: [
+          { entry: '08:00', exit: '12:00' },
+          { entry: '13:00', exit: '17:00' },
+        ],
+      },
+    ]);
+    assert.equal((await store.listJournalDays({ from: '2027-03-08', to: '2027-03-08' })).length, 1);
+
+    const absence = (date, code, extra = {}) => ({
+      key: key(`aej-ausencia|91|${CPF}|${date}|${code}`),
+      companyCode: '91',
+      cpf: CPF,
+      collaboratorId: 'col-a',
+      date,
+      code,
+      minutes: null,
+      bankMove: null,
+      ...extra,
+    });
+    const absences = [absence('2027-03-07', '1'), absence('2027-03-10', '2'), absence('2027-03-11', '3', { minutes: 30, bankMove: '1' })];
+    assert.equal(await store.insertAejAbsences(absences, at), 3);
+    assert.equal(await store.insertAejAbsences(absences, at), 0);
+    assert.deepEqual(
+      (await store.listAejAbsences({ collaboratorId: 'col-a', from: '2027-03-08', to: '2027-03-31' })).map((item) => [
+        item.date,
+        item.code,
+        item.minutes,
+        item.bankMove,
+      ]),
+      [
+        ['2027-03-10', '2', null, null],
+        ['2027-03-11', '3', 30, '1'],
+      ],
+    );
+    assert.deepEqual(await store.listAejAbsences({ collaboratorId: 'outro' }), []);
+  });
 }

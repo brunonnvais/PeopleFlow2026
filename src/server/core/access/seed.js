@@ -14,6 +14,9 @@ export const SYSTEM_PROFILE_KEYS = Object.freeze({
   gestor: 'system:gestor',
   diretoria: 'system:diretoria',
   gestorArea: 'system:gestor-area',
+  visualizaSalario: 'system:visualiza-salario',
+  seguranca: 'system:seguranca',
+  gestaoPessoas: 'system:gestao-pessoas',
   /** Grupo oficial retirado (P-88): não é mais criado; num banco que já o tem, é inativado, nunca apagado. */
   colaborador: 'system:colaborador',
 });
@@ -21,7 +24,29 @@ export const SYSTEM_PROFILE_KEYS = Object.freeze({
 /** Identidades técnicas de grupos oficiais retirados (P-88). */
 export const RETIRED_PROFILE_KEYS = Object.freeze([SYSTEM_PROFILE_KEYS.colaborador]);
 
-/** Grupos iniciais (v2.4 35: ADMIN, RH, DP, GESTOR e DIRETORIA [PROPOSTA]; GESTOR DE ÁREA: S7 [DEF], D58). */
+/**
+ * Grupos que nasceram de decisão do Tadeu em 10/12, não da especificação: a tela Grupos mostra o tipo "Decisão do Tadeu, 10/12"
+ * (Bruno, 14/12). Continuam com identidade técnica (as regras os acham pela systemKey, nunca pelo texto).
+ */
+export const TADEU_10_12_PROFILE_KEYS = Object.freeze([
+  SYSTEM_PROFILE_KEYS.visualizaSalario,
+  SYSTEM_PROFILE_KEYS.seguranca,
+  SYSTEM_PROFILE_KEYS.gestaoPessoas,
+]);
+
+/** Tipo do grupo, em texto de tela (lista, CSV e detalhe). */
+export const PROFILE_KINDS = Object.freeze({
+  official: 'Oficial (da especificação)',
+  tadeu: 'Decisão do Tadeu, 10/12',
+  custom: 'Criado na aplicação',
+});
+export const profileKind = (systemKey) => (!systemKey ? 'custom' : TADEU_10_12_PROFILE_KEYS.includes(systemKey) ? 'tadeu' : 'official');
+
+/**
+ * Grupos iniciais (v2.4 35: ADMIN, RH, DP, GESTOR e DIRETORIA [PROPOSTA]; GESTOR DE ÁREA: S7 [DEF], D58). VISUALIZA SALÁRIO
+ * (AG-6, aprovado pelo Tadeu em 10/12), SEGURANÇA (Tadeu, 10/12: só ver e exportar "Presentes agora") e GESTÃO DE PESSOAS —
+ * TADEU E AAV (Tadeu, 10/12: "Tadeu e AAV veem tudo de todos" no ponto e nas ausências; grupo próprio, Bruno, 14/12).
+ */
 export const INITIAL_PROFILES = Object.freeze([
   { systemKey: SYSTEM_PROFILE_KEYS.admin, code: 'ADMIN', name: 'Administrador' },
   { systemKey: SYSTEM_PROFILE_KEYS.rh, code: 'RH', name: 'Recursos Humanos' },
@@ -29,6 +54,9 @@ export const INITIAL_PROFILES = Object.freeze([
   { systemKey: SYSTEM_PROFILE_KEYS.gestor, code: 'GESTOR', name: 'Gestor' },
   { systemKey: SYSTEM_PROFILE_KEYS.diretoria, code: 'DIRETORIA', name: 'Diretoria' },
   { systemKey: SYSTEM_PROFILE_KEYS.gestorArea, code: 'GESTOR_AREA', name: 'Gestor de área' },
+  { systemKey: SYSTEM_PROFILE_KEYS.visualizaSalario, code: 'VISUALIZA_SALARIO', name: 'Visualiza salário' },
+  { systemKey: SYSTEM_PROFILE_KEYS.seguranca, code: 'SEGURANCA', name: 'Segurança' },
+  { systemKey: SYSTEM_PROFILE_KEYS.gestaoPessoas, code: 'GESTAO_PESSOAS', name: 'Gestão de pessoas — Tadeu e AAV' },
 ]);
 
 const grants = (profile, module, actions, origin) => actions.map((action) => ({ profile, module, action, origin }));
@@ -148,10 +176,12 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('GESTOR_AREA', 'job-titles', ['view'], 'S8; P-131 (assunção)'),
   // 1.1-D (01, G10 [DEF]): o organograma geral é visível a todos os grupos.
   ...['ADMIN', 'RH', 'DP', 'GESTOR', 'DIRETORIA', 'GESTOR_AREA'].flatMap((profile) => grants(profile, 'org-chart', ['view'], 'G10')),
-  // "Salário × ver" (S1). Q-T4 (decisão do Tadeu, 19/10): alcance total para RH, DP, Diretoria e Administrador. T-16
-  // (Tadeu, 19/10): o Gestor vê o salário só da equipe ("Salário da minha equipe × ver").
+  // "Salário × ver" (S1). Q-T4 (decisão do Tadeu, 19/10): alcance total para RH, DP, Diretoria e Administrador.
+  // AG-6 (Tadeu, 16/11/2026; substitui a T-16): ver salário NÃO vem de estar no grupo Gestor. O seed não dá "Salário da minha
+  // equipe × ver" ao Gestor; quem vê o salário da equipe entra no grupo próprio "Visualiza salário" (aprovado pelo Tadeu em
+  // 10/12). Alcance (P-153: só a equipe ou todos) [A CONFIRMAR COM O TADEU]: por ora só a equipe, como o gestor tinha (T-16).
+  ...grants('VISUALIZA_SALARIO', 'salary-team', ['view'], 'AG-6 (Tadeu, 16/11 e 10/12); P-153 [A CONFIRMAR]'),
   ...['RH', 'DP', 'DIRETORIA', 'ADMIN'].flatMap((profile) => grants(profile, 'salary', ['view'], 'Q-T4; T-03 (Tadeu, 19/10)')),
-  ...grants('GESTOR', 'salary-team', ['view'], 'T-16 (Tadeu, 19/10)'),
   // 1.1-A10 (Q2, Bruno 19/10): o DP mantém o DE → PARA; o RH vê (e aprova pela fila, etapa RH).
   ...grants('DP', 'cost-center-mapping', ['view', 'edit', 'export'], 'Q2 (Bruno, 19/10)'),
   ...grants('RH', 'cost-center-mapping', ['view', 'export'], 'Q2 (Bruno, 19/10)'),
@@ -164,6 +194,24 @@ export const INITIAL_GRANTS = Object.freeze([
   ...grants('DIRETORIA', 'personnel-cost', ['view'], 'AA-18 (Diretoria, 12/11)'),
   ...grants('DIRETORIA', 'personnel-cost-individual', ['view'], 'AA-18 (Diretoria, 12/11)'),
   ...grants('RH', 'pending-items', ['view', 'export'], 'P-118; T-08 (assunção: o RH troca o centro de custo, T-11)'),
+  // Ponto (Bruno, 11/12): "Dispensado de registro de ponto" editável só por RH e DP. Na homologação, pela tela Grupos.
+  ...['RH', 'DP'].flatMap((profile) => grants(profile, 'time-clock-exemption', ['edit'], 'Bruno, 11/12 (dispensa de registro de ponto)')),
+  // Tadeu, 10/12 (P-151, ON2-9): ponto e atestado — o gestor vê tudo do próprio departamento (os centros de custo de que é
+  // gestor); RH, DP, Tadeu e AAV veem tudo de todos. Tadeu e AAV = grupo próprio "Gestão de pessoas — Tadeu e AAV" (Bruno,
+  // 14/12; a Diretoria não recebe). Só VER: quem pede ausência e quem justifica o ponto seguem a ON2-11 e a ON2-13.
+  ...['RH', 'DP', 'GESTAO_PESSOAS'].flatMap((profile) => [
+    ...grants(profile, 'time-records', ['view'], 'P-151 (Tadeu, 10/12)'),
+    ...grants(profile, 'absences', ['view'], 'P-151; ON2-9 (Tadeu, 10/12)'),
+  ]),
+  ...grants('GESTOR', 'time-records-team', ['view'], 'P-151 (Tadeu, 10/12)'),
+  ...grants('GESTOR', 'absences-team', ['view'], 'P-151; ON2-9 (Tadeu, 10/12)'),
+  // Exceção provisória [A CONFIRMAR COM O TADEU]: o CID e o anexo do atestado, só RH e DP.
+  ...['RH', 'DP'].flatMap((profile) => grants(profile, 'absence-medical', ['view'], 'ON2-9 (Tadeu, 10/12) [A CONFIRMAR]')),
+  // Tadeu, 10/12 (ON3-4): exportam "Presentes agora" RH, DP, Tadeu e AAV (Gestão de pessoas) e Segurança; cada exportação
+  // fica na auditoria. O grupo Segurança só vê e exporta essa lista.
+  ...['RH', 'DP', 'GESTAO_PESSOAS', 'SEGURANCA'].flatMap((profile) =>
+    grants(profile, 'presence-now', ['view', 'export'], 'ON3-4 (Tadeu, 10/12)'),
+  ),
 ]);
 
 /**
@@ -175,6 +223,11 @@ export const RETIRED_INITIAL_GRANTS = Object.freeze([
   ...grants('DP', 'imports', ['create'], 'Q-T1: a carga é importada pelo RH'),
   ...grants('RH', 'imports', ['approve'], 'Q-T1: o lote é aprovado pelo DP'),
   ...grants('GESTOR_AREA', 'collaborator-cpf', ['view'], 'P-86 (Tadeu, 20/10): o Gestor de área vê só parte do CPF'),
+  ...grants('GESTOR', 'salary-team', ['view'], 'AG-6 (Tadeu, 16/11 e 10/12): salário pelo grupo Visualiza salário'),
+  // Bruno, 14/12: a Diretoria volta ao que era; Tadeu e AAV veem ponto, ausências e "Presentes agora" pelo grupo próprio.
+  ...grants('DIRETORIA', 'time-records', ['view'], 'Bruno, 14/12: grupo Gestão de pessoas'),
+  ...grants('DIRETORIA', 'absences', ['view'], 'Bruno, 14/12: grupo Gestão de pessoas'),
+  ...grants('DIRETORIA', 'presence-now', ['view', 'export'], 'Bruno, 14/12: grupo Gestão de pessoas'),
 ]);
 
 /**

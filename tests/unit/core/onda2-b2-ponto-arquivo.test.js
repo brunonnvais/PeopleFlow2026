@@ -134,7 +134,7 @@ test('PT-TC-004 AEJ: vínculos (sem nome), marcações E/S/D com fonte, ausênci
   assert.doesNotMatch(JSON.stringify(parsed), /NOME FICTICIO|MOTIVO FICTICIO/);
 });
 
-test('PT-TC-005 AEJ: vínculo ou REP desconhecido, tipo de marcação fora da norma, trailer que não confere', () => {
+test('PT-TC-005 AEJ: vínculo desconhecido, tipo de marcação fora da norma, trailer que não confere; REP fora do 02 só avisa', () => {
   const parsed = readAej(
     buildAej({
       bonds: [{ id: '1', cpf: CPF_A }],
@@ -148,7 +148,108 @@ test('PT-TC-005 AEJ: vínculo ou REP desconhecido, tipo de marcação fora da no
   );
   assert.deepEqual(
     parsed.errors.map((e) => e.code),
-    ['unknown-bond', 'unknown-rep', 'invalid-mark-kind', 'trailer-mismatch'],
+    ['unknown-bond', 'invalid-mark-kind', 'trailer-mismatch'],
+  );
+  // P-150 (10/12): o RHiD real cita REPs fora do registro 02 — a marcação entra com o código do arquivo e a prévia avisa
+  assert.deepEqual(
+    parsed.notices.map((n) => n.code),
+    ['unknown-rep'],
+  );
+  assert.ok(parsed.punches.some((p) => p.repNumber === 'AEJ-REP-7'));
+});
+
+test('PT-TC-020 P-150: 04 vira horário (pares hhmm, minutos); cada dia ganha o horário da 1ª entrada; 06 com 3 campos', () => {
+  const parsed = readAej(
+    buildAej({
+      bonds: [
+        { id: '1', cpf: CPF_A },
+        { id: '2', cpf: CPF_C },
+      ],
+      schedules: ['04|H1|480|0800|1200|1300|1700', '04|N1|360|2200|0400||'],
+      punches: [
+        { bond: '1', at: '2027-03-08T08:03:00-0300', kind: 'E', seq: 1, schedule: 'H1' },
+        { bond: '1', at: '2027-03-08T12:00:00-0300', kind: 'S', seq: 1, schedule: '' },
+        { bond: '1', at: '2027-03-08T13:00:00-0300', kind: 'E', seq: 2, schedule: '' },
+        { bond: '2', at: '2027-03-08T22:00:00-0300', kind: 'E', seq: 1, schedule: 'N1' },
+      ],
+    }),
+  );
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(
+    parsed.schedules.map((item) => [item.code, item.durationMinutes, item.pairs.map((pair) => `${pair.entry}-${pair.exit}`)]),
+    [
+      ['H1', 480, ['08:00-12:00', '13:00-17:00']],
+      ['N1', 360, ['22:00-04:00']],
+    ],
+  );
+  assert.deepEqual(
+    parsed.days.map((day) => [day.cpf, day.date, day.scheduleCode]),
+    [
+      [CPF_A, '2027-03-08', 'H1'],
+      [CPF_C, '2027-03-08', 'N1'],
+    ],
+  );
+  const withRegistration = readAej(
+    buildAej({ bonds: [{ id: '1', cpf: CPF_A }] })
+      .replace('08|', '06|1|MAT-FIC-1\r\n08|')
+      .replace(/99\|1\|1\|1\|1\|0\|0\|/, '99|1|1|1|1|0|1|'),
+  );
+  assert.deepEqual(withRegistration.errors, []);
+  assert.deepEqual(withRegistration.registrations, { 1: { esocial: 'MAT-FIC-1', payroll: null } });
+});
+
+test('PT-TC-021 P-150: 04 fora do formato, marcação com horário que não existe, dois horários no mesmo dia → erro', () => {
+  const parsed = readAej(
+    buildAej({
+      bonds: [{ id: '1', cpf: CPF_A }],
+      schedules: ['04|H1|480|08:00|12:00', '04|H2|480|0800|1200', '04|H3|480|0900|1300'],
+      punches: [
+        { bond: '1', at: '2027-03-08T08:00:00-0300', kind: 'E', seq: 1, schedule: 'H9' },
+        { bond: '1', at: '2027-03-09T08:00:00-0300', kind: 'E', seq: 1, schedule: 'H2' },
+        { bond: '1', at: '2027-03-09T13:00:00-0300', kind: 'E', seq: 1, schedule: 'H3' },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    parsed.errors.map((e) => e.code),
+    ['invalid-schedule', 'unknown-schedule', 'conflicting-schedule'],
+  );
+});
+
+test('PT-TC-022 P-150: 07 com os códigos da norma (1 DSR, 2 falta, 3 banco de horas, 4 folga de feriado); 3 exige minutos e movimento', () => {
+  const ok = readAej(
+    buildAej({
+      bonds: [{ id: '1', cpf: CPF_A }],
+      absences: [
+        { bond: '1', code: '1', date: '2027-03-07' },
+        { bond: '1', code: '2', date: '2027-03-08' },
+        { bond: '1', code: '3', date: '2027-03-09', minutes: 30, move: '1' },
+        { bond: '1', code: '4', date: '2027-03-10' },
+      ],
+    }),
+  );
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(
+    ok.absences.map((a) => [a.code, a.minutes, a.bankType]),
+    [
+      ['1', null, null],
+      ['2', null, null],
+      ['3', 30, '1'],
+      ['4', null, null],
+    ],
+  );
+  const wrong = readAej(
+    buildAej({
+      bonds: [{ id: '1', cpf: CPF_A }],
+      absences: [
+        { bond: '1', code: '5', date: '2027-03-07' },
+        { bond: '1', code: '3', date: '2027-03-09' },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    wrong.errors.map((e) => e.code),
+    ['invalid-absence', 'invalid-hour-bank'],
   );
 });
 
@@ -183,6 +284,8 @@ test('PT-TC-007 prévia: vínculo CPF + empresa; CPF de outra empresa não liga;
     notFound: 2,
     people: 3,
     peopleNotFound: 2,
+    fromAej: 0,
+    repCompleted: 0,
   });
   assert.deepEqual(
     plan.records.map((r) => [r.collaboratorId, r.linkStatus]),
@@ -351,4 +454,126 @@ test('PT-TC-014 quem enviou não aprova (D51)', async () => {
   await env.world.store.addGrant({ profileId: env.world.profileIds.get('DP'), module: PUNCH_MODULE, action: 'create' });
   const id = await submit(() => service.submit(env.as('dp'), { content: buildAfd({ punches: afdPunches }), origin: 'synthetic' }, 'c'));
   await assert.rejects(() => decide(env, 'dp', id), AccessDeniedError);
+});
+
+test('PT-TC-023 AEJ sem o registro 02 (como o de 16 a 30/11): aviso, não erro; vínculo sem marcação é só contado (não é falta)', () => {
+  const parsed = readAej(
+    buildAej({
+      withoutRepRegistry: true,
+      bonds: [
+        { id: '1', cpf: CPF_A },
+        { id: '2', cpf: CPF_B }, // sem nenhuma marcação no período
+      ],
+      punches: [{ bond: '1', at: '2027-03-08T08:00:00-0300', rep: '7' }],
+    }),
+  );
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(
+    parsed.notices.map((n) => n.code),
+    ['no-rep-registry'],
+  );
+  assert.equal(parsed.punches[0].repType, null);
+  assert.deepEqual(parsed.bonds, { total: 2, withoutPunches: 1, invalidCpf: 0 });
+  assert.equal(parsed.absences.length, 0); // nenhuma falta inventada para quem não marcou
+});
+
+test('PT-TC-024 vínculo do 03 com CPF de dígito errado: sem marcação → aviso e ausências fora; com marcação → erro', () => {
+  const wrongCpf = `${CPF_A.slice(0, 10)}${(Number(CPF_A[10]) + 1) % 10}`;
+  const noPunch = readAej(
+    buildAej({
+      bonds: [
+        { id: '1', cpf: CPF_A },
+        { id: '2', cpf: wrongCpf },
+      ],
+      punches: [{ bond: '1', at: '2027-03-08T08:00:00-0300' }],
+      absences: [{ bond: '2', code: '1', date: '2027-03-07' }],
+    }),
+  );
+  assert.deepEqual(noPunch.errors, []);
+  assert.deepEqual(
+    noPunch.notices.map((n) => n.code),
+    ['invalid-bond-cpf'],
+  );
+  assert.equal(noPunch.absences.length, 0);
+  assert.deepEqual(noPunch.bonds, { total: 1, withoutPunches: 0, invalidCpf: 1 });
+  assert.doesNotMatch(JSON.stringify(noPunch.notices), new RegExp(wrongCpf));
+
+  const withPunch = readAej(buildAej({ bonds: [{ id: '2', cpf: wrongCpf }], punches: [{ bond: '2', at: '2027-03-08T08:00:00-0300' }] }));
+  assert.deepEqual(
+    withPunch.errors.map((e) => e.code),
+    ['invalid-bond-cpf'],
+  );
+});
+
+test('PT-TC-025 AEJ sem 02 depois do AFD: o REP vem do AFD já importado (mesmo CPF e instante) e a marcação não duplica', async () => {
+  const { env, store, service } = await setup();
+  const afd = { content: buildAfd({ punches: afdPunches.slice(0, 2) }), origin: 'synthetic' };
+  await decide(env, 'dp', await submit(() => service.submit(env.as('rh'), afd, 'c-afd')));
+  const aej = {
+    content: buildAej({
+      withoutRepRegistry: true,
+      bonds: [{ id: '1', cpf: CPF_A }],
+      punches: [
+        { bond: '1', at: afdPunches[0].at, rep: '9' }, // a mesma marcação do AFD
+        { bond: '1', at: afdPunches[1].at, rep: '9', kind: 'S', seq: 1, schedule: '' }, // idem
+        { bond: '1', at: '2027-03-09T08:00:00-0300', rep: '9' }, // só no AEJ
+      ],
+    }),
+    origin: 'synthetic',
+  };
+  const preview = await service.preview(env.as('rh'), aej);
+  assert.equal(preview.ok, true);
+  assert.equal(preview.totals.repFromAfd, 2);
+  assert.equal(preview.totals.new, 1);
+  await decide(env, 'dp', await submit(() => service.submit(env.as('rh'), aej, 'c-aej')));
+  const punches = await store.listPunches();
+  assert.equal(punches.length, 3);
+  assert.deepEqual(
+    punches.map((p) => p.repNumber),
+    [FICT_REP, FICT_REP, 'AEJ-REP-9'],
+  );
+});
+
+test('PT-TC-026 AFD depois do AEJ sem 02: a marcação não duplica; o AFD só completa o REP e o NSR da do AEJ', async () => {
+  const { env, store, service } = await setup();
+  const aej = {
+    content: buildAej({
+      withoutRepRegistry: true,
+      bonds: [{ id: '1', cpf: CPF_A }],
+      punches: [
+        { bond: '1', at: afdPunches[0].at, rep: '9' },
+        { bond: '1', at: afdPunches[1].at, rep: '9', kind: 'S', seq: 1, schedule: '' },
+        { bond: '1', at: '2027-03-09T08:00:00-0300', rep: '9' }, // só no AEJ
+      ],
+    }),
+    origin: 'synthetic',
+  };
+  await decide(env, 'dp', await submit(() => service.submit(env.as('rh'), aej, 'c-aej')));
+
+  const afd = { content: buildAfd({ punches: afdPunches.slice(0, 2) }), origin: 'synthetic' };
+  const preview = await service.preview(env.as('rh'), afd);
+  assert.equal(preview.ok, true);
+  assert.equal(preview.totals.new, 0);
+  assert.equal(preview.totals.fromAej, 2);
+  assert.equal(preview.totals.repCompleted, 2);
+  await decide(env, 'dp', await submit(() => service.submit(env.as('rh'), afd, 'c-afd')));
+
+  const punches = await store.listPunches();
+  assert.equal(punches.length, 3); // uma marcação por instante
+  assert.deepEqual(
+    punches.map((p) => [p.sourceKind, p.repNumber, p.nsr]),
+    [
+      ['aej', FICT_REP, 1],
+      ['aej', FICT_REP, 2],
+      ['aej', 'AEJ-REP-9', null],
+    ],
+  );
+
+  // o mesmo AFD de novo: nada a gravar nem a completar
+  const again = await service.preview(env.as('rh'), afd);
+  assert.deepEqual([again.totals.new, again.totals.fromAej, again.totals.repCompleted], [0, 2, 0]);
+  await assert.rejects(
+    () => service.submit(env.as('rh'), afd, 'c-afd-2'),
+    (error) => error.code === 'nothing-to-import',
+  );
 });

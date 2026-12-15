@@ -9,8 +9,13 @@
 //   emendados aprovados (45), sobreposição com as ausências aprovadas E com os pedidos ainda na fila, saldo de férias (B4) e
 //   anexo. Feriado e dia emendado no período só avisam (ON2-4).
 // - Anexo: enviado antes, em separado (bytes, até 10 MB, PDF/JPG/PNG pelo conteúdo); o nome do arquivo não é guardado. Pode ser
-//   atestado (dado de saúde, LGPD art. 11): quem vê e por quanto tempo é a ON2-9 (Tadeu). Só dados fictícios até lá.
+//   atestado (dado de saúde, LGPD art. 11). Tadeu, 10/12 (ON2-9): abrir o anexo exige "Ver CID e anexo do atestado" (só RH e
+//   DP, exceção provisória [A CONFIRMAR COM O TADEU]). Bruno, 14/12: o próprio colaborador (titular) abre o atestado dele, sem
+//   a permissão (direito de acesso, LGPD art. 18, II); o gestor continua sem abrir. Toda abertura do anexo, de qualquer pessoa,
+//   fica na trilha de acesso a dado restrito (tela LGPD), sem o conteúdo; sem o registro, sem arquivo. Não há campo de CID: o
+//   CID só existe dentro do anexo. Retenção: ver ON2-9.
 import { randomUUID } from 'node:crypto';
+import { createRestrictedAccessLog } from '../lgpd/restricted-access.js';
 import { applyChange } from '../shared/apply-change.js';
 import { AccessDeniedError, NotFoundError, ValidationError } from '../shared/errors.js';
 import { caseInsensitiveKey } from '../shared/values.js';
@@ -21,6 +26,8 @@ import { ABSENCE_GRID, ABSENCE_SITUATION, gridPage } from './absence-grids.js';
 
 export const ABSENCE_MODULE = 'absences';
 export const ABSENCE_TEAM_MODULE = 'absences-team';
+/** CID e anexo do atestado (Tadeu, 10/12; exceção provisória [A CONFIRMAR COM O TADEU]): só RH e DP. */
+export const ABSENCE_MEDICAL_MODULE = 'absence-medical';
 export const ABSENCE_ENTITY = 'absence';
 export const ABSENCE_STATUS = Object.freeze({ approved: 'approved' });
 const ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -36,6 +43,8 @@ const sizeText = (bytes) =>
  *   teamCostCenters: (userId: string) => Promise<string[]>, pendingRequests: () => Promise<object[]>,
  *   balances: { availableFor: (collaboratorId: string, options?: object) => Promise<number|null> },
  *   canViewRequest?: (identity: object, requestId: string) => Promise<boolean>,
+ *   collaboratorOfUser?: (userId: string) => Promise<string|null>,
+ *   restrictedAccess?: { record(identity: object, access: object): Promise<unknown> },
  *   authorizer: object, gate: object, audit: object, transaction?: Function, clock?: () => Date, newId?: () => string }} deps
  */
 export function createAbsenceService({
@@ -48,9 +57,11 @@ export function createAbsenceService({
   pendingRequests,
   balances,
   canViewRequest = async () => false,
+  collaboratorOfUser = async () => null,
   authorizer,
   gate,
   audit,
+  restrictedAccess = createRestrictedAccessLog({ audit }),
   transaction,
   clock = () => new Date(),
   newId = randomUUID,
@@ -409,20 +420,44 @@ export function createAbsenceService({
       );
     },
 
-    /** Bytes do anexo: quem enviou, ou quem vê ausências de todos (RH/DP), ou o gestor da equipe do colaborador. ON2-9. */
-    async attachment(identity, attachmentId) {
+    /**
+     * Bytes do anexo (pode ser atestado, com o CID). Tadeu, 10/12 (ON2-9), exceção provisória [A CONFIRMAR COM O TADEU]: só
+     * quem tem "Ver CID e anexo do atestado" (RH e DP), sempre — nem quem enviou nem o gestor da equipe abrem sem ela. Com a
+     * permissão, ainda é preciso alcançar a ausência (escopo de "Férias e ausências") ou o pedido na Central.
+     */
+    /**
+     * Abrir o anexo. Titular (o colaborador ligado ao usuário, L8): sempre o dele. Os demais: "Ver CID e anexo do atestado" E
+     * alcance (quem enviou; quem vê as ausências daquele colaborador; na fila, quem vê o pedido). Fora disso, 404.
+     */
+    async attachment(identity, attachmentId, correlationId = null) {
       const file = typeof attachmentId === 'string' && ID.test(attachmentId) ? await store.getAttachment(attachmentId) : null;
       if (!file) throw new NotFoundError();
-      if (file.uploadedBy === identity.userId) return file;
-      if (file.absenceId) {
-        const absence = await store.getAbsence(file.absenceId);
-        const collaborator = absence ? await collaborators.findById(absence.collaboratorId) : null;
+      const absence = file.absenceId ? await store.getAbsence(file.absenceId) : null;
+      const request = file.absenceId
+        ? null
+        : (await pendingRequests()).find((item) => item.replay?.args?.input?.attachmentId === attachmentId);
+      const ownerId = absence?.collaboratorId ?? request?.replay?.args?.input?.collaboratorId ?? null;
+      const owner = ownerId ? await collaborators.findById(ownerId) : null;
+      const opened = async () => {
+        await restrictedAccess.record(identity, {
+          data: 'medical',
+          where: 'Ausências — anexo',
+          entityId: file.absenceId ?? attachmentId,
+          label: owner?.registration ? `Matrícula ${owner.registration}` : null,
+          correlationId: correlationId ?? randomUUID(),
+        });
+        return file;
+      };
+
+      const own = await collaboratorOfUser(identity.userId);
+      if (own && ownerId && own === ownerId) return opened();
+      if (!(await authorizer.can(identity, ABSENCE_MEDICAL_MODULE, 'view'))) throw new NotFoundError();
+      if (file.uploadedBy === identity.userId) return opened();
+      if (absence) {
         const scope = await scopeOf(identity, 'view').catch(() => undefined);
-        if (scope !== undefined && collaborator && inScope(scope, collaborator)) return file;
-      } else {
-        // na fila: quem pode ver o pedido na Central (as etapas dele)
-        const request = (await pendingRequests()).find((item) => item.replay?.args?.input?.attachmentId === attachmentId);
-        if (request && (await canViewRequest(identity, request.id))) return file;
+        if (scope !== undefined && owner && inScope(scope, owner)) return opened();
+      } else if (request && (await canViewRequest(identity, request.id))) {
+        return opened(); // na fila: quem pode ver o pedido na Central (as etapas dele)
       }
 
       throw new NotFoundError();

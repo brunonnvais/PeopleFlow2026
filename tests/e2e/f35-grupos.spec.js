@@ -89,7 +89,9 @@ test.describe('ADMIN administra grupos', () => {
     expected.get(page).push('status of 400');
     await openFromMenu(page, 'Grupos de usuários');
     await expect(page).toHaveTitle('Grupos de usuários · PeopleFlow');
-    await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(8); // 6 oficiais (b6: sem COLABORADOR) + o de teste de salário (F8-g) + o RH sem salário (1.1-S1)
+    await expect(page.locator('.pf-grid-table tbody tr')).toHaveCount(11); // 9 com identidade técnica (b6: sem COLABORADOR; + Visualiza salário, Segurança e Gestão de pessoas, Tadeu 10/12) + o de teste de salário (F8-g) + o RH sem salário (1.1-S1)
+    // Bruno, 14/12: os grupos que nasceram da decisão do Tadeu não aparecem como "da especificação"
+    await expect(page.locator('.pf-grid-table tbody tr', { hasText: 'Decisão do Tadeu, 10/12' })).toHaveCount(3);
     await page.getByRole('link', { name: 'Novo grupo' }).click();
     await page.getByRole('button', { name: 'Criar grupo' }).click();
     const summary = page.locator('.pf-form-errors');
@@ -107,7 +109,7 @@ test.describe('ADMIN administra grupos', () => {
     await page.reload();
     await page.getByRole('link', { name: 'Abrir o grupo' }).click();
     await expect(page.locator('.pf-details')).toContainText('Criado na aplicação');
-    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(100); // Onda 2 (ponto, ausências, saldos, VA/VT × presença): + 19; + organograma provisório × editar (Tadeu, 26/11); + custo de pessoal ver/criar/editar/aprovar e visão individual ver/exportar (1.2-esocial-custo, AA-18); + lista "Aguardando" ver/editar/aprovar (1.1-F1); + matriz de aprovadores ver/editar/exportar (1.1-C4 parte 4); + procurações ver/criar/editar/exportar (1.1-C4 parte 3); + aprovações (Diretoria), emenda ver/criar/exportar e formulário da emenda (1.1-C4.2); + DE → PARA ver, editar e exportar (1.1-A10); pendências ver e exportar (1.1-A9); + salário da minha equipe (1.1-S1, T-16); + centros de custo (1.1-A), cadastros do RH (1.1-B), gestores × exportar (QA da C), organograma (1.1-D), cargos (1.1-F8) e A1 (aprovações do DP, desligamento, equipe do gestor)
+    await expect(page.locator('.pf-matrix input[type="checkbox"]')).toHaveCount(116); // Ondas 2 e 3 (ponto, ausências, presença, P2P, dispensa, CID e anexo): + 35; + organograma provisório × editar (Tadeu, 26/11); + custo de pessoal ver/criar/editar/aprovar e visão individual ver/exportar (1.2-esocial-custo, AA-18); + lista "Aguardando" ver/editar/aprovar (1.1-F1); + matriz de aprovadores ver/editar/exportar (1.1-C4 parte 4); + procurações ver/criar/editar/exportar (1.1-C4 parte 3); + aprovações (Diretoria), emenda ver/criar/exportar e formulário da emenda (1.1-C4.2); + DE → PARA ver, editar e exportar (1.1-A10); pendências ver e exportar (1.1-A9); + salário da minha equipe (1.1-S1, T-16); + centros de custo (1.1-A), cadastros do RH (1.1-B), gestores × exportar (QA da C), organograma (1.1-D), cargos (1.1-F8) e A1 (aprovações do DP, desligamento, equipe do gestor)
     await expect(page.locator('.pf-matrix input:checked')).toHaveCount(0);
     await expect(page.locator('.pf-history-item').first()).toContainText('Cadastro');
     await expect(page.locator('.pf-history-item').first()).toContainText('aprovada por e2e.rh');

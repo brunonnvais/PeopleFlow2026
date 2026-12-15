@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { applyChange } from '../shared/apply-change.js';
 import { absenceTypeInput } from '../absences/absence-types.js';
+import { accessPointInput } from '../presence/access-points.js';
 import { ConcurrencyError, DomainError, NotFoundError, ValidationError } from '../shared/errors.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow } from '../grid/grid.js';
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
@@ -85,6 +86,18 @@ export const HR_REGISTER_GRIDS = Object.freeze({
       nameColumn,
       { key: 'primeira', label: 'Primeira aprovação', type: 'text', field: 'firstApprover', filter: true },
       { key: 'saldo', label: 'Usa o saldo de férias', type: 'text', field: 'usesVacationBalance', filter: true },
+      statusColumn,
+    ],
+    defaultSort: { key: 'nome' },
+  }),
+  // Onda 3 / O3-1 (07): pontos de acesso
+  'access-points': defineGrid({
+    id: 'pontos-de-acesso',
+    columns: [
+      nameColumn,
+      { key: 'tipo', label: 'Tipo', type: 'text', field: 'kind', filter: true },
+      { key: 'unidade', label: 'Unidade', type: 'text', field: 'unit', filter: true, secondary: true },
+      { key: 'indica', label: 'Mostra que a pessoa está', type: 'text', field: 'level', filter: true },
       statusColumn,
     ],
     defaultSort: { key: 'nome' },
@@ -626,6 +639,7 @@ function inputOf(record) {
     };
   }
   if (record.register === 'absence-types') return absenceTypeInput(record); // Onda 2 / B3
+  if (record.register === 'access-points') return accessPointInput(record); // Onda 3 / O3-1
   if (record.register === 'cost-center-mappings') return { centroCusto: record.data.costCenter };
   return {};
 }

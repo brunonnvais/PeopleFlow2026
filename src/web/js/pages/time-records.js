@@ -47,7 +47,7 @@ function rulesNote(regras) {
 }
 
 /** De/Até no endereço da página (o grid manda os mesmos parâmetros para a API). */
-function periodForm(navigate, path, extra = {}) {
+export function periodForm(navigate, path, extra = {}) {
   const params = new URLSearchParams(window.location.search);
   const from = el('input', { id: 'pf-ponto-de', type: 'date', value: params.get('de') ?? '' });
   const to = el('input', { id: 'pf-ponto-ate', type: 'date', value: params.get('ate') ?? '' });
@@ -155,7 +155,11 @@ function dayCard(collaboratorId, day, reasons, user, status, reload) {
   for (const name of day.feriados) tags.push(el('span', { class: 'pf-ponto-tag' }, [`Feriado: ${name}`]));
   if (day.emenda)
     tags.push(el('span', { class: 'pf-ponto-tag' }, [`Dia emendado${day.emenda.tipoEfeito ? `: ${day.emenda.tipoEfeito}` : ''}`]));
-  if (day.diaDeTrabalho === false) tags.push(el('span', { class: 'pf-ponto-tag' }, ['Folga da semana']));
+  // P-150: o horário e o que o AEJ apontou (DSR, falta, banco de horas, folga de feriado) vêm do arquivo do ponto
+  if (day.horario) tags.push(el('span', { class: 'pf-ponto-tag' }, [`Horário: ${day.horario.join(', ')}`]));
+  for (const label of day.apontadoNoAej ?? []) tags.push(el('span', { class: 'pf-ponto-tag' }, [`AEJ: ${label}`]));
+  if (day.diaDeTrabalho === false && (day.apontadoNoAej ?? []).length === 0)
+    tags.push(el('span', { class: 'pf-ponto-tag' }, ['Sem jornada no AEJ']));
   if (!day.coberto) tags.push(el('span', { class: 'pf-ponto-tag' }, ['Sem arquivo importado']));
   const occurrences = day.ocorrencias.map((item) =>
     el('li', { class: 'pf-ponto-ocorrencia' }, [
@@ -224,6 +228,9 @@ function timelineTab(parts, user, status, navigate) {
     holder.replaceChildren(
       ...[rulesNote(data.regras)].filter(Boolean),
       el('h2', {}, [`${data.colaborador.nome}${data.colaborador.centroCusto ? ` · ${data.colaborador.centroCusto}` : ''}`]),
+      ...(data.colaborador.dispensado
+        ? [el('p', { class: 'pf-field-hint' }, ['Dispensado de registro de ponto: não gera falta nem "sem marcação".'])]
+        : []),
       el(
         'ol',
         { class: 'pf-ponto-dias' },
@@ -286,6 +293,19 @@ function importTab(parts, status) {
             el('p', {}, [
               `Ligadas a um colaborador: ${t.linked}. Sem colaborador na empresa: ${t.notFound} (pessoas: ${t.peopleNotFound}).`,
             ]),
+            ...(t.fromAej
+              ? [el('p', {}, [`Já vieram pelo AEJ: ${t.fromAej} (não entram de novo). REP completado nelas: ${t.repCompleted}.`])]
+              : []),
+            ...(t.scheduleDays !== undefined
+              ? [
+                  el('p', {}, [
+                    `Do AEJ: dias com horário contratual: ${t.scheduleDays}. Faltas apontadas: ${t.missedDays}. Registros de ausência e banco de horas: ${t.absences}.`,
+                  ]),
+                  el('p', {}, [
+                    `Vínculos no arquivo: ${t.bonds}; sem marcação no período: ${t.bondsWithoutPunches} (não é falta). Marcações que já vieram por AFD: ${t.repFromAfd}.`,
+                  ]),
+                ]
+              : []),
             ...(body.jaImportadoEm ? [el('p', {}, ['Este mesmo arquivo já foi importado antes.'])] : []),
           ])
         : el('div', { class: 'pf-form-summary' }, [

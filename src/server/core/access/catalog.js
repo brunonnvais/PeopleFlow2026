@@ -111,13 +111,15 @@ export const MODULES = Object.freeze({
   // registro LGPD do ponto (P-151).
   'time-punches': Object.freeze({ label: 'Ponto (importação de marcações)', feature: 'F05', actions: Object.freeze(['create']) }),
   // Onda 2 / B5 (05): linha do tempo (marcações + ausências), faltas, atrasos e marcações ímpares, e as justificativas (criar =
-  // pedir a justificativa; o DP aprova na Central, ON2-13). "Todos" para o RH/DP; "da minha equipe" para o gestor. Nenhum grupo
-  // recebe nas sementes.
+  // pedir a justificativa; o DP aprova na Central, ON2-13). "Todos" para o RH/DP; "da minha equipe" para o gestor. Sementes
+  // (Tadeu, 10/12): só VER — RH, DP e Gestão de pessoas (todos; Bruno, 14/12), GESTOR (a equipe). Pedir a justificativa: nenhum grupo (ON2-13).
   'time-records': Object.freeze({
     label: 'Ponto e ocorrências (todos os colaboradores)',
     feature: 'F05',
     actions: Object.freeze(['view', 'create']),
   }),
+  // Ponto (Bruno, 11/12): marcar o colaborador como "Dispensado de registro de ponto" (o pedido passa pela aprovação, D10).
+  'time-clock-exemption': Object.freeze({ label: 'Dispensa de registro de ponto', feature: 'F05', actions: Object.freeze(['edit']) }),
   'time-records-team': Object.freeze({
     label: 'Ponto e ocorrências da minha equipe',
     feature: 'F05',
@@ -125,6 +127,23 @@ export const MODULES = Object.freeze({
   }),
   // Onda 2 / B7 (08, D41): relatório de VA, refeição e VT × presença (só leitura; a regra D5 é parâmetro sem valor). Nenhum
   // grupo recebe nas sementes.
+  // Onda 3 / O3-1 (07): cadastro dos pontos de acesso (barreiras do P2P). Nenhum grupo recebe nas sementes.
+  'access-points': Object.freeze({ label: 'Pontos de acesso', feature: 'F07', actions: Object.freeze(['view', 'edit', 'export']) }),
+  // Onda 3 / O3-2 (30): painel do gestor (sempre a hierarquia de quem vê). Nenhum grupo recebe nas sementes.
+  'manager-panel': Object.freeze({ label: 'Painel do gestor', feature: 'F30', actions: Object.freeze(['view']) }),
+  // Onda 3 / O3-3 (06, 07; AK-4 a AK-6): leitura do P2P (ver o registro; "Ler agora" = criar uma leitura), presentes agora
+  // (todos, também para emergência) e presença × ponto (CLT; todos ou a hierarquia abaixo). Sementes: só "Presentes agora" —
+  // RH, DP, Gestão de pessoas e Segurança veem e exportam (Tadeu, 10/12; ON3-4). Os demais, nenhum grupo.
+  'p2p-reading': Object.freeze({ label: 'Leitura do P2P', feature: 'F06', actions: Object.freeze(['view', 'create']) }),
+  // Onda 3 / O3-4 (AK-5): passagens sem ligação com o cadastro; editar = pedir a ligação à mão (outra pessoa do RH aprova).
+  'p2p-links': Object.freeze({ label: 'Passagens sem ligação (P2P)', feature: 'F06', actions: Object.freeze(['view', 'edit']) }),
+  'presence-now': Object.freeze({ label: 'Presentes agora', feature: 'F07', actions: Object.freeze(['view', 'export']) }),
+  'presence-check': Object.freeze({ label: 'Presença × ponto (todos)', feature: 'F06', actions: Object.freeze(['view', 'export']) }),
+  'presence-check-team': Object.freeze({
+    label: 'Presença × ponto da minha equipe',
+    feature: 'F06',
+    actions: Object.freeze(['view', 'export']),
+  }),
   'benefit-presence': Object.freeze({
     label: 'Relatório de VA, refeição e VT × presença',
     feature: 'F08',
@@ -136,6 +155,15 @@ export const MODULES = Object.freeze({
     label: 'Férias e ausências (todos os colaboradores)',
     feature: 'F04',
     actions: Object.freeze(['view', 'create']),
+  }),
+  // Tadeu, 10/12 (ON2-9): o CID e o anexo do atestado (dado de saúde, LGPD art. 11) ficam numa permissão à parte, só RH e DP —
+  // exceção provisória [A CONFIRMAR COM O TADEU]. Ver a ausência (tipo, período, dias) continua com "Férias e ausências".
+  'absence-medical': Object.freeze({
+    label: 'Ver CID e anexo do atestado',
+    feature: 'F04',
+    sensitive: true,
+    sensitiveNote: 'Permissão sensível: dado de saúde (CID e anexo do atestado). Exceção provisória: só RH e DP, a confirmar com o Tadeu.',
+    actions: Object.freeze(['view']),
   }),
   'absences-team': Object.freeze({
     label: 'Férias e ausências da minha equipe',

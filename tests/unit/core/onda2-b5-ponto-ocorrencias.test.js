@@ -1,11 +1,12 @@
 // Onda 2 / B5 — Linha do tempo do ponto (marcações + ausências + feriados), faltas no D+1, atrasos, marcações ímpares e
-// justificativas na Central (DP). Só arquivo FICTÍCIO (P-151); regras da jornada como parâmetro sem valor (ON2-12).
+// justificativas na Central (DP). Só arquivo FICTÍCIO (P-151). P-150 (Bruno, 10/12): a jornada (04) e as faltas (07) vêm do
+// AEJ; só a tolerância de atraso é parâmetro (5 min por marcação, 10 por dia).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApprovalWorld } from '../../helpers/approval-world.js';
 import { payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { sequentialIds } from '../../helpers/synthetic.js';
-import { FICT_CNPJ, FICT_CPFS, buildAfd } from '../../helpers/punch-files.js';
+import { FICT_CNPJ, FICT_CPFS, buildAej } from '../../helpers/punch-files.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
 import { NotFoundError, PendingApprovalError, ValidationError } from '../../../src/server/core/shared/errors.js';
 import { createMemoryAbsenceStore } from '../../../src/server/adapters/memory/memory-absence-store.js';
@@ -32,20 +33,28 @@ const PEOPLE = [
   { id: 'c2', ...payrollFields(2, { cpf: CPF_B, companyCode: '91', costCenter: 'FIC.02.001' }), status: 'active', version: 1 },
 ];
 // Março de 2027: 08 é segunda-feira. 10 = feriado fictício da empresa 91; 12 = ausência aprovada de c1; 13 = sábado.
+// AEJ fictício: horário H1 (08:00–12:00 e 13:00–17:00) na 1ª entrada de cada dia; faltas pelo registro 07 (código 2).
 const PUNCHES = [
-  ['2027-03-08T07:58:00-0300', CPF_A],
-  ['2027-03-08T12:01:00-0300', CPF_A],
-  ['2027-03-08T13:00:00-0300', CPF_A],
-  ['2027-03-08T17:00:00-0300', CPF_A],
-  ['2027-03-09T08:20:00-0300', CPF_A], // atraso (com 08:00 + 5 min) e marcações ímpares (3)
-  ['2027-03-09T12:00:00-0300', CPF_A],
-  ['2027-03-09T13:00:00-0300', CPF_A],
-  ['2027-03-15T08:05:00-0300', CPF_A], // no limite da tolerância: não é atraso
-  ['2027-03-15T17:00:00-0300', CPF_A],
-  ['2027-03-15T08:00:00-0300', CPF_B],
-  ['2027-03-15T17:00:00-0300', CPF_B],
-].map(([at, cpf], index) => ({ nsr: index + 1, at, cpf }));
-const ON = { workdays: 'Segunda a sexta', entryTime: '08:00', lateToleranceMinutes: 5 };
+  ['1', '2027-03-08T07:58:00-0300', 'E', 1, 'H1'],
+  ['1', '2027-03-08T12:01:00-0300', 'S', 1],
+  ['1', '2027-03-08T13:00:00-0300', 'E', 2],
+  ['1', '2027-03-08T17:00:00-0300', 'S', 2],
+  ['1', '2027-03-09T08:20:00-0300', 'E', 1, 'H1'], // atraso (20 min > 5 por marcação) e marcações ímpares (3)
+  ['1', '2027-03-09T12:00:00-0300', 'S', 1],
+  ['1', '2027-03-09T13:00:00-0300', 'E', 2],
+  ['1', '2027-03-15T08:05:00-0300', 'E', 1, 'H1'], // no limite da tolerância: não é atraso
+  ['1', '2027-03-15T17:00:00-0300', 'S', 1],
+  ['2', '2027-03-15T08:00:00-0300', 'E', 1, 'H1'],
+  ['2', '2027-03-15T17:00:00-0300', 'S', 1],
+].map(([bond, at, kind, seq, schedule = '']) => ({ bond, at, kind, seq, schedule }));
+// 07: c1 falta em 11 e 12 (12 tem ausência aprovada: não vira ocorrência) e DSR em 14; c2 falta em 08 a 12 (10 é feriado)
+const AEJ_ABSENCES = [
+  { bond: '1', code: '2', date: '2027-03-11' },
+  { bond: '1', code: '2', date: '2027-03-12' },
+  { bond: '1', code: '1', date: '2027-03-14' },
+  ...['08', '09', '10', '11', '12'].map((day) => ({ bond: '2', code: '2', date: `2027-03-${day}` })),
+];
+const ON = { lateToleranceMinutes: 5, dailyToleranceMinutes: 10 };
 
 async function setup({ policy = {} } = {}) {
   const env = await createApprovalWorld();
@@ -111,7 +120,21 @@ async function setup({ policy = {} } = {}) {
 
   await grant('DP', 'time-records', 'view');
   const fileId = await submitted(() =>
-    imports.submit(env.as('rh'), { content: buildAfd({ punches: PUNCHES }), origin: 'synthetic' }, 'c-arquivo'),
+    imports.submit(
+      env.as('rh'),
+      {
+        content: buildAej({
+          bonds: [
+            { id: '1', cpf: CPF_A },
+            { id: '2', cpf: CPF_B },
+          ],
+          punches: PUNCHES,
+          absences: AEJ_ABSENCES,
+        }),
+        origin: 'synthetic',
+      },
+      'c-arquivo',
+    ),
   );
   await decide(env, 'dp', fileId);
   return { env, service, store, current };
@@ -144,29 +167,30 @@ test('PTO-TC-001 horário de Brasília: o instante do arquivo (-03:00) vira o di
   assert.equal(checkPeriod('2027-02-30', '2027-03-09').ok, false);
 });
 
-test('PTO-TC-002 sem os parâmetros da jornada (ON2-12): só "marcações ímpares"; falta e atraso não são calculados', () => {
+test('PTO-TC-002 sem a tolerância: atraso não é calculado; a falta vem do AEJ (sempre ligada); fora do formato = desligado', () => {
   const off = punchPolicy({});
-  assert.equal(off.absenceRuleOn, false);
+  assert.equal(off.absenceRuleOn, true);
   assert.equal(off.lateRuleOn, false);
-  // valores fora do formato também deixam a regra desligada
-  assert.equal(punchPolicy({ workdays: 'Todos os dias', entryTime: '8h', lateToleranceMinutes: -1 }).lateRuleOn, false);
-  assert.equal(punchPolicy({ entryTime: '08:00' }).lateRuleOn, false); // sem tolerância
+  assert.equal(punchPolicy({ lateToleranceMinutes: -1, dailyToleranceMinutes: 10 }).lateRuleOn, false);
+  assert.equal(punchPolicy({ lateToleranceMinutes: 5 }).lateRuleOn, false); // sem a tolerância diária
   const days = buildTimeline({
     from: '2027-03-08',
     to: '2027-03-11',
     today: '2027-04-02',
-    punches: [{ occurredAt: '2027-03-09T11:20:00.000Z' }],
+    punches: [{ occurredAt: '2027-03-09T11:20:00.000Z', markKind: 'E' }],
     absences: [],
     holidays: new Map(),
     bridgeDays: new Map(),
     coverage: { from: '2027-03-08', to: '2027-03-11' },
+    journal: new Map([['2027-03-09', { scheduleCode: 'H1', durationMinutes: 480, pairs: [{ entry: '08:00', exit: '12:00' }] }]]),
     policy: off,
   });
+  // 08:20 com horário 08:00, mas sem tolerância: só "marcações ímpares"; sem nada do AEJ, nenhum dia vira falta
   assert.deepEqual(days.map(kinds), [[], [OCCURRENCE.oddPunches], [], []]);
 });
 
-test('PTO-TC-003 com a jornada: falta só no D+1, em dia de trabalho, dentro do período importado e sem ausência, feriado ou emenda que abona', () => {
-  const policy = punchPolicy(ON);
+test('PTO-TC-003 falta = registro 07 código 2 do AEJ, só no D+1 e sem ausência, feriado ou emenda que abona; DSR e folga não são dia de trabalho', () => {
+  const absentDays = ['2027-03-08', '2027-03-09', '2027-03-10', '2027-03-11', '2027-03-12', '2027-03-15', '2027-03-16', '2027-03-17'];
   const common = {
     absences: [{ from: '2027-03-12', to: '2027-03-12', typeName: 'Folga fictícia' }],
     holidays: new Map([['2027-03-10', ['Feriado fictício']]]),
@@ -176,30 +200,99 @@ test('PTO-TC-003 com a jornada: falta só no D+1, em dia de trabalho, dentro do 
     ]),
     coverage: { from: '2027-03-08', to: '2027-03-17' },
     punches: [],
-    policy,
+    journal: new Map([['2027-03-18', { scheduleCode: 'H1', durationMinutes: 480, pairs: [{ entry: '08:00', exit: '17:00' }] }]]),
+    aejAbsences: new Map([...absentDays.map((date) => [date, ['2']]), ['2027-03-13', ['1']], ['2027-03-14', ['4']]]),
+    policy: punchPolicy(ON),
   };
   const days = buildTimeline({ ...common, from: '2027-03-08', to: '2027-03-19', today: '2027-03-17' });
   const absent = days.filter((day) => kinds(day).includes(OCCURRENCE.absent)).map((day) => day.date);
-  // 08 e 09: faltas; 10 feriado; 11 emenda que não gera falta; 12 ausência; 13/14 fim de semana; 15 falta; 16 emenda que
-  // GERA falta; 17 = hoje (só no D+1); 18/19 fora do período importado
+  // 10 feriado; 11 emenda que não gera falta; 12 ausência aprovada; 16 emenda que GERA falta; 17 = hoje (só no D+1)
   assert.deepEqual(absent, ['2027-03-08', '2027-03-09', '2027-03-15', '2027-03-16']);
-  assert.equal(days.find((day) => day.date === '2027-03-13').workday, false);
-  assert.equal(days.find((day) => day.date === '2027-03-11').bridge.generatesAbsence, false);
+  const byDate = new Map(days.map((day) => [day.date, day]));
+  assert.equal(byDate.get('2027-03-13').workday, false); // DSR
+  assert.equal(byDate.get('2027-03-14').workday, false); // folga compensatória de feriado
+  assert.equal(byDate.get('2027-03-08').workday, true); // falta apontada = dia de trabalho
+  assert.equal(byDate.get('2027-03-18').workday, true); // tem horário no AEJ
+  assert.equal(byDate.get('2027-03-19').workday, null); // fora do período importado e sem nada no AEJ
+  assert.deepEqual(byDate.get('2027-03-13').aejAbsences, ['1']);
+  assert.equal(byDate.get('2027-03-11').bridge.generatesAbsence, false);
+});
+
+test('PTO-TC-010 dispensado de registro de ponto (Bruno, 11/12): falta do AEJ e atraso não viram ocorrência; o dia diz "dispensado"', () => {
+  const common = {
+    from: '2027-03-08',
+    to: '2027-03-09',
+    today: '2027-04-02',
+    punches: [
+      { occurredAt: '2027-03-09T11:30:00.000Z', markKind: 'E' },
+      { occurredAt: '2027-03-09T20:00:00.000Z', markKind: 'S' },
+    ],
+    absences: [],
+    holidays: new Map(),
+    bridgeDays: new Map(),
+    coverage: { from: '2027-03-08', to: '2027-03-09' },
+    journal: new Map([['2027-03-09', { scheduleCode: 'H1', durationMinutes: 480, pairs: [{ entry: '08:00', exit: '17:00' }] }]]),
+    aejAbsences: new Map([['2027-03-08', ['2']]]),
+    policy: punchPolicy(ON),
+  };
+  assert.deepEqual(buildTimeline(common).map(kinds), [[OCCURRENCE.absent], [OCCURRENCE.late]]);
+  const exempt = buildTimeline({ ...common, exempt: true });
+  assert.deepEqual(exempt.map(kinds), [[], []]);
+  assert.ok(exempt.every((day) => day.exempt === true));
+});
+
+test('PTO-TC-009 atraso contra o horário do AEJ: cada entrada × o par da mesma ordem; por marcação e pela soma do dia', () => {
+  const schedule = {
+    scheduleCode: 'H1',
+    durationMinutes: 480,
+    pairs: [
+      { entry: '08:00', exit: '12:00' },
+      { entry: '13:00', exit: '17:00' },
+    ],
+  };
+  const at = (time, kind) => ({ occurredAt: `2027-03-08T${time}:00-03:00`, markKind: kind });
+  const lateOn = (punches, policy) =>
+    kinds(
+      buildTimeline({
+        from: '2027-03-08',
+        to: '2027-03-08',
+        today: '2027-04-02',
+        punches,
+        absences: [],
+        holidays: new Map(),
+        bridgeDays: new Map(),
+        coverage: null,
+        journal: new Map([['2027-03-08', schedule]]),
+        policy,
+      })[0],
+    ).includes(OCCURRENCE.late);
+  const standard = punchPolicy(ON);
+  const day = (first, second) => [at(first, 'E'), at('12:00', 'S'), at(second, 'E'), at('17:00', 'S')];
+  assert.equal(lateOn(day('08:05', '13:05'), standard), false); // 5 + 5 = 10: no limite
+  assert.equal(lateOn(day('08:06', '13:00'), standard), true); // 6 > 5 por marcação
+  assert.equal(lateOn(day('08:00', '13:06'), standard), true); // a 2ª entrada também conta
+  assert.equal(lateOn(day('08:04', '13:04'), punchPolicy({ lateToleranceMinutes: 5, dailyToleranceMinutes: 6 })), true); // 8 > 6
+  assert.equal(lateOn(day('07:50', '12:55'), standard), false); // chegar antes não é atraso
+  // sem o tipo da marcação (AFD), as posições ímpares são entradas
+  assert.equal(lateOn([at('08:00'), at('12:00'), at('13:07'), at('17:00')], standard), true);
 });
 
 test('PTO-TC-004 linha do tempo pelo serviço: marcações do arquivo fictício aprovado, ausência, feriado, atraso e tolerância', async () => {
   const { env, service, current } = await setup();
   const before = await service.timeline(env.as('rh'), 'c1', '2027-03-08', '2027-03-15');
-  assert.deepEqual(before.regras, {
-    faltas: false,
-    atrasos: false,
-    nota: 'faltas (sem os dias de trabalho) e atrasos (sem o horário de entrada e a tolerância)',
-  });
+  assert.deepEqual(before.regras, { faltas: true, atrasos: false, nota: 'atrasos (sem a tolerância por marcação ou por dia)' });
   assert.deepEqual(
     before.days.find((day) => day.date === '2027-03-09').punches.map((punch) => punch.time),
     ['08:20', '12:00', '13:00'],
   );
   assert.deepEqual(kinds(before.days.find((day) => day.date === '2027-03-09')), [OCCURRENCE.oddPunches]);
+  assert.deepEqual(before.days.find((day) => day.date === '2027-03-09').schedule, {
+    code: 'H1',
+    pairs: [
+      { entry: '08:00', exit: '12:00' },
+      { entry: '13:00', exit: '17:00' },
+    ],
+  });
 
   Object.assign(current, ON);
   const after = await service.timeline(env.as('rh'), 'c1', '2027-03-08', '2027-03-15');
@@ -210,7 +303,8 @@ test('PTO-TC-004 linha do tempo pelo serviço: marcações do arquivo fictício 
   assert.deepEqual(kinds(byDate.get('2027-03-10')), []);
   assert.deepEqual(kinds(byDate.get('2027-03-11')), [OCCURRENCE.absent]);
   assert.equal(byDate.get('2027-03-12').absence.typeName, 'Folga fictícia');
-  assert.deepEqual(kinds(byDate.get('2027-03-12')), []);
+  assert.deepEqual(kinds(byDate.get('2027-03-12')), []); // falta no AEJ, mas com ausência aprovada no PeopleFlow
+  assert.equal(byDate.get('2027-03-14').workday, false); // DSR no AEJ
   assert.deepEqual(kinds(byDate.get('2027-03-15')), []); // 08:05 = no limite da tolerância
   assert.equal(
     after.days.every((day) => day.occurrences.every((item) => item.situation === 'Sem justificativa')),
@@ -301,8 +395,8 @@ test('PTO-TC-007 justificativa: motivo ativo do cadastro, só para ocorrência q
 test('PTO-TC-008 a ocorrência é conferida de novo na aprovação: se a regra mudou e ela sumiu, o pedido não grava', async () => {
   const { env, service, current } = await setup({ policy: ON });
   const requestId = await submitted(() =>
-    service.justify(env.as('rh'), { collaboratorId: 'c2', date: '2027-03-11', kind: OCCURRENCE.absent, reasonId: 'm1' }, 'c'),
+    service.justify(env.as('rh'), { collaboratorId: 'c1', date: '2027-03-09', kind: OCCURRENCE.late, reasonId: 'm1' }, 'c'),
   );
-  current.workdays = null; // a jornada saiu: não há mais falta para justificar
+  Object.assign(current, { lateToleranceMinutes: 30, dailyToleranceMinutes: 30 }); // a tolerância mudou: 20 min já não é atraso
   await assert.rejects(() => decide(env, 'dp', requestId), { code: 'occurrence-not-found' });
 });

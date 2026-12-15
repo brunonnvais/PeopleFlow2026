@@ -38,11 +38,13 @@ test('F39-TC-050 detalhe: ADMIN, RH e DP veem (o RH edita, o DP desliga); GESTOR
       turno: '1º turno',
       unidade: 'Unidade A',
       prestadora: null, // 1.1-F2
+      dispensadoPonto: false, // ponto (Bruno, 11/12)
       situacao: 'afastado',
       versao: 1,
       podeEditar: false, // 1.1-A1 (T-11): o DP não altera o cadastro (aprova)...
       podeDesligar: true, // ...e desliga (Q-T1)
       aprovacaoPendente: null,
+      podeEditarDispensaPonto: true, // ponto (Bruno, 11/12): o DP marca a dispensa
       salario: null, // 1.1-S1 (Q-T4): o DP vê salário; c2 não tem salário cadastrado
     });
     for (const [key, cpf, podeVerCpf, podeEditar] of [
@@ -76,7 +78,17 @@ test('F39-TC-051 RH cadastra (1.1-A1, T-11): 201 com o detalhe; passa pelo port�
       const body = await response.json();
       assert.deepEqual(
         { ...body, id: undefined },
-        { ...NEW, id: undefined, nivel: null, prestadora: null, podeVerCpf: true, versao: 1, podeEditar: true, podeDesligar: false }, // 1.1-C2; 1.1-F2
+        {
+          ...NEW,
+          id: undefined,
+          nivel: null,
+          prestadora: null,
+          dispensadoPonto: false,
+          podeVerCpf: true,
+          versao: 1,
+          podeEditar: true,
+          podeDesligar: false,
+        }, // 1.1-C2; 1.1-F2; ponto
       );
       assert.equal(world.gateRequests.at(-1).operation, 'create');
       const list = await (await get('/api/colaboradores?busca=N-0100', 'rh')).json();
@@ -406,6 +418,34 @@ test('RH-AJ-TC-003 o cadastro novo continua aceitando função e turno novos (a 
       assert.equal(created.status, 201);
       const { funcoes, turnos } = await (await get('/api/colaboradores/funcoes-e-turnos', 'rh')).json();
       assert.ok(funcoes.includes('Função nova') && turnos.includes('Turno novo'));
+    },
+    { writable: true },
+  );
+});
+
+test('DSP-TC-003 POST /dispensa-ponto (Bruno, 11/12): só RH e DP (403 para os demais, antes de ler o corpo); campo desconhecido 400; o detalhe mostra "dispensadoPonto"', async () => {
+  await withCollaboratorServer(
+    async ({ get, send }) => {
+      for (const key of ['admin', 'gestor', 'diretoria']) {
+        assert.equal((await send('POST', '/api/colaboradores/c1/dispensa-ponto', key, { dispensado: true, versao: 1 })).status, 403, key);
+      }
+      assert.equal((await send('POST', '/api/colaboradores/c1/dispensa-ponto', null, { dispensado: true, versao: 1 })).status, 401);
+      const unknown = await send('POST', '/api/colaboradores/c1/dispensa-ponto', 'rh', { dispensado: true, motivo: 'x', versao: 1 });
+      assert.equal(unknown.status, 400);
+      assert.equal((await send('POST', '/api/colaboradores/c1/dispensa-ponto', 'rh', { dispensado: 'sim', versao: 1 })).status, 400);
+
+      const marked = await send('POST', '/api/colaboradores/c1/dispensa-ponto', 'rh', { dispensado: true, versao: 1 });
+      assert.equal(marked.status, 200);
+      assert.deepEqual((({ dispensadoPonto, versao, semMudanca }) => ({ dispensadoPonto, versao, semMudanca }))(await marked.json()), {
+        dispensadoPonto: true,
+        versao: 2,
+        semMudanca: false,
+      });
+      const detail = await (await get('/api/colaboradores/c1', 'dp')).json();
+      assert.deepEqual([detail.dispensadoPonto, detail.podeEditarDispensaPonto], [true, true]);
+      assert.equal((await (await get('/api/colaboradores/c1', 'admin')).json()).podeEditarDispensaPonto, false);
+      const back = await send('POST', '/api/colaboradores/c1/dispensa-ponto', 'dp', { dispensado: false, versao: 2 });
+      assert.equal((await back.json()).dispensadoPonto, false);
     },
     { writable: true },
   );

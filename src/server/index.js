@@ -53,6 +53,14 @@ const runCostCenterSync = (options) =>
 runCostCenterSync({ startup: true });
 setInterval(() => runCostCenterSync(), 60 * 60 * 1000).unref();
 
+// Onda 3 / O3-3 (AK-4): leitura do P2P a cada PF_P2P_INTERVALO_MINUTOS (padrão 10). Sem origem, ou com dado real sem o
+// tratamento P2P confirmado no registro LGPD (AK-6), não faz nada. Falha fica no registro da leitura e no log.
+if (app.locals.p2pIntervalMinutes) {
+  const runP2pRead = () => app.locals.p2pSync.runScheduled().catch((error) => logger.error('P2P: falha na leitura agendada.', { error }));
+  runP2pRead();
+  setInterval(runP2pRead, app.locals.p2pIntervalMinutes * 60 * 1000).unref();
+}
+
 // 1.1-A7 (U-4): entrega dos e-mails pendentes ao iniciar e a cada 30 s (as tentativas esperam o próprio prazo). Sem SMTP
 // configurado, não há entregador. Falha não derruba o servidor (fica no log, sem o conteúdo).
 if (app.locals.emailDelivery) {

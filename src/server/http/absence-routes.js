@@ -7,7 +7,8 @@
 // - POST /api/ausencias/previa { colaborador, tipo, inicio, fim, anexo? }   dias contados, avisos e erros (nada é gravado)
 // - POST /api/ausencias        { colaborador, tipo, inicio, fim, anexo? }   vira pedido na Central → 202
 // - POST /api/ausencias/anexos (bytes: PDF, JPG ou PNG; até 10 MB)          anexo em espera → 201 { id }
-// - GET  /api/ausencias/anexos/:id                     o anexo (quem enviou, quem decide o pedido ou quem vê a ausência)
+// - GET  /api/ausencias/anexos/:id                     o anexo: só com "Ver CID e anexo do atestado" (RH e DP; Tadeu, 10/12)
+//   e alcançando a ausência ou o pedido; sem a permissão, 404 (não revela que existe)
 // - GET  /api/saldos-ferias[?…grid]                    saldos, disponível e alerta (todos ou a equipe), no grid padrão (F38)
 // - POST /api/saldos-ferias/planilha[?enviar=1]        prévia da planilha do DP; com enviar=1, vira pedido (DP) → 202
 import express from 'express';
@@ -205,7 +206,7 @@ export function createAbsenceRoutes({ absenceService, balanceService, authorizer
   }
 
   async function download(_request, response, identity, id) {
-    const file = await absenceService.attachment(identity, id);
+    const file = await absenceService.attachment(identity, id, response.locals.correlationId);
     response
       .status(200)
       .set({

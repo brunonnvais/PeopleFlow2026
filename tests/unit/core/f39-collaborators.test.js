@@ -15,6 +15,7 @@ import { createAccessWorld } from '../../helpers/access-world.js';
 import { sequentialIds, testRegimeTags, testCostCenters } from '../../helpers/synthetic.js';
 import { fictitiousCpf, insertChoiceReferences, payrollFields } from '../../helpers/collaborator-fixtures.js';
 import { collaboratorKey } from '../../../src/server/core/collaborators/collaborator.js';
+import { presentHistoryEntry } from '../../../src/server/core/collaborators/collaborator-history.js';
 
 // Políticas de TESTE. A chave da v2.4 é CPF + empresa (D55; F39-TC-021); a unidade obrigatória segue em aberto (P-34).
 const KEY_BY_REGISTRATION = (data) => data.registration;
@@ -94,6 +95,7 @@ test('F39-TC-002 RH cadastra (1.1-A1, T-11): identidade técnica própria, campo
       status: 'active',
       salary: null, // 1.1-A6: só a carga traz salário
       regimeTagId: 'tag-clt-teste', // 1.1-B (46): a etiqueta do regime (o nome vem dela)
+      timeClockExempt: false, // ponto (Bruno, 11/12): ninguém começa dispensado
       version: 1,
     },
   );
@@ -331,4 +333,51 @@ test('C2-TC-002 (Q-T5; C2-a) nível do colaborador: Júnior, Pleno, Sênior ou v
   const created = await service.register(rh, { ...SYNTHETIC, level: 'sênior' }, 'c-nivel');
   assert.equal(created.level, 'Sênior');
   await assert.rejects(service.register(rh, { ...SYNTHETIC, level: 'Master' }, 'c'), { code: 'invalid-level' });
+});
+
+test('DSP-TC-001 dispensa de registro de ponto (Bruno, 11/12): só RH e DP; portão D10 com o DP aprovando; trilha de quem mudou; a edição comum não mexe', async () => {
+  const { world, service, store, rh, dp } = await setup();
+  const created = await service.register(rh, SYNTHETIC, 'c1');
+  assert.equal(created.timeClockExempt, false); // ninguém começa dispensado
+
+  for (const key of ['admin', 'gestor', 'diretoria']) {
+    await assert.rejects(service.setTimeClockExemption(world.identity(key), created.id, true, 1, 'x'), AccessDeniedError, key);
+  }
+  await assert.rejects(service.setTimeClockExemption(rh, created.id, 'sim', 1, 'x'), { code: 'invalid-exemption' });
+  await assert.rejects(service.setTimeClockExemption(rh, created.id, true, 9, 'x'), ConcurrencyError);
+  const calls = world.gateRequests.length;
+  assert.equal((await service.setTimeClockExemption(rh, created.id, false, 1, 'x')).version, 1); // nada muda: sem pedido
+  assert.equal(world.gateRequests.length, calls);
+
+  const marked = await service.setTimeClockExemption(rh, created.id, true, 1, 'c2');
+  assert.deepEqual([marked.timeClockExempt, marked.version], [true, 2]);
+  const request = world.gateRequests.at(-1);
+  assert.deepEqual([request.module, request.operation, request.proposal.routing.steps], ['collaborators', 'update', [{ kind: 'dp' }]]);
+  assert.deepEqual(request.proposal.replay, { action: 'time-clock-exemption', args: { id: created.id, exempt: true, expectedVersion: 1 } });
+  const [entry] = (await world.audit.list({ entityId: created.id })).slice(-1);
+  assert.deepEqual([entry.actorUserId, entry.before.timeClockExempt, entry.after.timeClockExempt], [rh.userId, false, true]);
+  assert.ok(entry.occurredAt);
+
+  // a edição comum (RH) mantém a dispensa; o DP desmarca
+  await service.update(rh, created.id, { unit: 'Unidade Sintética B' }, 2, 'c3');
+  assert.equal((await store.findById(created.id)).timeClockExempt, true);
+  const unmarked = await service.setTimeClockExemption(dp, created.id, false, 3, 'c4');
+  assert.equal(unmarked.timeClockExempt, false);
+
+  // desligado não muda
+  await service.terminate(dp, created.id, 4, 'c5');
+  await assert.rejects(service.setTimeClockExemption(dp, created.id, true, 5, 'c6'), StateConflictError);
+});
+
+test('DSP-TC-002 histórico: "Dispensado de registro de ponto: Não → Sim"; trilha antiga sem o campo não vira mudança; cadastro só mostra se "Sim"', () => {
+  const base = { operation: 'update', occurredAt: '2027-03-01T12:00:00.000Z', context: {} };
+  const changed = presentHistoryEntry({ ...base, before: { unit: 'A' }, after: { unit: 'A', timeClockExempt: true } }, 'rh.ficticio');
+  assert.deepEqual(changed.mudancas, [{ campo: 'Dispensado de registro de ponto', antes: 'Não', depois: 'Sim' }]);
+  const old = presentHistoryEntry({ ...base, before: { unit: 'A' }, after: { unit: 'B', timeClockExempt: false } }, 'rh.ficticio');
+  assert.deepEqual(
+    old.mudancas.map((item) => item.campo),
+    ['Unidade'],
+  );
+  const created = presentHistoryEntry({ ...base, operation: 'create', before: null, after: { unit: 'A', timeClockExempt: false } }, 'rh');
+  assert.ok(!created.mudancas.some((item) => item.campo === 'Dispensado de registro de ponto'));
 });

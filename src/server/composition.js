@@ -116,13 +116,55 @@ import { createTimelineReader } from './core/time-clock/timeline-reader.js';
 import { isoOfBrazilianDay } from './core/time-clock/flit-bridge-reader.js';
 import { createBenefitPresenceReport } from './core/benefits/benefit-presence-report.js';
 import { createBenefitReportRoutes } from './http/benefit-report-routes.js';
+import { createManagerPanelService } from './core/manager-panel/manager-panel-service.js';
+import { createManagerPanelRoutes } from './http/manager-panel-routes.js';
+import { randomBytes } from 'node:crypto';
+import { createP2pApiSource } from './adapters/p2p/p2p-api-source.js';
+import { SIMULATED_UNIT, createSimulatedP2pTransport } from './adapters/p2p/simulated-p2p-transport.js';
+import { fictitiousDayEvents } from './adapters/p2p/simulated-p2p-day.js';
+import { createPrismaP2pStore } from './adapters/prisma/prisma-p2p-store.js';
+import { createP2pSyncService } from './core/presence/p2p-sync-service.js';
+import { createPresenceService } from './core/presence/presence-service.js';
+import { createPresenceRoutes } from './http/presence-routes.js';
+import { P2P_LINKS_MODULE, createP2pLinkService, p2pLinkExecutor } from './core/presence/p2p-link-service.js';
 import {
   PUNCH_FLIT_LAST_DAY,
-  PUNCH_ENTRY_TIME,
+  PUNCH_DAILY_TOLERANCE,
   PUNCH_LATE_TOLERANCE,
-  PUNCH_WORKDAYS,
   VACATION_ACCUMULATION_LIMIT,
 } from './core/parameters/parameter-definitions.js';
+
+/**
+ * Onda 3 / O3-3 (AK-1, AK-4): origem dos eventos do P2P. Sem PF_P2P_SOURCE, desligada. "simulador" (fora de produção, já
+ * recusado na configuração) entra no MESMO adaptador da API como transporte, com uma chave fictícia gerada na subida; só em
+ * desenvolvimento e teste ganha o dia fictício de hoje com as matrículas do cadastro de desenvolvimento (na homologação, com
+ * dado real, ficaria ligado a pessoas reais). "api": a API como entregue (a leitura espera o registro LGPD, AK-6).
+ */
+function p2pSourceFor(config, people) {
+  const settings = config.p2p ?? null;
+  if (settings === null) return { source: null, kind: null };
+  if (settings.source === 'api') {
+    return { source: createP2pApiSource({ baseUrl: settings.baseUrl, token: settings.token, unitId: settings.unitId }), kind: 'api' };
+  }
+
+  const token = `simulador-${randomBytes(16).toString('base64url')}`;
+  const local = config.environment === 'development' || config.environment === 'test';
+  const simulator = createSimulatedP2pTransport({
+    token,
+    extraEvents: local ? async () => fictitiousDayEvents(await people(), new Date()) : () => [],
+  });
+  return {
+    source: createP2pApiSource({
+      baseUrl: 'https://simulador.invalid/v1',
+      token,
+      unitId: SIMULATED_UNIT,
+      transport: simulator.transport,
+      kind: 'simulador',
+      minIntervalMs: 0,
+    }),
+    kind: 'simulador',
+  };
+}
 
 /**
  * Políticas obrigatórias do cadastro (F39) que dependem de decisão em aberto. SÓ em development/test, POLÍTICAS DE TESTE
@@ -652,6 +694,8 @@ export function composeApp({ prisma, logger, config }) {
     pendingRequests: pendingAbsences,
     balances: balanceService,
     canViewRequest: async (identity, requestId) => Boolean(await approvals.get(identity, requestId).catch(() => null)),
+    collaboratorOfUser: async (userId) => (await accessStore.getUser(userId))?.collaboratorId ?? null,
+    restrictedAccess,
     authorizer,
     gate,
     audit,
@@ -682,9 +726,8 @@ export function composeApp({ prisma, logger, config }) {
     bridge: createPrismaHolidayBridgeStore(context),
     policy: async () =>
       punchPolicy({
-        workdays: await parameterValue(PUNCH_WORKDAYS),
-        entryTime: await parameterValue(PUNCH_ENTRY_TIME),
         lateToleranceMinutes: await parameterValue(PUNCH_LATE_TOLERANCE),
+        dailyToleranceMinutes: await parameterValue(PUNCH_DAILY_TOLERANCE),
       }),
   };
   const timeRecordService = createTimeRecordService({
@@ -704,6 +747,44 @@ export function composeApp({ prisma, logger, config }) {
     parameterValue,
     authorizer,
   });
+  // Onda 3 / O3-3 (06, 07; AK-1 a AK-6): leitura do P2P (API como entregue ou simulador), ligação com o cadastro (AK-5),
+  // presentes agora e presença × ponto. Dado real só com o tratamento P2P confirmado no registro LGPD (AK-6).
+  const p2pStore = createPrismaP2pStore(context);
+  const p2p = p2pSourceFor(config, () => collaboratorStore.list());
+  const p2pSync = createP2pSyncService({
+    source: p2p.source,
+    sourceKind: p2p.kind,
+    store: p2pStore,
+    collaborators: collaboratorStore,
+    hrRecords: hrRecordStore,
+    lgpdReadiness: (options) => lgpdService.readiness(options),
+    authorizer,
+    initialDays: config.p2p?.initialDays ?? 7,
+    logger,
+  });
+  const presenceService = createPresenceService({
+    p2pStore,
+    reader: createTimelineReader(timelineDeps),
+    collaborators: collaboratorStore,
+    hrRecords: hrRecordStore,
+    managers: () => costCenterManagerStore.list(),
+    users: () => accessStore.listUsers(),
+    parameterValue,
+    authorizer,
+    audit,
+  });
+  // Onda 3 / O3-4 (AK-5): passagens ambíguas ligadas à mão pelo RH (outra pessoa do RH aprova)
+  const p2pLinkService = createP2pLinkService({
+    p2pStore,
+    collaborators: collaboratorStore,
+    hrRecords: hrRecordStore,
+    pendingRequests: () => approvals.pendingOfModule(P2P_LINKS_MODULE),
+    authorizer,
+    gate,
+    audit,
+    transaction: context.transaction,
+  });
+  approvals.registerExecutor(P2P_LINKS_MODULE, p2pLinkExecutor(p2pLinkService));
   approvals.registerExecutor(PUNCH_MODULE, punchImportExecutor(punchImportService));
   approvals.registerExecutor(TIME_RECORDS_MODULE, timeJustificationExecutor(timeRecordService));
   const app = createApp({
@@ -776,6 +857,20 @@ export function composeApp({ prisma, logger, config }) {
       createAbsenceRoutes({ absenceService, balanceService, authorizer, logger }), // Onda 2 / B3-B4
       createTimeRecordRoutes({ timeRecordService, punchImportService, authorizer, logger }), // Onda 2 / B5
       createBenefitReportRoutes({ benefitReport, logger }), // Onda 2 / B7
+      // Onda 3 / O3-2 (30): painel do gestor — hierarquia pela regra da P-78 (C4.4-5), lida ao contrário
+      createManagerPanelRoutes({
+        managerPanelService: createManagerPanelService({
+          authorizer,
+          managers: () => costCenterManagerStore.list(),
+          users: () => accessStore.listUsers(),
+          collaborators: collaboratorStore,
+          absenceStore,
+          hrRecords: hrRecordStore,
+          pendingAbsences,
+          audit: createPrismaAuditStore(context),
+        }),
+      }),
+      createPresenceRoutes({ presenceService, p2pSync, linkService: p2pLinkService, logger }), // Onda 3 / O3-3
       createManagerDelegationRoutes({ delegationService, logger }), // 1.1-C4 parte 3 (47)
       // 1.1-C4 parte 4 (9.1): matriz; "Escalonar agora" (considera vencido) só em desenvolvimento/teste
       createApprovalMatrixRoutes({
@@ -859,6 +954,8 @@ export function composeApp({ prisma, logger, config }) {
   app.locals.retentionJob = retentionJob;
   app.locals.emailDelivery = emailDelivery; // 1.1-A7: rodada periódica no index.js (null sem SMTP)
   app.locals.costCenterSync = costCenterSync;
+  app.locals.p2pSync = p2pSync; // Onda 3 / O3-3: leitura agendada no index.js (sem origem, ou sem o registro LGPD, nada)
+  app.locals.p2pIntervalMinutes = config.p2p?.intervalMinutes ?? null;
   app.locals.escalation = () => approvals.escalateOverdue(); // 1.1-C4 parte 4: rodada agendada no index.js
   return app;
 }

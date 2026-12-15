@@ -201,7 +201,8 @@ test.describe('RH mantém o cadastro, o DP aprova (T-11)', () => {
     await signIn(page, 'e2e.dp');
     await page.goto(`/colaboradores/${created.id}`);
     await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0); // o DP não edita o cadastro (T-11)
-    await expect(page.locator('.pf-detail > .pf-d10')).toContainText(
+    // ponto (Bruno, 11/12): o DP também vê a regra da dispensa de registro de ponto; aqui, a do desligamento
+    await expect(page.locator('.pf-detail > .pf-d10').filter({ hasText: 'Desligamento:' })).toContainText(
       'Desligamento: o gestor do centro de custo e o RH aprovam (sem gestor, só o RH).',
     );
     const open = page.locator('.pf-detail-actions').getByRole('button', { name: 'Desligar' });

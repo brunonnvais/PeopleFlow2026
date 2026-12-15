@@ -136,6 +136,7 @@ export function defineStoreContracts(label, createStores) {
       provider: 'Prestadora Fictícia', // 1.1-F2: a prestadora vai e volta igual nos dois repositórios
       status: 'active',
       salary: 9070.47, // 1.1-A6: DECIMAL(12,2) volta como número, sem perder centavos
+      timeClockExempt: false, // ponto (Bruno, 11/12)
       version: 1,
     };
     await collaborators.insert(record, 'T-0001');
@@ -144,13 +145,24 @@ export function defineStoreContracts(label, createStores) {
     await assert.rejects(collaborators.insert({ ...record, id: 'c2' }, 'T-0001'), { code: 'duplicate-key' });
     await collaborators.insert({ ...record, id: 'c2', registration: 'T-0002', salary: null }, 'T-0002');
     assert.equal((await collaborators.findById('c2')).salary, null);
+    // ponto (Bruno, 11/12): a dispensa vai e volta; sem o campo, vale "não" nos dois repositórios
+    await collaborators.update(
+      { ...record, id: 'c2', registration: 'T-0002', salary: null, timeClockExempt: true, version: 2 },
+      'T-0002',
+      1,
+    );
+    assert.equal((await collaborators.findById('c2')).timeClockExempt, true);
+    const withoutExemption = { ...record };
+    delete withoutExemption.timeClockExempt;
+    await collaborators.insert({ ...withoutExemption, id: 'c3', registration: 'T-0003' }, 'T-0003');
+    assert.equal((await collaborators.findById('c3')).timeClockExempt, false);
 
     await collaborators.update({ ...record, registration: 'T-0009', version: 2 }, 'T-0009', 1);
     assert.equal(await collaborators.findByKey('T-0001'), null);
     assert.equal((await collaborators.findByKey('T-0009')).version, 2);
     await assert.rejects(collaborators.update({ ...record, version: 3 }, 'T-0009', 1), ConcurrencyError);
     await assert.rejects(collaborators.update({ ...record, version: 3 }, 'T-0002', 2), { code: 'duplicate-key' });
-    assert.equal((await collaborators.list()).length, 2);
+    assert.equal((await collaborators.list()).length, 3);
   });
 
   withStores('execuções do importador: compare-and-set da situação; busca por impressão digital gravada', async ({ executions }) => {

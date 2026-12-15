@@ -4,6 +4,7 @@
 import { CSV_MAX_ROWS, csvFileName, csvHeader, csvRow } from '../grid/csv.js';
 import { ExportTooLargeError, defineGrid, parseGridQuery, projectRow, visibleColumns } from '../grid/grid.js';
 import { countMatching, pageOf } from '../grid/in-memory.js';
+import { PROFILE_KINDS, profileKind } from './seed.js';
 
 export const PROFILE_GRID = defineGrid({
   id: 'grupos',
@@ -28,8 +29,9 @@ export const PROFILE_GRID = defineGrid({
       field: 'kind',
       filter: true,
       options: [
-        { value: 'oficial', stored: 'official', label: 'Oficial (da especificação)' },
-        { value: 'criado', stored: 'custom', label: 'Criado na aplicação' },
+        { value: 'oficial', stored: 'official', label: PROFILE_KINDS.official },
+        { value: 'tadeu', stored: 'tadeu', label: PROFILE_KINDS.tadeu },
+        { value: 'criado', stored: 'custom', label: PROFILE_KINDS.custom },
       ],
     },
   ],
@@ -47,7 +49,7 @@ export function createProfileListService({ store, authorizer }) {
       code: profile.code,
       name: profile.name,
       status: profile.active ? 'active' : 'inactive',
-      kind: profile.systemKey ? 'official' : 'custom',
+      kind: profileKind(profile.systemKey),
     }));
 
   return Object.freeze({

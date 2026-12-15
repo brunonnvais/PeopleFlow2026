@@ -1,16 +1,41 @@
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] Marcações do ponto em memória (testes rápidos), mesmo contrato do adaptador Prisma.
 // Onda 2 / B2. Datas devolvidas em ISO (como o adaptador Prisma).
 import { transactional } from './memory-transaction.js';
+import { AEJ_UNKNOWN_REP_PREFIX } from '../../core/time-clock/aej-reader.js';
 
 const iso = (value) => (value === null || value === undefined ? null : new Date(value).toISOString());
+
+function insertNew(map, records, extra) {
+  let inserted = 0;
+  for (const record of records) {
+    if (map.has(record.key)) continue;
+    map.set(record.key, structuredClone({ ...record, ...extra }));
+    inserted += 1;
+  }
+
+  return inserted;
+}
+
+function listByDay(map, { collaboratorId = null, from = null, to = null }) {
+  return [...map.values()]
+    .filter(
+      (item) =>
+        (collaboratorId === null || item.collaboratorId === collaboratorId) &&
+        (from === null || item.date >= from) &&
+        (to === null || item.date <= to),
+    )
+    .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+}
 
 export function createMemoryTimePunchStore() {
   const files = new Map();
   const punches = new Map();
   const justifications = new Map();
+  const journalDays = new Map();
+  const aejAbsences = new Map();
 
   return Object.freeze({
-    ...transactional([files, punches, justifications]),
+    ...transactional([files, punches, justifications, journalDays, aejAbsences]),
 
     /** Guarda o arquivo em espera (antes da aprovação). */
     async stageFile(file) {
@@ -47,6 +72,51 @@ export function createMemoryTimePunchStore() {
       }
 
       return inserted;
+    },
+
+    /**
+     * AFD depois do AEJ (Bruno, 11/12): completa o REP e o NSR da marcação do AEJ cujo REP só tinha o código do arquivo.
+     * Nunca troca um REP já conhecido. Devolve quantas mudaram.
+     */
+    async completeRep(completions) {
+      let changed = 0;
+      for (const { key, repNumber, nsr } of completions) {
+        const punch = punches.get(key);
+        if (!punch || !punch.repNumber.startsWith(AEJ_UNKNOWN_REP_PREFIX)) continue;
+        punches.set(key, { ...punch, repNumber, nsr });
+        changed += 1;
+      }
+
+      return changed;
+    },
+
+    /** P-150: horários do dia (AEJ 04) e registros 07; só chave nova entra, nada gravado muda. */
+    async insertJournalDays(records, { fileId, importedAt }) {
+      return insertNew(journalDays, records, { fileId, importedAt: iso(importedAt) });
+    },
+
+    async insertAejAbsences(records, { fileId, importedAt }) {
+      return insertNew(aejAbsences, records, { fileId, importedAt: iso(importedAt) });
+    },
+
+    async listJournalDays(filter = {}) {
+      return listByDay(journalDays, filter).map(({ collaboratorId, date, scheduleCode, durationMinutes, pairs }) => ({
+        collaboratorId,
+        date,
+        scheduleCode,
+        durationMinutes,
+        pairs: structuredClone(pairs),
+      }));
+    },
+
+    async listAejAbsences(filter = {}) {
+      return listByDay(aejAbsences, filter).map(({ collaboratorId, date, code, minutes, bankMove }) => ({
+        collaboratorId,
+        date,
+        code,
+        minutes,
+        bankMove,
+      }));
     },
 
     /** Maior NSR já gravado de um REP (0 se nenhum): a leitura do RHiD continua dali (B2b). */

@@ -284,7 +284,17 @@ export function presentChanges(request, viewer = {}) {
       ['linked', 'Ligadas a um colaborador'],
       ['notFound', 'Sem colaborador na empresa (CPF não encontrado)'],
       ['people', 'Pessoas no arquivo'],
-    ].map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
+      // P-150: só no AEJ — dias com horário contratual (04) e faltas apontadas (07, código 2)
+      ['scheduleDays', 'Dias com horário (AEJ)', true],
+      ['missedDays', 'Faltas apontadas no AEJ', true],
+      ['bondsWithoutPunches', 'Vínculos sem marcação no período (não é falta)', true],
+      ['repFromAfd', 'Marcações que já vieram por AFD', true],
+      // AFD depois do AEJ (11/12): a marcação já veio pelo AEJ; o AFD só completa o REP
+      ['fromAej', 'Marcações que já vieram pelo AEJ', true],
+      ['repCompleted', 'REP completado nas marcações do AEJ', true],
+    ]
+      .filter(([field, , aejOnly]) => !aejOnly || after?.[field] !== undefined)
+      .map(([field, label]) => ({ campo: label, antes: null, depois: text(after?.[field]) }));
   }
 
   // Onda 2 / B4 (04): carga dos saldos de férias — o arquivo, as contagens e cada colaborador (saldo de antes → novo).

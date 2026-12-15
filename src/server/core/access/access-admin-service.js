@@ -11,7 +11,7 @@ import {
   isMatrixPermission,
   segregationViolation,
 } from './catalog.js';
-import { SYSTEM_PROFILE_KEYS } from './seed.js';
+import { PROFILE_KINDS, SYSTEM_PROFILE_KEYS, profileKind } from './seed.js';
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
 import { normalizeText } from '../shared/values.js';
@@ -157,6 +157,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         profile,
         matrix,
         official: profile.systemKey !== null && profile.systemKey !== undefined,
+        kindLabel: PROFILE_KINDS[profileKind(profile.systemKey)],
         // P-63 [DECISÃO PROVISÓRIA]: o ADMIN oficial não pode ser inativado (pela identidade técnica, nunca pelo texto).
         canDeactivate: profile.systemKey !== SYSTEM_PROFILE_KEYS.admin,
         canEdit: await authorizer.can(identity, MODULE, 'edit'),

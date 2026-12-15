@@ -31,12 +31,14 @@ const FIELDS = Object.freeze([
   { field: 'provider', label: 'Prestadora', type: 'text' }, // 1.1-F2
   { field: 'status', label: 'Situação', type: 'status' },
   { field: 'salary', label: 'Salário', type: 'money' }, // 1.1-A6: só para quem tem "Salário × ver"
+  { field: 'timeClockExempt', label: 'Dispensado de registro de ponto', type: 'yesno' }, // ponto (Bruno, 11/12)
 ]);
 const OPERATIONS = Object.freeze({ create: 'Cadastro', update: 'Alteração', terminate: 'Desligamento', import: 'Importação' });
 const STATUS_LABELS = Object.freeze({ active: 'Ativo', 'on-leave': 'Afastado', terminated: 'Desligado' });
 const EMPTY = '—';
 /** Valor como na tela: datas dd/mm/aaaa, situação com o rótulo, vazio "—", sigiloso mascarado. */
 function display(value, type, viewer = {}) {
+  if (type === 'yesno') return value === true ? 'Sim' : 'Não'; // ponto: registro antigo sem o campo = "não"
   if (value === null || value === undefined || value === '') return EMPTY;
   // 1.1-A6: salário só para quem tem "Salário × ver" (mascarado na trilha para os demais); nunca o número sem a permissão.
   if (type === 'money') {
@@ -65,21 +67,26 @@ export function presentHistoryEntry(entry, who, viewer = {}, raw = null) {
   const after = entry.after ?? {};
   const changedBefore = raw ? (raw.before ?? null) : before;
   const changedAfter = raw ? (raw.after ?? {}) : after;
+  // ponto: sim/não compara pelo "sim" (a trilha antiga não tem o campo, que vale "não")
+  const comparable = (record, field, type) => (type === 'yesno' ? record[field] === true : (record[field] ?? null));
   const changes =
     before === null
       ? FIELDS.filter(
-          // salário e (revisão da 1.1-F2) prestadora só aparecem no cadastro quando vieram preenchidos
-          ({ field, type }) => (type !== 'money' && field !== 'provider') || (after[field] ?? null) !== null,
+          // salário e (revisão da 1.1-F2) prestadora só aparecem no cadastro quando vieram preenchidos; a dispensa, só se "sim"
+          ({ field, type }) =>
+            type === 'yesno' ? after[field] === true : (type !== 'money' && field !== 'provider') || (after[field] ?? null) !== null,
         ).map(({ field, label, type }) => ({
           campo: label,
           antes: null,
           depois: display(after[field], type, viewer),
         }))
-      : FIELDS.filter(({ field }) => (changedBefore[field] ?? null) !== (changedAfter[field] ?? null)).map(({ field, label, type }) => ({
-          campo: label,
-          antes: display(before[field], type, viewer),
-          depois: display(after[field], type, viewer),
-        }));
+      : FIELDS.filter(({ field, type }) => comparable(changedBefore, field, type) !== comparable(changedAfter, field, type)).map(
+          ({ field, label, type }) => ({
+            campo: label,
+            antes: display(before[field], type, viewer),
+            depois: display(after[field], type, viewer),
+          }),
+        );
   return { ...historyItemBase(entry, who), operacao: OPERATIONS[entry.operation] ?? 'Alteração', mudancas: changes };
 }
 

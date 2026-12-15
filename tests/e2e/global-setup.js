@@ -69,6 +69,14 @@ export default async function globalSetup() {
       await credentials.setCredentials(ids[profile], `e2e.${profile.toLowerCase()}`, hash);
     }
 
+    // AG-6 (Tadeu, 16/11; grupo aprovado em 10/12): ver salário não vem do grupo Gestor. Como os gestores do piloto, o
+    // e2e.gestor também está no grupo oficial "Visualiza salário" ("Salário da minha equipe × ver").
+    await access.saveUser({
+      id: ids.GESTOR,
+      active: true,
+      profileIds: [profileIds.get('GESTOR'), profileIds.get('VISUALIZA_SALARIO')],
+    });
+
     // 1.1-B (P-125): o pedido do RH nos cadastros do RH é aprovado por OUTRA pessoa do RH.
     ids.RH2 = randomUUID();
     // 1.1-F8 (F8-g): o e2e.rh2 também está no grupo de TESTE com "Salário × ver" (o seed oficial não dá salário a ninguém, S6).

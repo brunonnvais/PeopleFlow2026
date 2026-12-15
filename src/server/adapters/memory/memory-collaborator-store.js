@@ -7,12 +7,14 @@ import { ConcurrencyError, ValidationError } from '../../core/shared/errors.js';
 import { caseInsensitiveKey } from '../../core/shared/values.js';
 
 /** W-6: como a visão collaborators_list — o nível com o texto da tela ("Sem nível" quando vazio). */
-const listed = (record) => ({ ...record, levelLabel: record.level ?? 'Sem nível' });
+// como a visão collaborators_list: sem a dispensa de registro de ponto
+const listed = ({ timeClockExempt: _exempt, ...record }) => ({ ...record, levelLabel: record.level ?? 'Sem nível' });
 
 export function createMemoryCollaboratorStore() {
   const byId = new Map();
   const idByKey = new Map();
-  const copy = (value) => structuredClone(value);
+  // ponto (Bruno, 11/12): como no banco, sem o campo a dispensa vale "não"
+  const copy = (value) => ({ ...structuredClone(value), timeClockExempt: value.timeClockExempt === true });
   const fold = caseInsensitiveKey; // imita utf8mb4_0900_as_ci
   const duplicate = () => new ValidationError('duplicate-key', 'Já existe colaborador com a mesma chave.', { field: 'chave' });
 
@@ -33,7 +35,7 @@ export function createMemoryCollaboratorStore() {
     /** F38: página da listagem (só o id e os campos pedidos) e total, com busca, filtros e ordem do grid. */
     async queryPage(query) {
       const records = [...byId.values()].map((entry) => listed(entry.record));
-      return { total: countMatching(records, query), rows: pageOf(records, query).map(copy) };
+      return { total: countMatching(records, query), rows: pageOf(records, query).map((row) => structuredClone(row)) };
     },
 
     /** F38: total que atende à busca e aos filtros (a exportação confere o limite antes de gerar). */

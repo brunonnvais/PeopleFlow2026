@@ -9,6 +9,9 @@ import {
   COLLABORATOR_FIELDS,
   registrationKey,
   SALARY_FIELD,
+  TIME_CLOCK_EXEMPT_FIELD,
+  TIME_CLOCK_EXEMPTION_MODULE,
+  isTimeClockExempt,
 } from './collaborator.js';
 import { CPF_PERMISSION } from './collaborator-grid.js';
 import { applyChange } from '../shared/apply-change.js';
@@ -355,7 +358,7 @@ export function createCollaboratorService({
       const data = origin?.kind === 'initial-load' ? validated.data : resolveCostCenter(validated.data, await costCenterCatalog());
       const { key } = validated;
       await assertKeyAvailable(key);
-      const record = { id: newId(), ...data, version: 1 };
+      const record = { id: newId(), ...data, [TIME_CLOCK_EXEMPT_FIELD]: false, version: 1 };
       const proposal = {
         label: labelOf(data),
         lockKey: `collaborator-key:${key}`, // P-92: dois cadastros pendentes com a mesma chave CPF + empresa
@@ -481,7 +484,8 @@ export function createCollaboratorService({
 
       const key = functionalKey(data);
       await assertKeyAvailable(key, id);
-      const after = { id, ...data, version: before.version + 1 };
+      // a dispensa de registro de ponto não muda pela edição comum (caso de uso próprio)
+      const after = { id, ...data, [TIME_CLOCK_EXEMPT_FIELD]: isTimeClockExempt(before), version: before.version + 1 };
 
       const proposal = {
         label: labelOf(data),
@@ -523,6 +527,43 @@ export function createCollaboratorService({
         return { before: snapshot(before), after: snapshot(after), result: after };
       });
     },
+
+    /**
+     * Ponto (Bruno, 11/12): marca ou desmarca "Dispensado de registro de ponto". Só com "Dispensa de registro de ponto ×
+     * editar" (RH e DP nas sementes); não exige "Cadastro × editar" (o DP não edita o cadastro, Q-T1). Passa pelo portão D10
+     * como os demais dados do colaborador (processo "collaborator-data": o DP aprova; quem pediu não aprova, D51) e a trilha
+     * guarda quem mudou e quando. Desligado não muda (QA da A1, d).
+     */
+    async setTimeClockExemption(identity, id, exempt, expectedVersion, correlationId, { approval } = {}) {
+      await authorizer.ensure(identity, TIME_CLOCK_EXEMPTION_MODULE, 'edit');
+      if (typeof exempt !== 'boolean') {
+        throw new ValidationError('invalid-exemption', 'Escolha sim ou não para a dispensa de registro de ponto.', {
+          field: 'dispensadoPonto',
+        });
+      }
+
+      const before = await requireCollaborator(id);
+      if (before.status === 'terminated') throw new StateConflictError('terminated-collaborator', TERMINATED_MESSAGE);
+      if (before.version !== expectedVersion) throw new ConcurrencyError();
+      if (isTimeClockExempt(before) === exempt) return before; // nada muda: sem pedido nem trilha
+
+      const after = { ...before, [TIME_CLOCK_EXEMPT_FIELD]: exempt, version: before.version + 1 };
+      const proposal = {
+        label: labelOf(before),
+        lockKey: `collaborator:${id}`,
+        before: snapshot(before),
+        after: snapshot(after),
+        routing: {
+          steps: [{ kind: 'dp' }],
+          parts: [{ process: 'collaborator-data', costCenter: before.costCenter ?? null, steps: [{ kind: 'dp' }] }],
+        },
+        replay: { action: 'time-clock-exemption', args: { id, exempt, expectedVersion } },
+      };
+      return write(identity, { operation: 'update', entityId: id, correlationId, proposal, approval }, async () => {
+        await store.update(after, functionalKey(before), expectedVersion);
+        return { before: snapshot(before), after: snapshot(after), result: after };
+      });
+    },
   });
 }
 
@@ -534,5 +575,7 @@ export const collaboratorExecutor = (service) => (request, approval) => {
   if (action === 'update')
     return service.update(identity, args.id, args.changes, args.expectedVersion, request.correlationId, { approval });
   if (action === 'terminate') return service.terminate(identity, args.id, args.expectedVersion, request.correlationId, { approval });
+  if (action === 'time-clock-exemption')
+    return service.setTimeClockExemption(identity, args.id, args.exempt, args.expectedVersion, request.correlationId, { approval });
   throw new TypeError(`Ação desconhecida na fila: ${action}`);
 };
