@@ -32,7 +32,10 @@ export const PEOPLE_COLUMNS = Object.freeze([
 ]);
 
 /** "01.01.01.07 — SERBOM ... · TRANSPORTE" ou só "01.01.01.07": o código é o que vem antes do travessão. */
-const costCenterCode = (value) => String(normalizeText(String(value ?? ''))).split(/\s+[—–-]\s+/)[0].trim();
+const costCenterCode = (value) =>
+  String(normalizeText(String(value ?? '')))
+    .split(/\s+[—–-]\s+/)[0]
+    .trim();
 const describe = (record) => [record.branchName, record.locationName, record.activityName].filter(Boolean).join(' · ');
 const lockKey = (costCenter) => `cost-center-person:${caseInsensitiveKey(costCenter)}`;
 const LOAD_LOCK = 'cost-center-person:carga';
@@ -59,7 +62,13 @@ export function createManagerPeopleService({
   const write = (identity, change, persist) =>
     applyChange(
       { gate, audit, transaction },
-      { actorUserId: identity.userId, actorLogin: identity.login, module: MANAGER_PEOPLE_QUEUE_MODULE, entityType: MANAGER_PERSON_ENTITY, ...change },
+      {
+        actorUserId: identity.userId,
+        actorLogin: identity.login,
+        module: MANAGER_PEOPLE_QUEUE_MODULE,
+        entityType: MANAGER_PERSON_ENTITY,
+        ...change,
+      },
       persist,
     );
 
@@ -89,9 +98,12 @@ export function createManagerPeopleService({
 
   async function validCollaborator(collaboratorId) {
     const person = typeof collaboratorId === 'string' && collaboratorId !== '' ? await collaborators.findById(collaboratorId) : null;
-    if (!person) throw new ValidationError('invalid-collaborator', 'Escolha a ficha de um colaborador do cadastro.', { field: 'colaborador' });
+    if (!person)
+      throw new ValidationError('invalid-collaborator', 'Escolha a ficha de um colaborador do cadastro.', { field: 'colaborador' });
     if (person.status === 'terminated') {
-      throw new ValidationError('terminated-collaborator', 'Este colaborador está desligado: escolha outra ficha.', { field: 'colaborador' });
+      throw new ValidationError('terminated-collaborator', 'Este colaborador está desligado: escolha outra ficha.', {
+        field: 'colaborador',
+      });
     }
     return person;
   }
@@ -117,7 +129,11 @@ export function createManagerPeopleService({
 
   /** A entrada a gravar: a ficha OU o nome provisório (nunca os dois). */
   async function entryOf(record, rawInput, version) {
-    const byKey = typeof rawInput?.company === 'string' && rawInput.company.trim() !== '' && typeof rawInput?.registration === 'string' && rawInput.registration.trim() !== '';
+    const byKey =
+      typeof rawInput?.company === 'string' &&
+      rawInput.company.trim() !== '' &&
+      typeof rawInput?.registration === 'string' &&
+      rawInput.registration.trim() !== '';
     const input = byKey ? { ...rawInput, collaboratorId: (await byRegistration(rawInput.company, rawInput.registration)).id } : rawInput;
     const hasCollaborator = typeof input?.collaboratorId === 'string' && input.collaboratorId !== '';
     const hasName = typeof input?.provisionalName === 'string' && input.provisionalName.trim() !== '';
@@ -138,7 +154,8 @@ export function createManagerPeopleService({
 
   function labelOf(code, before, after) {
     if (!after) return `Gestor do centro de custo ${code}: retirar ${before?.manager ?? ''}`.trim();
-    if (before?.kind === 'provisorio' && after.kind === 'ficha') return `Gestor do centro de custo ${code}: trocar o nome provisório pela ficha`;
+    if (before?.kind === 'provisorio' && after.kind === 'ficha')
+      return `Gestor do centro de custo ${code}: trocar o nome provisório pela ficha`;
     return `Gestor do centro de custo ${code}: ${after.kind === 'ficha' ? 'ficha do colaborador' : 'nome provisório'}`;
   }
 
@@ -187,8 +204,19 @@ export function createManagerPeopleService({
       }
       rows.sort((a, b) => a.costCenter.localeCompare(b.costCenter, 'pt-BR'));
       const count = (kind) => rows.filter((row) => (row.manager?.kind ?? null) === kind).length;
-      const totals = { centros: rows.length, ficha: count('ficha'), provisorio: count('provisorio'), soUsuario: count('usuario'), semGestor: count(null) };
-      return { rows, totals, banner: totals.provisorio > 0 ? PROVISIONAL_BANNER : null, canEdit: await authorizer.can(identity, MODULE, 'edit') };
+      const totals = {
+        centros: rows.length,
+        ficha: count('ficha'),
+        provisorio: count('provisorio'),
+        soUsuario: count('usuario'),
+        semGestor: count(null),
+      };
+      return {
+        rows,
+        totals,
+        banner: totals.provisorio > 0 ? PROVISIONAL_BANNER : null,
+        canEdit: await authorizer.can(identity, MODULE, 'edit'),
+      };
     },
 
     /** A pessoa gestora atual de um centro de custo (para a tela) e o pedido pendente, se houver. */
@@ -215,11 +243,15 @@ export function createManagerPeopleService({
       await authorizer.ensure(identity, MODULE, 'edit');
       const code = costCenterCode(input?.costCenter);
       const record = (await activeCopy()).get(caseInsensitiveKey(code));
-      if (!record) throw new ValidationError('not-in-copy', 'Escolha um centro de custo ativo da cópia dos centros de custo.', { field: 'centroCusto' });
+      if (!record)
+        throw new ValidationError('not-in-copy', 'Escolha um centro de custo ativo da cópia dos centros de custo.', {
+          field: 'centroCusto',
+        });
       const current = await store.find(record.code);
       if ((current?.version ?? 0) !== expectedVersion) throw new ConcurrencyError();
       const entry = await entryOf(record, input, (current?.version ?? 0) + 1);
-      if (current && sameEntry(current, entry)) throw new ValidationError('same-manager', 'Esse já é o gestor atual.', { field: 'colaborador' });
+      if (current && sameEntry(current, entry))
+        throw new ValidationError('same-manager', 'Esse já é o gestor atual.', { field: 'colaborador' });
       const before = await snapshot(current);
       const after = await snapshot(entry);
       return write(
@@ -298,9 +330,13 @@ export function createManagerPeopleService({
       });
       const missing = PEOPLE_COLUMNS.filter((column, index) => column.required && positions[index] < 0).map((column) => column.header);
       if (missing.length > 0) {
-        throw new ValidationError('missing-columns', `Faltam colunas na planilha: ${missing.join(', ')}.`, { field: 'arquivo', columns: missing });
+        throw new ValidationError('missing-columns', `Faltam colunas na planilha: ${missing.join(', ')}.`, {
+          field: 'arquivo',
+          columns: missing,
+        });
       }
-      if (table.records.length === 0) throw new ValidationError('no-data-rows', 'A planilha não tem linhas (só o cabeçalho).', { field: 'arquivo' });
+      if (table.records.length === 0)
+        throw new ValidationError('no-data-rows', 'A planilha não tem linhas (só o cabeçalho).', { field: 'arquivo' });
       if (table.records.length > MAX_PEOPLE_ROWS) {
         throw new ValidationError('too-many-rows', `A planilha tem mais de ${MAX_PEOPLE_ROWS} linhas.`, { field: 'arquivo' });
       }
@@ -317,7 +353,10 @@ export function createManagerPeopleService({
         const registration = value(values, positions[3]);
         try {
           const record = copy.get(caseInsensitiveKey(code));
-          if (!record) throw new ValidationError('not-in-copy', `Centro de custo "${code || '(vazio)'}" não está ativo na cópia.`, { field: 'centroCusto' });
+          if (!record)
+            throw new ValidationError('not-in-copy', `Centro de custo "${code || '(vazio)'}" não está ativo na cópia.`, {
+              field: 'centroCusto',
+            });
           let entry;
           if (company !== '' || registration !== '') {
             if (company === '' || registration === '') {
@@ -326,7 +365,12 @@ export function createManagerPeopleService({
             const found = await byRegistration(company, registration);
             entry = { costCenter: record.code, collaboratorId: found.id, provisionalName: null, name: found.name ?? name };
           } else {
-            entry = { costCenter: record.code, collaboratorId: null, provisionalName: validName(name, 'gestor'), name: validName(name, 'gestor') };
+            entry = {
+              costCenter: record.code,
+              collaboratorId: null,
+              provisionalName: validName(name, 'gestor'),
+              name: validName(name, 'gestor'),
+            };
           }
           const existing = current.get(caseInsensitiveKey(record.code)) ?? null;
           const status = !existing ? 'nova' : sameEntry(existing, entry) ? 'igual' : 'alterada';
@@ -344,7 +388,18 @@ export function createManagerPeopleService({
           });
         } catch (error) {
           if (!(error instanceof DomainError)) throw error;
-          rows.push({ line, centroCusto: code, descricao: '', gestor: name, forma: null, colaboradorId: null, anterior: null, versaoAnterior: 0, status: 'erro', error: error.message });
+          rows.push({
+            line,
+            centroCusto: code,
+            descricao: '',
+            gestor: name,
+            forma: null,
+            colaboradorId: null,
+            anterior: null,
+            versaoAnterior: 0,
+            status: 'erro',
+            error: error.message,
+          });
         }
       }
 
@@ -386,13 +441,19 @@ export function createManagerPeopleService({
     async submitLoad(identity, table, fileName, correlationId) {
       const preview = await this.previewLoad(identity, table);
       if (preview.totals.erros > 0) {
-        throw new ValidationError('batch-has-errors', 'A planilha tem linhas com erro: corrija e envie de novo. Com erro, nada é enviado.', {
-          field: 'arquivo',
-        });
+        throw new ValidationError(
+          'batch-has-errors',
+          'A planilha tem linhas com erro: corrija e envie de novo. Com erro, nada é enviado.',
+          {
+            field: 'arquivo',
+          },
+        );
       }
       const changed = preview.rows.filter((row) => row.status === 'nova' || row.status === 'alterada');
       if (changed.length === 0) {
-        throw new ValidationError('nothing-to-change', 'Nada novo: todos os centros de custo da planilha já têm esse gestor.', { field: 'arquivo' });
+        throw new ValidationError('nothing-to-change', 'Nada novo: todos os centros de custo da planilha já têm esse gestor.', {
+          field: 'arquivo',
+        });
       }
       const name = safeFileName(fileName) || 'planilha';
       return write(
@@ -444,30 +505,30 @@ export function createManagerPeopleService({
       for (const row of rows) {
         const current = await store.find(row.costCenter);
         if ((current?.version ?? 0) !== row.expectedVersion || !copy.has(caseInsensitiveKey(row.costCenter))) {
-          throw new ValidationError('people-changed', 'Os gestores mudaram desde o envio da planilha: reprove este pedido e envie a planilha de novo.', {
-            field: 'arquivo',
-          });
+          throw new ValidationError(
+            'people-changed',
+            'Os gestores mudaram desde o envio da planilha: reprove este pedido e envie a planilha de novo.',
+            {
+              field: 'arquivo',
+            },
+          );
         }
         if (row.collaboratorId) await validCollaborator(row.collaboratorId);
       }
-      return write(
-        identity,
-        { operation: 'import', entityId: 'carga', correlationId, approval },
-        async () => {
-          for (const row of rows) {
-            await persistEntry(
-              {
-                costCenter: row.costCenter,
-                collaboratorId: row.collaboratorId ?? null,
-                provisionalName: row.provisionalName ?? null,
-                version: row.expectedVersion + 1,
-              },
-              row.expectedVersion,
-            );
-          }
-          return { before: null, after: { applied: rows.length }, result: { applied: rows.length } };
-        },
-      );
+      return write(identity, { operation: 'import', entityId: 'carga', correlationId, approval }, async () => {
+        for (const row of rows) {
+          await persistEntry(
+            {
+              costCenter: row.costCenter,
+              collaboratorId: row.collaboratorId ?? null,
+              provisionalName: row.provisionalName ?? null,
+              version: row.expectedVersion + 1,
+            },
+            row.expectedVersion,
+          );
+        }
+        return { before: null, after: { applied: rows.length }, result: { applied: rows.length } };
+      });
     },
   };
 

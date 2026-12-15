@@ -204,11 +204,11 @@ export function createOrgChartRoutes({
     const table = await readSpreadsheet(request, response);
     const send = new URL(request.originalUrl, 'http://localhost').searchParams.get('enviar') === '1';
     if (send) {
-      let fileName = '';
+      let fileName;
       try {
         fileName = decodeURIComponent(String(request.headers['x-nome-arquivo'] ?? ''));
       } catch {
-        fileName = '';
+        fileName = ''; // cabeçalho com % inválido: segue sem o nome do arquivo
       }
       await managerPeopleService.submitLoad(identity, table, fileName, response.locals.correlationId);
       sendJson(response, 200, { semMudanca: true });
@@ -237,7 +237,8 @@ export function createOrgChartRoutes({
     if (path === '/api/organograma/nivel-corte') return method === 'PUT' ? changeCut : null;
     if (managerPeopleService) {
       if (path === '/api/organograma/gestores') return read ? managersBoard : null;
-      if (path === '/api/organograma/gestores/pessoa') return method === 'PUT' ? setManagerPerson : method === 'DELETE' ? removeManagerPerson : null;
+      if (path === '/api/organograma/gestores/pessoa')
+        return method === 'PUT' ? setManagerPerson : method === 'DELETE' ? removeManagerPerson : null;
       if (path === '/api/organograma/gestores/planilha') return method === 'POST' ? managersSpreadsheet : null;
     }
     if (!provisionalService) return null;

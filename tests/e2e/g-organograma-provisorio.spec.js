@@ -161,7 +161,9 @@ test('4. abaixo de 720 px vira lista recuada, sem rolagem horizontal da página'
   await page.screenshot({ path: 'test-results/organograma-provisorio/lista-375.png', fullPage: true });
 });
 
-test('5. duas abas (Bruno, 07/12): "Gestores" mostra o automático e "Áreas — provisório" o do Tadeu; a aba fica no endereço; uma faixa por aba', async ({ page }) => {
+test('5. duas abas (Bruno, 07/12): "Gestores" mostra o automático e "Áreas — provisório" o do Tadeu; a aba fica no endereço; uma faixa por aba', async ({
+  page,
+}) => {
   await signIn(page, 'e2e.rh');
   await page.goto('/organograma');
   const tabs = page.getByRole('tablist', { name: 'Organograma' });

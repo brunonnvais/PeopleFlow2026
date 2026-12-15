@@ -89,7 +89,9 @@ test('GP-TC-001 quadro: sem nada, todos os centros ativos "sem gestor" e sem fai
 
 test('GP-TC-002 nome provisório: vai à fila, o RH (outra pessoa) aprova; o quadro mostra "provisório" e a faixa', async () => {
   const { env, service } = await setup();
-  const id = await submit(() => service.set(env.as('admin'), { costCenter: 'FIC.01.001', provisionalName: 'Gestora Fictícia Alfa' }, 0, 'c1'));
+  const id = await submit(() =>
+    service.set(env.as('admin'), { costCenter: 'FIC.01.001', provisionalName: 'Gestora Fictícia Alfa' }, 0, 'c1'),
+  );
   const { request } = await env.approvals.get(env.as('rh'), id);
   assert.equal(request.steps[0].kind, 'hr');
   assert.equal((await service.board(env.as('rh'))).totals.provisorio, 0); // nada muda antes da aprovação
@@ -104,7 +106,11 @@ test('GP-TC-002 nome provisório: vai à fila, o RH (outra pessoa) aprova; o qua
 test('GP-TC-003 trocar o nome provisório pela ficha passa pela aprovação; aprovado, a faixa sai', async () => {
   const { env, service } = await setup();
   const person = await addPerson(env, 7);
-  await decide(env, 'rh', await submit(() => service.set(env.as('admin'), { costCenter: 'FIC.01.001', provisionalName: 'Gestora Fictícia Alfa' }, 0, 'c1')));
+  await decide(
+    env,
+    'rh',
+    await submit(() => service.set(env.as('admin'), { costCenter: 'FIC.01.001', provisionalName: 'Gestora Fictícia Alfa' }, 0, 'c1')),
+  );
   const id = await submit(() => service.set(env.as('admin'), { costCenter: 'FIC.01.001', collaboratorId: person.id }, 1, 'c2'));
   const { request } = await env.approvals.get(env.as('rh'), id);
   assert.match(request.label, /trocar o nome provisório pela ficha/);
@@ -136,7 +142,10 @@ test('GP-TC-004 regras: ficha OU nome (nunca os dois nem nenhum); ficha desligad
     service.set(env.as('admin'), { costCenter: 'FIC.09.999', provisionalName: 'Nome Fictício' }, 0, 'c'),
     (error) => error.code === 'not-in-copy',
   );
-  await assert.rejects(service.set(env.as('dp'), { costCenter: 'FIC.01.001', provisionalName: 'Nome Fictício' }, 0, 'c'), AccessDeniedError);
+  await assert.rejects(
+    service.set(env.as('dp'), { costCenter: 'FIC.01.001', provisionalName: 'Nome Fictício' }, 0, 'c'),
+    AccessDeniedError,
+  );
   const id = await submit(() => service.set(env.as('rh'), { costCenter: 'FIC.01.001', provisionalName: 'Nome Fictício' }, 0, 'c'));
   await assert.rejects(decide(env, 'rh', id)); // D51: quem pede não aprova
 });
@@ -179,7 +188,10 @@ test('GP-TC-006 planilha: prévia com ficha (Empresa + Matrícula), provisório 
   );
   assert.equal(preview.rows[0].gestor, person.name); // o nome vem da ficha
   assert.match(preview.rows[1].error, /repetido/);
-  await assert.rejects(service.submitLoad(env.as('admin'), table([['FIC.09.999', 'X Y', '', '']]), 'g.xlsx', 'c'), (error) => error.code === 'batch-has-errors');
+  await assert.rejects(
+    service.submitLoad(env.as('admin'), table([['FIC.09.999', 'X Y', '', '']]), 'g.xlsx', 'c'),
+    (error) => error.code === 'batch-has-errors',
+  );
 
   const good = table([
     ['FIC.01.001', 'Quem Estiver Na Ficha', person.companyCode, person.registration],
@@ -203,8 +215,14 @@ test('GP-TC-006 planilha: prévia com ficha (Empresa + Matrícula), provisório 
 
 test('GP-TC-007 planilha aprovada depois de outra mudança no mesmo centro: recusa tudo (reprovar e enviar de novo)', async () => {
   const { env, service } = await setup();
-  const load = await submit(() => service.submitLoad(env.as('admin'), table([['FIC.03.001', 'Gestor Fictício Um', '', '']]), 'g.xlsx', 'c'));
-  await decide(env, 'rh2', await submit(() => service.set(env.as('rh'), { costCenter: 'FIC.03.001', provisionalName: 'Outro Fictício' }, 0, 'c')));
+  const load = await submit(() =>
+    service.submitLoad(env.as('admin'), table([['FIC.03.001', 'Gestor Fictício Um', '', '']]), 'g.xlsx', 'c'),
+  );
+  await decide(
+    env,
+    'rh2',
+    await submit(() => service.set(env.as('rh'), { costCenter: 'FIC.03.001', provisionalName: 'Outro Fictício' }, 0, 'c')),
+  );
   await assert.rejects(decide(env, 'rh', load), /mudaram desde o envio/);
   const row = (await service.board(env.as('rh'))).rows.find((item) => item.costCenter === 'FIC.03.001');
   assert.equal(row.manager.name, 'Outro Fictício'); // nada da planilha foi gravado

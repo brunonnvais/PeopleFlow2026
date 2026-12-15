@@ -109,7 +109,11 @@ test('GP-TC-061 MySQL: nome provisório pela fila; quadro com a faixa; trocar pe
   assert.equal(board.faixa, null);
   assert.equal(board.totais.semGestor, Number(active.n));
 
-  const sent = await call(admin, 'PUT', '/api/organograma/gestores/pessoa', { centroCusto: '01.01.01.01', nomeProvisorio: 'Gestor PJ Fictício', versao: 0 });
+  const sent = await call(admin, 'PUT', '/api/organograma/gestores/pessoa', {
+    centroCusto: '01.01.01.01',
+    nomeProvisorio: 'Gestor PJ Fictício',
+    versao: 0,
+  });
   assert.equal(sent.status, 202);
   assert.equal(Number((await query('SELECT COUNT(*) AS n FROM `cost_center_manager_people`'))[0].n), 0); // só depois de aprovar
   assert.equal((await approve(rh, (await sent.json()).aprovacao)).status, 200);
@@ -132,17 +136,25 @@ test('GP-TC-061 MySQL: nome provisório pela fila; quadro com a faixa; trocar pe
   assert.equal(board.faixa, null);
   assert.deepEqual(rowOf(board, '01.01.01.01').gestor, { forma: 'ficha', nome: PERSON.name, colaborador: PERSON.id });
   const rows = await query('SELECT `collaborator_id` AS c, `provisional_name` AS p, `version` AS v FROM `cost_center_manager_people`');
-  assert.deepEqual(rows.map((row) => [row.c, row.p, Number(row.v)]), [[PERSON.id, null, 2]]);
+  assert.deepEqual(
+    rows.map((row) => [row.c, row.p, Number(row.v)]),
+    [[PERSON.id, null, 2]],
+  );
   const trail = await query(
     "SELECT `operation` FROM `audit_entries` WHERE `entity_type` = 'cost-center-manager-person' AND `entity_id` = '01.01.01.01' ORDER BY `occurred_at`",
   );
-  assert.deepEqual(trail.map((row) => row.operation), ['create', 'update']);
+  assert.deepEqual(
+    trail.map((row) => row.operation),
+    ['create', 'update'],
+  );
 });
 
 test('GP-TC-062 MySQL: planilha CSV — prévia com totais; com erro nada é enviado; sem erro, UM pedido; aprovado, grava', async () => {
   const admin = await login('admin.ficticio');
   const rh = await login('rh.ficticio');
-  const [second] = await query("SELECT `code` FROM `cost_centers` WHERE `status` = 'ATIVO' AND `code` <> '01.01.01.01' ORDER BY `code` LIMIT 1");
+  const [second] = await query(
+    "SELECT `code` FROM `cost_centers` WHERE `status` = 'ATIVO' AND `code` <> '01.01.01.01' ORDER BY `code` LIMIT 1",
+  );
   const csv = (lines) => ['Centro de custo;Gestor;Empresa;Matrícula', ...lines].join('\n');
   const upload = (body, send = false) =>
     call(admin, 'POST', `/api/organograma/gestores/planilha${send ? '?enviar=1' : ''}`, body, {

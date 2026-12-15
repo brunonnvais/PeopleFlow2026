@@ -100,10 +100,9 @@ test('C4.1-TC-002 questionar: quem decide a etapa atual pergunta (só texto) a q
   await assert.rejects(env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-inexistente', text: 'Oi', expectedVersion: v }, 'c'), {
     code: 'invalid-recipient',
   });
-  await assert.rejects(
-    env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-rh', text: 'x'.repeat(1001), expectedVersion: v }, 'c'),
-    { code: 'too-long' },
-  );
+  await assert.rejects(env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-rh', text: 'x'.repeat(1001), expectedVersion: v }, 'c'), {
+    code: 'too-long',
+  });
   // P-169: a Diretoria não participa deste desligamento nem decide etapa dele: a pergunta é recusada no servidor
   await assert.rejects(env.approvals.ask(env.as('gestor'), id, { toUserId: 'u-diretoria', text: 'Oi', expectedVersion: v }, 'c'), {
     code: 'recipient-outside-request',
@@ -353,12 +352,7 @@ test('C4.1-TC-008 (revisão) aprovado depois de uma volta de etapa não guarda "
   }
 
   await assert.rejects(
-    fresh.approvals.ask(
-      fresh.as('dp'),
-      other,
-      { toUserId: 'u-rh', text: 'Mais', expectedVersion: await version(fresh, other) },
-      'c',
-    ),
+    fresh.approvals.ask(fresh.as('dp'), other, { toUserId: 'u-rh', text: 'Mais', expectedVersion: await version(fresh, other) }, 'c'),
     { code: 'too-many-questions' },
   );
   assert.deepEqual(

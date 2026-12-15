@@ -10,7 +10,7 @@ export function createMemoryCostCenterManagerPersonStore() {
   const people = new Map();
   const copy = (value) => structuredClone(value);
   const assertOneKind = (entry) => {
-    if ((entry.collaboratorId ?? null) === null === ((entry.provisionalName ?? null) === null)) {
+    if (((entry.collaboratorId ?? null) === null) === ((entry.provisionalName ?? null) === null)) {
       throw new TypeError('A pessoa gestora é a ficha ou o nome provisório, nunca os dois (nem nenhum).');
     }
   };

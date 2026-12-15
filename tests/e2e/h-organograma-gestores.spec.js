@@ -42,7 +42,9 @@ async function signIn(page, login) {
 
 const card = (page, code) => page.locator(`.pf-mgr-card[data-centro="${code}"]`);
 
-test('1. o ADMIN carrega a planilha (prévia, um pedido); o RH aprova; o quadro mostra ficha e provisório, com a faixa', async ({ page }, testInfo) => {
+test('1. o ADMIN carrega a planilha (prévia, um pedido); o RH aprova; o quadro mostra ficha e provisório, com a faixa', async ({
+  page,
+}, testInfo) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await signIn(page, 'e2e.admin');
   await page.goto('/organograma');
@@ -54,7 +56,11 @@ test('1. o ADMIN carrega a planilha (prévia, um pedido); o RH aprova; o quadro 
   const file = join(dir, 'gestor-por-centro-de-custo.csv');
   writeFileSync(
     file,
-    ['Centro de custo;Gestor;Empresa;Matrícula', `${CENTER_A};Diretora Provisória Fictícia;;`, `${CENTER_B};${SEED.name};${SEED.company};${SEED.registration}`].join('\n'),
+    [
+      'Centro de custo;Gestor;Empresa;Matrícula',
+      `${CENTER_A};Diretora Provisória Fictícia;;`,
+      `${CENTER_B};${SEED.name};${SEED.company};${SEED.registration}`,
+    ].join('\n'),
   );
   const panel = page.locator('.pf-mgr-load');
   await panel.getByLabel('Planilha "gestor por centro de custo" (.xlsx ou CSV)').setInputFiles(file);

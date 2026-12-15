@@ -97,7 +97,11 @@ export function presentChanges(request, viewer = {}) {
       { campo: 'Linhas iguais (nada muda)', antes: null, depois: text(after?.iguais) },
       { campo: 'Gestores por ficha', antes: null, depois: text(after?.ficha) },
       { campo: 'Gestores provisórios (falta cadastro)', antes: null, depois: text(after?.provisorio) },
-      ...(after?.items ?? []).map((item) => ({ campo: `Centro de custo ${item.name}`, antes: item.before ?? null, depois: text(item.after) })),
+      ...(after?.items ?? []).map((item) => ({
+        campo: `Centro de custo ${item.name}`,
+        antes: item.before ?? null,
+        depois: text(item.after),
+      })),
     ];
   }
 
