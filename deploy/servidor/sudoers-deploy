@@ -8,10 +8,12 @@
 # nessas horas se digita a senha do deploy.
 # =============================================================================
 
-# Trocar a versão (e voltar à anterior, com o pacote anterior).
+# Trocar a versão (e voltar à anterior, com o pacote anterior). O "*" cobre o 2º argumento, o banco da instância
+# (instalar.sh <pacote> pf_homolog_pilotos); o instalar.sh recusa banco desconhecido e pacote fora de releases/.
 deploy ALL=(root) NOPASSWD: /opt/peopleflow/instalar.sh /opt/peopleflow/releases/*
 
-# Cópia de segurança sob demanda (antes de uma publicação) e a lista para baixar.
+# Cópia de segurança sob demanda (antes de uma publicação) e a lista para baixar. backup.sh [banco] [rótulo]: o banco
+# só pode ser pf_homolog ou pf_homolog_pilotos (o backup.sh recusa outro).
 deploy ALL=(root) NOPASSWD: /opt/peopleflow/backup.sh, /opt/peopleflow/backup.sh *
 deploy ALL=(root) NOPASSWD: /opt/peopleflow/listar-backups.sh, /opt/peopleflow/listar-backups.sh *
 
@@ -29,3 +31,22 @@ deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart peopleflow
 deploy ALL=(root) NOPASSWD: /usr/bin/systemctl status peopleflow
 deploy ALL=(root) NOPASSWD: /usr/bin/systemctl is-active peopleflow
 deploy ALL=(root) NOPASSWD: /usr/bin/cat /opt/peopleflow/VERSAO
+
+# ---- Ambiente dos pilotos (NSI-237): segunda instância, banco pf_homolog_pilotos, porta 5091, só dados fictícios ----
+deploy ALL=(root) NOPASSWD: /opt/peopleflow/conferir-banco.sh pf_homolog_pilotos
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl start peopleflow-pilotos
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl stop peopleflow-pilotos
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart peopleflow-pilotos
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl status peopleflow-pilotos
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl is-active peopleflow-pilotos
+deploy ALL=(root) NOPASSWD: /usr/bin/cat /opt/peopleflow-pilotos/VERSAO
+
+# ---- Leitura do log dos dois serviços (journalctl), comandos fechados ----
+# Sem curinga de propósito: com "*" daria para ler o log de qualquer serviço da máquina (-u ssh) ou abrir o paginador.
+# As linhas da aplicação trazem método, caminho e situação do pedido, sem IP nem usuário (conferido em 15/12/2026).
+deploy ALL=(root) NOPASSWD: /usr/bin/journalctl -u peopleflow -n 200 --no-pager
+deploy ALL=(root) NOPASSWD: /usr/bin/journalctl -u peopleflow -n 1000 --no-pager
+deploy ALL=(root) NOPASSWD: /usr/bin/journalctl -u peopleflow --since today --no-pager
+deploy ALL=(root) NOPASSWD: /usr/bin/journalctl -u peopleflow-pilotos -n 200 --no-pager
+deploy ALL=(root) NOPASSWD: /usr/bin/journalctl -u peopleflow-pilotos -n 1000 --no-pager
+deploy ALL=(root) NOPASSWD: /usr/bin/journalctl -u peopleflow-pilotos --since today --no-pager

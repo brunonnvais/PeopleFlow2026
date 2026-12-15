@@ -18,7 +18,7 @@ $linhas = ssh $Servidor 'sudo /opt/peopleflow/listar-backups.sh'
 if ($LASTEXITCODE -ne 0) { throw 'Nao consegui listar as copias no servidor.' }
 foreach ($linha in $linhas) {
   $sha, $nome = $linha -split '\s+', 2
-  if (-not $nome -or $nome -notmatch '^pf_homolog-[0-9a-z.-]+\.sql\.gz\.enc(\.hmac)?$') { continue }
+  if (-not $nome -or $nome -notmatch '^pf_homolog(_pilotos)?-[0-9a-z.-]+\.sql\.gz\.enc(\.hmac)?$') { continue }
   $local = Join-Path $Destino $nome
   if (-not (Test-Path $local)) {
     ssh $Servidor "sudo /opt/peopleflow/listar-backups.sh copiar $nome" > $null

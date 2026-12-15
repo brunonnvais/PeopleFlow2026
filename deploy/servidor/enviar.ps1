@@ -9,6 +9,7 @@
     .\deploy\servidor\enviar.ps1                         # pacote do HEAD
     .\deploy\servidor\enviar.ps1 -Versao checkpoint/1.2.10-...
     .\deploy\servidor\enviar.ps1 -Pacote dist\servidor\peopleflow-...tar.gz   # reenviar um pacote ja montado
+    .\deploy\servidor\enviar.ps1 -Banco pf_homolog_pilotos -Pacote dist\servidor\peopleflow-...tar.gz  # ambiente dos pilotos (5091)
 
   Antes de rodar: sem uso da tela nos 10 minutos anteriores e uma copia de seguranca com rotulo
   (ssh peopleflow-hmg 'sudo /opt/peopleflow/backup.sh antes-<versao>'), baixada com o baixar-backups.ps1.
@@ -18,7 +19,8 @@
 param(
   [string]$Servidor = 'peopleflow-hmg',
   [string]$Versao = 'HEAD',
-  [string]$Pacote = ''
+  [string]$Pacote = '',
+  [ValidateSet('pf_homolog', 'pf_homolog_pilotos')][string]$Banco = 'pf_homolog'
 )
 
 $ErrorActionPreference = 'Continue' # a checagem de verdade e o $LASTEXITCODE (o docker escreve progresso no stderr)
@@ -42,11 +44,12 @@ scp $Pacote "$Pacote.sha256" "${Servidor}:/opt/peopleflow/releases/"
 if ($LASTEXITCODE -ne 0) { throw 'Falha no scp. Nada foi instalado.' }
 
 Write-Host '== 3/3 Instalando no servidor ==' -ForegroundColor Cyan
-ssh $Servidor "sudo /opt/peopleflow/instalar.sh /opt/peopleflow/releases/$nome"
+ssh $Servidor "sudo /opt/peopleflow/instalar.sh /opt/peopleflow/releases/$nome $Banco"
 $codigo = $LASTEXITCODE
 if ($codigo -eq 0) {
-  Write-Host "No ar: $nome" -ForegroundColor Green
-  Write-Host "  Log: ssh $Servidor 'journalctl -u peopleflow -f'" -ForegroundColor DarkGray
+  Write-Host "No ar: $nome ($Banco)" -ForegroundColor Green
+  $servico = if ($Banco -eq 'pf_homolog') { 'peopleflow' } else { 'peopleflow-pilotos' }
+  Write-Host "  Log: ssh $Servidor 'sudo journalctl -u $servico -n 200 --no-pager'" -ForegroundColor DarkGray
 } else {
   Write-Host "A instalacao falhou (codigo $codigo). A versao anterior esta em /opt/peopleflow/app.anterior." -ForegroundColor Red
   exit $codigo

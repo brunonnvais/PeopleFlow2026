@@ -1,0 +1,43 @@
+# =============================================================================
+# PeopleFlow — ambiente dos pilotos (NSI-237): SEGUNDA instância no CT101, só dados fictícios.
+# Instalada pelo pilotos-primeira-vez.sh em /etc/systemd/system/peopleflow-pilotos.service.
+#   banco pf_homolog_pilotos · porta 5091 (PF_HTTP_PORT no .env) · pasta /opt/peopleflow-pilotos · usuário peopleflow-pilotos
+# Mesmo código da homologação (o pacote vem de /opt/peopleflow/releases/), mas .env, usuário, pasta e banco próprios: o
+# usuário peopleflow-pilotos não lê o .env da homologação, e a conta do banco dele só enxerga o pf_homolog_pilotos.
+# Memória menor que a da homologação (1 GB dividido com o MySQL e com a instância principal): se apertar, quem cai é esta.
+# =============================================================================
+[Unit]
+Description=PeopleFlow (ambiente dos pilotos, dados fictícios)
+After=network-online.target mysql.service
+Wants=network-online.target
+Requires=mysql.service
+
+[Service]
+Type=simple
+User=peopleflow-pilotos
+Group=peopleflow-pilotos
+WorkingDirectory=/opt/peopleflow-pilotos/app
+ExecStart=/usr/bin/node --env-file=/opt/peopleflow-pilotos/.env --max-old-space-size=160 src/server/index.js
+Restart=always
+RestartSec=5
+MemoryHigh=200M
+MemoryMax=260M
+OOMPolicy=continue
+# Na falta de memória, o kernel escolhe esta antes da homologação e do MySQL.
+OOMScoreAdjust=300
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/peopleflow-pilotos/app
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=peopleflow-pilotos
+
+[Install]
+WantedBy=multi-user.target

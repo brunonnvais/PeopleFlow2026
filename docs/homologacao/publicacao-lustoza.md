@@ -320,4 +320,62 @@ Antecipada para a tarde por ordem do Bruno, depois do firewall e do DNS público
 
 - **Pronta:** develop `9bef9b4` (Ondas 2 e 3, PRs #2 a #5): unit 844/844, integração 163/163, navegador 246/246, lint e prettier ok. A tag `checkpoint/1.3.0` não foi criada.
 - **Parou na conferência de uso (§4):** às 15:28 houve uma carga da tela de entrada (arquivos da página e pedidos de scripts estranhos, como `/bot-connect.js` e `/licensor.js`, típicos de extensão de navegador ou varredura), sem chamada à API depois. O log não guarda o usuário e o `journalctl` pede senha ao usuário `deploy` (só o `systemctl status`, com as últimas linhas, é liberado). Sem como provar que foi só o Bruno, a publicação espera a confirmação dele. Nenhum backup, envio ou reinício foi feito.
-- **Melhoria sugerida:** liberar no sudoers `journalctl -u peopleflow --since` (só leitura) para a conferência dos 15 minutos.
+- **Melhoria sugerida:** liberar no sudoers `journalctl -u peopleflow --since` (só leitura) para a conferência dos 15 minutos. Feita no `sudoers-deploy` de 15/12 (comandos fechados `-n 200`, `-n 1000` e `--since today`, das duas unidades); vale depois do `pilotos-primeira-vez.sh`.
+
+### Os pedidos das 15:28 (para o Henrique)
+
+Bruno confirmou às 16h que **não foi uso real**: não houve login nem chamada à API. Os pedidos, pela hora do log (UTC; 15:28 em Brasília):
+
+| Hora (UTC) | Pedido | Resposta |
+|---|---|---|
+| 18:28:26–29 | arquivos da tela de entrada (`/css/base.css`, `/js/app.js`, `/js/tema.js`, ícones) | 200 |
+| 18:28:26–29 | `GET /Assets/js/stutes.js` | 404 |
+| 18:28:26–29 | `GET /js/twint_ch.js` | 404 |
+| 18:28:26–29 | `GET /static/style/protect/index.js` | 404 |
+| 18:28:26–29 | `GET /bot-connect.js` | 404 |
+| 18:28:26–29 | `GET /licensor.js` | 404 |
+
+- **IP de origem: não aparece.** A linha de log da aplicação não guarda IP nem usuário. Além disso, todo acesso pelo endereço público chega ao CT101 vindo do proxy do firewall (`10.210.0.4`). O IP de quem pediu só está no log do firewall/openresty do Henrique, em 15/12/2026 entre 15:28:20 e 15:28:35 (Brasília), endereço `peopleflow-hmg.serbom.com.br`.
+- **Leitura:** os cinco caminhos com 404 não existem no PeopleFlow. São nomes que aparecem em varreduras automáticas e em extensões de navegador; nada passou da tela de entrada.
+
+## Registro — publicação da 1.3.0 (15/12/2026, 16:04–16:07)
+
+- **Liberação:** Bruno, às 16h ("o acesso das 15:28 não foi uso real"). **Conferência de uso de novo às 16:03:** a última requisição no log continuava a das 15:28, sem login nem API. `conferir-banco.sh pf_homolog` idêntico ao das 15:30 (sha256 geral `e789f048…`): ninguém gravou nada.
+- **Versão:** tag anotada `checkpoint/1.3.0` no commit `9bef9b4` (develop depois dos PRs #2 a #5), enviada ao GitHub. Pacote `peopleflow-20261215-190446-9bef9b4.tar.gz`.
+- **Cópia antes:** `pf_homolog-20261215-160430-antes-1.3.0.sql.gz.enc` (633.248 bytes, sha256 `36af5c968228ca0c…`), baixada pelo `baixar-backups.ps1` com o mesmo sha256.
+- **`enviar.ps1 -Versao checkpoint/1.3.0`:** aplicou as 8 migrações: `20261126090000_p2p_access_events`, `20261208090000_time_punches`, `20261208100000_rhid_read`, `20261208110000_absences`, `20261209090000_time_justifications`, `20261210090000_aej_journal`, `20261211090000_time_clock_exemption` e `20261214090000_grupos_tadeu_10_12`. O primeiro `curl` do `/health/live` falhou porque o serviço ainda estava subindo; o seguinte respondeu.
+- **Conferência independente:** `VERSAO` = `checkpoint/1.3.0`, commit `9bef9b4`, montado às 19:05:51Z. `/health/live` 200 nas três tentativas. Serviço `active`, sem linha de erro no `status`. Memória 24% (254 de 1024 MB): peopleflow 53 MB, mysql 263 MB. Disco 14%.
+- **Interruptores:** `PF_PONTO_JUSTIFICATIVA_RH` não existe no `.env` do CT101 (`gerar-env-servidor.ps1` não a escreve), então continua **desligada**. A permissão `presence-check-team:create` **não foi dada a nenhum grupo** (nenhuma migração a concede).
+- **Banco depois:** 34 migrações registradas. Grupos de 6 para 9 (os novos, `VISUALIZA_SALARIO`, `SEGURANCA` e `GESTAO_PESSOAS`, estão **sem membros**, como planejado). Permissões dos grupos de 148 para 169. 17 vínculos de usuário a grupo. 40 tabelas, 5.403 linhas, sha256 geral `897d66a4…`.
+- **Atenção:** a migração dos grupos tirou do `GESTOR` o `salary-team:view` (visão do salário da equipe). Quem precisa disso tem de entrar no `VISUALIZA_SALARIO`, pela tela, com a dupla checagem. O `roteiro-subida-1.3.0` já avisava.
+- **Cópia depois:** `pf_homolog-20261215-160711-depois-1.3.0.sql.gz.enc` (635.632 bytes, sha256 `bdbc0571f943a256…`), baixada com o mesmo sha256.
+
+## Ambiente dos pilotos (NSI-237): segunda instância no CT101
+
+**Aprovado pelo Bruno em 15/12/2026, como proposto:** segunda instância no CT101, banco `pf_homolog_pilotos`, porta 5091, **só dados fictícios**.
+
+| | Homologação | Pilotos |
+|---|---|---|
+| Endereço | `https://peopleflow-hmg.serbom.com.br` | `https://peopleflow-teste.serbom.com.br` (pedido ao Henrique: `docs/pedido-henrique-pilotos.md`) |
+| Porta | 5090 | 5091 |
+| Banco / conta | `pf_homolog` / `pf_app` | `pf_homolog_pilotos` / `pf_app_pilotos` (só nesse banco) |
+| Pasta / usuário de sistema / serviço | `/opt/peopleflow` / `peopleflow` / `peopleflow` | `/opt/peopleflow-pilotos` / `peopleflow-pilotos` / `peopleflow-pilotos` |
+| `.env` | dados reais (Vértice, chave do custo, embaralhamento) | gerado no servidor; **nenhuma** chave de dado real (o script recusa); centros de custo do simulador; SMTP e `PF_TRUST_PROXY` copiados da homologação |
+| Memória | `MemoryMax=480M` | `MemoryMax=260M`, e cai antes da homologação se faltar memória |
+| Cópia diária | 02:00, 14 cópias `pf_homolog-…` | 02:30, 14 cópias `pf_homolog_pilotos-…` (rotação separada) |
+| Pacote | `/opt/peopleflow/releases/` | o mesmo; instalar nos pilotos não apaga pacote |
+
+**O que mudou nos scripts (com teste):**
+- `backup.sh [banco] [rótulo]`, `instalar.sh <pacote> [banco]` e `conferir-banco.sh <banco>` (este já recebia o banco). Sem o banco, tudo continua como antes (`pf_homolog`). Banco desconhecido é recusado antes de qualquer coisa. O `instalar.sh` confere se o `.env` da instância aponta para o banco e a porta certos.
+- `listar-backups.sh` e `baixar-backups.ps1` aceitam as cópias dos dois bancos. `enviar.ps1 -Banco pf_homolog_pilotos`.
+- `sudoers-deploy`: serviço dos pilotos, `conferir-banco.sh pf_homolog_pilotos`, `cat /opt/peopleflow-pilotos/VERSAO` e **leitura do `journalctl`** das duas unidades (comandos fechados, sem curinga e sem paginador).
+- **Testes:** `deploy/servidor/testes/testar-scripts-servidor.sh` roda os scripts de verdade num container descartável, como root (67 conferências), e `tests/unit/deploy-servidor-pilotos.test.js` faz as conferências estáticas (5).
+
+**O passo com a senha (Bruno, numa janela separada):**
+1. Os arquivos já estão no CT101, em `/tmp/pilotos/` (enviados pelo Claude, sem senha).
+2. `ssh -t peopleflow-hmg 'sudo bash /tmp/pilotos/pilotos-primeira-vez.sh'` e digitar a senha do `deploy`.
+3. O script mostra cada passo (0 e A a H) e termina em "PILOTOS PRONTOS". Nenhum valor de senha aparece. Se parar ("PARADO: …"), nada além do que ele já disse ter feito mudou, e pode rodar de novo.
+
+**Depois (sem senha):** conferir `/health/live` na 5091, `conferir-banco.sh pf_homolog_pilotos` e a cópia dos pilotos baixada com sha256.
+
+**Depois que o Henrique publicar o endereço (com senha, rápido):** o 1º administrador dos pilotos, pelo `criar-primeiro-admin.js` com o `.env` dos pilotos. A senha provisória vale 24 h, por isso só com o endereço no ar.
