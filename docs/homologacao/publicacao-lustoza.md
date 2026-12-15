@@ -379,3 +379,11 @@ Bruno confirmou às 16h que **não foi uso real**: não houve login nem chamada 
 **Depois (sem senha):** conferir `/health/live` na 5091, `conferir-banco.sh pf_homolog_pilotos` e a cópia dos pilotos baixada com sha256.
 
 **Depois que o Henrique publicar o endereço (com senha, rápido):** o 1º administrador dos pilotos, pelo `criar-primeiro-admin.js` com o `.env` dos pilotos. A senha provisória vale 24 h, por isso só com o endereço no ar.
+
+## Registro — ambiente dos pilotos criado (15/12/2026, 16:46)
+
+- **Passo com senha:** o Bruno rodou o `pilotos-primeira-vez.sh` numa janela própria (a saída ficou em `/tmp/pilotos/saida.txt`, sem senha). Terminou em "PILOTOS PRONTOS", sem nenhum "PARADO". As 34 migrações foram aplicadas no `pf_homolog_pilotos`; versão `checkpoint/1.3.0` (`9bef9b4`), a mesma da homologação.
+- **Firewall:** o `ufw` do CT101 está **inativo** (o `systemctl` dizia `active`, mas o `ufw status` diz inativo), então não havia regra a copiar. A 5091 fica como a 5090: responde no `127.0.0.1` e na rede interna/VPN (`10.108.0.4:5091` → 200). O endereço público ainda não existe (DNS sem resposta). O login pelo IP e pela porta é recusado (403, origem diferente de `https://peopleflow-teste.serbom.com.br`), igual à 5090.
+- **Banco:** 40 tabelas, 59 linhas: 34 de migrações; 12 centros de custo, 1 sincronização e 12 entradas da trilha, todos do **simulador** (empresas e filiais "Fictícia"; o `.env` dos pilotos não tem chave do Vértice). Pessoas, colaboradores, salários, custo, ponto, P2P, grupos e usuários: **0**. Os grupos oficiais entram com o 1º administrador (`criar-primeiro-admin.js`).
+- **Memória com as duas instâncias:** 28% (293 de 1024 MB): peopleflow 50 MB, peopleflow-pilotos 58 MB, mysql 262 MB. Disco 15%.
+- **Primeira cópia:** `pf_homolog_pilotos-20261215-165938-primeira-copia.sql.gz.enc` (10.928 bytes, sha256 `a28090d4d017b2dd…`), baixada pelo `baixar-backups.ps1` com o mesmo sha256 (e o `.hmac`).
