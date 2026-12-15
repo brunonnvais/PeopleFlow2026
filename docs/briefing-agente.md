@@ -21,7 +21,7 @@ Sistema de **gestão de pessoas do Grupo Serbom**, construído do zero pela equi
 5. `docs/decisoes-em-aberto.md` — decisões D1–D40 em aberto, perguntas P-xx, pendências T-xx e decisões do responsável F-01 a F-04.
 6. `docs/decisoes-tecnicas/` — ADRs 0001 a 0008.
 
-Histórico: a v2.0 e o protótipo .NET (repositório `C:\Projetos\PeopleFlow`, tag `prototype/v2.0-dotnet-sprint3-approved`) servem só como lições. **Nunca copiar código dele.**
+Histórico: a v2.0 e o protótipo .NET (repositório `C:\Projetos\PeopleFlow`, tag `prototype/v2.0-dotnet-sprint3-approved`; **arquivado em 15/12/2026**, AN-1) servem só como lições. **Nunca copiar código dele.**
 
 ## 3. Stack (decidida)
 | Camada | Escolha | Origem |
