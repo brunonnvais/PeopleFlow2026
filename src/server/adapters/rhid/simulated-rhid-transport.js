@@ -6,6 +6,7 @@
 // Escritas (PUT, PATCH, DELETE e POST fora do login e da leitura das justificativas) respondem 405 e ficam registradas.
 import { createHash } from 'node:crypto';
 import { RHID_FIELDS } from '../../core/rhid/rhid-contract.js';
+import { SIMULATED_DAY_DEVICE } from './simulated-rhid-day.js';
 
 export const SIMULATED_RHID_CNPJ = '91000000000147';
 export const SIMULATED_DEVICES = Object.freeze([
@@ -41,21 +42,20 @@ const PUNCHES = [
   [2, 7002, '2027-03-08T18:00:00-0300', 0],
 ];
 
-function afdOf(deviceId, fromNsr) {
-  const device = SIMULATED_DEVICES.find((item) => item.id === Number(deviceId));
-  const lines = PUNCHES.filter(([n, d]) => d === device.id && n >= fromNsr).map(
-    ([n, , at, who]) =>
-      nsr(n) + '7' + at + `0${SIMULATED_CPFS[who]}` + at + '04' + '0' + createHash('sha256').update(`${device.id}|${n}`).digest('hex'),
+/** AFD de um equipamento: [NSR, horário, CPF], com o CNPJ do empregador e o período do cabeçalho. */
+function afdText(device, punches, { cnpj, from, to }) {
+  const lines = punches.map(
+    ([n, at, cpf]) => nsr(n) + '7' + at + `0${cpf}` + at + '04' + '0' + createHash('sha256').update(`${device.id}|${n}`).digest('hex'),
   );
   const header =
     '0000000001' +
     '1' +
-    pad(SIMULATED_RHID_CNPJ, 14) +
+    pad(cnpj, 14) +
     pad('', 14) +
     pad('EMPRESA FICTICIA DO SIMULADOR', 150) +
     pad(device.serial, 17) +
-    '2027-03-01' +
-    '2027-03-31' +
+    from +
+    to +
     '2027-04-01T08:00:00-0300' +
     '004' +
     '1' +
@@ -64,6 +64,23 @@ function afdOf(deviceId, fromNsr) {
     'ABCD';
   const trailer = `999999999${nsr(0)}${nsr(0)}${nsr(0)}${nsr(0)}${nsr(0)}${nsr(lines.length)}9`;
   return [header, ...lines, trailer, 'ASSINATURA_DIGITAL_EM_ARQUIVO_P7S'].join('\r\n') + '\r\n';
+}
+
+function afdOf(deviceId, fromNsr) {
+  const device = SIMULATED_DEVICES.find((item) => item.id === Number(deviceId));
+  const punches = PUNCHES.filter(([n, d]) => d === device.id && n >= fromNsr).map(([n, , at, who]) => [n, at, SIMULATED_CPFS[who]]);
+  return afdText(device, punches, { cnpj: SIMULATED_RHID_CNPJ, from: '2027-03-01', to: '2027-03-31' });
+}
+
+/** NSI-12: o equipamento do "dia fictício" (só desenvolvimento e teste; ver simulated-rhid-day.js). */
+function dayAfdOf(day, fromNsr) {
+  const punches = day.punches.filter((punch) => punch.nsr >= fromNsr).map((punch) => [punch.nsr, punch.at, punch.cpf]);
+  const dates = day.punches.map((punch) => punch.at.slice(0, 10)).sort();
+  return afdText(SIMULATED_DAY_DEVICE, punches, {
+    cnpj: day.establishment,
+    from: dates[0] ?? '2026-01-01',
+    to: dates[dates.length - 1] ?? '2026-01-01',
+  });
 }
 
 const FICTITIOUS_REP_PIN = 'pin-ficticio-do-rep'; // campo que a API devolve e o adaptador descarta
@@ -106,10 +123,12 @@ const JUSTIFICATIONS = [
 ];
 
 /**
- * @param {{ email: string, password: string, now?: () => number, perMinute?: number }} options credencial FICTÍCIA que o
- *   simulador aceita (gerada no teste ou no desenvolvimento; nunca a real).
+ * @param {{ email: string, password: string, now?: () => number, perMinute?: number,
+ *   extraDay?: (() => Promise<{ establishment: string, punches: { nsr: number, at: string, cpf: string }[] } | null>) | null }} options
+ *   credencial FICTÍCIA que o simulador aceita (gerada no teste ou no desenvolvimento; nunca a real). extraDay (NSI-12): o
+ *   "dia fictício" do cadastro de desenvolvimento, num terceiro equipamento (só desenvolvimento e teste).
  */
-export function createSimulatedRhidTransport({ email, password, now = () => Date.now(), perMinute = 60 }) {
+export function createSimulatedRhidTransport({ email, password, now = () => Date.now(), perMinute = 60, extraDay = null }) {
   const calls = [];
   const writes = [];
   let issued = 0;
@@ -163,8 +182,11 @@ export function createSimulatedRhidTransport({ email, password, now = () => Date
     }
 
     if (!valid.has(auth.replace(/^Bearer /, ''))) return reply(401, { error: 'Token ausente ou vencido.' });
-    if (route === 'device')
-      return reply(200, wrap(SIMULATED_DEVICES.map((d) => ({ id: d.id, serialNumber: d.serial, timezone: d.timezone }))));
+    if (route === 'device') {
+      const devices = extraDay ? [SIMULATED_DAY_DEVICE] : SIMULATED_DEVICES; // o dia fictício usa só o cadastro de desenvolvimento
+      return reply(200, wrap(devices.map((d) => ({ id: d.id, serialNumber: d.serial, timezone: d.timezone }))));
+    }
+
     if (route === 'person') return reply(200, wrap(PERSONS));
     if (route === 'person/withtemplates') return reply(200, wrap(PERSONS)); // existe na API; o adaptador nunca chama
     if (route === 'justificationstype')
@@ -186,6 +208,12 @@ export function createSimulatedRhidTransport({ email, password, now = () => Date
     if (route === 'report/afd/download671') {
       const f = RHID_FIELDS.afd;
       const device = url.searchParams.get(f.device);
+      if (extraDay && device === String(SIMULATED_DAY_DEVICE.id)) {
+        const day = await extraDay();
+        if (!day) return reply(200, dayAfdOf({ establishment: SIMULATED_RHID_CNPJ, punches: [] }, 1));
+        return reply(200, dayAfdOf(day, Number(url.searchParams.get(f.nsr) ?? 1)));
+      }
+
       if (!SIMULATED_DEVICES.some((d) => String(d.id) === device)) return reply(404, { error: 'Equipamento inexistente.' });
       return reply(200, afdOf(device, Number(url.searchParams.get(f.nsr) ?? 1)));
     }

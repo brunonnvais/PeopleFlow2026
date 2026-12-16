@@ -13,6 +13,18 @@ const toJustification = (row) => ({
   runId: row.runId,
 });
 
+const toRun = (row) => ({
+  id: row.id,
+  source: row.source,
+  windowFrom: row.windowFrom,
+  windowTo: row.windowTo,
+  startedAt: row.startedAt.toISOString(),
+  finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
+  status: row.status,
+  counts: row.counts,
+  events: row.events,
+});
+
 /** @param {{ db: () => import('@prisma/client').PrismaClient }} context */
 export function createPrismaRhidStore({ db }) {
   return Object.freeze({
@@ -32,19 +44,13 @@ export function createPrismaRhidStore({ db }) {
 
     async getRun(id) {
       const row = await db().rhidReadRun.findUnique({ where: { id } });
-      return row
-        ? {
-            id: row.id,
-            source: row.source,
-            windowFrom: row.windowFrom,
-            windowTo: row.windowTo,
-            startedAt: row.startedAt.toISOString(),
-            finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
-            status: row.status,
-            counts: row.counts,
-            events: row.events,
-          }
-        : null;
+      return row ? toRun(row) : null;
+    },
+
+    /** NSI-12: as últimas leituras, da mais recente para a mais antiga. */
+    async listRuns({ limit = 20 } = {}) {
+      const rows = await db().rhidReadRun.findMany({ orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], take: limit });
+      return rows.map(toRun);
     },
 
     async saveJustifications(list, { runId, seenAt }) {

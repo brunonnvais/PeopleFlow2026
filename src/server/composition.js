@@ -124,6 +124,12 @@ import { SIMULATED_UNIT, createSimulatedP2pTransport } from './adapters/p2p/simu
 import { fictitiousDayEvents } from './adapters/p2p/simulated-p2p-day.js';
 import { createPrismaP2pStore } from './adapters/prisma/prisma-p2p-store.js';
 import { createP2pSyncService } from './core/presence/p2p-sync-service.js';
+// NSI-12: leitura do RHiD (Control iD) pela API ou pelo simulador
+import { createRhidApiSource } from './adapters/rhid/rhid-api-source.js';
+import { createSimulatedRhidTransport } from './adapters/rhid/simulated-rhid-transport.js';
+import { fictitiousRhidDay } from './adapters/rhid/simulated-rhid-day.js';
+import { createPrismaRhidStore } from './adapters/prisma/prisma-rhid-store.js';
+import { createRhidSyncService } from './core/rhid/rhid-sync-service.js';
 import { PRESENCE_CHECK_TEAM_MODULE, createPresenceService, presenceJustificationExecutor } from './core/presence/presence-service.js';
 import { createPresenceRoutes } from './http/presence-routes.js';
 import { P2P_LINKS_MODULE, createP2pLinkService, p2pLinkExecutor } from './core/presence/p2p-link-service.js';
@@ -158,6 +164,49 @@ function p2pSourceFor(config, people) {
       baseUrl: 'https://simulador.invalid/v1',
       token,
       unitId: SIMULATED_UNIT,
+      transport: simulator.transport,
+      kind: 'simulador',
+      minIntervalMs: 0,
+    }),
+    kind: 'simulador',
+  };
+}
+
+/**
+ * NSI-12 (D28): origem da leitura do RHiD. Sem PF_RHID_SOURCE, desligada. "simulador": dados fictícios (fora de produção),
+ * com uma credencial fictícia gerada a cada partida (só o simulador a aceita). "api": a API como documentada; a leitura de
+ * dado real espera o registro LGPD do ponto (P-151). Em desenvolvimento e teste, o simulador ganha também o "dia fictício"
+ * (ontem e hoje) com os CPFs do cadastro fictício de uma empresa fictícia; na homologação, não (ligaria a pessoas reais).
+ */
+function rhidSourceFor(config, companies, people) {
+  const settings = config.rhid ?? null;
+  if (settings === null) return { source: null, kind: null };
+  if (settings.source === 'api') {
+    return {
+      source: createRhidApiSource({
+        baseUrl: settings.baseUrl,
+        email: settings.email,
+        password: settings.password,
+        domain: settings.domain,
+      }),
+      kind: 'api',
+    };
+  }
+
+  const email = 'operador.simulador@exemplo.invalid';
+  const password = `simulador-${randomBytes(16).toString('base64url')}`;
+  const local = config.environment === 'development' || config.environment === 'test';
+  const simulator = createSimulatedRhidTransport({
+    email,
+    password,
+    perMinute: 1000,
+    extraDay: local ? async () => fictitiousRhidDay(await companies(), await people(), new Date()) : null,
+  });
+  return {
+    source: createRhidApiSource({
+      baseUrl: 'https://simulador.invalid/v2/api.svc',
+      email,
+      password,
       transport: simulator.transport,
       kind: 'simulador',
       minIntervalMs: 0,
@@ -792,6 +841,25 @@ export function composeApp({ prisma, logger, config }) {
     transaction: context.transaction,
   });
   approvals.registerExecutor(P2P_LINKS_MODULE, p2pLinkExecutor(p2pLinkService));
+  // NSI-12 (05; D28): leitura do RHiD (Control iD) — marcações (AFD por NSR) e justificativas. Dado real só com o tratamento
+  // "Registro de ponto (RHiD)" confirmado no registro LGPD (P-151).
+  const rhid = rhidSourceFor(
+    config,
+    () => companyService.registry(),
+    () => collaboratorStore.list(),
+  );
+  const rhidSync = createRhidSyncService({
+    source: rhid.source,
+    sourceKind: rhid.kind,
+    store: createPrismaRhidStore(context),
+    punches: timePunchStore,
+    companies: () => companyService.registry(),
+    collaborators: () => collaboratorStore.list(),
+    lgpdReadiness: (options) => lgpdService.readiness(options),
+    authorizer,
+    initialDays: config.rhid?.initialDays ?? 7,
+    logger,
+  });
   approvals.registerExecutor(PUNCH_MODULE, punchImportExecutor(punchImportService));
   approvals.registerExecutor(TIME_RECORDS_MODULE, timeJustificationExecutor(timeRecordService));
   const app = createApp({
@@ -862,7 +930,7 @@ export function composeApp({ prisma, logger, config }) {
       createOrgChartRoutes({ orgChartService, provisionalService: provisionalOrgChart, managerPeopleService: managerPeople, logger }),
       createHolidayBridgeRoutes({ holidayBridgeService, logger }), // 1.1-C4.2 (45)
       createAbsenceRoutes({ absenceService, balanceService, authorizer, logger }), // Onda 2 / B3-B4
-      createTimeRecordRoutes({ timeRecordService, punchImportService, authorizer, logger }), // Onda 2 / B5
+      createTimeRecordRoutes({ timeRecordService, punchImportService, rhidSync, authorizer, logger }), // Onda 2 / B5; NSI-12: RHiD
       createBenefitReportRoutes({ benefitReport, logger }), // Onda 2 / B7
       // Onda 3 / O3-2 (30): painel do gestor — hierarquia pela regra da P-78 (C4.4-5), lida ao contrário
       createManagerPanelRoutes({
@@ -963,6 +1031,8 @@ export function composeApp({ prisma, logger, config }) {
   app.locals.costCenterSync = costCenterSync;
   app.locals.p2pSync = p2pSync; // Onda 3 / O3-3: leitura agendada no index.js (sem origem, ou sem o registro LGPD, nada)
   app.locals.p2pIntervalMinutes = config.p2p?.intervalMinutes ?? null;
+  app.locals.rhidSync = rhidSync; // NSI-12: leitura agendada no index.js (sem origem, ou sem o registro LGPD, nada)
+  app.locals.rhidIntervalMinutes = config.rhid?.intervalMinutes ?? null;
   app.locals.escalation = () => approvals.escalateOverdue(); // 1.1-C4 parte 4: rodada agendada no index.js
   return app;
 }
