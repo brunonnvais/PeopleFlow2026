@@ -25,7 +25,10 @@
 //   B5, sem texto livre). Vira pedido na Central com etapa do RH; quem pede não aprova (D51). Gravada em time_justifications
 //   com o tipo "presenca" (não mexe nas ocorrências do ponto). Na aprovação, a situação do dia é conferida de novo.
 //   Só registra no PeopleFlow: o ajuste da marcação continua no sistema de ponto.
-// - O alerta antecipado do dia corrente espera o ponto em tempo real (hoje o ponto chega por arquivo).
+// - ALERTA ANTECIPADO (NSI-13; 06 [DEF] "alerta antecipado de ponto"; D1 "P2P como alerta antecipado"): o dia de HOJE entra
+//   na comparação. Com a leitura do RHiD ligada (NSI-12), as marcações de hoje chegam durante o dia; sem ela, hoje aparece "Sem
+//   arquivo de ponto". [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (AO-7): hoje é só alerta — a situação pode mudar até o fim do dia, e a
+//   justificativa só abre a partir do dia seguinte ("Dia em andamento").
 // - Quem vê: "Presença × ponto × ver" (todos os CLT) ou "Presença × ponto da minha equipe × ver" (a hierarquia abaixo, a
 //   mesma regra do painel do gestor). Exportar: "× exportar".
 import { randomUUID } from 'node:crypto';
@@ -55,6 +58,7 @@ export const PRESENCE_JUSTIFICATION = Object.freeze({
   open: 'Sem justificativa',
   pending: 'Justificativa na fila',
   justified: 'Justificada',
+  inProgress: 'Dia em andamento', // NSI-13: hoje é só alerta; justifica a partir de amanhã (AO-7)
 });
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const brDate = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -135,7 +139,12 @@ export const PRESENCE_CHECK_GRID = defineGrid({
       'justificativa',
       'Justificativa',
       'justification',
-      { aberta: PRESENCE_JUSTIFICATION.open, fila: PRESENCE_JUSTIFICATION.pending, justificada: PRESENCE_JUSTIFICATION.justified },
+      {
+        aberta: PRESENCE_JUSTIFICATION.open,
+        fila: PRESENCE_JUSTIFICATION.pending,
+        justificada: PRESENCE_JUSTIFICATION.justified,
+        'em-andamento': PRESENCE_JUSTIFICATION.inProgress,
+      },
       { aberta: 'pendente', fila: 'aguardando', justificada: 'aprovada' },
     ),
   ],
@@ -388,6 +397,7 @@ export function createPresenceService({
       passages.set(key, entry);
     }
 
+    const today = localDateTime(clock()).date;
     const rows = [];
     for (const person of people) {
       for (const day of timelines.get(person.id) ?? []) {
@@ -407,13 +417,15 @@ export function createPresenceService({
           punches: day.punches.map((item) => item.time),
           justification: !JUSTIFIABLE.has(checked.situation)
             ? null
-            : done.has(key)
-              ? PRESENCE_JUSTIFICATION.justified
-              : queued.has(key)
-                ? PRESENCE_JUSTIFICATION.pending
-                : canJustifyRow
-                  ? PRESENCE_JUSTIFICATION.open
-                  : null,
+            : day.date >= today && !done.has(key) && !queued.has(key)
+              ? PRESENCE_JUSTIFICATION.inProgress
+              : done.has(key)
+                ? PRESENCE_JUSTIFICATION.justified
+                : queued.has(key)
+                  ? PRESENCE_JUSTIFICATION.pending
+                  : canJustifyRow
+                    ? PRESENCE_JUSTIFICATION.open
+                    : null,
         });
       }
     }
@@ -482,6 +494,7 @@ export function createPresenceService({
       return {
         ...gridPage(PRESENCE_CHECK_GRID, rows, entries),
         ...period,
+        today: localDateTime(clock()).date, // NSI-13: alerta antecipado
         regras,
         canExport,
         canJustify: justifiable !== null && justifiable.size > 0,
@@ -515,6 +528,12 @@ export function createPresenceService({
       if (!reason) throw new ValidationError('invalid-reason', 'Escolha um motivo ativo.', { field: 'motivo' });
       if (!JUSTIFIABLE.has(row.situation)) {
         throw new ValidationError('nothing-to-justify', 'Neste dia não há diferença entre a presença e o ponto para justificar.', {
+          field: 'dia',
+        });
+      }
+
+      if (row.justification === PRESENCE_JUSTIFICATION.inProgress) {
+        throw new ValidationError('day-in-progress', 'O dia ainda não terminou: a justificativa abre a partir de amanhã.', {
           field: 'dia',
         });
       }

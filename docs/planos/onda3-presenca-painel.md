@@ -90,6 +90,11 @@ grupo novo "Presença".
 Fica para depois da ON3-3: justificativa do gestor (Central + RH valida), "quem trabalha fora do local" no painel, alerta
 antecipado do dia (o ponto ainda chega por arquivo).
 
+**NSI-13 (16/12) — alerta antecipado do dia:** a Presença × ponto aceita hoje (botão "Hoje (alerta antecipado)"). Hoje é só
+alerta: os dias com diferença mostram "Dia em andamento" e a justificativa só abre no dia seguinte. As marcações de hoje vêm da
+leitura do RHiD (NSI-12); sem ela, hoje aparece "Sem arquivo de ponto". [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] + pergunta AP-1. "Quem
+trabalha fora do local" continua esperando a decisão do Bruno (AM-15 (c)). Teste: `onda3-justificativa-p2p.test.js` (PJ-TC-010).
+
 Testes: `tests/unit/core/onda3-o3-3-presenca.test.js` (PR-TC-001 a 007), contrato do repositório P2P (novo caso, memória e
 MySQL), `tests/unit/p2p-adaptador.test.js` (P2P-TC-001 a 014, vindos da branch do adaptador),
 `tests/integration/p2p-store.test.js` e `tests/integration/onda3-presenca-http.test.js` (PR-TC-020).
