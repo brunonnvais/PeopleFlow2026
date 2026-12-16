@@ -86,6 +86,8 @@ test('F35-TC-031 detalhe: matriz marcada do perfil; ADMIN oficial não pode ser 
     'presence-now:view',
     'regime-tags:export',
     'regime-tags:view',
+    'rhid-reading:create', // AO-2 (Bruno, 16/12): "Ler agora" só o DP
+    'rhid-reading:view',
     'salary:view', // 1.1-S1 (Q-T4)
     'time-clock-exemption:edit', // ponto (Bruno, 11/12): RH e DP
     'time-records:view', // P-151 (Tadeu, 10/12)
@@ -133,6 +135,7 @@ test('F35-TC-032 salvar a matriz: concede e retira de uma vez, um item de audito
       { module: 'time-clock-exemption', action: 'edit' }, // já tinha (ponto, Bruno 11/12)
       ...['time-records', 'absences', 'absence-medical'].map((module) => ({ module, action: 'view' })), // já tinha (Tadeu, 10/12)
       ...['view', 'export'].map((action) => ({ module: 'presence-now', action })), // já tinha (ON3-4, Tadeu 10/12)
+      { module: 'rhid-reading', action: 'view' }, // já tinha (AO-2, Bruno 16/12)
       { module: 'approvals-access', action: 'approve' }, // nova
       { module: 'esocial', action: 'view' }, // nova
     ], // "parâmetros × editar" foi desmarcada → retirada
@@ -316,6 +319,7 @@ test('F35-TC-038 Q-T4 (substitui a P-87): quem administra grupos não dá "Salá
     { module: 'time-clock-exemption', action: 'edit' }, // ponto (Bruno, 11/12)
     ...['time-records', 'absences', 'absence-medical'].map((module) => ({ module, action: 'view' })), // Tadeu, 10/12
     ...['view', 'export'].map((action) => ({ module: 'presence-now', action })), // ON3-4 (Tadeu, 10/12)
+    ...['view', 'create'].map((action) => ({ module: 'rhid-reading', action })), // AO-2 (Bruno, 16/12)
     { module: 'access-profiles', action: 'view' },
     { module: 'access-profiles', action: 'edit' },
   ];

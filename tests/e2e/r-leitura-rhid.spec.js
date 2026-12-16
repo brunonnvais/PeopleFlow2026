@@ -1,7 +1,7 @@
 // NSI-12 — Aba "Leitura do RHiD" do ponto, no navegador real (Edge), servidor real (PF_ENV=test, sem origem do RHiD: a leitura
 // está desligada no E2E, para não gravar marcações nos dados dos outros testes) e banco de TESTE pf_test_e2e. Dados FICTÍCIOS,
-// direto no banco de teste e desfeitos no fim: uma leitura registrada (rhid_read_runs) e a permissão "Leitura do RHiD × ver"
-// no grupo RH só durante o teste (a semente não dá a ninguém). Prévia a 1366 e 375 px. Sem retry.
+// direto no banco de teste e desfeito no fim: uma leitura registrada (rhid_read_runs). A permissão "Leitura do RHiD × ver" do
+// RH vem da semente (AO-2, Bruno 16/12: RH e DP veem; "Ler agora" só o DP). Prévia a 1366 e 375 px. Sem retry.
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,9 +10,7 @@ import { assertDatabaseMatchesEnvironment } from '../../src/server/db-guard.js';
 import { E2E_DATABASE, e2eDatabase } from './e2e-database.js';
 
 const RUN_ID = 'e2e-leitura-rhid-0000000000000000001';
-const MODULE = 'rhid-reading';
 const errors = new WeakMap();
-const state = {};
 
 async function withDatabase(work) {
   assertDatabaseMatchesEnvironment('test', E2E_DATABASE);
@@ -33,22 +31,13 @@ async function withDatabase(work) {
 
 async function undo(connection) {
   await connection.query('DELETE FROM `rhid_read_runs` WHERE `id` = ?', [RUN_ID]);
-  if (state.rhProfileId) {
-    await connection.query('DELETE FROM `profile_grants` WHERE `profile_id` = ? AND `module` = ?', [state.rhProfileId, MODULE]);
-  }
 }
 
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   await withDatabase(async (connection) => {
-    const [[profile]] = await connection.query("SELECT `id` FROM `profiles` WHERE `code` = 'RH'");
-    state.rhProfileId = profile.id;
     await undo(connection); // execução anterior interrompida
-    await connection.query("INSERT IGNORE INTO `profile_grants` (`profile_id`, `module`, `action`) VALUES (?, ?, 'view')", [
-      profile.id,
-      MODULE,
-    ]);
     const counts = {
       devices: 1,
       punchesRead: 12,

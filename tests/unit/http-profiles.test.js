@@ -46,6 +46,8 @@ const DP_MATRIX_WITHOUT_EXPORT = [
   ...['time-records', 'absences', 'absence-medical'].map((module) => [module, 'view']), // Tadeu, 10/12
   ['presence-now', 'view'], // ON3-4 (Tadeu, 10/12)
   ['presence-now', 'export'],
+  ['rhid-reading', 'view'], // AO-2 (Bruno, 16/12): RH e DP veem; só o DP lê
+  ['rhid-reading', 'create'],
 ].map(([modulo, acao]) => ({ modulo, acao }));
 
 const profileIdByCode = async (get, code) =>
