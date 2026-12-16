@@ -15,7 +15,7 @@ não precisa fazer. Não precisa fazer tudo de uma vez. Pode parar e continuar d
 
 | | |
 |---|---|
-| **Endereço do sistema** | O **Bruno** informa na véspera. **[A CONFIRMAR PELO BRUNO]:** o mesmo ambiente com **dados fictícios** do teste da Meire (15/01), separado do 8443 |
+| **Endereço do sistema** | `https://peopleflow-teste.serbom.com.br` (instância dos **pilotos**, só com **dados fictícios**, separada do 8443). O **Bruno** confirma na véspera — **não depende de nós, aguardando o Henrique** publicar o endereço (o mesmo do teste da Meire, 15/01) |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
 | **Seu acesso** | O **Bruno** encaminha, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente**. Senha nunca vai por e-mail nem por chat |
 | **Dados do teste** | **Todos os dados são inventados**: pessoas ("Pessoa Fictícia 001"…), matrículas (F-0001…), empresas (FIC-01 e FIC-02) e centros de custo. Os saldos de férias foram carregados e aprovados no teste da Meire |
@@ -138,7 +138,8 @@ empresa.
 teste: permissões pela tela **Grupos**, com aprovação — RH: Tipos de ausência (ver, editar), Motivos de justificativa do ponto
 (ver, editar), Férias e ausências (ver, criar), Saldos de férias (ver, criar); saldos da Meire aprovados em 15/01, com a 004
 com saldo e uma pessoa sem saldo; data do "Feriado de teste Onda 2" num dia útil dentro do período do passo 4.2; kit
-**teste-onda2-ivonilda** (PDF de exemplo sem dado pessoal, PDF de mais de 10 MB, .docx). Quem decide: "outra pessoa do RH" =
+dos pilotos, arquivos 07 (PDF de exemplo sem dado pessoal), 08 (PDF de mais de 10 MB) e 09 (.docx), gerados por
+`scripts/gerar-kit-pilotos-onda2.js` (NSI-237). Quem decide: "outra pessoa do RH" =
 o Bruno pelo rh2.ficticio; DP = o Bruno pelo dp.ficticio. Passo 4.2: conferir antes se a prévia ("Conferir os dias") já aponta a
 falta do anexo ou se só o envio aponta. Se o botão de abrir o anexo for feito até o reteste, o 8.2 entra no roteiro de
 26/01.*
