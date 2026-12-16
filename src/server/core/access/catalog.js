@@ -120,6 +120,9 @@ export const MODULES = Object.freeze({
   }),
   // Ponto (Bruno, 11/12): marcar o colaborador como "Dispensado de registro de ponto" (o pedido passa pela aprovação, D10).
   'time-clock-exemption': Object.freeze({ label: 'Dispensa de registro de ponto', feature: 'F05', actions: Object.freeze(['edit']) }),
+  // NSI-12 (05; D28): leitura do RHiD (Control iD) pela API — ver o registro das leituras; "Ler agora" = criar uma leitura.
+  // Dado real só com o tratamento "Registro de ponto" confirmado no registro LGPD (P-151). Nenhum grupo recebe nas sementes.
+  'rhid-reading': Object.freeze({ label: 'Leitura do RHiD (ponto)', feature: 'F05', actions: Object.freeze(['view', 'create']) }),
   'time-records-team': Object.freeze({
     label: 'Ponto e ocorrências da minha equipe',
     feature: 'F05',

@@ -15,6 +15,7 @@ const TABS = Object.freeze({
   ocorrencias: { path: '/ponto', label: 'Ocorrências', allowed: canView },
   linha: { path: '/ponto/linha-do-tempo', label: 'Linha do tempo', allowed: canView },
   importar: { path: '/ponto/importar', label: 'Importar arquivo', allowed: (user) => can(user, 'time-punches:create') },
+  leitura: { path: '/ponto/leitura-rhid', label: 'Leitura do RHiD', allowed: (user) => can(user, 'rhid-reading:view') }, // NSI-12
 });
 const PENDING_RULES = 'Algumas regras do ponto ainda estão em definição com o RH e o DP.';
 const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -349,12 +350,78 @@ function importTab(parts, status) {
   );
 }
 
-/** /ponto, /ponto/linha-do-tempo e /ponto/importar. */
+const RHID_STATUS = { ok: 'concluída', partial: 'concluída com falhas', failed: 'com falha' };
+const RHID_SOURCES = { simulador: 'simulador (dados fictícios)', api: 'API do RHiD (Control iD)' };
+const brDateTime = (iso) =>
+  iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '—';
+
+/** NSI-12: leitura do RHiD (Control iD) — origem, registro LGPD do ponto (P-151), "Ler agora" e as últimas leituras. */
+function rhidTab(parts, navigate) {
+  const body = el('div', {}, [stateView('loading', 'Carregando a leitura do RHiD…')]);
+  parts.push(body);
+
+  function runItem(run) {
+    const q = run.quantidades ?? {};
+    const counts =
+      run.situacao === 'failed'
+        ? ''
+        : ` ${q.punchesRead ?? 0} marcações lidas, ${q.punchesInserted ?? 0} novas, ${q.notLinked ?? 0} sem colaborador no cadastro; ${q.justificationsRead ?? 0} justificativas lidas, ${q.justificationsSaved ?? 0} novas ou alteradas.`;
+    return el('li', {}, [
+      `${brDateTime(run.inicio)} · ${br(run.de)} a ${br(run.ate)} · ${RHID_STATUS[run.situacao] ?? run.situacao}.${counts}${run.mensagem ? ` ${run.mensagem}` : ''}`,
+    ]);
+  }
+
+  requestJson('GET', '/api/ponto/leitura-rhid').then(({ status: code, body: data }) => {
+    if (code !== 200) {
+      body.replaceChildren(stateView(code === 403 ? 'denied' : 'error', data?.error ?? 'Não foi possível carregar.'));
+      return;
+    }
+
+    const region = createStatusRegion();
+    const button = el('button', { type: 'button', class: 'pf-button' }, ['Ler agora']);
+    button.addEventListener('click', async () => {
+      region.clear();
+      button.disabled = true;
+      const { status: result, body: run } = await requestJson('POST', '/api/ponto/leitura-rhid');
+      button.disabled = false;
+      if (result === 201) {
+        navigate('/ponto/leitura-rhid', {
+          notice: run.situacao === 'ok' ? 'Leitura concluída.' : `Leitura ${RHID_STATUS[run.situacao] ?? ''}. ${run.mensagem ?? ''}`.trim(),
+        });
+        return;
+      }
+
+      region.error(run?.error ?? 'Não foi possível ler agora.');
+    });
+
+    const state = !data.configurada
+      ? 'A leitura está desligada neste ambiente: nenhuma origem do RHiD foi configurada.'
+      : data.lgpd.exigido && !data.lgpd.pronto
+        ? 'A leitura de marcações reais espera a aprovação do tratamento "Registro de ponto (RHiD)" pelo encarregado, em Segurança › LGPD. Até lá, nada é lido.'
+        : `Origem: ${RHID_SOURCES[data.origem] ?? data.origem}. A leitura roda sozinha de tempos em tempos.`;
+    body.replaceChildren(
+      el('p', { class: 'pf-d10', role: 'note' }, [
+        'Do RHiD vêm só as marcações (CPF, empresa, data e hora, equipamento) e as justificativas. Nunca foto, digital ou outro dado biométrico. O RHiD é o dono do ponto: aqui é uma cópia só para leitura.',
+      ]),
+      el('p', {}, [state]),
+      ...(data.podeLer ? [region.node, el('div', { class: 'pf-form-actions' }, [button])] : []),
+      el('section', { class: 'pf-painel-cartao' }, [
+        el('h2', {}, ['Últimas leituras']),
+        data.leituras.length > 0
+          ? el('ul', { class: 'pf-painel-lista' }, data.leituras.map(runItem))
+          : el('p', { class: 'pf-field-hint' }, ['Nenhuma leitura registrada ainda.']),
+      ]),
+    );
+  });
+}
+
+/** /ponto, /ponto/linha-do-tempo, /ponto/importar e /ponto/leitura-rhid. */
 export function timeRecordsPage(tab, { user, takeFlash, navigate }) {
   const status = createStatusRegion({ notice: takeFlash() });
   const parts = [el('h1', {}, ['Ponto e ocorrências']), tabs(tab, user), status.node, el('p', { class: 'pf-field-hint' }, [PENDING_RULES])];
   if (tab === 'ocorrencias') occurrencesTab(parts, navigate);
   else if (tab === 'linha') timelineTab(parts, user, status, navigate);
+  else if (tab === 'leitura') rhidTab(parts, navigate);
   else importTab(parts, status);
   return parts;
 }

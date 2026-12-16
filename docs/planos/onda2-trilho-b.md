@@ -18,7 +18,7 @@ presença (D41). Aprovação (§9.1): Gestor (folga abonada) ou RH → DP, na Ce
 |---|---|---|
 | B1 | Motor de ausências (núcleo, sem tela) | **Pronto em 08/12** — abaixo |
 | B2 | Leitor AFD/AEJ (Portaria 671), só arquivos fictícios | **Pronto em 08/12** — abaixo |
-| B2b | Adaptador RHiD somente leitura + simulador | **Pronto em 08/12** — abaixo (não ligado à composição) |
+| B2b | Adaptador RHiD somente leitura + simulador | **Pronto em 08/12**; **ligado ao sistema em 16/12 (NSI-12)**, desligado por padrão — abaixo |
 | B3 | Pedido de ausência e aprovação na Central | **Parte independente pronta em 08/12** — abaixo (regras ON2 em aberto) |
 | B4 | Saldos de férias e alerta | **Parte independente pronta em 08/12** — abaixo (limite ON2-5 sem valor) |
 | B5 | Linha do tempo (marcações + ausências), faltas e atrasos, justificativas, alertas do RH | **Pronto em 08/12** (só arquivo fictício) — abaixo |
@@ -75,6 +75,21 @@ RHiD até a credencial própria da Control iD e o registro LGPD do ponto (P-151)
 **[PENDÊNCIA TÉCNICA] Nomes de campo da API:** a Control iD não publica o Swagger (o endereço base responde "metadata
 publishing disabled"). Os nomes que o resumo do plano não traz estão todos em `RHID_FIELDS`, marcados com "?", para conferir
 num lugar só quando chegar a credencial (junto com as 12 perguntas do plano, enviadas à Control iD em 10/12, chamado CIDINT-4490).
+
+**NSI-12 (16/12) — leitura ligada ao sistema** (decisões e perguntas na seção AO de `docs/decisoes-em-aberto.md`):
+
+| Parte | Arquivo | O que faz |
+|---|---|---|
+| Serviço | `core/rhid/rhid-sync-service.js` | "Ler agora" e leitura agendada (uma por vez). Janela em datas de São Paulo: do fim da última leitura bem-sucedida menos 1 dia até hoje; na primeira leitura, os últimos `PF_RHID_DIAS_INICIAIS` dias. Com a API real, **nada é chamado** sem o item LGPD "Registro de ponto (RHiD)" confirmado (P-151) |
+| Permissão | `catalog.js` | "Leitura do RHiD (ponto)" × ver, criar (F05). Nenhum grupo recebe nas sementes (AO-2) |
+| LGPD | `lgpd-catalog.js` | Item "Registro de ponto (RHiD)", exigido só para a origem `rhid-api` |
+| API | `time-record-routes.js` | `GET /api/ponto/leitura-rhid` (situação, LGPD, últimas 20 leituras) e `POST` ("Ler agora": 201; desligada, sem LGPD ou já lendo: 409) |
+| Tela | `pages/time-records.js` | Aba **Leitura do RHiD** em Ponto e ocorrências (`/ponto/leitura-rhid`) |
+| Agendamento | `index.js` | A cada `PF_RHID_INTERVALO_MINUTOS` (padrão 30). Sem origem configurada, ou com dado real sem o item LGPD, não faz nada |
+| Simulador | `simulated-rhid-day.js` | Só em desenvolvimento e teste: "dia fictício" (ontem e hoje) com os CPFs do cadastro fictício, num equipamento `REPSIMRHIDDEV0001`. O NSR cresce com o horário, então a leitura incremental não pula marcações |
+
+Testes NSI-12: `tests/unit/core/nsi12-rhid-sync.test.js` (RHID-SYNC-TC-001 a 007), MySQL `tests/integration/nsi12-rhid-http.test.js`
+(RHID-HTTP-TC-001), navegador `tests/e2e/r-leitura-rhid.spec.js` (prévia a 1366 e 375 px).
 
 Testes: rápidos `tests/unit/core/onda2-b2b-rhid.test.js` (RHID-TC-001 a 009) e o contrato em memória
 `tests/unit/onda2-rhid-store.test.js`; MySQL 8.4 `tests/integration/onda2-rhid-store.test.js` (contrato, RHID-TC-020 leitura
@@ -187,7 +202,8 @@ MySQL 8.4 `onda2-ponto-http.test.js` (PTO-TC-062: CSV do FLIT pela API → DP ap
 | Relatório de férias do Alterdata (saldos iniciais) | Meire (DP) | 10/12 | Carga dos saldos (B4) e o leiaute da AM-9 |
 | Funções repetidas (`funcoes-repetidas-para-RH-DP-07-12.xlsx`, fora do Git) | Ivonilda (RH) | 07/12 (reenvio 10/12) | Tabela de funções sem repetição |
 | Dispensa de ponto: os 15 da 00002 fora do AEJ e a VS Agropecuária (AL-2, AL-10; o AEJ já chegou, AL-9) | Maria Clara (DP) | 10/12 | Marcar os dispensados pela tela |
-| Usuário de consulta e dúvidas da integração (chamado CIDINT-4490, AL-3) | Control iD | 10/12 | Leitura real do RHiD (B2b) |
+| Usuário de consulta e dúvidas da integração (chamado CIDINT-4490, AL-3) | Control iD | 10/12 | Leitura real do RHiD (B2b; ligada ao sistema em 16/12, AO) |
+| Confirmar na tela LGPD o item "Registro de ponto (RHiD)" (base legal e retenção: proposta na AM-17) | Tadeu (encarregado), depois da decisão do Bruno | 16/12 | Leitura real do RHiD |
 
 > **Bruno, 14/12 — o que NÃO está com ninguém:** ON2-1 a ON2-13 (menos a 9), ON3-1 a ON3-3, P-158, e a base legal e a retenção
 > da P-151/ON2-9 não foram enviadas; estão reclassificadas na seção AM de `docs/decisoes-em-aberto.md` ((a) especificação, (b)

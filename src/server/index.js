@@ -61,6 +61,14 @@ if (app.locals.p2pIntervalMinutes) {
   setInterval(runP2pRead, app.locals.p2pIntervalMinutes * 60 * 1000).unref();
 }
 
+// NSI-12: leitura agendada do RHiD (Control iD); sem origem, ou sem o registro LGPD do ponto com dado real, não chama a API
+if (app.locals.rhidIntervalMinutes) {
+  const runRhidRead = () =>
+    app.locals.rhidSync.runScheduled().catch((error) => logger.error('RHiD: falha na leitura agendada.', { error }));
+  runRhidRead();
+  setInterval(runRhidRead, app.locals.rhidIntervalMinutes * 60 * 1000).unref();
+}
+
 // 1.1-A7 (U-4): entrega dos e-mails pendentes ao iniciar e a cada 30 s (as tentativas esperam o próprio prazo). Sem SMTP
 // configurado, não há entregador. Falha não derruba o servidor (fica no log, sem o conteúdo).
 if (app.locals.emailDelivery) {

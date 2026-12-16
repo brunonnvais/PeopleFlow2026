@@ -68,6 +68,17 @@ export const LGPD_TREATMENTS = Object.freeze([
     origin: 'v2.4: 06, 07, 30; P4; D27 (AK-1, AK-6)',
     onlyForOrigins: Object.freeze(['p2p-api']),
   }),
+  // NSI-12 (P-151): a leitura de marcações REAIS do RHiD (Control iD) pela API só começa com este item confirmado pelo
+  // encarregado nesta tela. Exigido só para a origem "rhid-api" (o simulador é fictício). Base legal e retenção: o encarregado.
+  Object.freeze({
+    key: 'time-punches',
+    label: 'Registro de ponto (RHiD)',
+    data: 'CPF e empresa do colaborador, data e hora de cada marcação, número do equipamento (REP) e NSR; justificativas do RHiD (identificador da pessoa no RHiD, tipo, período, situação). Nunca foto, digital ou outro dado biométrico.',
+    purpose:
+      'Ponto oficial (05): linha do tempo, faltas, atrasos e marcações ímpares, presença × ponto (06) e VA, refeição e VT × presença (08).',
+    origin: 'v2.4: 05, 06, 08; D28; P-151',
+    onlyForOrigins: Object.freeze(['rhid-api']),
+  }),
 ]);
 
 /**

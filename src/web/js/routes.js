@@ -166,6 +166,14 @@ export const ROUTES = Object.freeze([
     section: '/ponto',
     permission: 'time-punches:create',
   },
+  // NSI-12: leitura do RHiD (Control iD)
+  {
+    path: '/ponto/leitura-rhid',
+    title: 'Leitura do RHiD',
+    page: 'timeRecordRhid',
+    section: '/ponto',
+    permission: 'rhid-reading:view',
+  },
   { path: '/emenda/nova', title: 'Nova campanha da emenda', page: 'holidayBridgeNew', section: '/emenda' },
   { pattern: new RegExp(`^/emenda/formularios/${ID}$`), title: 'Formulário da emenda', page: 'holidayBridgeForm', section: '/aprovacoes' },
   { pattern: new RegExp(`^/emenda/${ID}$`), title: 'Campanha da emenda', page: 'holidayBridgeDetail', section: '/emenda' },
