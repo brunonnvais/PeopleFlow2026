@@ -31,7 +31,7 @@ const person = (id, costCenter) => ({
 const PEOPLE = [person('p-1', 'FIC.A'), person('p-2', 'FIC.A'), person('p-3', 'FIC.B')];
 const PUNCHES = { 'p-2': ['07:46'], 'p-3': ['08:00'] };
 
-async function setup() {
+async function setup({ now = '2026-12-09T12:00:00-03:00' } = {}) {
   const env = await createApprovalWorld();
   const p2pStore = env.world.track(createMemoryP2pStore());
   const ev = (eventId, collaboratorId, occurredAt) => ({
@@ -93,7 +93,7 @@ async function setup() {
     parameterValue: async () => null,
     authorizer: env.world.authorizer,
     audit: env.world.audit,
-    clock: () => new Date('2026-12-09T12:00:00-03:00'),
+    clock: () => new Date(now),
     justifications,
     pendingRequests: () => env.approvals.pendingOfModule(PRESENCE_CHECK_TEAM_MODULE),
     gate: env.gate,
@@ -204,4 +204,22 @@ test('PJ-TC-004 AM-12: PF_PONTO_JUSTIFICATIVA_RH desligada por padrão (DP); "si
   assert.equal(loadConfig({ ...base, PF_PONTO_JUSTIFICATIVA_RH: 'nao' }).timeJustificationValidator, 'dp');
   assert.equal(loadConfig({ ...base, PF_PONTO_JUSTIFICATIVA_RH: 'Sim' }).timeJustificationValidator, 'hr');
   assert.throws(() => loadConfig({ ...base, PF_PONTO_JUSTIFICATIVA_RH: 'talvez' }), /PF_PONTO_JUSTIFICATIVA_RH/);
+});
+
+test('PJ-TC-010 NSI-13 alerta antecipado: hoje entra na comparação como "Dia em andamento" — o gestor vê, mas só justifica a partir de amanhã', async () => {
+  const { env, service } = await setup({ now: '2026-12-08T15:00:00-03:00' });
+  const check = await service.check(env.as('gestor'), new URLSearchParams(), RANGE);
+  assert.equal(check.today, '2026-12-08');
+  assert.deepEqual(await rowsOf(service, env.as('gestor')), [
+    ['p-1', 'sem-marcacao', 'em-andamento'], // passou na barreira e ainda não marcou: o alerta
+    ['p-2', 'confere', null],
+    ['p-3', 'sem-passagem', 'em-andamento'],
+  ]);
+  await assert.rejects(
+    service.justify(env.as('gestor'), { collaboratorId: 'p-1', date: '2026-12-08', reasonId: 'm1' }, 'corr-1'),
+    (error) => error.code === 'day-in-progress',
+  );
+  // no dia seguinte, o mesmo dia abre para justificar
+  const { env: next, service: later } = await setup();
+  assert.deepEqual((await rowsOf(later, next.as('gestor')))[0], ['p-1', 'sem-marcacao', 'aberta']);
 });

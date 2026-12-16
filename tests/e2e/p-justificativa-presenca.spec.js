@@ -199,3 +199,20 @@ test('o gestor direto justifica "Marcação sem passagem"; o RH valida na Centra
   await expect(done).toContainText('Justificada');
   await expect(done.getByRole('link', { name: /Justificar/ })).toHaveCount(0);
 });
+
+test('NSI-13: "Hoje (alerta antecipado)" mostra o dia em andamento, com o aviso; 1366 e 375 px', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await signIn(page, 'e2e.gestor');
+  await page.goto('/presenca/ponto');
+  await page.getByRole('link', { name: 'Hoje (alerta antecipado)' }).click();
+  await expect(page).toHaveURL(/\/presenca\/ponto\?de=\d{4}-\d{2}-\d{2}&ate=\d{4}-\d{2}-\d{2}$/);
+  const params = new URL(page.url()).searchParams;
+  expect(params.get('de')).toBe(params.get('ate'));
+  await expect(page.getByRole('note').filter({ hasText: 'Hoje é dia em andamento' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Hoje (alerta antecipado)' })).toHaveCount(0);
+  await shot(page, testInfo, 'alerta-hoje-1366');
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await shot(page, testInfo, 'alerta-hoje-375');
+  expect(await noHorizontalScroll(page)).toBe(true);
+});

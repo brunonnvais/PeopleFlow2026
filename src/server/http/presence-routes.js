@@ -115,6 +115,7 @@ export function createPresenceRoutes({ presenceService, p2pSync, linkService, lo
         podeJustificar: result.canJustify,
         de: result.from,
         ate: result.to,
+        hoje: result.today, // NSI-13: alerta antecipado
         regras: result.regras,
       });
     },

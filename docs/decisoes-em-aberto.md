@@ -824,3 +824,9 @@ Sem dado real: só totais. "Desde" = data do pedido.
 | # | Decisão | Situação |
 |---|---|---|
 | AN-1 | **O protótipo .NET 10 / Blazor / EF Core (repositório `C:\Projetos\PeopleFlow`) está ARQUIVADO desde 15/12/2026.** Motivo: parado desde 07/10/2026; não tem nada funcional que a v2.1 em uso não tenha; não é a arquitetura-alvo (v2.1/D30: JavaScript no servidor e no navegador, MySQL). Versão de referência: tag `prototype/v2.0-dotnet-sprint3-approved` (Sprint 3 aprovada). **Nada foi apagado:** as branches `main`, `rebaseline/peopleflow-v2.1` e `wip/f02-v2.0-interrompido` continuam lá, só como histórico. O README e o CLAUDE.md daquele repositório abrem com o aviso "ARQUIVADO" (commit local; o repositório .NET não tem remoto). Não recebe código novo; serve só para lições | **Decidida (Bruno, 15/12/2026)** |
+
+## AP. NSI-13 — Alerta antecipado de ponto (16/12/2026)
+
+| # | Assunto | Classe | Situação, proposta e quem responde |
+|---|---|---|---|
+| AP-1 | **Alerta antecipado de ponto** (v2.4, 06 [DEF]: "CLT: presença, alerta antecipado de ponto e justificativa do gestor direto"; D1: "P2P como alerta antecipado"). A especificação não diz o que dispara o alerta nem para quem. Feito: **Presença × ponto** passa a aceitar **hoje** (botão "Hoje (alerta antecipado)"). Quem passou na barreira e ainda não marcou aparece como "Passagem sem marcação", com a justificativa "Dia em andamento". A justificativa só abre no dia seguinte. As marcações de hoje chegam pela leitura do RHiD (NSI-12); sem ela, hoje fica "Sem arquivo de ponto" | [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] + (d) | **[PROPOSTA — BRUNO DECIDE]:** (a) o alerta é só na tela (sem e-mail), para quem já vê a presença × ponto (gestor: a equipe; RH: todos); (b) a partir de que horário "passou e não marcou" vale como alerta: hoje, a qualquer hora (a leitura do RHiD a cada 30 min dá o atraso máximo); (c) se o alerta deve ir também ao **painel do gestor** (contagem do dia) |

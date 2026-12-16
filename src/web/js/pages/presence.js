@@ -86,8 +86,25 @@ export function presenceCheckPage({ navigate, takeFlash }) {
 
     if (!from.value) from.value = body.de;
     if (!to.value) to.value = body.ate;
+    // NSI-13: alerta antecipado — hoje entra na comparação, só como alerta (a justificativa abre a partir de amanhã)
+    const todayLink = el(
+      'a',
+      {
+        href: `/presenca/ponto?${new URLSearchParams({ de: body.hoje, ate: body.hoje })}`,
+        'data-link': '',
+        class: 'pf-button pf-button--view',
+      },
+      ['Hoje (alerta antecipado)'],
+    );
     info.replaceChildren(
       el('p', { class: 'pf-field-hint' }, [`Período: ${br(body.de)} a ${br(body.ate)}.`]),
+      ...(body.ate >= body.hoje
+        ? [
+            el('p', { class: 'pf-d10', role: 'note' }, [
+              'Hoje é dia em andamento: a situação é só um alerta e pode mudar até o fim do dia. As marcações de hoje chegam pela leitura do RHiD; sem ela, hoje aparece como "Sem arquivo de ponto". A justificativa abre a partir de amanhã.',
+            ]),
+          ]
+        : [el('div', { class: 'pf-form-actions' }, [todayLink])]),
       ...(body.regras.nota ? [el('p', { class: 'pf-field-hint pf-ponto-regras' }, [`${body.regras.nota} ${PARAMETER_HINT}`])] : []),
     );
   });
