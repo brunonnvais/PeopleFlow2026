@@ -119,6 +119,7 @@ const pages = {
   timeRecords: (_route, context) => timeRecordsPage('ocorrencias', context), // Onda 2 / B5
   timeRecordTimeline: (_route, context) => timeRecordsPage('linha', context),
   timeRecordImport: (_route, context) => timeRecordsPage('importar', context),
+  timeRecordRhid: (_route, context) => timeRecordsPage('leitura', context), // NSI-12
   benefitPresence: (_route, context) => benefitPresencePage(context), // Onda 2 / B7
   managerPanel: () => managerPanelPage(), // Onda 3 / O3-2
   presenceNow: (_route, context) => presenceNowPage(context), // Onda 3 / O3-3

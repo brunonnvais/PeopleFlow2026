@@ -18,6 +18,14 @@ export function createMemoryRhidStore() {
       return runs.has(id) ? structuredClone(runs.get(id)) : null;
     },
 
+    /** NSI-12: as últimas leituras, da mais recente para a mais antiga. */
+    async listRuns({ limit = 20 } = {}) {
+      return [...runs.values()]
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+        .slice(0, limit)
+        .map((run) => structuredClone(run));
+    },
+
     /** Inclui as novas e atualiza as que mudaram (situação, fim, excluída); devolve quantas entraram ou mudaram. */
     async saveJustifications(list, { runId, seenAt }) {
       let saved = 0;

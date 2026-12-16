@@ -6,11 +6,14 @@
 // - GET  /api/ponto/motivos                             motivos ativos de justificativa (cadastro do RH)
 // - POST /api/ponto/justificativas { colaborador, dia, ocorrencia, motivo }   vira pedido na Central (DP) → 202
 // - POST /api/ponto/arquivos?origem=ficticio[&enviar=1]  texto do AFD/AEJ: prévia; com enviar=1, vira pedido (DP) → 202
+// - GET  /api/ponto/leitura-rhid                      NSI-12: situação da leitura do RHiD (origem, LGPD, últimas leituras)
+// - POST /api/ponto/leitura-rhid                      NSI-12: "Ler agora" (201); desligada ou sem o registro LGPD → 409
 import express from 'express';
 import { AEJ_ABSENCE_CODES } from '../core/time-clock/aej-reader.js';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, PendingDecisionError, ValidationError } from '../core/shared/errors.js';
 import { MAX_PUNCH_FILE_BYTES, PUNCH_MODULE } from '../core/time-clock/punch-import.js';
 import { sendApprovalOutcome } from './approval-responses.js';
+import { RhidReadRunningError } from '../core/rhid/rhid-sync-service.js';
 import { gridBody, searchParams } from './absence-routes.js';
 
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -26,10 +29,18 @@ const ORIGINS = Object.freeze({ ficticio: 'synthetic', rhid: 'rhid-file', flit: 
 class UnsupportedMediaError extends Error {}
 class TooLargeError extends Error {}
 
-/** @param {{ timeRecordService: object, punchImportService: object, authorizer: object, logger?: object }} deps */
-export function createTimeRecordRoutes({ timeRecordService, punchImportService, authorizer, logger = { info() {} } }) {
+/** @param {{ timeRecordService: object, punchImportService: object, rhidSync?: object|null, authorizer: object, logger?: object }} deps */
+export function createTimeRecordRoutes({ timeRecordService, punchImportService, rhidSync = null, authorizer, logger = { info() {} } }) {
   function handleError(error, response) {
     if (sendApprovalOutcome(error, response)) return;
+    if (
+      error instanceof RhidReadRunningError ||
+      (error instanceof ValidationError && ['rhid-off', 'rhid-lgpd-pending'].includes(error.code))
+    ) {
+      sendJson(response, 409, { error: error.message, codigo: error.code });
+      return;
+    }
+
     if (error instanceof UnsupportedMediaError) {
       sendJson(response, 415, { error: error.message || 'Envie os dados em JSON.' });
     } else if (error instanceof TooLargeError) {
@@ -175,6 +186,34 @@ export function createTimeRecordRoutes({ timeRecordService, punchImportService, 
     sendJson(response, 200, { empresas: result.map((item) => ({ codigo: item.code, nome: item.name })) });
   }
 
+  const presentRhidRun = (run) => ({
+    id: run.id,
+    origem: run.source,
+    de: run.windowFrom,
+    ate: run.windowTo,
+    inicio: run.startedAt,
+    fim: run.finishedAt,
+    situacao: run.status,
+    quantidades: run.counts,
+    falhas: run.failures,
+    mensagem: run.message,
+  });
+
+  async function rhidStatus(_request, response, identity) {
+    const status = await rhidSync.status(identity);
+    sendJson(response, 200, {
+      configurada: status.configured,
+      origem: status.source,
+      lgpd: { exigido: status.lgpd.required, pronto: status.lgpd.ready, faltando: status.lgpd.missing },
+      podeLer: status.canRun,
+      leituras: status.runs.map(presentRhidRun),
+    });
+  }
+
+  async function rhidRun(_request, response, identity) {
+    sendJson(response, 201, presentRhidRun(await rhidSync.run(identity)));
+  }
+
   function match(method, path) {
     const read = method === 'GET' || method === 'HEAD';
     if (path === '/api/ponto/colaboradores') return read ? [people] : null;
@@ -185,6 +224,7 @@ export function createTimeRecordRoutes({ timeRecordService, punchImportService, 
     if (path === '/api/ponto/justificativas') return method === 'POST' ? [justify] : null;
     if (path === '/api/ponto/arquivos') return method === 'POST' ? [punchFile] : null;
     if (path === '/api/ponto/empresas') return read ? [companyList] : null;
+    if (path === '/api/ponto/leitura-rhid' && rhidSync) return read ? [rhidStatus] : method === 'POST' ? [rhidRun] : null;
     return null;
   }
 

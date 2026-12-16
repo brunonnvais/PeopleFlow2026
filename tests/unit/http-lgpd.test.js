@@ -41,6 +41,7 @@ test('B7-TC-001 registro: encarregado Antonio Tadeu (D56), IA da carga (C9), bas
           ['salary', [], null],
           ['initial-load', [], null],
           ['access-events', [], null], // Onda 3 / O3-3 (AK-6): só para a leitura real do P2P
+          ['time-punches', [], null], // NSI-12 (P-151): só para a leitura real do RHiD
         ],
       );
       assert.equal(registry.prontoParaDadosReais, false);
