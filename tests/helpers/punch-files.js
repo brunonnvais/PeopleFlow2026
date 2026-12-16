@@ -94,8 +94,10 @@ export function buildAej({
   employer = FICT_CNPJ,
   schedules = ['04|H1|480|0800|1200|1300|1700'],
   withoutRepRegistry = false, // como o AEJ real de 16 a 30/11: sem o registro 02
+  from = '2027-03-01', // NSI-237: o kit dos pilotos usa o mês do teste
+  to = '2027-03-31',
 } = {}) {
-  const lines = [`01|1|${employer}|||EMPRESA FICTICIA DE TESTE LTDA|2027-03-01|2027-03-31|2027-04-01T08:00:00-0300|002`];
+  const lines = [`01|1|${employer}|||EMPRESA FICTICIA DE TESTE LTDA|${from}|${to}|2027-04-01T08:00:00-0300|002`];
   if (!withoutRepRegistry) lines.push(`02|1|3|${FICT_REP}`);
   for (const bond of bonds) lines.push(`03|${bond.id}|${bond.cpf}|NOME FICTICIO ${bond.id}`);
   lines.push(...schedules);

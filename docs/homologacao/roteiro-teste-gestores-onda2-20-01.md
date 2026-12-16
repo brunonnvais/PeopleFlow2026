@@ -15,7 +15,7 @@ anote. Os passos marcados **"não testar ainda"** dependem de uma resposta ou de
 
 | | |
 |---|---|
-| **Endereço do sistema** | O **Bruno** informa na véspera. **[A CONFIRMAR PELO BRUNO]:** o mesmo ambiente com **dados fictícios** dos testes de 15 e 18/01, separado do 8443 |
+| **Endereço do sistema** | `https://peopleflow-teste.serbom.com.br` (instância dos **pilotos**, só com **dados fictícios**, separada do 8443). O **Bruno** confirma na véspera — **não depende de nós, aguardando o Henrique** publicar o endereço (o mesmo dos testes de 15 e 18/01) |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste" |
 | **Seu acesso** | O **Bruno** encaminha, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente** |
 | **Dados do teste** | **Todos os dados são inventados.** Neste ambiente, cada gestor é ligado a um **centro de custo fictício**: **Gestor A** = centro de custo **01.01.01.03** (equipe A); **Gestor B** = **01.01.01.05** (equipe B). As pessoas são "Pessoa Fictícia 001"… |

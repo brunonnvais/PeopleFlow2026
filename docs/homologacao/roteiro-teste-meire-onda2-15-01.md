@@ -15,11 +15,11 @@ não precisa fazer. Não precisa fazer tudo de uma vez. Pode parar e continuar d
 
 | | |
 |---|---|
-| **Endereço do sistema** | O **Bruno** informa na véspera. **[A CONFIRMAR PELO BRUNO]:** a Onda 2 é testada com **dados fictícios**, num ambiente separado do 8443 (o 8443 só tem dado real) |
+| **Endereço do sistema** | `https://peopleflow-teste.serbom.com.br` (instância dos **pilotos**, só com **dados fictícios**, separada do 8443). O **Bruno** confirma na véspera — **não depende de nós, aguardando o Henrique** publicar o endereço |
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
 | **Seu acesso** | O **Bruno** encaminha, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente**. Senha nunca vai por e-mail nem por chat |
 | **Dados do teste** | **Todos os dados são inventados**: pessoas ("Pessoa Fictícia 001", "Pessoa Fictícia 002"…), matrículas (F-0001…), empresas (FIC-01 e FIC-02), centros de custo e o arquivo de ponto. Nada bate com o Alterdata: é esperado |
-| **Arquivos do teste** | Na pasta **teste-onda2-meire**, que o Bruno entrega: a planilha **saldos-ferias-ficticios.csv** e o arquivo de ponto **aej-ficticio.txt**. Nenhum arquivo real de ponto ou de férias entra neste teste |
+| **Arquivos do teste** | Na pasta **teste-onda2-meire**, que o Bruno entrega: a planilha **04-saldos-ferias-ficticios.csv** e o arquivo de ponto **05-aej-ficticio.txt**. Nenhum arquivo real de ponto ou de férias entra neste teste |
 | **Quem mais participa** | O **Bruno**, com usuários de teste do RH, envia a planilha de saldos, o arquivo de ponto e os pedidos; **você aprova ou reprova** o que é do DP. Quem pede nunca aprova o próprio pedido |
 | **Tempo previsto** | Cerca de 1h30 |
 
@@ -42,7 +42,7 @@ usuário de teste); **o DP aprova** na Central. O saldo só muda depois da aprov
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
 | 2.1 | Abra **Férias e ausências** › aba **Saldos de férias** | A lista dos colaboradores fictícios **sem saldo**. Acima, o aviso do limite: "sem limite definido" (o limite de dias acumulados ainda não tem valor) | ☐ Sim ☐ Não |
-| 2.2 | Avise o Bruno: ele envia a planilha **saldos-ferias-ficticios.csv** | Para ele: "Planilha de saldos enviada para aprovação do DP. Os saldos só mudam depois de aprovados." | ☐ Sim ☐ Não |
+| 2.2 | Avise o Bruno: ele envia a planilha **04-saldos-ferias-ficticios.csv** | Para ele: "Planilha de saldos enviada para aprovação do DP. Os saldos só mudam depois de aprovados." | ☐ Sim ☐ Não |
 | 2.3 | Abra **Aprovações** › **Para eu decidir** e abra o pedido da carga | O arquivo, quantos **saldos novos**, **alterados** e **linhas iguais (nada muda)**, e cada colaborador com o saldo de antes → o novo | ☐ Sim ☐ Não |
 | 2.4 | Confira 3 linhas com a planilha impressa que o Bruno entregou e clique em **Aprovar** | O pedido sai da lista | ☐ Sim ☐ Não |
 | 2.5 | Volte a **Saldos de férias** | Os colaboradores da planilha com o saldo carregado | ☐ Sim ☐ Não |
@@ -76,12 +76,12 @@ do RH); **você aprova**. *Em definição (decisão do Bruno):* passar a importa
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
-| 4.1 | Avise o Bruno: ele abre **Ponto e ocorrências** › aba **Importar arquivo**, escolhe **aej-ficticio.txt** e clica em **Ver a prévia** | Na tela dele: "Arquivo AEJ da empresa FIC-01", marcações no arquivo, novas, já importadas, ligadas a um colaborador, sem colaborador na empresa, dias com horário contratual, faltas apontadas, vínculos sem marcação no período (**não é falta**). **Nenhum CPF inteiro** | ☐ Sim ☐ Não |
+| 4.1 | Avise o Bruno: ele abre **Ponto e ocorrências** › aba **Importar arquivo**, escolhe **05-aej-ficticio.txt** e clica em **Ver a prévia** | Na tela dele: "Arquivo AEJ da empresa FIC-01", marcações no arquivo, novas, já importadas, ligadas a um colaborador, sem colaborador na empresa, dias com horário contratual, faltas apontadas, vínculos sem marcação no período (**não é falta**). **Nenhum CPF inteiro** | ☐ Sim ☐ Não |
 | 4.2 | O Bruno clica em **Enviar para aprovação** | Para ele: "Arquivo enviado para aprovação do DP. As marcações só entram depois de aprovadas." | ☐ Sim ☐ Não |
 | 4.3 | Abra **Aprovações** › **Para eu decidir** e abra o pedido do arquivo de ponto | Só **totais** (arquivo, empresa, marcações, novas, ligadas, sem colaborador, dias com horário, faltas apontadas). Nunca CPF nem horário | ☐ Sim ☐ Não |
 | 4.4 | Clique em **Aprovar** | O pedido sai da lista | ☐ Sim ☐ Não |
 | 4.5 | Peça ao Bruno para enviar **o mesmo arquivo** de novo | A prévia diz "Este mesmo arquivo já foi importado antes." e **Novas: 0**: não há o que enviar (nada duplica) | ☐ Sim ☐ Não |
-| 4.6 | Peça ao Bruno para enviar o arquivo **aej-com-erro.txt** | "O arquivo tem erros: nada é enviado.", com a linha e o motivo, **sem mostrar o conteúdo** | ☐ Sim ☐ Não |
+| 4.6 | Peça ao Bruno para enviar o arquivo **06-aej-com-erro.txt** | "O arquivo tem erros: nada é enviado.", com a linha e o motivo, **sem mostrar o conteúdo** | ☐ Sim ☐ Não |
 
 ## 5. Linha do tempo e ocorrências do ponto
 
@@ -149,7 +149,7 @@ ausência (ver, editar), Ponto (importação de marcações) × criar; DP: Saldo
 presença (ver, exportar); (2) tipos de ausência fictícios cadastrados por rh.ficticio e aprovados por rh2.ficticio — Férias
 (usa o saldo, corridos, primeira aprovação RH), Afastamento médico (exige anexo, corridos, RH), Folga abonada (úteis, Gestor do
 centro de custo); (3) pedidos dos passos 3.2 e 3.5 já aprovados na primeira etapa; (4) kit **teste-onda2-meire**
-(saldos-ferias-ficticios.csv, aej-ficticio.txt, aej-com-erro.txt) — **não há script de kit da Onda 2**: gerar a partir de
-`tests/helpers/punch-files.js` e conferir que só há CPF da faixa fictícia; (5) Meire com o usuário do DP; o Bruno usa
+gerado por `node scripts/gerar-kit-pilotos-onda2.js --pasta <fora do Git> --mes 2026-12` (NSI-237; os arquivos 04, 05 e 06 do kit;
+checklist em `pilotos-onda2-preparacao.md`); (5) Meire com o usuário do DP; o Bruno usa
 rh.ficticio (pede) e nunca aprova o que pediu. Se a AM-7 for decidida antes, a seção 4 muda (o DP importa, outra pessoa do
 DP aprova).*

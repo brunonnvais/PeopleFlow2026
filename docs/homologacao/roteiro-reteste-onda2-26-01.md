@@ -16,7 +16,7 @@ Quem refaz cada item é **quem anotou a falha** (ou o Bruno, com o mesmo perfil 
 
 | | |
 |---|---|
-| **Endereço do sistema** | O mesmo dos testes de 15, 18 e 20/01 (dados fictícios). **[A CONFIRMAR PELO BRUNO]** |
+| **Endereço do sistema** | O mesmo dos testes de 15, 18 e 20/01: `https://peopleflow-teste.serbom.com.br` (instância dos **pilotos**, só com **dados fictícios**, separada do 8443). O **Bruno** confirma na véspera — **não depende de nós, aguardando o Henrique** publicar o endereço |
 | **Versão** | A versão com as correções é informada pelo Bruno no dia: \_\_\_\_\_\_\_\_ |
 | **Dados do teste** | Todos inventados, como nos testes anteriores. Se um item precisar de dado novo (ex.: outro pedido de ausência), o Bruno prepara antes |
 | **Quem participa** | Meire, Ivonilda e os gestores, só nos itens deles. O Bruno acompanha |
