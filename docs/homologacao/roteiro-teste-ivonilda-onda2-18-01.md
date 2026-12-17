@@ -1,6 +1,6 @@
 # Roteiro de teste do PeopleFlow — Ivonilda (Recursos Humanos) — Onda 2 (férias e ponto) — 18/01/2027 — dados fictícios
 
-*Rascunho de 15/12/2026 para revisão do Bruno.*
+*Versão de 17/12/2026 para revisão do Bruno.*
 
 Este roteiro mostra, passo a passo, o que testar no PeopleFlow. Em cada passo há três partes:
 
@@ -19,7 +19,7 @@ não precisa fazer. Não precisa fazer tudo de uma vez. Pode parar e continuar d
 | **Faixa no topo** | Em todas as telas aparece a faixa "HOMOLOGAÇÃO — ambiente de teste". É o ambiente de teste, não o definitivo |
 | **Seu acesso** | O **Bruno** encaminha, pelo e-mail da empresa, **só o link de acesso**. A **senha provisória ele entrega pessoalmente**. Senha nunca vai por e-mail nem por chat |
 | **Dados do teste** | **Todos os dados são inventados**: pessoas ("Pessoa Fictícia 001"…), matrículas (F-0001…), empresas (FIC-01 e FIC-02) e centros de custo. Os saldos de férias foram carregados e aprovados no teste da Meire |
-| **Arquivos do teste** | Na pasta **teste-onda2-ivonilda**, que o Bruno entrega: **atestado-ficticio.pdf** (um PDF de exemplo, sem nome nem dado de ninguém), **arquivo-grande.pdf** (mais de 10 MB) e **documento.docx**. **Nunca use um atestado de verdade** neste teste |
+| **Arquivos do teste** | Na pasta **teste-onda2-ivonilda**, que o Bruno entrega: **07-anexo-exemplo-ficticio.pdf** (um PDF de exemplo, sem nome nem dado de ninguém), **08-anexo-grande-ficticio.pdf** (mais de 10 MB) e **09-documento-ficticio.docx**. **Nunca use um atestado de verdade** neste teste |
 | **Quem mais participa** | **Você pede e cadastra.** Quem decide: **outra pessoa do RH** (cadastros do RH, parâmetros e a primeira etapa das ausências) e o **DP** (a última etapa). Nos dois casos, o Bruno, com usuários de teste. Quem pede nunca aprova o próprio pedido |
 | **Tempo previsto** | Cerca de 1h30 |
 
@@ -64,9 +64,9 @@ especificação diz "gestor justifica, RH valida").
 |---|---|---|---|
 | 4.1 | Abra **Pessoas** › **Férias e ausências** e clique em **Novo pedido** | O formulário em blocos: **Quem e o quê**, **Período** e **Anexo**; embaixo, **Voltar**, **Conferir os dias** e **Enviar para aprovação** | ☐ Sim ☐ Não |
 | 4.2 | Escolha a **Pessoa Fictícia 003**, tipo **Afastamento médico**, um período de 3 dias que inclua o feriado do passo 3.4. Clique em **Conferir os dias** | "Dias contados: 3." e o aviso de feriado no período. Sem o anexo escolhido: "Este tipo de ausência exige anexo." | ☐ Sim ☐ Não |
-| 4.3 | Em **Anexo**, escolha **documento.docx** | O sistema recusa: "O anexo precisa ser PDF, JPG ou PNG." | ☐ Sim ☐ Não |
-| 4.4 | Escolha **arquivo-grande.pdf** | O sistema recusa: "O anexo passa de 10 MB." | ☐ Sim ☐ Não |
-| 4.5 | Escolha **atestado-ficticio.pdf** e clique em **Enviar para aprovação** | "Enviado para aprovação na Central. A ausência só vale depois de aprovada pelo DP." A dica diz que **o nome do arquivo não é guardado** | ☐ Sim ☐ Não |
+| 4.3 | Em **Anexo**, escolha **09-documento-ficticio.docx** | O sistema recusa: "O anexo precisa ser PDF, JPG ou PNG." | ☐ Sim ☐ Não |
+| 4.4 | Escolha **08-anexo-grande-ficticio.pdf** | O sistema recusa: "O anexo passa de 10 MB." | ☐ Sim ☐ Não |
+| 4.5 | Escolha **07-anexo-exemplo-ficticio.pdf** e clique em **Enviar para aprovação** | "Enviado para aprovação na Central. A ausência só vale depois de aprovada pelo DP." A dica diz que **o nome do arquivo não é guardado** | ☐ Sim ☐ Não |
 | 4.6 | Abra **Aprovações** › **Minhas solicitações** | O pedido, esperando a etapa do **RH** (primeira aprovação do tipo) | ☐ Sim ☐ Não |
 | 4.7 | Abra **Aprovações** › **Para eu decidir** | O seu pedido **não** aparece para você decidir (quem pede não aprova) | ☐ Sim ☐ Não |
 | 4.8 | Avise o Bruno: outra pessoa do RH aprova e, depois, o DP aprova | Em **Pedidos e ausências**, a ausência aprovada; na aba **Calendário**, os 3 dias | ☐ Sim ☐ Não |
@@ -98,7 +98,7 @@ de férias do Alterdata, que ainda não chegou.
 | 6.5 | Avise o Bruno: o **DP** aprova | A ficha mostra **Sim** e o botão passa a **Tirar a dispensa de registro de ponto** | ☐ Sim ☐ Não |
 | 6.6 | Clique em **Tirar a dispensa de registro de ponto** e em **Enviar**. Avise o Bruno: o DP **reprova** | A ficha continua **Sim** | ☐ Sim ☐ Não |
 
-## 7. Parâmetros (tolerâncias do ponto)
+## 7. Faltas, atrasos e jornada (ver) e parâmetros do ponto
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
@@ -106,6 +106,10 @@ de férias do Alterdata, que ainda não chegou.
 | 7.2 | Troque a tolerância **por marcação** de 5 para 6 e clique em **Enviar para aprovação** | "Enviado para aprovação (RH). O valor só muda depois de aprovado." O valor em vigor continua 5 | ☐ Sim ☐ Não |
 | 7.3 | Avise o Bruno: outra pessoa do RH **reprova** (os 5 e 10 minutos vêm da CLT, art. 58, § 1º) | O valor continua **5** | ☐ Sim ☐ Não |
 | 7.4 | **Não altere** os parâmetros sem valor | Dependem de decisão (limite de férias) e da regra D5 da Meire (benefícios) | — |
+| 7.5 | Abra **Ponto e ocorrências** › aba **Ocorrências**, informe o período do arquivo de ponto do teste da Meire (o Bruno diz as datas) e clique em **Ver o período** | As **faltas**, **atrasos** e **marcações ímpares** de todos os colaboradores fictícios. A falta só aparece no dia seguinte | ☐ Sim ☐ Não |
+| 7.6 | Numa **Falta**, clique em **Ver o dia** | A linha do tempo do dia com o **horário contratual** (a jornada vem do arquivo de ponto) e "AEJ: falta" | ☐ Sim ☐ Não |
+| 7.7 | Abra a linha do tempo da **Pessoa Fictícia 001** no período das férias aprovadas em 15/01 | "Ausência: Férias" nos dias das férias e **nenhuma falta** | ☐ Sim ☐ Não |
+| 7.8 | **Não testar ainda:** justificar uma falta ou um atraso | Quem justifica e quem valida ainda depende de decisão; a lista de motivos é a da seção 3 | — |
 
 ## 8. Trilha LGPD do anexo do atestado
 

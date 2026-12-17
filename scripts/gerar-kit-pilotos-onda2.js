@@ -59,14 +59,36 @@ const weekday = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
  * Situações de propósito, para o roteiro: F-0003 falta em dois dias úteis; F-0005 chega 20 min atrasado em três dias; F-0007
  * tem uma marcação ímpar (esqueceu a saída) num dia; os demais, jornada completa de segunda a sexta (08h–12h, 13h–17h).
  */
+const workdaysOf = (month) => daysOf(month).filter((day) => ![0, 6].includes(weekday(day)));
+/** Dias úteis (índices) das férias da F-0001 no mês do ponto: a 6ª a 10ª útil (roteiro da Meire, passos 3 e 5.3). */
+const VACATION_INDEXES = [5, 6, 7, 8, 9];
+
+/**
+ * Pedidos fictícios do roteiro da Meire (carga-pilotos-onda2.js, etapa "pedidos-meire"): férias da F-0001 (5 dias úteis, sem
+ * marcação no AEJ nesses dias, para a linha do tempo mostrar "Ausência: Férias" sem falta) e folga abonada da F-0002.
+ */
+export function pilotRequests(month) {
+  const workdays = workdaysOf(month);
+  return {
+    vacation: {
+      registration: 'F-0001',
+      name: 'Pessoa Fictícia 001',
+      from: workdays[VACATION_INDEXES[0]],
+      to: workdays[VACATION_INDEXES.at(-1)],
+    },
+    dayOff: { registration: 'F-0002', name: 'Pessoa Fictícia 002', from: workdays[12], to: workdays[12] },
+  };
+}
+
 export function pilotAej(month, { broken = false } = {}) {
   const people = pilotPeople().filter((person) => person.company === 'FIC-01');
-  const workdays = daysOf(month).filter((day) => ![0, 6].includes(weekday(day)));
+  const workdays = workdaysOf(month);
   const punches = [];
   for (const person of people) {
     const bond = String(person.n);
     workdays.forEach((day, index) => {
       if (person.n === 3 && (index === 4 || index === 11)) return; // faltas
+      if (person.n === 1 && VACATION_INDEXES.includes(index)) return; // férias da F-0001 (pilotRequests)
       const late = person.n === 5 && [2, 8, 14].includes(index);
       const at = (time) => `${day}T${time}:00-0300`;
       punches.push({ bond, at: at(late ? '08:20' : '07:58'), kind: 'E', seq: 1, schedule: 'H1' });
@@ -182,6 +204,7 @@ export function writePilotKit(out, month) {
   save('08-anexo-grande-ficticio.pdf', fictitiousPdf('DOCUMENTO FICTICIO GRANDE', 11 * 1024 * 1024));
   save('09-documento-ficticio.docx', Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), Buffer.alloc(512)])); // não é PDF, JPG nem PNG
 
+  const { vacation } = pilotRequests(month);
   const readme = [
     `KIT DOS PILOTOS DA ONDA 2 (férias e ponto) — DADOS 100% FICTÍCIOS. Mês do ponto: ${month}.`,
     'Gerado por: node scripts/gerar-kit-pilotos-onda2.js. NADA foi carregado: a carga é feita pelas telas da instância dos pilotos,',
@@ -193,6 +216,7 @@ export function writePilotKit(out, month) {
     '4. 04-saldos-ferias-ficticios.csv — Férias e ausências › Saldos de férias › carregar (é o passo 2 do roteiro da Meire: NÃO carregar antes).',
     '5. 05-aej-ficticio.txt — Ponto e ocorrências › Importar arquivo, origem "fictício" (é o passo 4 do roteiro da Meire: NÃO carregar antes).',
     '   De propósito: F-0003 falta em 2 dias úteis; F-0005 chega 20 min atrasado em 3 dias; F-0007 tem uma marcação ímpar; FIC-02 sem arquivo.',
+    `   F-0001 sem marcação de ${vacation.from} a ${vacation.to}: são as férias pedidas pela carga (etapa pedidos-meire), depois dos saldos.`,
     '6. 06-aej-com-erro.txt — o mesmo arquivo com o rodapé errado: tem de ser recusado inteiro (passo do roteiro).',
     '7 a 9. Anexos do roteiro da Ivonilda (18/01): 07 é aceito; 08 passa de 10 MB e 09 é .docx (os dois têm de ser recusados).',
     'Saldos: F-0010 sem saldo; F-0002 com 12 dias; múltiplos de 4 com 60 dias (acima do limite proposto de 30, AM-5); os demais 30.',

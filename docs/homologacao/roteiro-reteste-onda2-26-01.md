@@ -1,6 +1,6 @@
 # Roteiro de reteste do PeopleFlow — Onda 2 (férias e ponto) — 26/01/2027 — dados fictícios
 
-*Modelo de 15/12/2026. O Bruno preenche a tabela da seção 2 até 23/01, com o que foi anotado nos testes de 15/01 (Meire),
+*Modelo de 17/12/2026. O Bruno preenche a tabela da seção 2 até 23/01, com o que foi anotado nos testes de 15/01 (Meire),
 18/01 (Ivonilda) e 20/01 (gestores) e corrigido depois.*
 
 Este roteiro serve para **refazer só o que falhou**. Em cada linha da tabela há:
@@ -58,12 +58,15 @@ tiver sido feita até 23/01**; senão, vão para o termo de aceite como "ficou p
 
 | Passo de origem | Depende de | Chegou? |
 |---|---|---|
-| Meire 5.7, Ivonilda 3 (motivos), Gestores 3.5 — justificar ocorrência do ponto | Decisão do Bruno: quem justifica e quem valida (AM-12) | ☐ Sim ☐ Não |
+| Meire 5.7, Ivonilda 3 (motivos) e 7.8, Gestores 3.5 — justificar ocorrência do ponto | Decisão do Bruno: quem justifica e quem valida (AM-12) | ☐ Sim ☐ Não |
 | Meire 7.5 — colunas de VA, refeição e VT | Regra D5 (Meire) | ☐ Sim ☐ Não |
 | Ivonilda 8.2 — abrir o anexo e ver a trilha LGPD | Botão de abrir o anexo na tela (não construído) | ☐ Sim ☐ Não |
 | Gestores 2.6 — saldos de férias da equipe | Decisão do Bruno (AM-10) | ☐ Sim ☐ Não |
 | Gestores 7.4 — alcance do "Visualiza salário" | Confirmação do Tadeu (P-153) | ☐ Sim ☐ Não |
 | Marcar os dispensados de registro de ponto reais | Resposta da Maria Clara | ☐ Sim ☐ Não |
+| Meire 2.8 — saldos pelo relatório de férias do Alterdata | Relatório da Meire (pedido em 10/12) | ☐ Sim ☐ Não |
+| Meire 8 — ficha dos PJ e gestor de cada PJ | Complemento da planilha de 26/11 (Meire) | ☐ Sim ☐ Não |
+| Gestores 3.6 — painel do gestor | Decidido em 16/12: fica para depois (vai ao termo como "ficou para depois") | — |
 
 ## 4. Algo novo que apareceu no reteste
 
