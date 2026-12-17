@@ -197,7 +197,7 @@ MySQL 8.4 `onda2-ponto-http.test.js` (PTO-TC-062: CSV do FLIT pela API → DP ap
 | O quê | Com quem | Desde | O que destrava |
 |---|---|---|---|
 | Endereço `https://peopleflow-teste.serbom.com.br` (DNS, proxy, certificado); em 17/12 o nome não resolve | Henrique | 15/12 | Subida e testes dos pilotos (15/01 em diante) |
-| Envio de e-mail (caixa `peopleflow@serbom.com.br`) — sem ele, criar usuário dá 503 nos pilotos | TI (ou decisão do Bruno: SMTP de teste no CT101) | 02/12 | Usuários dos pilotos pela fila |
+| ~~Envio de e-mail nos pilotos~~ **Decidido (Bruno, 17/12): SMTP de teste só no CT101, que captura e não entrega** (`decisoes-em-aberto.md`, V-9). A caixa `peopleflow@serbom.com.br` continua pendente para a homologação real (D53) | TI (homologação real) | 02/12 | — (pilotos destravados) |
 | VA, refeição e VT × presença (ON2-14, D5; relatório B7) | Meire (DP) | 30/10 (com a Meire desde 10/12; prazo no ClickUp 18/12) | F08 (relatório) |
 | PJ e terceiros: complemento (colunas amarelas da planilha de 26/11), no mínimo os gestores dos PJ | Meire (DP) | 26/11 (reenvio 10/12; o prazo de 11/12 passou) | Ficha dos PJ e gestor por ficha |
 | Planilha com salário | Meire (DP) | 10/12 | Carga com salário |
