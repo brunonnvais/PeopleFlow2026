@@ -9,6 +9,23 @@
 | **Homologação (atual)** | **https://peopleflow-hmg.serbom.com.br** | CT101 da Lustoza (`10.108.0.4:5090`, Ubuntu 24.04, MySQL 8.4, Node 24), atrás do firewall HTTPS | `checkpoint/1.3.0` (desde 15/12, 16:06, commit `9bef9b4`) | **Em uso desde 02/12/2026.** Dados vindos da 8443 (sha256 conferido). Aceite dos pilotos em 04/12. |
 | Homologação antiga (8443) | `https://<PC do Bruno>:8443` | Docker no computador do Bruno | `checkpoint/1.2.9-previa-ordenacao` | **Antiga, sem uso.** No ar até o Bruno decidir desligar (depois do aceite de 04/12). Volumes e cópias guardados. |
 
+## Situação em 17/12/2026
+
+- **develop = `3bbe9b1`** (nada publicado): mesclados em 16/12 os PRs #6 (NSI-12, leitura do RHiD, desligada), #7 (NSI-238,
+  teste de navegador da dispensa), #8 (NSI-13, alerta antecipado) e #9 (NSI-237, kit dos pilotos), e em 17/12 o #10 (correção
+  do teste "sem a permissão" da leitura do RHiD), o #11 (decisões de 16/12: AO-1, AO-2, AO-4, AP-1; AM-15 (c) aberta;
+  migração `20261216090000_leitura_rhid_grupos`) e o #12 (roteiros dos pilotos em Word, carga fictícia com prévia, reteste e
+  termo). Suíte completa depois de cada merge; só falhas intermitentes (todas passaram ao repetir).
+- **Pilotos (NSI-237):** a instância (5091, `pf_homolog_pilotos`) continua na 1.3.0, sem usuário. **O nome
+  `peopleflow-teste.serbom.com.br` não resolve** (17/12): nada foi publicado; o que pedir ao Henrique está no
+  `roteiro-subida-pilotos-onda2.md` (develop, seção 0). Pacote pronto, **não enviado**:
+  `dist/servidor/peopleflow-20261217-141927-3bbe9b1.tar.gz` (sha256 `402236fa…`).
+- **Usuários dos pilotos:** script `scripts/usuarios-pilotos-onda2.js` (branch `feature/pilotos-subida-usuarios`) com prévia;
+  nada criado (espera o "pode criar"). **Bloqueio:** sem envio de e-mail na instância, criar usuário dá 503 (D53); decisão do
+  Bruno: caixa do TI ou SMTP de teste só no CT101. Falta também definir quem é a DIRETORIA dos pilotos.
+- **Prévia da carga** (`carga-pilotos-onda2.js`) contra os pilotos: **não rodou** — sem o endereço e sem usuário de apoio, não
+  há login (o servidor só aceita a origem HTTPS configurada).
+
 ## Situação em 15/12/2026
 
 - **1.2.10 publicada no CT101** (NSI-234): `checkpoint/1.2.10-pedidos-tadeu`, PR #1. Cópias "antes-1.2.10" e "depois-1.2.10" baixadas com o sha256 conferido; `/health/live` 200. Registro em `docs/homologacao/publicacao-lustoza.md`.
