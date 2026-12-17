@@ -1,0 +1,12 @@
+{
+  "_leia": "MODELO. Copie para uma pasta FORA do Git, preencha os e-mails e use em --pessoas. Os e-mails nunca vão para o Git nem para o chat.",
+  "admin": "<e-mail do Bruno (ADMIN)>",
+  "diretoria": "<e-mail de quem aprova o acesso sensível nos pilotos (DIRETORIA)>",
+  "meire": "<e-mail da Meire>",
+  "ivonilda": "<e-mail da Ivonilda>",
+  "gestorA": "<e-mail do gestor A do roteiro de 20/01>",
+  "gestorB": "<e-mail do gestor B do roteiro de 20/01>",
+  "apoioRh": "<e-mail do usuário de apoio do RH que pede>",
+  "apoioRh2": "<e-mail do usuário de apoio do RH que aprova>",
+  "apoioDp": "<e-mail do usuário de apoio do DP>"
+}
