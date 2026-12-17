@@ -212,6 +212,10 @@ export const INITIAL_GRANTS = Object.freeze([
   ...['RH', 'DP', 'GESTAO_PESSOAS', 'SEGURANCA'].flatMap((profile) =>
     grants(profile, 'presence-now', ['view', 'export'], 'ON3-4 (Tadeu, 10/12)'),
   ),
+  // AO-2 (Bruno, 16/12, NSI-12): "Leitura do RHiD" — RH e DP veem; "Ler agora" só o DP (dono do ponto, AM-7). Num banco já
+  // existente, pela migração 20261216090000_leitura_rhid_grupos.
+  ...grants('RH', 'rhid-reading', ['view'], 'AO-2 (Bruno, 16/12)'),
+  ...grants('DP', 'rhid-reading', ['view', 'create'], 'AO-2 (Bruno, 16/12)'),
 ]);
 
 /**

@@ -15,6 +15,7 @@ import { createMemoryRhidStore } from '../../../src/server/adapters/memory/memor
 import { RHID_LGPD_ORIGIN, RhidReadRunningError, createRhidSyncService } from '../../../src/server/core/rhid/rhid-sync-service.js';
 import { LGPD_TREATMENTS } from '../../../src/server/core/lgpd/lgpd-catalog.js';
 import { PERMISSION_MATRIX } from '../../../src/server/core/access/catalog.js';
+import { INITIAL_GRANTS } from '../../../src/server/core/access/seed.js';
 import { AccessDeniedError, ValidationError } from '../../../src/server/core/shared/errors.js';
 
 const EMAIL = 'operador.ficticio@exemplo.invalid';
@@ -168,9 +169,16 @@ test('RHID-SYNC-TC-005 permissões, desligada e uma leitura por vez', async () =
   assert.equal((await first).status, 'ok');
 });
 
-test('RHID-SYNC-TC-006 catálogo: "Leitura do RHiD" (ver, criar) na matriz e o tratamento LGPD só para a API real, sem biometria', () => {
+test('RHID-SYNC-TC-006 catálogo: "Leitura do RHiD" (ver, criar) na matriz, nas sementes RH vê e DP vê e lê (AO-2) e o tratamento LGPD só para a API real, sem biometria', () => {
   const entry = PERMISSION_MATRIX.find((item) => item.module === 'rhid-reading');
   assert.deepEqual(entry.actions, ['view', 'create']);
+  // AO-2 (Bruno, 16/12): RH e DP veem; só o DP lê
+  assert.deepEqual(
+    INITIAL_GRANTS.filter((grant) => grant.module === 'rhid-reading')
+      .map((grant) => `${grant.profile}:${grant.action}`)
+      .sort(),
+    ['DP:create', 'DP:view', 'RH:view'],
+  );
   const item = LGPD_TREATMENTS.find((treatment) => treatment.key === 'time-punches');
   assert.deepEqual(item.onlyForOrigins, [RHID_LGPD_ORIGIN]);
   assert.match(item.data, /Nunca foto, digital ou outro dado biométrico/);

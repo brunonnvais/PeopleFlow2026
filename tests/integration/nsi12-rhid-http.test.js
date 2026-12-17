@@ -1,6 +1,6 @@
 // NSI-12 — Leitura do RHiD (Control iD) sobre a composição REAL, Prisma e MySQL 8.4 (banco descartável pf_test_*; nunca
 // Development), com a origem "simulador" e o "dia fictício" (ontem e hoje, com os CPFs do cadastro fictício do teste):
-// "Ler agora" grava as marcações ligadas ao cadastro, a releitura não duplica, o registro mostra as leituras; sem
+// "Ler agora" (DP) grava as marcações ligadas ao cadastro, a releitura não duplica, o registro mostra as leituras; sem
 // permissão, 403. Dados 100% FICTÍCIOS.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,15 +33,7 @@ before(async () => {
   const [rh] = await database.prisma.$queryRawUnsafe("SELECT `id` FROM `users` WHERE `login` = 'rh.ficticio'");
   await seedFictitiousCollaborators({ prisma: database.prisma, environment: 'test', rhUserId: rh.id, dpUserId: dp.id, count: 6 });
   await seedFictitiousCompanies({ prisma: database.prisma, environment: 'test' });
-  const profiles = Object.fromEntries((await database.prisma.profile.findMany()).map((profile) => [profile.code, profile.id]));
-  for (const action of ['view', 'create']) {
-    await database.prisma.grant.createMany({ data: [{ profileId: profiles.RH, module: 'rhid-reading', action }], skipDuplicates: true });
-  }
-
-  await database.prisma.grant.createMany({
-    data: [{ profileId: profiles.DP, module: 'rhid-reading', action: 'view' }],
-    skipDuplicates: true,
-  });
+  // Permissões pelas sementes (AO-2, Bruno 16/12): RH e DP veem; só o DP lê ("Ler agora").
   const app = composeApp({
     prisma: database.prisma,
     logger: createLogger({ sink: () => {} }),
@@ -80,13 +72,13 @@ const get = async (user, path) => fetch(`${base}${path}`, { headers: { cookie: a
 const post = async (user, path) => fetch(`${base}${path}`, { method: 'POST', headers: { cookie: await login(user), origin: base } });
 
 test('RHID-HTTP-TC-001 "Ler agora" do simulador grava as marcações fictícias ligadas ao cadastro; releitura não duplica; registro; 403', async () => {
-  const before = await (await get('rh.ficticio', '/api/ponto/leitura-rhid')).json();
+  const before = await (await get('dp.ficticio', '/api/ponto/leitura-rhid')).json();
   assert.deepEqual(
     [before.configurada, before.origem, before.lgpd.exigido, before.podeLer, before.leituras.length],
     [true, 'simulador', false, true, 0],
   );
 
-  const run = await post('rh.ficticio', '/api/ponto/leitura-rhid');
+  const run = await post('dp.ficticio', '/api/ponto/leitura-rhid');
   assert.equal(run.status, 201, await run.clone().text());
   const done = await run.json();
   assert.equal(done.situacao, 'ok', done.mensagem ?? '');
@@ -99,17 +91,18 @@ test('RHID-HTTP-TC-001 "Ler agora" do simulador grava as marcações fictícias 
   assert.equal(Number(total), done.quantidades.punchesInserted);
   assert.equal(Number(ligadas), Number(total));
 
-  const again = await (await post('rh.ficticio', '/api/ponto/leitura-rhid')).json();
+  const again = await (await post('dp.ficticio', '/api/ponto/leitura-rhid')).json();
   assert.deepEqual([again.situacao, again.quantidades.punchesInserted], ['ok', 0]); // incremental pelo NSR
 
-  const after = await (await get('rh.ficticio', '/api/ponto/leitura-rhid')).json();
+  const after = await (await get('dp.ficticio', '/api/ponto/leitura-rhid')).json();
   assert.equal(after.leituras.length, 2);
   assert.equal(after.leituras[0].id, again.id);
 
-  // o DP vê o registro, mas não lê; o gestor não vê
-  const dp = await (await get('dp.ficticio', '/api/ponto/leitura-rhid')).json();
-  assert.equal(dp.podeLer, false);
-  assert.equal((await post('dp.ficticio', '/api/ponto/leitura-rhid')).status, 403);
+  // AO-2 (Bruno, 16/12): o RH vê o registro, mas não lê; o gestor não vê
+  const rh = await (await get('rh.ficticio', '/api/ponto/leitura-rhid')).json();
+  assert.equal(rh.podeLer, false);
+  assert.equal(rh.leituras.length, 2);
+  assert.equal((await post('rh.ficticio', '/api/ponto/leitura-rhid')).status, 403);
   assert.equal((await get('gestor.ficticio', '/api/ponto/leitura-rhid')).status, 403);
   assert.equal((await fetch(`${base}/api/ponto/leitura-rhid`)).status, 401);
 });

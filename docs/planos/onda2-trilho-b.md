@@ -81,7 +81,7 @@ num lugar só quando chegar a credencial (junto com as 12 perguntas do plano, en
 | Parte | Arquivo | O que faz |
 |---|---|---|
 | Serviço | `core/rhid/rhid-sync-service.js` | "Ler agora" e leitura agendada (uma por vez). Janela em datas de São Paulo: do fim da última leitura bem-sucedida menos 1 dia até hoje; na primeira leitura, os últimos `PF_RHID_DIAS_INICIAIS` dias. Com a API real, **nada é chamado** sem o item LGPD "Registro de ponto (RHiD)" confirmado (P-151) |
-| Permissão | `catalog.js` | "Leitura do RHiD (ponto)" × ver, criar (F05). Nenhum grupo recebe nas sementes (AO-2) |
+| Permissão | `catalog.js` | "Leitura do RHiD (ponto)" × ver, criar (F05). Ver: RH e DP; "Ler agora" (criar): só DP (AO-2, Bruno 16/12; migração `20261216090000_leitura_rhid_grupos`) |
 | LGPD | `lgpd-catalog.js` | Item "Registro de ponto (RHiD)", exigido só para a origem `rhid-api` |
 | API | `time-record-routes.js` | `GET /api/ponto/leitura-rhid` (situação, LGPD, últimas 20 leituras) e `POST` ("Ler agora": 201; desligada, sem LGPD ou já lendo: 409) |
 | Tela | `pages/time-records.js` | Aba **Leitura do RHiD** em Ponto e ocorrências (`/ponto/leitura-rhid`) |
