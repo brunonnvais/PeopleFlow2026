@@ -123,6 +123,7 @@ export function createClient(origin, fetchImpl = fetch) {
     },
     get: (path) => call('GET', path),
     postJson: (path, value) => call('POST', path, { type: 'application/json', body: JSON.stringify(value) }),
+    putJson: (path, value) => call('PUT', path, { type: 'application/json', body: JSON.stringify(value) }),
     upload: (path, type, bytes, headers) => call('POST', path, { type, body: bytes, headers }),
   };
 }
