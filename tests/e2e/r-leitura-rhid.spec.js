@@ -74,7 +74,10 @@ test.beforeEach(async ({ page }) => {
   errors.set(page, []);
   page.on('console', (message) => {
     const where = `${message.text()} ${message.location().url}`;
-    if (message.type() === 'error' && !where.includes('/api/usuarios/me')) errors.get(page).push(where);
+    if (message.type() !== 'error' || where.includes('/api/usuarios/me')) return;
+    // O 403 da leitura é a negativa esperada do servidor no teste "sem a permissão" (só esse endereço, só esse código).
+    if (where.includes('status of 403') && where.includes('/api/ponto/leitura-rhid')) return;
+    errors.get(page).push(where);
   });
   page.on('pageerror', (error) => errors.get(page).push(error.message));
 });
@@ -124,6 +127,11 @@ test('sem a permissão, a aba não aparece e o endereço direto é negado', asyn
   await signIn(page, 'e2e.gestor');
   await page.goto('/ponto');
   await expect(page.getByRole('navigation', { name: 'Ponto' }).getByRole('link', { name: 'Leitura do RHiD' })).toHaveCount(0);
+  const denied = page.waitForResponse(
+    (response) => response.url().endsWith('/api/ponto/leitura-rhid') && response.request().method() === 'GET',
+  );
   await page.goto('/ponto/leitura-rhid');
+  expect((await denied).status()).toBe(403);
+  await expect(page.locator('main').getByRole('alert')).toBeVisible();
   await expect(page.locator('main')).not.toContainText('Últimas leituras');
 });
