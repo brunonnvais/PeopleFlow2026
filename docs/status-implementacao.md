@@ -20,9 +20,16 @@
   `peopleflow-teste.serbom.com.br` não resolve** (17/12): nada foi publicado; o que pedir ao Henrique está no
   `roteiro-subida-pilotos-onda2.md` (develop, seção 0). Pacote pronto, **não enviado**:
   `dist/servidor/peopleflow-20261217-141927-3bbe9b1.tar.gz` (sha256 `402236fa…`).
-- **Usuários dos pilotos:** script `scripts/usuarios-pilotos-onda2.js` (branch `feature/pilotos-subida-usuarios`) com prévia;
-  nada criado (espera o "pode criar"). **Bloqueio:** sem envio de e-mail na instância, criar usuário dá 503 (D53); decisão do
-  Bruno: caixa do TI ou SMTP de teste só no CT101. Falta também definir quem é a DIRETORIA dos pilotos.
+- **Usuários dos pilotos:** script `scripts/usuarios-pilotos-onda2.js` (PR #13, **mesclado** em 17/12: develop `bc183e5`)
+  com prévia; nada criado (espera o "pode criar"). Falta definir quem é a DIRETORIA dos pilotos.
+- **E-mail dos pilotos — decidido (Bruno, 17/12; V-9, ligada à D53):** SMTP de TESTE só no CT101 (Mailpit v1.21.8, serviço
+  `mailpit-pilotos`, 127.0.0.1:1026 com STARTTLS; caixa 127.0.0.1:8026 pelo túnel `ssh -N -L 8028:127.0.0.1:8026
+  peopleflow-hmg` → http://localhost:8028). Captura, não entrega. **Pronto, não instalado:** `deploy/servidor/smtp-teste-pilotos.sh`
+  + `mailpit-pilotos.service` + `dist/servidor/mailpit-linux-amd64.tar.gz` (sha256 `0a75353c…`); teste em container 34/34.
+  O `pilotos-primeira-vez.sh` deixou de copiar o SMTP da homologação (teste dos scripts 67/67). Em 17/12 o SSH do CT101 não
+  respondeu daqui (VPN): nada foi copiado para o servidor.
+- **Suíte depois do #13 (develop `bc183e5`):** lint, formato e segredos ok; unitários 860/860; integração 170/170; navegador 249 ok e 1 falha, `c4-emenda` (instável conhecido), que **passou a falhar quase sempre sozinha** (4 de 5) com o limite padrão de 30 s: o roteiro leva perto de 30 s e a máquina estava com pouca memória livre; com 90 s, passou (1,7 min). O #13 não mudou código do servidor. Pacote `3bbe9b1` continua valendo (nenhuma mudança de código do servidor até `bc183e5`).
+- **Instáveis conhecidos:** `f39-cadastro.spec.js:422` entrou na lista (T-11, pendência de investigação; T-12 = a lista), PR #14.
 - **Prévia da carga** (`carga-pilotos-onda2.js`) contra os pilotos: **não rodou** — sem o endereço e sem usuário de apoio, não
   há login (o servidor só aceita a origem HTTPS configurada).
 

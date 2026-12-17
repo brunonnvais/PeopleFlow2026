@@ -1,0 +1,50 @@
+# =============================================================================
+# PeopleFlow — SMTP de TESTE do ambiente dos pilotos (Bruno, 17/12/2026; ligado à D53). Só no CT101, só para a instância
+# dos pilotos (peopleflow-pilotos, porta 5091). Captura os e-mails: NÃO ENTREGA NADA PARA FORA (sem nenhuma opção de relay).
+# Instalada pelo smtp-teste-pilotos.sh em /etc/systemd/system/mailpit-pilotos.service.
+#   SMTP  127.0.0.1:1026 (STARTTLS obrigatório; certificado de uma autoridade gerada no próprio CT101)
+#   caixa 127.0.0.1:8026 (só pelo túnel SSH: ssh -N -L 8028:127.0.0.1:8026 peopleflow-hmg → http://localhost:8028)
+# A homologação real (peopleflow, 5090) não usa este servidor: o .env dela não aponta para cá (o script confere).
+# =============================================================================
+[Unit]
+Description=PeopleFlow pilotos - SMTP de teste (captura, nao entrega)
+After=network.target
+Before=peopleflow-pilotos.service
+
+[Service]
+Type=simple
+User=mailpit-pilotos
+Group=mailpit-pilotos
+ExecStart=/opt/mailpit-pilotos/mailpit \
+  --smtp 127.0.0.1:1026 \
+  --listen 127.0.0.1:8026 \
+  --smtp-tls-cert /etc/mailpit-pilotos/smtp.crt \
+  --smtp-tls-key /etc/mailpit-pilotos/smtp.key \
+  --smtp-require-starttls \
+  --database /var/lib/mailpit-pilotos/mailpit.db \
+  --max 2000
+Restart=always
+RestartSec=5
+MemoryHigh=60M
+MemoryMax=100M
+OOMScoreAdjust=400
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/mailpit-pilotos
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Só conversa com a própria máquina: nem DNS, nem verificação de versão, nem relay saem daqui.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=mailpit-pilotos
+
+[Install]
+WantedBy=multi-user.target

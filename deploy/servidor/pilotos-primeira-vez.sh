@@ -8,13 +8,14 @@
 #   0. conferências (nada muda se alguma falhar): arquivos, sintaxe, MySQL 8.4, .env da homologação compatível
 #   A. scripts novos em /opt/peopleflow (backup.sh, instalar.sh, conferir-banco.sh, listar-backups.sh, medir-recursos.sh)
 #   B. usuário peopleflow-pilotos e pastas
-#   C. .env dos pilotos GERADO AQUI (senhas novas, nunca mostradas); SMTP e PF_TRUST_PROXY copiados do .env da homologação
+#   C. .env dos pilotos GERADO AQUI (senhas novas, nunca mostradas); PF_TRUST_PROXY copiado do .env da homologação; SMTP
+#      VAZIO (17/12: os pilotos usam só o SMTP de teste, ligado pelo smtp-teste-pilotos.sh; nunca a conta da homologação)
 #   D. banco pf_homolog_pilotos, conta pf_app_pilotos@127.0.0.1 (só nesse banco) e leitura da cópia (pf_backup)
 #   E. unidade do systemd (peopleflow-pilotos.service) e cópia diária às 02:30
 #   F. firewall: as regras do ufw para a porta 5090 repetidas para a 5091 (o proxy do Henrique chega pelo mesmo caminho)
 #   G. sudoers-deploy novo (validado com visudo -c antes): serviço dos pilotos, conferir-banco e leitura do journalctl
 #   H. instala nos pilotos o MESMO pacote que está no ar na homologação (cria as tabelas) e confere /health/live na 5091
-# Não toca no pf_homolog, no serviço peopleflow nem no .env da homologação (só lê dele SMTP e PF_TRUST_PROXY).
+# Não toca no pf_homolog, no serviço peopleflow nem no .env da homologação (só lê dele PF_TRUST_PROXY).
 # PODE RODAR DE NOVO: cada passo vê o que já está feito. Estado ambíguo → PARA, sem mexer.
 #
 # Antes (do computador do Bruno, pelo Claude, sem senha):
@@ -73,7 +74,7 @@ echo "######## C. .env dos pilotos ########"
 if [[ -s "$APP_DIR/.env" ]]; then
   echo "O .env dos pilotos já existia (rodada anterior); nada mudou."
 else
-  # Só o que não é dado real. SMTP e proxy: os mesmos da homologação (o e-mail de acesso dos pilotos sai pela mesma conta).
+  # Só o que não é dado real. Proxy: o mesmo da homologação. SMTP vazio: o dos pilotos é o de teste (smtp-teste-pilotos.sh).
   ( umask 077
     {
       echo '# PeopleFlow — ambiente dos pilotos (NSI-237). Gerado pelo pilotos-primeira-vez.sh. SÓ DADOS FICTÍCIOS. Nunca no Git.'
@@ -94,7 +95,7 @@ else
       echo "PF_JWT_SECRET=$(novo_segredo 48)"
       echo '# Centros de custo fictícios (simulador). Sem Vértice, sem chave do custo, sem embaralhamento, sem P2P: nada real.'
       echo 'PF_CC_SOURCE=simulador'
-      for chave in PF_SMTP_HOST PF_SMTP_PORT PF_SMTP_SECURITY PF_SMTP_USER PF_SMTP_PASSWORD PF_SMTP_FROM; do copiar_linha "$chave"; done
+      for chave in PF_SMTP_HOST PF_SMTP_PORT PF_SMTP_SECURITY PF_SMTP_USER PF_SMTP_PASSWORD PF_SMTP_FROM; do echo "$chave="; done
     } > "$APP_DIR/.env.novo" )
   chown "$USUARIO":"$USUARIO" "$APP_DIR/.env.novo"
   chmod 0600 "$APP_DIR/.env.novo"

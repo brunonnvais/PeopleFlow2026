@@ -182,7 +182,7 @@ confere ".env dos pilotos: dono peopleflow-pilotos, modo 600" bash -c "[[ \$(sta
 confere ".env: banco, porta, ambiente e endereço dos pilotos" bash -c "grep -qx PF_DB_NAME=pf_homolog_pilotos $E && grep -qx PF_HTTP_PORT=5091 $E && grep -qx PF_ENV=homologacao $E && grep -qx PF_PUBLIC_ORIGIN=https://peopleflow-teste.serbom.com.br $E"
 confere ".env: conta própria e centros de custo fictícios" bash -c "grep -qx PF_DB_USER=pf_app_pilotos $E && grep -qx PF_CC_SOURCE=simulador $E"
 confere ".env: nenhuma chave de dado real" bash -c "! grep -E '^(PF_COST_KEY|PF_SCRAMBLE_KEY|PF_VERTICE_[A-Z]+|PF_P2P_[A-Z]+|PF_EMBARALHAR_DADO_REAL|PF_MASCARAR_SALARIO)=' $E"
-confere ".env: SMTP e proxy copiados da homologação como estão (aspas incluídas)" bash -c "grep -qx 'PF_SMTP_FROM=\"PeopleFlow <remetente@exemplo.invalid>\"' $E && grep -qx PF_SMTP_PASSWORD=senha-smtp-ficticia $E && grep -qx PF_TRUST_PROXY=10.0.0.9 $E"
+confere ".env: proxy copiado da homologação; SMTP da homologação NÃO copiado (vazio)" bash -c "grep -qx PF_TRUST_PROXY=10.0.0.9 $E && grep -qx PF_SMTP_HOST= $E && grep -qx PF_SMTP_PASSWORD= $E && ! grep -q remetente@exemplo.invalid $E"
 SENHA=$(valor PF_DB_PASSWORD); JWT=$(valor PF_JWT_SECRET)
 confere ".env: senhas novas e longas" bash -c "[[ ${#SENHA} -ge 40 && ${#JWT} -ge 60 && '$SENHA' != senhaficticiadahomologacao ]]"
 confere "nenhuma senha aparece na tela" bash -c "! grep -qF -e '$SENHA' -e '$JWT' -e senha-smtp-ficticia /tmp/saida-pilotos.txt"
