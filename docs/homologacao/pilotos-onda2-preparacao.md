@@ -28,7 +28,7 @@
 | 1 | Endereço HTTPS dos pilotos publicado (DNS, proxy, certificado). Em 17/12 o nome **não resolve**; o que pedir: `roteiro-subida-pilotos-onda2.md`, seção 0 | Henrique | **Aguardando o Henrique** |
 | 2 | Primeiro admin dos pilotos e quem aprova o acesso sensível (DIRETORIA): `scripts/usuarios-pilotos-onda2.js --etapa primeiro-admin` monta o comando de `criar-primeiro-admin.js` (prévia); a senha só o Bruno digita, numa janela separada | Bruno | **Aguardando o Bruno** (depende do item 1: a provisória vale 24 h) e de quem será a DIRETORIA dos pilotos |
 | 3 | Cópia de segurança "antes-da-carga": `sudo /opt/peopleflow/backup.sh pf_homolog_pilotos antes-da-carga` | Bruno | Depois do item 2 |
-| 4 | Usuários: Meire (DP), Ivonilda (RH), Gestor A (GESTOR + Visualiza salário), Gestor B (GESTOR) e os 3 de apoio (RH que pede, RH que aprova, DP), pela API e pela fila: `scripts/usuarios-pilotos-onda2.js --etapa usuarios` (prévia; `--criar` só com o "pode criar"). E-mails num arquivo fora do Git (modelo `pilotos-onda2-pessoas.modelo.json`). **Bloqueio:** sem envio de e-mail na instância, criar usuário dá 503 (D53) — `roteiro-subida-pilotos-onda2.md`, seção 4 | Bruno (pede) + RH/Diretoria (aprovam) | Depois do item 2 e do envio de e-mail |
+| 4 | Usuários: Meire (DP), Ivonilda (RH), Gestor A (GESTOR + Visualiza salário), Gestor B (GESTOR) e os 3 de apoio (RH que pede, RH que aprova, DP), pela API e pela fila: `scripts/usuarios-pilotos-onda2.js --etapa usuarios` (prévia; `--criar` só com o "pode criar"). E-mails num arquivo fora do Git (modelo `pilotos-onda2-pessoas.modelo.json`). **E-mail:** SMTP de teste só no CT101 (decisão de 17/12, V-9), que captura e não entrega: instalar antes com o `smtp-teste-pilotos.sh` — `roteiro-subida-pilotos-onda2.md`, seção 4 | Bruno (pede) + RH/Diretoria (aprovam) | Depois do item 2; SMTP de teste **pronto para instalar** (pode ser antes do endereço) |
 | 5 | Permissões da Onda 2 (o "Para a equipe" de cada roteiro): `--etapa permissoes` (prévia; `--criar` vira um pedido por grupo) | Bruno + outra pessoa (aprova) | Depois do item 4 |
 | 6 | Gerar o kit: `node scripts/gerar-kit-pilotos-onda2.js --pasta <pasta fora do Git> --mes 2026-12` | Bruno | **Pronto** (script e teste no Git) |
 | 7 | Carregar pelas telas, na ordem do `00-LEIA-ME.txt` do kit: empresas, DE → PARA, colaboradores (origem "Dados fictícios") | Bruno (envia) + outra pessoa (aprova) | Depois do item 5 |
@@ -82,7 +82,6 @@ Os passos 4.5 e 4.6 da Meire (reenviar o mesmo AEJ e o com erro) continuam pela 
 | O quê | Quem | Bloqueia |
 |---|---|---|
 | Endereço HTTPS dos pilotos (DNS, proxy, certificado) e IP definitivo do proxy | Henrique | Item 1 (e o firewall do CT101) |
-| Caixa `peopleflow@serbom.com.br` (SMTP) — ou a decisão do Bruno por um SMTP de teste só no CT101 | TI / Bruno | Item 4 (criar os usuários pela fila) |
 | Quem é a DIRETORIA dos pilotos (aprova o acesso sensível: usuários de RH, DP e Visualiza salário) | Bruno | Itens 2 e 4 |
 | Senha do primeiro admin dos pilotos | Bruno (digita, numa janela separada) | Item 2 |
 | Regras da VA, refeição e VT (D5, ON2-14) | Meire | Seção 7 do roteiro da Meire (só estrutura) |

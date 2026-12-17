@@ -11,6 +11,15 @@
 | Endereço | `https://peopleflow-hmg.serbom.com.br` | `https://peopleflow-teste.serbom.com.br` (**aguardando o Henrique**) |
 | CT101 | porta 5090, `/opt/peopleflow`, banco `pf_homolog` | porta **5091**, `/opt/peopleflow-pilotos`, banco **`pf_homolog_pilotos`** |
 | Versão hoje | `checkpoint/1.3.0` | `checkpoint/1.3.0` (no ar desde 15/12, sem nenhum usuário) |
+| E-mail | sem envio (caixa do TI pendente, D53) | **SMTP de teste no CT101** (Mailpit; captura, não entrega; decisão de 17/12, V-9) |
+
+**Ordem, assim que o Henrique publicar** (cada passo com senha é do Bruno; nada antes do passo 0 passar):
+
+1. Passo 4 (SMTP de teste) — **pode ir antes**, não depende do endereço.
+2. Passo 0 (conferência do endereço) → passo 2 (pacote, com o "pode publicar") → passo 3 (primeiro administrador).
+3. Passo 5: prévias de `usuarios` e `permissoes` → **"pode criar" do Bruno** → `--criar` → aprovações pela tela.
+4. Passo 7: **prévia** da carga (`carga-pilotos-onda2.js`, sem `--enviar`) e só depois os envios, na hora de cada roteiro.
+5. Passo 6 na véspera de cada teste; passo 8 no fim.
 
 Nada deste roteiro toca a homologação de dado real: todo comando leva `pf_homolog_pilotos`, `/opt/peopleflow-pilotos` ou a
 porta 5091. Os scripts do servidor recusam banco desconhecido e conferem banco e porta do `.env` da instância.
@@ -68,18 +77,39 @@ acesso. A versão para copiar é montada na máquina do Bruno com o arquivo de p
 `docs/homologacao/pilotos-onda2-pessoas.modelo.json`). Só roda com o banco sem administrador; cria também os grupos oficiais
 (sementes, já com as permissões de 16/12).
 
-## 4. E-mail da instância — **bloqueio para criar os outros usuários**
+## 4. E-mail da instância — SMTP de TESTE (decisão do Bruno, 17/12; V-9, ligada à D53)
 
-O `.env` dos pilotos copiou o SMTP da homologação, que ainda **não tem envio** (caixa `peopleflow@serbom.com.br` pendente com
-o TI). Sem envio, criar usuário responde **503** (D53) e a prévia da etapa `usuarios` mostra "BLOQUEIO". O comando de
-inicialização só cria 2 pessoas (P-143). Para criar Meire, Ivonilda, os gestores e os usuários de apoio **pela fila**, uma das
-duas, **decisão do Bruno**:
+Sem envio, criar usuário responde **503** (D53) e o comando de inicialização só cria 2 pessoas (P-143). Decisão: um **Mailpit
+só para os pilotos, no CT101**, que **captura** os e-mails e **não entrega nada para fora** (sem relay; o serviço só fala com
+a própria máquina). Escuta só em `127.0.0.1` (SMTP 1026 com STARTTLS obrigatório; caixa 8026). A homologação real não é
+tocada: o `.env` dela não aponta para lá, e o script para se apontar. Pode ser feito **antes** do endereço do Henrique.
 
-- (a) a caixa do TI pronta e o SMTP no `.env` dos pilotos; ou
-- (b) um SMTP de teste só no CT101 (como o `smtp-teste` do 8443, com TLS), que não entrega nada: o acesso vai pelo
-  `acesso-provisorio.mjs` (passo 6).
+Arquivos na branch `deploy/servidor-lustoza` (`C:\Projetos\wt-deploy-lustoza`): `deploy/servidor/smtp-teste-pilotos.sh`,
+`deploy/servidor/mailpit-pilotos.service` e o binário `dist\servidor\mailpit-linux-amd64.tar.gz` (fora do Git; o script
+confere o sha256 `0a75353c…`). Testado num container: 34 conferências.
 
-Nenhuma das duas é feita sem o Bruno. Não há atalho pelo banco.
+```powershell
+# na pasta C:\Projetos\wt-deploy-lustoza, com a VPN (sem senha)
+ssh peopleflow-hmg 'mkdir -p /tmp/pilotos-smtp'
+scp deploy/servidor/smtp-teste-pilotos.sh deploy/servidor/mailpit-pilotos.service dist/servidor/mailpit-linux-amd64.tar.gz peopleflow-hmg:/tmp/pilotos-smtp/
+# o Bruno, numa janela separada (digita a senha do deploy)
+ssh -t peopleflow-hmg 'sudo bash /tmp/pilotos-smtp/smtp-teste-pilotos.sh'
+```
+
+O script guarda uma cópia do `.env` dos pilotos, troca só as 6 linhas `PF_SMTP_*`, reinicia os pilotos, manda **um e-mail de
+conferência** pelo transporte do próprio PeopleFlow e confere que ele chegou à caixa. Pode rodar de novo.
+
+**Ver os e-mails capturados** (computador do Bruno, com a VPN; deixar a janela aberta enquanto olha):
+
+```powershell
+ssh -N -L 8028:127.0.0.1:8026 peopleflow-hmg
+```
+
+e abrir **http://localhost:8028** no navegador. A caixa não é publicada: só quem tem o SSH do CT101 a vê.
+
+**Consequência:** **ninguém recebe e-mail** dos pilotos — nem acesso, nem "esqueci a senha". Os e-mails de acesso ficam
+na caixa (com a senha provisória e o link); o acesso de cada pessoa continua pelo passo 6 (arquivo 600, entregue em mãos, na
+véspera), que **invalida** a senha do e-mail capturado. O Claude não abre os e-mails capturados.
 
 ## 5. Usuários e permissões (pela API; prévia; "pode criar" do Bruno)
 
@@ -102,6 +132,7 @@ aprovação), como pede o roteiro de 20/01.
 `node scripts/usuarios-pilotos-onda2.js --etapa acessos --pessoas <arquivo>` mostra um comando do
 `deploy/servidor/acesso-provisorio.mjs` por pessoa (copiado antes para `/tmp`): a senha vai para um arquivo 600, nunca para a
 tela, e a troca no 1º acesso é obrigatória. Gerar na véspera de cada teste (a provisória vence) e entregar pessoalmente.
+A senha nova invalida a do e-mail de acesso que ficou na caixa do SMTP de teste (passo 4).
 
 ## 7. Massa de teste (prévia; envio só na hora de cada roteiro)
 
@@ -113,6 +144,10 @@ tela, e a troca no 1º acesso é obrigatória. Gerar na véspera de cada teste (
 servidor): hora, versão, cópias e quantos usuários e pedidos (só totais).
 
 ## Voltar atrás
+
+SMTP de teste: os 3 comandos no cabeçalho do `smtp-teste-pilotos.sh` (desliga o Mailpit, tira a confiança na autoridade
+e devolve o `.env` de antes; sem SMTP, criar usuário volta a dar 503).
+
 
 Instalar o pacote anterior (`checkpoint/1.3.0`, guardado em `/opt/peopleflow/releases/`) com `instalar.sh <pacote 1.3.0>
 pf_homolog_pilotos`. A migração nova só acrescenta permissões e pode ficar. Se o banco precisar voltar:
