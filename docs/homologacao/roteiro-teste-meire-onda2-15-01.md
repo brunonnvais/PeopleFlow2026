@@ -1,6 +1,6 @@
 # Roteiro de teste do PeopleFlow — Meire (Departamento Pessoal) — Onda 2 (férias e ponto) — 15/01/2027 — dados fictícios
 
-*Rascunho de 15/12/2026 para revisão do Bruno.*
+*Versão de 17/12/2026 para revisão do Bruno.*
 
 Este roteiro mostra, passo a passo, o que testar no PeopleFlow. Em cada passo há três partes:
 
@@ -47,14 +47,15 @@ usuário de teste); **o DP aprova** na Central. O saldo só muda depois da aprov
 | 2.4 | Confira 3 linhas com a planilha impressa que o Bruno entregou e clique em **Aprovar** | O pedido sai da lista | ☐ Sim ☐ Não |
 | 2.5 | Volte a **Saldos de férias** | Os colaboradores da planilha com o saldo carregado | ☐ Sim ☐ Não |
 | 2.6 | Avise o Bruno: ele envia **a mesma planilha** de novo | Na prévia dele, todas as linhas aparecem como **iguais (nada muda)** e não há o que enviar | ☐ Sim ☐ Não |
+| 2.7 | Avise o Bruno: agora que há saldo, ele envia os pedidos de **Férias** da Pessoa Fictícia 001 e de **Folga abonada** da Pessoa Fictícia 002, e outra pessoa aprova a **primeira etapa** (RH ou gestor) | Para ele: "enviado para aprovação". Em seguida os dois pedidos chegam para você (seção 3) | ☐ Sim ☐ Não |
+| 2.8 | **Não testar ainda:** carregar os saldos a partir do **relatório de férias do Alterdata** | Depende do relatório que pedimos a você em 10/12. Hoje a carga é só pela planilha fictícia deste teste | — |
 
 *Em definição:* o leiaute da planilha se ajusta ao relatório de férias do Alterdata quando ele chegar (pedido a você em 10/12);
 saldo em dias inteiros, um saldo por colaborador e empresa (decisão do Bruno pendente).
 
 ## 3. Aprovar ausências na Central
 
-Antes do teste, o Bruno deixou pedidos de ausência fictícios **já aprovados na primeira etapa** (gestor ou RH). A última
-etapa é sempre do DP.
+Os pedidos do passo 2.7 chegam **já aprovados na primeira etapa** (gestor ou RH). A última etapa é sempre do DP.
 
 | # | O que fazer | O que deve aparecer | Deu certo? |
 |---|---|---|---|
@@ -125,6 +126,9 @@ coluna de cada benefício não aparece.
 
 - No novo pedido, depois de **Conferir os dias**, a linha "Corridos; fim de semana; feriados; emendados; úteis" **fica ou sai?**
 - A regra D5 (VA, refeição e VT × presença): o que já dá para responder?
+- **PJ e terceiros (não testar ainda):** a ficha dos PJ e o gestor de cada PJ dependem do complemento da planilha de 26/11
+  (colunas amarelas, no mínimo os gestores dos PJ). O que falta para mandar?
+- **Alterdata:** quando dá para mandar o relatório de férias (saldos iniciais) e a planilha com salário?
 
 ## 9. Onde anotar o que der errado
 
@@ -148,7 +152,9 @@ permissões pela tela **Grupos**, com aprovação — RH: Férias e ausências (
 ausência (ver, editar), Ponto (importação de marcações) × criar; DP: Saldos de férias (ver) e Relatório de VA, refeição e VT ×
 presença (ver, exportar); (2) tipos de ausência fictícios cadastrados por rh.ficticio e aprovados por rh2.ficticio — Férias
 (usa o saldo, corridos, primeira aprovação RH), Afastamento médico (exige anexo, corridos, RH), Folga abonada (úteis, Gestor do
-centro de custo); (3) pedidos dos passos 3.2 e 3.5 já aprovados na primeira etapa; (4) kit **teste-onda2-meire**
+centro de custo); (3) os pedidos dos passos 3.2 e 3.5 são enviados **durante o teste**, no passo 2.7 (férias só com saldo:
+antes da planilha seriam recusados), pela carga `scripts/carga-pilotos-onda2.js --etapa pedidos-meire` (prévia; depois
+`--enviar`), e a primeira etapa é aprovada pela tela por outra pessoa; (4) kit **teste-onda2-meire**
 gerado por `node scripts/gerar-kit-pilotos-onda2.js --pasta <fora do Git> --mes 2026-12` (NSI-237; os arquivos 04, 05 e 06 do kit;
 checklist em `pilotos-onda2-preparacao.md`); (5) Meire com o usuário do DP; o Bruno usa
 rh.ficticio (pede) e nunca aprova o que pediu. Se a AM-7 for decidida antes, a seção 4 muda (o DP importa, outra pessoa do

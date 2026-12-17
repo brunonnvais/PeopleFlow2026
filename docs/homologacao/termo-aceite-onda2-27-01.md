@@ -1,6 +1,6 @@
 # Termo de aceite da Onda 2 do PeopleFlow — 27/01/2027
 
-*Rascunho de 15/12/2026 para revisão do Bruno; os itens "a confirmar em 26/01" dependem dos testes de 15, 18 e 20/01 e do
+*Rascunho de 17/12/2026 para revisão do Bruno (mesmo formato do aceite da Onda 1, de 12/11); os itens "a confirmar em 26/01" dependem dos testes de 15, 18 e 20/01 e do
 reteste de 26/01.*
 
 **Escopo da Onda 2 (v2.4 §6 Grupo B, entrega 1.2):** F04 férias, folgas e afastamentos; F05 frequência e ponto (arquivo AEJ
@@ -27,7 +27,7 @@ gestores (20/01), com reteste em 26/01.
 | Item | Motivo | Dono |
 |---|---|---|
 | Arquivo real de ponto (AEJ do RHiD) no sistema | Depende do registro LGPD do ponto (base legal e retenção) | Bruno / Tadeu |
-| Leitura direta do RHiD (Control iD) | Usuário de integração só leitura e respostas do chamado CIDINT-4490 | Control iD |
+| Leitura direta do RHiD (Control iD) com dado real | Já ligada ao sistema (aba "Leitura do RHiD": RH e DP veem, só o DP lê; decisão de 16/12), mas desligada até o usuário de integração, as respostas do chamado CIDINT-4490 e o item LGPD "Registro de ponto (RHiD)" confirmado pelo encarregado | Control iD / Tadeu |
 | Colunas de VA, refeição e VT no relatório | Regra D5 | Meire |
 | Saldos iniciais reais de férias | Relatório de férias do Alterdata | Meire |
 | Marcar os dispensados de registro de ponto reais | Confirmar os 15 vínculos da 00002 e a VS Agropecuária | Maria Clara |
@@ -35,6 +35,7 @@ gestores (20/01), com reteste em 26/01.
 | Abrir o anexo do atestado pela tela e a trilha desse acesso | Botão ainda não feito (a regra e a trilha já existem no servidor) | Bruno |
 | Alcance do "Visualiza salário" e "CID e anexo só RH e DP" | Confirmações pendentes | Tadeu |
 | Decisões marcadas "Bruno decide" (formatos do anexo, sobreposição, limite de férias acumuladas, planilha de saldos, quem importa o ponto, entre outras) | Lista em `docs/decisoes-pendentes-bruno.md` | Bruno |
+| Painel do gestor (contagem do dia da equipe) | Decisão do Bruno de 16/12: fica para depois | Bruno |
 | Apontamentos não corrigidos até o reteste de 26/01 | Listados no roteiro de reteste | Bruno |
 | Dependências externas atrasadas | Listadas no **Anexo**, com responsável, desde quando e situação | Cada responsável |
 
@@ -43,12 +44,11 @@ as dependências do Anexo, estão registrados, com motivo e dono.
 
 | | |
 |---|---|
-| Nome | |
-| Cargo | |
+| Nome | Antonio Tadeu de Assis Damasceno |
 | Assinatura | |
 | Data | \_\_\_\_/\_\_\_\_/2027 |
 
-## Anexo — Dependências externas (situação em 15/12/2026; atualizar em 26/01)
+## Anexo — Dependências externas (situação em 17/12/2026; atualizar em 26/01)
 
 | Dependência | Responsável | Desde | Situação |
 |---|---|---|---|

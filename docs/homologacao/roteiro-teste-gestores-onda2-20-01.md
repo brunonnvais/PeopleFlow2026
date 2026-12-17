@@ -1,6 +1,6 @@
 # Roteiro de teste do PeopleFlow — Gestores — Onda 2 (férias e ponto) — 20/01/2027 — dados fictícios
 
-*Rascunho de 15/12/2026 para revisão do Bruno.*
+*Versão de 17/12/2026 para revisão do Bruno.*
 
 Este roteiro mostra, passo a passo, o que testar no PeopleFlow. Em cada passo há três partes:
 
@@ -51,6 +51,7 @@ anote. Os passos marcados **"não testar ainda"** dependem de uma resposta ou de
 | 3.3 | Gestor B: faça o mesmo | Só a equipe B | ☐ Sim ☐ Não |
 | 3.4 | Gestor A: abra a linha do tempo de uma pessoa da equipe com **afastamento médico** aprovado | O dia mostra "Ausência: Afastamento médico" (o **tipo** aparece; o anexo não) | ☐ Sim ☐ Não |
 | 3.5 | **Não testar ainda:** justificar uma ocorrência | Quem justifica e quem valida ainda depende de decisão (a especificação diz "gestor justifica, RH valida") | — |
+| 3.6 | **Não testar ainda:** painel do gestor (contagem do dia da equipe) | Fica para depois (decisão do Bruno de 16/12): nesta onda o acompanhamento é pelas telas de ocorrências, linha do tempo e calendário | — |
 
 ## 4. Pedir folga abonada para a equipe
 
@@ -115,6 +116,7 @@ criados pela tela, com aprovação, no grupo **GESTOR**, cada um ligado como ges
 centro de custo, com aprovação); só o Gestor A no grupo **Visualiza salário**; (2) permissão "Férias e ausências da minha
 equipe × criar" ao GESTOR pela tela **Grupos** (as sementes só dão o **ver**); (3) tipo **Folga abonada** com primeira
 aprovação "Gestor do centro de custo"; (4) ao menos um afastamento médico aprovado (com anexo) na equipe A — conferir que os
-dos dias 15 e 18/01 caíram na equipe A ou criar um; (5) a pessoa e o endereço do passo 7.3. No 4.5, conferir antes que o
+dos dias 15 e 18/01 caíram na equipe A ou criar um com `scripts/carga-pilotos-onda2.js --etapa pedidos-gestores --pessoa
+"Pessoa Fictícia NNN"` (prévia; depois `--enviar`; RH e DP aprovam pela tela); (5) a pessoa e o endereço do passo 7.3. No 4.5, conferir antes que o
 pedido do próprio gestor cai no RH (ON2-8) e ajustar o texto se não cair. Quem decide: RH = rh.ficticio (que não pediu),
 DP = dp.ficticio. Os nomes reais dos gestores não entram no roteiro.*

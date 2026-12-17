@@ -1,6 +1,6 @@
 # Pilotos da Onda 2 (NSI-237) — preparação da instância dos pilotos
 
-*16/12/2026. Para a equipe (Bruno); não vai para os pilotos.*
+*16/12/2026, revisto em 17/12. Para a equipe (Bruno); não vai para os pilotos.*
 
 | Data | Quem | Roteiro |
 |---|---|---|
@@ -32,7 +32,7 @@
 | 5 | Permissões da Onda 2 pela tela **Grupos** (com aprovação), como no fim de cada roteiro ("Para a equipe") | Bruno + outro admin | Depois do item 4 |
 | 6 | Gerar o kit: `node scripts/gerar-kit-pilotos-onda2.js --pasta <pasta fora do Git> --mes 2026-12` | Bruno | **Pronto** (script e teste no Git) |
 | 7 | Carregar pelas telas, na ordem do `00-LEIA-ME.txt` do kit: empresas, DE → PARA, colaboradores (origem "Dados fictícios") | Bruno (envia) + outra pessoa (aprova) | Depois do item 5 |
-| 8 | Tipos de ausência fictícios e os pedidos "já aprovados na primeira etapa" (roteiro da Meire, seção 3) | Bruno | Depois do item 7 |
+| 8 | Tipos de ausência fictícios (Férias, Afastamento médico, Folga abonada), pela tela, com aprovação. Os pedidos da seção 3 do roteiro da Meire **não** são criados antes: férias só com saldo, então vão no passo 2.7, durante o teste (seção 4 abaixo) | Bruno | Depois do item 7 |
 | 9 | Cópia de segurança "pronto-para-15-01" e conferência: só CPFs da faixa fictícia dos pilotos (`conferir-banco.sh pf_homolog_pilotos`) | Bruno | Véspera |
 | 10 | Mandar o link de acesso (e-mail da empresa) e entregar a senha provisória pessoalmente | Bruno | Véspera de cada teste |
 
@@ -45,12 +45,46 @@ carregados antes: a carga deles é um passo do teste da Meire.
 - Os testes de 18 e 20/01 usam o que sobrou do anterior (o mesmo ambiente). Se algo quebrar, volta a cópia do dia.
 - Correções: só com publicação aprovada pelo Bruno, até 26/01 (reteste).
 
-## 4. Não depende de nós
+## 4. Massa de teste pela carga (scripts/carga-pilotos-onda2.js) — comandos prontos, NÃO rodados
+
+Alternativa às telas para os itens 7 e 8 e para os passos de envio dos roteiros. Usa a API do próprio sistema: as mesmas
+prévias e a mesma fila das telas; **nada direto no banco**. **Sem `--enviar` só mostra a prévia** (nada é gravado); com
+`--enviar`, vira pedido na Central e **outra pessoa aprova pela tela** (o script nunca aprova). Só aceita a instância dos
+pilotos (`https://peopleflow-teste.serbom.com.br`); recusa qualquer outro endereço (homologação de dado real 5090, 8443).
+Os dados vêm do kit fictício (CPFs da faixa própria dos pilotos; a planilha de saldos é conferida antes de sair).
+
+Na máquina do Bruno, na pasta do código, com o usuário de **apoio** do RH (fictício) já com a senha trocada:
+
+```bash
+read -rs PF_CARGA_SENHA && export PF_CARGA_SENHA   # janela separada; a senha não aparece nem fica no histórico
+P="node scripts/carga-pilotos-onda2.js --endereco https://peopleflow-teste.serbom.com.br --usuario <login de apoio do RH> --mes 2026-12"
+
+$P --etapa colaboradores            # prévia: 40 linhas, 40 novas, 0 com erro
+$P --etapa colaboradores --enviar   # → conferência e aprovação na tela (outra pessoa)      [item 7]
+# 15/01, roteiro da Meire:
+$P --etapa saldos                   # passo 2.2 (prévia)
+$P --etapa saldos --enviar          # passo 2.2 → a Meire aprova (2.3–2.4)
+$P --etapa pedidos-meire            # passo 2.7 (prévia: férias da F-0001 de 08 a 14/12; folga da F-0002 em 17/12)
+$P --etapa pedidos-meire --enviar   # passo 2.7 → primeira etapa aprovada pela tela por outra pessoa
+$P --etapa ponto                    # passo 4.1 (prévia; e confere que o 06-aej-com-erro é recusado)
+$P --etapa ponto --enviar           # passo 4.2 → a Meire aprova (4.3–4.4)
+# antes de 20/01, roteiro dos gestores (item 4 de "Para a equipe"):
+$P --etapa pedidos-gestores --pessoa "Pessoa Fictícia NNN"            # prévia (alguém da equipe A)
+$P --etapa pedidos-gestores --pessoa "Pessoa Fictícia NNN" --enviar   # com o anexo 07 → RH e DP aprovam pela tela
+unset PF_CARGA_SENHA
+```
+
+Os passos 4.5 e 4.6 da Meire (reenviar o mesmo AEJ e o com erro) continuam pela tela, com ela olhando. Testes: CARGA-TC-001 a
+004 (unitários) e CARGA-HTTP-TC-001 (servidor real, MySQL de teste).
+
+## 5. Não depende de nós
 
 | O quê | Quem | Bloqueia |
 |---|---|---|
 | Endereço HTTPS dos pilotos (DNS, proxy, certificado) e IP definitivo do proxy | Henrique | Item 1 (e o firewall do CT101) |
 | Senha do primeiro admin dos pilotos | Bruno (digita, numa janela separada) | Item 2 |
 | Regras da VA, refeição e VT (D5, ON2-14) | Meire | Seção 7 do roteiro da Meire (só estrutura) |
+| Relatório de férias do Alterdata (saldos iniciais reais) | Meire | Nada nos pilotos (passo 2.8 "não testar ainda"); a carga real |
+| Complemento dos PJ e terceiros (planilha de 26/11) | Meire | Nada nos pilotos (seção 8 do roteiro da Meire, conversa) |
 | Lista de quem é dispensado de registro de ponto (AL-10) | Maria Clara | Nada nos pilotos (lá é só fictício) |
 | Credencial e respostas do CIDINT-4490 | Control iD | Leitura do RHiD com dado real (não entra nos pilotos) |

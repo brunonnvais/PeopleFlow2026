@@ -18,6 +18,7 @@ import { createLogger } from '../../src/server/logger.js';
 import { seedFictitiousUsers } from '../../scripts/lib/fictitious-users.js';
 import { seedFictitiousCompanies } from '../../scripts/lib/fictitious-collaborators.js';
 import { PILOT_PEOPLE, pilotPeople, writePilotKit } from '../../scripts/gerar-kit-pilotos-onda2.js';
+import { createClient, runStage } from '../../scripts/carga-pilotos-onda2.js';
 
 let database;
 let server;
@@ -149,4 +150,28 @@ test('KIT-TC-003 anexos do roteiro da Ivonilda: o PDF de exemplo é aceito; o de
   assert.equal((await upload('/api/ausencias/anexos', 'application/pdf', file('08-anexo-grande-ficticio.pdf'))).status, 413);
   const docx = await upload('/api/ausencias/anexos', 'application/octet-stream', file('09-documento-ficticio.docx'));
   assert.ok([400, 415].includes(docx.status), String(docx.status)); // o conteúdo não é PDF, JPG nem PNG
+});
+
+test('CARGA-HTTP-TC-001 carga pela API (scripts/carga-pilotos-onda2.js): sem --enviar só prévia; com --enviar vira pedido na Central; saldos e pedidos antes dos colaboradores param sem enviar', async () => {
+  const client = createClient(base);
+  await client.login('rh.ficticio', password);
+  const pending = async () =>
+    Number((await database.prisma.$queryRawUnsafe("SELECT COUNT(*) AS n FROM `approval_requests` WHERE `status` = 'pending'"))[0].n);
+  const before = await pending();
+
+  const people = await runStage({ client, stage: 'colaboradores', month: '2026-12', kitFolder: folder });
+  assert.match(people[0], new RegExp(`colaboradores: ${PILOT_PEOPLE} linhas, ${PILOT_PEOPLE} novas, 0 com erro`));
+  assert.match(people.at(-1), /Nada foi gravado/);
+  await assert.rejects(runStage({ client, stage: 'saldos', month: '2026-12', kitFolder: folder }), /nada é enviado/);
+  await assert.rejects(
+    runStage({ client, stage: 'pedidos-meire', month: '2026-12', kitFolder: folder }),
+    /"Pessoa Fictícia 001" não está entre os colaboradores/,
+  );
+  const read = await runStage({ client, stage: 'ponto', month: '2026-12', kitFolder: folder });
+  assert.match(read.join('\n'), /AEJ com erro: recusado, como esperado/);
+  assert.equal(await pending(), before, 'só prévia: nada vai para a Central');
+
+  const sent = await runStage({ client, stage: 'ponto', month: '2026-12', kitFolder: folder, send: true });
+  assert.match(sent.at(-1), /AEJ: enviado para aprovação \(pedido .+\)\. Outra pessoa aprova na Central\./);
+  assert.equal(await pending(), before + 1);
 });
