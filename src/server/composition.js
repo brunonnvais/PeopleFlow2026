@@ -66,6 +66,7 @@ import { createPrismaOutbox, createPrismaResetTokenStore } from './adapters/pris
 import { createEmailDelivery } from './core/email/email-delivery.js';
 import { createCentralNotifier } from './core/email/central-notice.js';
 import { createSmtpTransport } from './adapters/email/smtp-transport.js';
+import { createGraphTransport } from './adapters/email/graph-transport.js';
 import { createUserRoutes } from './http/user-routes.js';
 import { createPrismaCostCenterStore } from './adapters/prisma/prisma-cost-center-store.js';
 import { createSimulatedCostCenterSource } from './adapters/cost-centers/simulated-cost-center-source.js';
@@ -473,13 +474,18 @@ export function composeApp({ prisma, logger, config }) {
   const passwordClock = devMode ? () => new Date(Date.now() + offsetDays * 86_400_000) : () => new Date();
   // D53: em desenvolvimento/teste sem SMTP, a caixa de saída no banco faz o papel do e-mail. 1.1-A7 (U-4): com o SMTP
   // configurado (PF_SMTP_*), o e-mail é gravado como pendente na transação de quem envia e entregue DEPOIS do commit.
-  const smtp = config.smtp ?? null;
-  const outboxStore = smtp || devMode ? createPrismaOutbox(context, { deliver: Boolean(smtp), root: prisma }) : null;
-  const emailDelivery = smtp
+  // NSI-364: a forma de envio (PF_EMAIL_MODO) só troca o transporte: Graph (API do Microsoft 365) ou SMTP; o resto é o mesmo
+  const mail = config.graph
+    ? { transport: createGraphTransport(config.graph), from: config.graph.mailbox }
+    : config.smtp
+      ? { transport: createSmtpTransport(config.smtp), from: config.smtp.from }
+      : null;
+  const outboxStore = mail || devMode ? createPrismaOutbox(context, { deliver: Boolean(mail), root: prisma }) : null;
+  const emailDelivery = mail
     ? createEmailDelivery({
         outbox: outboxStore,
-        transport: createSmtpTransport(smtp),
-        from: smtp.from,
+        transport: mail.transport,
+        from: mail.from,
         logger,
         // NSI-364: cada tentativa na trilha (para quem, assunto, tipo, resultado; sem o texto). SEMPRE pelo cliente raiz, como a
         // caixa de saída: a rodada "logo depois" (soon) herda o contexto da transação de quem gravou o e-mail, que já fechou —
