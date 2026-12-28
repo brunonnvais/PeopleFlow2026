@@ -273,6 +273,7 @@ export const ROUTES = Object.freeze([
   },
   // b5: usuários (TI/ADMIN), senha da própria pessoa e ferramentas de teste (só dev/teste; a API não existe fora deles).
   { path: '/usuarios', title: 'Usuários', page: 'users', permission: 'users:view' },
+  { path: '/emails', title: 'E-mails enviados', page: 'emailStatus', permission: 'email-status:view' }, // NSI-364
   { path: '/usuarios/novo', title: 'Novo usuário', page: 'userNew', section: '/usuarios' },
   { pattern: new RegExp(`^/usuarios/${ID}$`), title: 'Usuário', page: 'userDetail', section: '/usuarios' },
   { path: '/trocar-senha', title: 'Trocar a senha', page: 'changePassword' },

@@ -12,6 +12,15 @@ export const MAX_DELIVERY_ATTEMPTS = 5;
 export const retryDelayMs = (attempts) => 2 ** (attempts - 1) * 60_000;
 /** E-mail preso em "enviando" (o servidor caiu no meio): volta a pendente depois de 5 minutos. */
 export const STALE_SENDING_MS = 5 * 60_000;
+/** NSI-364: autor das tentativas de envio na trilha (não é um usuário). */
+export const EMAIL_ACTOR = 'sistema-email';
+export const EMAIL_LOGIN = 'sistema (e-mail)';
+/** NSI-364: resultado de cada tentativa, como aparece na trilha. */
+export const EMAIL_RESULTS = Object.freeze({
+  sent: 'enviado',
+  retry: 'não saiu; nova tentativa agendada',
+  failed: 'não saiu; tentativas esgotadas',
+});
 
 /** Motivo da falha sem dado do e-mail nem da resposta do servidor (pode ecoar endereço ou texto): só o código. */
 export function failureReason(error) {
@@ -25,12 +34,15 @@ export function failureReason(error) {
  *                     releaseStale(before: Date): Promise<number> },
  *           transport: { send(message: { from: string, to: string, subject: string, text: string }): Promise<void> },
  *           from: string, clock?: () => Date, logger?: object, batchSize?: number,
- *           schedule?: (run: () => void, ms: number) => void }} deps
+ *           schedule?: (run: () => void, ms: number) => void,
+ *           audit?: { record(entry: object): Promise<void> }|null }} deps
+ *   audit (NSI-364): a trilha (F37) recebe cada tentativa — para quem, quando, assunto, tipo e resultado; nunca o texto.
  */
 export function createEmailDelivery({
   outbox,
   transport,
   from,
+  audit = null,
   clock = () => new Date(),
   logger = { info() {}, warn() {}, error() {} },
   batchSize = 20,
@@ -38,6 +50,35 @@ export function createEmailDelivery({
 }) {
   let running = null;
   let again = false;
+
+  /**
+   * NSI-364: uma linha na trilha por tentativa. Sem o texto (a senha provisória e o link nunca vão para a trilha). Uma falha da
+   * trilha não desfaz nem repete o envio (o e-mail já saiu ou já foi remarcado): fica no log, sem o conteúdo.
+   */
+  async function recordAttempt(message, attempts, delivered, lastError) {
+    if (!audit) return;
+    const result = delivered ? EMAIL_RESULTS.sent : attempts >= MAX_DELIVERY_ATTEMPTS ? EMAIL_RESULTS.failed : EMAIL_RESULTS.retry;
+    try {
+      await audit.record({
+        actorUserId: EMAIL_ACTOR,
+        operation: 'send',
+        entityType: 'email',
+        entityId: message.id,
+        after: {
+          para: message.to,
+          assunto: message.subject,
+          tipo: message.kind,
+          tentativa: attempts,
+          resultado: result,
+          ...(lastError ? { motivo: lastError } : {}),
+        },
+        correlationId: `email-${message.id}-${attempts}`.slice(0, 64),
+        context: { actorLogin: EMAIL_LOGIN },
+      });
+    } catch (error) {
+      logger.error('E-mail: falha ao gravar a tentativa na trilha de auditoria.', { emailId: message.id, error });
+    }
+  }
 
   async function deliverOnce() {
     const now = clock();
@@ -77,6 +118,8 @@ export function createEmailDelivery({
       } catch (error) {
         logger.error('E-mail: falha ao registrar a situação da entrega.', { emailId: message.id, delivered, error });
       }
+
+      await recordAttempt(message, attempts, delivered, lastError);
     }
 
     return { claimed: due.length, sent };

@@ -234,6 +234,17 @@ function parseSmtp(environment, env) {
     throw new Error('PF_SMTP_FROM deve ser o remetente (ex.: PeopleFlow <peopleflow@empresa.com.br>).');
   }
 
+  // NSI-364 (como no Cadence, DEPLOY.md): no Microsoft 365 o remetente tem de ser a MESMA caixa do usuário que autentica; senão
+  // todo envio volta com SendAsDenied e só se descobre na tela de e-mails. Melhor o servidor não subir, dizendo o que fazer.
+  if (user && /(^|\.)office365\.com$/i.test(host)) {
+    const fromAddress = (/<([^>]+)>$/.exec(from)?.[1] ?? from).toLowerCase();
+    if (fromAddress !== user.toLowerCase()) {
+      throw new Error(
+        'Microsoft 365: o endereço de PF_SMTP_FROM deve ser a mesma caixa de PF_SMTP_USER (senão o envio é recusado com SendAsDenied).',
+      );
+    }
+  }
+
   return Object.freeze({ host, port, security, user, password: user ? password : null, from });
 }
 

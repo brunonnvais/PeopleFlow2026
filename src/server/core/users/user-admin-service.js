@@ -16,6 +16,7 @@ import { LOGIN_MAX_LENGTH, normalizeLogin } from '../auth/authentication-service
 import { hashPassword } from '../auth/password.js';
 import { TEMPORARY_PASSWORD_HOURS, generateTemporaryPassword } from '../auth/password-policy.js';
 import { isMailbox } from '../email/mailbox.js';
+import { AUTOMATIC_FOOTER } from '../email/central-notice.js';
 
 const MODULE = 'users';
 const ACCESS_ROUTING = Object.freeze({ steps: [Object.freeze({ kind: 'access' })] });
@@ -96,6 +97,8 @@ export function createUserAdminService({
       '',
       `A senha provisória vale ${TEMPORARY_PASSWORD_HOURS} horas e precisa ser trocada no primeiro acesso.`,
       'Se você não esperava este e-mail, avise o TI.',
+      '',
+      AUTOMATIC_FOOTER, // NSI-364: remetente "não responda"
     ].join('\n'),
   });
 

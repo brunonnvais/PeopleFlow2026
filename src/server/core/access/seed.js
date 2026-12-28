@@ -216,6 +216,10 @@ export const INITIAL_GRANTS = Object.freeze([
   // existente, pela migração 20261216090000_leitura_rhid_grupos.
   ...grants('RH', 'rhid-reading', ['view'], 'AO-2 (Bruno, 16/12)'),
   ...grants('DP', 'rhid-reading', ['view', 'create'], 'AO-2 (Bruno, 16/12)'),
+  // NSI-364 (pedido do Tadeu, 28/12): "E-mails enviados" — o RH vê o que não saiu; o ADMIN (TI) também. Num banco já existente,
+  // pela migração 20261228090000_situacao_emails_grupos.
+  ...grants('RH', 'email-status', ['view'], 'NSI-364 (Tadeu, 28/12)'),
+  ...grants('ADMIN', 'email-status', ['view'], 'NSI-364 (Tadeu, 28/12)'),
 ]);
 
 /**

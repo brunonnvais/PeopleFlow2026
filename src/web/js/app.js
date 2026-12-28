@@ -19,6 +19,7 @@ import { orgChartPage } from './pages/org-chart.js';
 import { jobTitleDetailPage, jobTitleFormPage, jobTitleLoadPage, jobTitlesPage } from './pages/job-titles.js';
 import { changePasswordPage, forgotPasswordPage, resetPasswordPage } from './pages/account.js';
 import { userDetailPage, userNewPage, usersPage } from './pages/users.js';
+import { emailStatusPage } from './pages/email-status.js';
 import { devToolsPage } from './pages/dev-tools.js';
 import { lgpdPage } from './pages/lgpd.js';
 import { companiesPage } from './pages/companies.js';
@@ -103,6 +104,7 @@ const pages = {
   costTable: (_route, context) => costWorkspace(context, { tab: 'tabela' }),
   costConference: (route, context) => costWorkspace(context, { tab: 'conferencia', importId: route.params.id }),
   users: (_route, context) => usersPage(context),
+  emailStatus: () => emailStatusPage(), // NSI-364
   userNew: (_route, context) => userNewPage(context),
   userDetail: (route, context) => userDetailPage(route.params.id, context),
   changePassword: (_route, context) => changePasswordPage(context),

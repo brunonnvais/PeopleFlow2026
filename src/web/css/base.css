@@ -4473,3 +4473,8 @@ body[data-page='login'] .pf-main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* NSI-364: e-mail que não saiu, na tabela de situação dos e-mails (também no cartão do celular). */
+.pf-row-warning > td:first-child {
+  border-left: 4px solid var(--pf-warning);
+}

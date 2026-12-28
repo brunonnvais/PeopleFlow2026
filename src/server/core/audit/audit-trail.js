@@ -25,6 +25,7 @@ export const AUDIT_OPERATIONS = Object.freeze([
   'login', // 1.1-login-trilha: login aceito (o ator é a própria pessoa)
   'login-failed', // 1.1-login-trilha: login recusado (a pessoa só quando o login existe; nunca o texto digitado)
   'export', // O3-3: exportação de lista sensível (quem e quando; só a lista e a quantidade, nunca as linhas)
+  'send', // NSI-364: cada tentativa de envio de e-mail (para quem, assunto, tipo e resultado; nunca o texto)
 ]);
 
 /** Copia o retrato mascarando os campos sensíveis. Não altera o original. */
