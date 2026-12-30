@@ -4,6 +4,7 @@
   restrita no OneDrive da empresa (NSI-350) e confere o sha256 de cada uma (o da origem contra o do destino).
 
     .\deploy\servidor\copiar-backups-onedrive.ps1 -Destino '<pasta restrita do OneDrive>'
+    .\deploy\servidor\copiar-backups-onedrive.ps1 -Destino '<pasta>' -Desde 20261230     (so as copias desse dia em diante)
 
   - So copia as copias cifradas (*.sql.gz.enc) e o .hmac de cada uma. Nunca decifra nada e nunca leva a chave da copia
     (backup_key), que fica fora do OneDrive.
@@ -14,7 +15,9 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][string]$Destino,
-  [string]$Origem = 'C:\Users\bsnovais\peopleflow-backups\servidor'
+  [string]$Origem = 'C:\Users\bsnovais\peopleflow-backups\servidor',
+  # So as copias a partir deste momento (AAAAMMDD ou AAAAMMDD-HHMMSS, a data que vem no nome). Vazio: todas.
+  [string]$Desde = ''
 )
 $ErrorActionPreference = 'Stop'
 
@@ -25,10 +28,12 @@ $origemCheia = (Resolve-Path -LiteralPath $Origem).Path.TrimEnd('\')
 $destinoCheio = (Resolve-Path -LiteralPath $Destino).Path.TrimEnd('\')
 if ($destinoCheio -ieq $origemCheia) { throw 'Origem e destino sao a mesma pasta.' }
 
-$padrao = '^pf_homolog(_pilotos)?-[0-9a-z.-]+\.sql\.gz\.enc(\.hmac)?$'
+if ($Desde -and $Desde -notmatch '^\d{8}(-\d{6})?$') { throw 'Desde: use AAAAMMDD ou AAAAMMDD-HHMMSS.' }
+$padrao = '^pf_homolog(_pilotos)?-(\d{8}-\d{6})[0-9a-z.-]*\.sql\.gz\.enc(\.hmac)?$'
 $copiados = 0; $jaLa = 0
 foreach ($arquivo in Get-ChildItem -LiteralPath $origemCheia -File | Sort-Object Name) {
   if ($arquivo.Name -notmatch $padrao) { continue }
+  if ($Desde -and $Matches[2].Substring(0, $Desde.Length) -lt $Desde) { continue }
   $alvo = Join-Path $destinoCheio $arquivo.Name
   $sha = (Get-FileHash -LiteralPath $arquivo.FullName -Algorithm SHA256).Hash.ToLower()
   if (Test-Path -LiteralPath $alvo) {
