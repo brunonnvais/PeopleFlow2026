@@ -125,3 +125,18 @@ test('LT-TC-005 falha ao gravar a trilha não muda o login (entra e recusa como 
   assert.equal(logged.length, 2);
   assert.ok(!JSON.stringify(logged).includes(password));
 });
+
+test('LT-TC-006 NSI-349: o "Sair" vai para a trilha (ator = a própria pessoa, quando); sem identidade, nada; falha ao gravar não impede a saída', async () => {
+  const { service, trail } = await setup();
+  await service.logout({ userId: 'u1', correlationId: 'sair-1' });
+  await service.logout({ userId: '', correlationId: 'sem-sessao' });
+  const logout = (await entries(trail)).filter((entry) => entry.operation === 'logout');
+  assert.equal(logout.length, 1);
+  assert.deepEqual([logout[0].actorUserId, logout[0].entityId, logout[0].correlationId], ['u1', 'u1', 'sair-1']);
+
+  const logged = [];
+  const broken = { record: async () => Promise.reject(new Error('banco fora')), list: async () => [] };
+  const { service: fragile } = await setup({ audit: broken, logger: { error: (message) => logged.push(message) } });
+  await fragile.logout({ userId: 'u1', correlationId: 'c' }); // não lança
+  assert.equal(logged.length, 1);
+});

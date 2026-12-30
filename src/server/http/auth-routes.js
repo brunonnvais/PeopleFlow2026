@@ -296,6 +296,8 @@ export function createAuthMiddleware({
       // Invalida TODAS as sessões do usuário (inclusive um token copiado), não só o cookie deste navegador.
       if (response.locals.identity) {
         await sessionState.bumpSessionVersion(response.locals.identity.userId);
+        // NSI-349: a saída vai para a trilha (o serviço engole a falha de gravação; sair nunca falha por causa da trilha)
+        await service.logout?.({ userId: response.locals.identity.userId, correlationId: response.locals.correlationId });
       }
 
       clearSession(response);
