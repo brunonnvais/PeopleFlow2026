@@ -301,7 +301,7 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
         const box = el('input', { type: 'checkbox', id: boxId, 'data-modulo': entry.modulo, 'data-acao': item.acao });
         box.checked = item.concedida;
         box.defaultChecked = item.concedida;
-        box.disabled = !data.podeEditar;
+        box.disabled = !data.podeEditar || item.bloqueada === true;
         boxes.push(box);
         group.append(
           el('label', { for: boxId, class: 'pf-matrix-option' }, [
@@ -310,7 +310,13 @@ export function profileDetailPage(id, { user, navigate, takeFlash }) {
             item.rotulo,
           ]),
         );
-        if (entry.sensivel) {
+        if (item.bloqueada === true) {
+          // NSI-360: a permissão não pode ser dada a este grupo (o texto vem do servidor; a barreira é o servidor e o banco).
+          const blocked = el('p', { id: `${boxId}-bloqueio`, class: 'pf-matrix-warning' }, [item.motivoBloqueio]);
+          box.setAttribute('aria-describedby', blocked.id);
+          group.append(blocked);
+        }
+        if (entry.sensivel && item.bloqueada !== true) {
           // Só aviso (QA de 09/10/2026): não cria regra. O texto vem do catálogo, por permissão (P-48, P-83).
           const warning = el('p', { id: `${boxId}-aviso`, class: 'pf-matrix-warning' }, [entry.avisoSensivel ?? 'Permissão sensível.']);
           const sync = () => {

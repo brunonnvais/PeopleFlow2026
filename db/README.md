@@ -9,6 +9,7 @@
 ## Proteções no próprio banco (triggers da migration)
 - `audit_entries`: **append-only** — UPDATE e DELETE recusados, inclusive por SQL direto (F37).
 - `profiles.system_key`: **imutável** depois de gravada (F35, identidade técnica dos perfis oficiais).
+- `profile_grants`: o grupo oficial **Gestor de área** (`system:gestor-area`) nunca recebe permissão de ver salário (`salary`, `salary-team`, `personnel-cost-individual`) — INSERT e UPDATE recusados (NSI-360, Tadeu 28/12/2026; LGPD). A mesma regra está no servidor em `src/server/core/access/forbidden-grants.js`.
 - Texto comparado **exatamente** (`utf8mb4_0900_bin`): maiúsculas, acentos e espaço no fim contam nas chaves, como nos repositórios em memória.
 
 **Limite dos triggers:** eles barram UPDATE e DELETE, mas **não** `TRUNCATE`, `DROP TABLE`, `DROP TRIGGER` nem `ALTER`. Quem tem esses direitos consegue apagar a trilha. Por isso a proteção completa exige **usuários separados**:

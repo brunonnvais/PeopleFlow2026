@@ -56,7 +56,13 @@ const toApiDetail = (detail) => ({
     rotulo: entry.label,
     sensivel: entry.sensitive,
     ...(entry.sensitiveNote ? { avisoSensivel: entry.sensitiveNote } : {}),
-    acoes: entry.actions.map((item) => ({ acao: item.action, rotulo: actionLabel(item.action), concedida: item.granted })),
+    acoes: entry.actions.map((item) => ({
+      acao: item.action,
+      rotulo: actionLabel(item.action),
+      concedida: item.granted,
+      // NSI-360: permissão que este grupo nunca pode receber (a caixa fica travada; o servidor e o banco recusam de todo jeito).
+      ...(item.forbiddenReason ? { bloqueada: true, motivoBloqueio: item.forbiddenReason } : {}),
+    })),
   })),
 });
 
