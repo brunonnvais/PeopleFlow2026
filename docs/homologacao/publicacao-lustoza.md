@@ -64,6 +64,7 @@ Este documento é para a equipe do PeopleFlow (Bruno) e para o Henrique, nas par
 | `conferir-banco.sh` | CT101, 8443 e cópia local | contagem e sha256 por tabela e um sha256 geral; **nunca mostra dado** |
 | `medir-recursos.sh` | CT101 | memória, swap e disco, com aviso acima de 80% |
 | `listar-backups.sh` + `baixar-backups.ps1` | CT101 e meu computador | baixa as cópias para `C:\Users\bsnovais\peopleflow-backups\servidor\` e confere o sha256 |
+| `copiar-backups-onedrive.ps1` | meu computador | leva as cópias baixadas para a pasta restrita do OneDrive (só as cifradas e o `.hmac`, nunca a chave) e confere o sha256. Não apaga nada (NSI-350, `roteiro-backup-onedrive-e-restauracao.md`) |
 | `gerar-env-servidor.ps1` | no meu computador | gera os segredos do CT101 em `~/.segredos/peopleflow-servidor/`, sem mostrar nenhum |
 | `sudoers-deploy` | CT101 | o sudo curto do `deploy` |
 
@@ -146,6 +147,7 @@ As migrações só acrescentam. Com as novas já aplicadas, o `migrate deploy` d
 - **No servidor:** as **14 mais novas** em `/var/backups/peopleflow/`, por quantidade e não por idade: uma semana sem cópia não apaga as antigas. Uma cópia que falha não ganha o nome final nem apaga nada.
 - **No meu computador:** `baixar-backups.ps1` copia para `C:\Users\bsnovais\peopleflow-backups\servidor\` e confere o sha256 de cada uma contra o do servidor.
 - **Teste de restauração:** `sudo /opt/peopleflow/restaurar.sh testar <cópia>`, num banco temporário que é apagado no fim.
+- **Fora do meu computador (NSI-350):** o `copiar-backups-onedrive.ps1` copia para uma pasta restrita no OneDrive da empresa. A chave da cópia fica guardada em outro lugar. O passo a passo da cópia e do teste de restauração registrado está em `roteiro-backup-onedrive-e-restauracao.md`.
 
 ## 8. Endereço público, cookie seguro e acesso pela VPN
 
