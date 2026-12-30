@@ -87,7 +87,7 @@ export function createAuthenticationService({
     if (!audit) return;
     try {
       await audit.record({
-        actorUserId: operation === 'login' ? userId : LOGIN_SYSTEM_ACTOR,
+        actorUserId: operation === 'login' || operation === 'logout' ? userId : LOGIN_SYSTEM_ACTOR,
         operation,
         entityType: LOGIN_ENTITY,
         entityId: userId ?? UNKNOWN_LOGIN,
@@ -158,6 +158,16 @@ export function createAuthenticationService({
 
       await trail('login', record.userId, null, correlationId);
       return { userId: record.userId, sessionVersion: record.sessionVersion ?? 0 };
+    },
+
+    /**
+     * NSI-349 (Bruno, 30/12): a saída pelo "Sair" também vai para a trilha (quem e quando). Só com sessão válida: sem
+     * identidade não há quem registrar. Falha ao gravar não impede a saída (mesma regra do login).
+     * @param {{ userId: string, correlationId?: string }} input
+     */
+    async logout({ userId, correlationId = '' }) {
+      if (!userId) return;
+      await trail('logout', userId, null, correlationId);
     },
   });
 }

@@ -14,10 +14,12 @@ import { createCurrentUserReader } from '../../src/server/core/auth/current-user
 import { createAuthorizer, unionOfActiveProfiles } from '../../src/server/core/access/authorizer.js';
 import { createMemoryAccessStore } from '../../src/server/adapters/memory/memory-access-store.js';
 import { createMemoryCredentialStore } from '../../src/server/adapters/memory/memory-credential-store.js';
+import { createAuditTrail } from '../../src/server/core/audit/audit-trail.js';
+import { createMemoryAuditStore } from '../../src/server/adapters/memory/memory-audit-store.js';
 
 const secret = randomBytes(32).toString('hex');
 
-async function withAuthServer(run, { clock = () => new Date() } = {}) {
+async function withAuthServer(run, { clock = () => new Date(), audit = null } = {}) {
   const accessStore = createMemoryAccessStore();
   await accessStore.insertProfile({
     id: 'p-dp',
@@ -40,6 +42,7 @@ async function withAuthServer(run, { clock = () => new Date() } = {}) {
         credentials,
         accountLimiter: createProgressiveDelay({ clock }),
         originLimiter: createAttemptLimiter({ maxAttempts: 30, clock }),
+        audit,
       }),
       sessions,
       sessionState: credentials,
@@ -283,5 +286,22 @@ test('HTTP-AUTH-TC-012 1.2.2 espera progressiva: o 3º erro ainda é 401; dentro
       assert.equal((await post('/api/login', { login: 'qa.limite', password: wrong })).status, 401, '15 min depois: esquecido');
     },
     { clock: () => now },
+  );
+});
+
+test('HTTP-AUTH-TC-011 NSI-349: "Sair" com sessão grava o logout na trilha (quem e quando); sem sessão, 204 e nada na trilha', async () => {
+  const trail = createAuditTrail({ store: createMemoryAuditStore() });
+  await withAuthServer(
+    async ({ post, password }) => {
+      const token = tokenOf(sessionCookieOf(await post('/api/login', { login: 'dp.ficticio', password })));
+      assert.equal((await post('/api/logout', undefined, { cookie: `__Host-pf_session=${token}` })).status, 204);
+      assert.equal((await post('/api/logout')).status, 204);
+      const operations = (await trail.list()).map((entry) => [entry.operation, entry.actorUserId]);
+      assert.deepEqual(operations, [
+        ['login', 'u-dp'],
+        ['logout', 'u-dp'],
+      ]);
+    },
+    { audit: trail },
   );
 });
