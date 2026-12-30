@@ -1,1 +1,13 @@
-{}
+{
+  "E-SEC-3": {
+    "decidedBy": "PROPOSTA do robô do PeopleFlow (30/12/2026), aguardando o Bruno; segue a regra das 2 semanas da E-SEC-2",
+    "decidedOn": "2026-12-30",
+    "expires": "2027-01-09",
+    "reason": "Só de desenvolvimento: o minimatch vem do eslint (devDependency) e não vai ao servidor (o pacote instala sem as dependências de desenvolvimento). As versões corrigidas (11.0.25 em diante) saíram a partir de 25/12/2026 e ainda não completaram 2 semanas. Em 09/01/2027, trocar o override para a 11.0.25 ou mais nova (com 2 semanas) e tirar esta exceção.",
+    "advisories": [
+      { "package": "minimatch", "id": "GHSA-cf2h-pxjq-68xw", "severity": "high" },
+      { "package": "minimatch", "id": "GHSA-c859-jr93-m5j4", "severity": "moderate" },
+      { "package": "minimatch", "id": "GHSA-p9q2-3w37-w9wr", "severity": "moderate" }
+    ]
+  }
+}
