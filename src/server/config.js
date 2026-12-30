@@ -247,7 +247,46 @@ function parseSmtp(environment, env) {
     }
   }
 
-  return Object.freeze({ host, port, security, user, password: user ? password : null, from });
+  // Como o Cadence (D-307, 29/12): servidor de e-mail do Grupo, com certificado vencido/autoassinado e só DH de 1024 bits.
+  // PF_SMTP_CERT_SHA256 troca a validação comum do certificado pela impressão digital, conferida DEPOIS de cifrar e ANTES de
+  // mandar a senha. PF_SMTP_TLS_LEGADO aceita a cifra antiga e só vale com o certificado fixado. [DECISÃO TÉCNICA DE SEGURANÇA]
+  const rawCert = (env.PF_SMTP_CERT_SHA256 ?? '').trim();
+  const certSha256 = normalizeFingerprint(rawCert);
+  if (rawCert !== '' && certSha256 === '') {
+    throw new Error('PF_SMTP_CERT_SHA256 deve ser a impressão digital SHA-256 do certificado (64 caracteres hexadecimais).');
+  }
+  const tlsLegacy = parseYesNo(env.PF_SMTP_TLS_LEGADO, 'PF_SMTP_TLS_LEGADO');
+  if (tlsLegacy && certSha256 === '') throw new Error('PF_SMTP_TLS_LEGADO só vale junto com o certificado fixado (PF_SMTP_CERT_SHA256).');
+  if (certSha256 !== '' && security !== 'starttls') {
+    throw new Error('Com o certificado fixado (PF_SMTP_CERT_SHA256), use PF_SMTP_SECURITY=starttls (porta 587).');
+  }
+  const replyTo = (env.PF_SMTP_REPLY_TO ?? '').trim().toLowerCase() || null;
+  if (replyTo !== null && !isMailbox(replyTo)) throw new Error('PF_SMTP_REPLY_TO deve ser um e-mail (para onde vão as respostas).');
+
+  return Object.freeze({
+    host,
+    port,
+    security,
+    user,
+    password: user ? password : null,
+    from,
+    certSha256: certSha256 || null,
+    tlsLegacy,
+    replyTo,
+  });
+}
+
+/** "5d:3c:..." → "5D3C..." (64 hexadecimais), ou "" se não for uma impressão digital SHA-256. */
+export function normalizeFingerprint(value) {
+  const hex = (value ?? '').replace(/[\s:]/g, '').toUpperCase();
+  return /^[0-9A-F]{64}$/.test(hex) ? hex : '';
+}
+
+function parseYesNo(value, name) {
+  const choice = (value ?? '').trim().toLowerCase();
+  if (choice === '' || choice === 'nao' || choice === 'não' || choice === 'false') return false;
+  if (choice === 'sim' || choice === 'true') return true;
+  throw new Error(`${name} deve ser sim ou nao.`);
 }
 
 const EMAIL_MODES = Object.freeze(['smtp', 'graph']);

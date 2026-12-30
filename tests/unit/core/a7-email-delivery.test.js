@@ -127,6 +127,9 @@ test('A7-TC-013 configuração do SMTP: sem PF_SMTP_HOST, sem envio; completa; i
     user: 'peopleflow',
     password: smtpSecret,
     from: 'PeopleFlow <peopleflow@empresa.example>',
+    certSha256: null, // D-307 do Cadence: sem as variáveis, nada muda
+    tlsLegacy: false,
+    replyTo: null,
   });
   const refusal = (extra) => {
     try {

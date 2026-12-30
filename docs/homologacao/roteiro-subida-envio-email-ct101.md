@@ -20,7 +20,31 @@
 | Saída do CT101 | HTTPS 443 para `login.microsoftonline.com` e `graph.microsoft.com` | TCP 587 para `smtp.office365.com` |
 | Segredo | Segredo do aplicativo, **com validade** (anotar a data de troca) | Senha da caixa |
 
-As duas usam a mesma caixa de saída, a mesma trava, as mesmas 5 tentativas, a mesma trilha e a mesma tela "E-mails enviados".
+**Terceira opção, como o Cadence (D-307, 29/12): servidor de e-mail do Grupo** (`PF_EMAIL_MODO=smtp`). Ele usa um certificado
+vencido, emitido para `localhost`, e só aceita a cifra antiga (DH de 1024 bits). Por isso:
+- `PF_SMTP_CERT_SHA256` fixa o certificado pela impressão digital, conferida **depois de cifrar e antes de mandar a senha**.
+  Se não conferir, nada é enviado e o motivo é `ECERTFIXO`. Servidor sem STARTTLS também é recusado (`ESTARTTLS`).
+- `PF_SMTP_TLS_LEGADO=sim` aceita a cifra antiga e só vale junto com o certificado fixado.
+- `PF_SMTP_REPLY_TO` (opcional) manda as respostas para outro endereço, por exemplo a fila da T.I.
+
+```
+PF_EMAIL_MODO=smtp
+PF_SMTP_HOST=<servidor de e-mail do Grupo>
+PF_SMTP_PORT=587
+PF_SMTP_SECURITY=starttls
+PF_SMTP_USER=<a conta de envio>
+PF_SMTP_PASSWORD=<a senha dela>
+PF_SMTP_FROM="PeopleFlow — Grupo Serbom <a conta de envio>"
+PF_SMTP_CERT_SHA256=<impressão digital SHA-256 do certificado do servidor>
+PF_SMTP_TLS_LEGADO=sim
+PF_SMTP_REPLY_TO=<a fila da T.I., quando for informada>
+```
+
+Para obter a impressão digital do certificado, sem senha: `openssl s_client -starttls smtp -connect <servidor>:587 -cipher
+'DEFAULT:@SECLEVEL=1' </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256`. A conta de envio e o remetente ainda
+dependem da infra: o oficial é `nao-responder@gruposerbom.com.br` (decisão do Bruno de 29/12). Não usar a conta "site".
+
+As três formas usam a mesma caixa de saída, a mesma trava, as mesmas 5 tentativas, a mesma trilha e a mesma tela "E-mails enviados".
 
 ## O que esta versão muda
 
@@ -100,6 +124,8 @@ As duas usam a mesma caixa de saída, a mesma trava, as mesmas 5 tentativas, a m
    | `GRAPH 403 ErrorAccessDenied` | a caixa não está na política de acesso, ou falta o consentimento do administrador (a política pode levar até 1 hora para valer) |
    | `GRAPH 404 …` | a caixa de `PF_GRAPH_REMETENTE` não existe |
    | `EAUTH 535` (SMTP) | caixa sem "SMTP autenticado" ou com MFA |
+   | `ECERTFIXO` (servidor do Grupo) | o certificado do servidor mudou: conferir a impressão digital de novo |
+   | `ESTARTTLS` (servidor do Grupo) | o servidor não cifrou a conexão: a senha não foi enviada |
    | `ETIMEDOUT`/`ECONNREFUSED` | saída do CT101 fechada (passo 5) |
 
    Não usar o link: a senha atual continua valendo.
