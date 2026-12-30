@@ -12,6 +12,7 @@ import {
   segregationViolation,
 } from './catalog.js';
 import { PROFILE_KINDS, SYSTEM_PROFILE_KEYS, profileKind } from './seed.js';
+import { forbiddenGrantReason } from './forbidden-grants.js';
 import { applyChange } from '../shared/apply-change.js';
 import { ConcurrencyError, NotFoundError, PendingDecisionError, ValidationError } from '../shared/errors.js';
 import { normalizeText } from '../shared/values.js';
@@ -130,6 +131,18 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
     }
   }
 
+  /**
+   * NSI-360 (Tadeu, 28/12/2026; LGPD): permissão que o grupo oficial nunca pode receber (ex.: ver salário no Gestor de área).
+   * A regra fica em forbidden-grants.js (pela systemKey); o banco repete por trigger. Vale também ao aprovar um pedido da fila
+   * (o executor reaplica por aqui).
+   */
+  function assertGrantAllowed(profile, newGrants) {
+    for (const grant of newGrants) {
+      const reason = forbiddenGrantReason(profile, grant);
+      if (reason) throw new ValidationError('forbidden-grant', reason, { field: 'permissoes' });
+    }
+  }
+
   /** Permissões do perfil que estão na matriz (as demais, se existirem, não são mexidas pela tela). */
   async function matrixGrantsOf(profileId) {
     return (await store.findGrants([profileId])).filter((grant) => isMatrixPermission(grant.module, grant.action));
@@ -151,7 +164,10 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         label: entry.label,
         sensitive: entry.sensitive,
         sensitiveNote: entry.sensitiveNote,
-        actions: entry.actions.map((action) => ({ action, granted: granted.has(`${entry.module}|${action}`) })),
+        actions: entry.actions.map((action) => {
+          const forbiddenReason = forbiddenGrantReason(profile, { module: entry.module, action });
+          return { action, granted: granted.has(`${entry.module}|${action}`), ...(forbiddenReason ? { forbiddenReason } : {}) };
+        }),
       }));
       return {
         profile,
@@ -310,6 +326,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
         return { profile: before, unchanged: true, granted: 0, revoked: 0 };
       }
 
+      assertGrantAllowed(before, toGrant);
       await assertNotSelfSalaryGrant(identity, profileId, toGrant);
 
       if (toRevoke.length > 0) {
@@ -434,6 +451,7 @@ export function createAccessAdminService({ store, authorizer, gate, audit, trans
       requireCatalogEntry(module, action);
       const profile = await requireProfile(profileId);
       const grant = { profileId, module, action };
+      assertGrantAllowed(profile, [grant]);
       await assertNotSelfSalaryGrant(identity, profileId, [grant]);
       const proposal = singleGrantProposal(profile, grant, true);
       return write(
