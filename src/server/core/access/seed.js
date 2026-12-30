@@ -99,7 +99,8 @@ export const INITIAL_GRANTS = Object.freeze([
   // P-85 [ASSUNÇÃO FUNCIONAL TEMPORÁRIA] (b6): a DIRETORIA vê a lista de colaboradores (CPF mascarado), sem exportar.
   ...grants('DIRETORIA', 'collaborators', ['view'], 'P-85 (assunção)'),
   // S7/S8 [DEF], mapeamento P-86 (assunção, b6): GESTOR DE ÁREA vê os dados do DP e, temporariamente, os do RH. Não
-  // administra grupos. Salário só por inclusão explícita num grupo com "Salário × ver" (S7).
+  // administra grupos. NSI-360 (Tadeu, 28/12/2026; LGPD): o grupo Gestor de área NUNCA recebe permissão de ver salário
+  // (forbidden-grants.js e trigger da migração 20261230090000_salario_sem_gestor_area).
   ...grants('GESTOR_AREA', 'collaborators', ['view'], 'S7; P-86'),
   ...grants('GESTOR_AREA', 'audit', ['view'], 'S7; P-86'),
   ...grants('GESTOR_AREA', 'imports', ['view'], 'S7; P-86'),
