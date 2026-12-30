@@ -7,7 +7,8 @@
 // - PUT  /api/usuarios/:id/colaborador { colaborador }    vínculo ao cadastro (id da lista; null tira) — vira pedido
 // - POST /api/usuarios/:id/reenviar-acesso                 1.1-A8: reenvia o e-mail de acesso com senha provisória nova (direto, com trilha)
 // - GET  /api/usuarios/emails                              1.1-A7: situação dos últimos e-mails (sem o texto); disponivel=false sem SMTP
-// - GET  /api/dev/caixa-de-saida                          e-mails "enviados" (dev/teste; ADMIN)
+// - GET  /api/emails                                       NSI-364: a mesma situação + quantos não saíram ("Situação dos e-mails × ver")
+// - GET  /api/dev/caixa-de-saida                         e-mails "enviados" (dev/teste; ADMIN)
 // - GET  /api/dev/relogio  |  PUT /api/dev/relogio { dias }    data simulada das regras de senha (dev/teste; ADMIN)
 import express from 'express';
 import { AccessDeniedError, ConcurrencyError, NotFoundError, PendingDecisionError, ValidationError } from '../core/shared/errors.js';
@@ -177,7 +178,12 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
     failed: 'Falhou',
     superseded: 'Substituído',
   });
-  const KIND_LABELS = Object.freeze({ acesso: 'Acesso', 'reenvio-acesso': 'Reenvio do acesso', 'redefinir-senha': 'Esqueci a senha' });
+  const KIND_LABELS = Object.freeze({
+    acesso: 'Acesso',
+    'reenvio-acesso': 'Reenvio do acesso',
+    'redefinir-senha': 'Esqueci a senha',
+    'aviso-central': 'Aviso da Central', // NSI-364
+  });
 
   async function emails(_request, response) {
     if (!emailStatus) {
@@ -185,20 +191,34 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
       return;
     }
 
-    const rows = await emailStatus();
-    sendJson(response, 200, {
-      disponivel: true,
-      itens: rows.map((row) => ({
-        id: row.id,
-        quando: row.createdAt,
-        para: row.to,
-        tipo: KIND_LABELS[row.kind] ?? row.kind,
-        situacao: STATUS_LABELS[row.status] ?? row.status,
-        tentativas: row.attempts,
-        entregueEm: row.deliveredAt,
-        motivo: row.lastError,
-      })),
-    });
+    sendJson(response, 200, { disponivel: true, itens: (await emailStatus()).map(emailItem) });
+  }
+
+  const emailItem = (row) => ({
+    id: row.id,
+    quando: row.createdAt,
+    para: row.to,
+    tipo: KIND_LABELS[row.kind] ?? row.kind,
+    situacao: STATUS_LABELS[row.status] ?? row.status,
+    tentativas: row.attempts,
+    entregueEm: row.deliveredAt,
+    motivo: row.lastError,
+    // NSI-364: não saiu = falhou de vez, ou ainda aguardando depois de uma tentativa que falhou
+    naoSaiu: row.status === 'failed' || (row.status === 'pending' && row.attempts > 0),
+  });
+
+  /**
+   * NSI-364 (pedido do Tadeu, 28/12): "E-mails enviados" — a mesma situação, para quem tem "Situação dos e-mails × ver" (no
+   * seed, o RH e o ADMIN): o RH vê que um e-mail não saiu (senha provisória, esqueci a senha, aviso da Central). Sem o texto.
+   */
+  async function allEmails(_request, response) {
+    if (!emailStatus) {
+      sendJson(response, 200, { disponivel: false, naoSairam: 0, itens: [] }); // sem SMTP: o PeopleFlow não envia e-mail
+      return;
+    }
+
+    const itens = (await emailStatus()).map(emailItem);
+    sendJson(response, 200, { disponivel: true, naoSairam: itens.filter((item) => item.naoSaiu).length, itens });
   }
 
   async function outbox(_request, response) {
@@ -243,6 +263,7 @@ export function createUserRoutes({ userService, authorizer, logger, devTools = n
       return read ? [list, null, 'users', 'view'] : method === 'POST' ? [create, null, 'users', 'create'] : null;
     if (path === '/api/usuarios/grupos') return read ? [groups, null, 'users', 'create'] : null;
     if (path === '/api/usuarios/emails') return read ? [emails, null, 'users', 'edit'] : null; // 1.1-A7
+    if (path === '/api/emails') return read ? [allEmails, null, 'email-status', 'view'] : null; // NSI-364
     const parts = path.split('/'); // ['', 'api', 'usuarios', id, sub?]
     if (parts.length < 4 || parts.length > 5 || parts[1] !== 'api' || parts[2] !== 'usuarios' || !ID_PATTERN.test(parts[3])) return null;
     if (parts[3] === 'me') return null; // /api/usuarios/me é do login

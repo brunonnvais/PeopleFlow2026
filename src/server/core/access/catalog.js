@@ -25,6 +25,8 @@ export const MODULES = Object.freeze({
   }),
   // b5 (L1 [DEF]): o TI cria os logins; criar/inativar/vincular passam pela fila (P-97).
   users: Object.freeze({ label: 'Usuários', feature: 'F35', actions: Object.freeze(['view', 'create', 'edit']) }),
+  // NSI-364 (pedido do Tadeu, 28/12): "E-mails enviados" — para quem, quando, tipo e se saiu (sem o texto). O RH vê o que não saiu.
+  'email-status': Object.freeze({ label: 'Situação dos e-mails', feature: 'F35', actions: Object.freeze(['view']) }),
   // b5: caixa de saída de e-mails e data simulada — SÓ desenvolvimento e teste (a rota nem existe nos demais ambientes).
   'dev-tools': Object.freeze({ label: 'Ferramentas de teste (só desenvolvimento)', feature: 'F35', actions: Object.freeze(['view']) }),
   collaborators: Object.freeze({

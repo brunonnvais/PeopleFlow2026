@@ -23,13 +23,14 @@ import { createMemoryApprovalMatrixStore } from '../../src/server/adapters/memor
 const loginOfKey = Object.fromEntries(Object.entries(USERS).map(([key, user]) => [user.id, `${key}.ficticio`]));
 
 /**
- * @param {{ now?: () => Date, approvalClock?: () => Date, deadlineDays?: () => Promise<number|null> }} [options] now: relógio das
+ * @param {{ now?: () => Date, approvalClock?: () => Date, deadlineDays?: () => Promise<number|null>, notifier?: object }} [options] now: relógio das
  *   regras de senha (b5), para testar validade e expiração. approvalClock e deadlineDays: relógio e prazo da fila (1.1-C4.1).
  */
 export async function createApprovalWorld({
   now = () => new Date('2026-10-15T12:00:00.000Z'),
   approvalClock = undefined,
   deadlineDays = undefined,
+  notifier = undefined, // NSI-364: aviso por e-mail de pendência na Central (o teste grava o que seria enviado)
 } = {}) {
   const world = await createAccessWorld();
   const approvalStore = world.track(createMemoryApprovalStore());
@@ -54,6 +55,7 @@ export async function createApprovalWorld({
     newId: sequentialIds('pedido'),
     ...(approvalClock ? { clock: approvalClock } : {}),
     ...(deadlineDays ? { deadlineDays } : {}),
+    ...(notifier ? { notifier } : {}),
     delegations: { activeFor: (managerUserId, at) => delegations.activeFor(managerUserId, at) },
     salaryInvolved: collaboratorRequestHasSalary,
     matrix: { resolve: (routing) => matrix.resolve(routing) },

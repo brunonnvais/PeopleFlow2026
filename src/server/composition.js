@@ -64,7 +64,9 @@ import { createAccountService } from './core/auth/account-service.js';
 import { createUserAdminService, userAdminExecutor } from './core/users/user-admin-service.js';
 import { createPrismaOutbox, createPrismaResetTokenStore } from './adapters/prisma/prisma-account-stores.js';
 import { createEmailDelivery } from './core/email/email-delivery.js';
+import { createCentralNotifier } from './core/email/central-notice.js';
 import { createSmtpTransport } from './adapters/email/smtp-transport.js';
+import { createGraphTransport } from './adapters/email/graph-transport.js';
 import { createUserRoutes } from './http/user-routes.js';
 import { createPrismaCostCenterStore } from './adapters/prisma/prisma-cost-center-store.js';
 import { createSimulatedCostCenterSource } from './adapters/cost-centers/simulated-cost-center-source.js';
@@ -251,7 +253,14 @@ export function composeApp({ prisma, logger, config }) {
   const costCenterManagerStore = createPrismaCostCenterManagerStore(context);
   // 1.1-A: cópia somente leitura dos centros de custo (o registro de gestores da 1.1-C vale sobre ela).
   const costCenterStore = createPrismaCostCenterStore(context);
+  // NSI-364: o notificador depende da caixa de saída, montada mais abaixo; até lá (e sem envio de e-mail), nada é avisado
+  let centralNotifier = null;
   const approvals = createApprovalService({
+    notifier: {
+      stepPending: (notice) => centralNotifier?.stepPending(notice),
+      questionAsked: (notice) => centralNotifier?.questionAsked(notice),
+      reportError: (error) => (centralNotifier ? centralNotifier.reportError(error) : logger.error('E-mail: aviso da Central.', { error })),
+    },
     store: createPrismaApprovalStore(context),
     managers: costCenterManagerStore,
     users,
@@ -465,10 +474,24 @@ export function composeApp({ prisma, logger, config }) {
   const passwordClock = devMode ? () => new Date(Date.now() + offsetDays * 86_400_000) : () => new Date();
   // D53: em desenvolvimento/teste sem SMTP, a caixa de saída no banco faz o papel do e-mail. 1.1-A7 (U-4): com o SMTP
   // configurado (PF_SMTP_*), o e-mail é gravado como pendente na transação de quem envia e entregue DEPOIS do commit.
-  const smtp = config.smtp ?? null;
-  const outboxStore = smtp || devMode ? createPrismaOutbox(context, { deliver: Boolean(smtp), root: prisma }) : null;
-  const emailDelivery = smtp
-    ? createEmailDelivery({ outbox: outboxStore, transport: createSmtpTransport(smtp), from: smtp.from, logger })
+  // NSI-364: a forma de envio (PF_EMAIL_MODO) só troca o transporte: Graph (API do Microsoft 365) ou SMTP; o resto é o mesmo
+  const mail = config.graph
+    ? { transport: createGraphTransport(config.graph), from: config.graph.mailbox }
+    : config.smtp
+      ? { transport: createSmtpTransport(config.smtp), from: config.smtp.from }
+      : null;
+  const outboxStore = mail || devMode ? createPrismaOutbox(context, { deliver: Boolean(mail), root: prisma }) : null;
+  const emailDelivery = mail
+    ? createEmailDelivery({
+        outbox: outboxStore,
+        transport: mail.transport,
+        from: mail.from,
+        logger,
+        // NSI-364: cada tentativa na trilha (para quem, assunto, tipo, resultado; sem o texto). SEMPRE pelo cliente raiz, como a
+        // caixa de saída: a rodada "logo depois" (soon) herda o contexto da transação de quem gravou o e-mail, que já fechou —
+        // pelo contexto comum, a linha da trilha cairia nessa transação encerrada e se perderia (achado do NSI364-TC-051).
+        audit: createAuditTrail({ store: createPrismaAuditStore({ db: () => prisma }) }),
+      })
     : null;
   /**
    * QA da A7: depois de criar (aprovação) ou reenviar o acesso, a tela diz "enviado" só com a entrega confirmada. Com SMTP,
@@ -494,6 +517,8 @@ export function composeApp({ prisma, logger, config }) {
       }
     : null;
   const appOrigin = config.auth.publicOrigin ?? `http://localhost:${config.port ?? 5080}`;
+  // NSI-364: aviso de pendência na Central pela mesma caixa de saída (a fila de aprovações, montada antes, chama pelo atalho)
+  centralNotifier = outbox ? createCentralNotifier({ emailSender: outbox, appOrigin, logger }) : null;
   const accountService = createAccountService({
     credentials,
     resetTokens: createPrismaResetTokenStore(context),

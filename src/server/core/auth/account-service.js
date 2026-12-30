@@ -11,6 +11,7 @@ import { TooManyAttemptsError, normalizeLogin } from './authentication-service.j
 import { hashPassword, verifyPassword } from './password.js';
 import { PASSWORD_HISTORY_SIZE, RESET_LINK_MINUTES, assertStrongPassword, isRecentPassword } from './password-policy.js';
 import { isSafeRecipient } from '../email/mailbox.js';
+import { AUTOMATIC_FOOTER } from '../email/central-notice.js';
 
 export const RESET_REQUESTED_MESSAGE =
   'Se o e-mail estiver cadastrado, você vai receber um link para criar uma nova senha. O link vale 30 minutos e só pode ser usado uma vez.';
@@ -114,6 +115,8 @@ export function createAccountService({
         '',
         `O link vale ${RESET_LINK_MINUTES} minutos e só pode ser usado uma vez.`,
         'Se você não pediu, ignore este e-mail: a senha atual continua valendo.',
+        '',
+        AUTOMATIC_FOOTER, // NSI-364: remetente "não responda"
       ].join('\n'),
     });
   }

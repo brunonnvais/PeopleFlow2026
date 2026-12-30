@@ -94,6 +94,8 @@ export function createApprovalService({
   matrix = { resolve: async (routing) => routing },
   // 1.1-C4 parte 4 (P-78; ⚠️ 5): o "nível acima" de um usuário — o gestor do centro de custo em que ele está como colaborador
   hierarchy = { managerAbove: async () => null },
+  // NSI-364: aviso por e-mail de pendência na Central (core/email/central-notice.js); null = sem aviso (sem envio de e-mail)
+  notifier = null,
 }) {
   /** Executores por módulo: reexecutam o caso de uso aprovado. Registrados na composição (evita dependência circular). */
   const executors = new Map();
@@ -476,6 +478,29 @@ export function createApprovalService({
     return { request, view };
   }
 
+  /**
+   * NSI-364: avisa por e-mail quem pode decidir a etapa atual — as mesmas pessoas que a veem em "Para eu decidir" (o procurador
+   * no lugar do gestor; nunca quem gerou, D51, nem quem já decidiu outra etapa, E-Q6). Chamado DEPOIS da gravação confirmada:
+   * uma falha aqui não desfaz a decisão (vai para o log pelo notificador).
+   */
+  async function notifyCurrentStep(request) {
+    if (!notifier || request.status !== 'pending') return;
+    try {
+      const view = await viewOf(request);
+      const step = view.steps[currentStepIndex(view)];
+      if (!step) return;
+      const recipients = [];
+      for (const user of await users.listActive()) {
+        if ((await decidableSteps({ userId: user.userId }, view)).length > 0) recipients.push(user.login);
+      }
+
+      // só o tipo da etapa (o rótulo completo pode ter centro de custo ou o login do procurador)
+      await notifier.stepPending({ recipients, stepLabel: STEP_LABELS[step.kind] ?? 'Gestor do centro de custo' });
+    } catch (error) {
+      notifier.reportError?.(error);
+    }
+  }
+
   /** Grava a ação no pedido e na trilha (mesma transação). */
   async function save(identity, login, before, after, correlationId, action) {
     await transaction(async () => {
@@ -569,6 +594,7 @@ export function createApprovalService({
           context: { gate: 'approval-queue', ...(record.requestedByLogin ? { actorLogin: record.requestedByLogin } : {}) },
         });
       });
+      await notifyCurrentStep(record); // NSI-364
       return record.id;
     },
 
@@ -759,6 +785,7 @@ export function createApprovalService({
               });
             });
             escalated += 1;
+            await notifyCurrentStep(after); // NSI-364: quem recebeu a etapa escalonada
           } catch (error) {
             // alguém decidiu o pedido no mesmo instante: fica para a próxima rodada (se ainda estiver vencido)
             if (!(error instanceof ConcurrencyError)) throw error;
@@ -826,7 +853,9 @@ export function createApprovalService({
           },
         ],
       };
-      return save(identity, login, request, after, correlationId, 'question');
+      const saved = await save(identity, login, request, after, correlationId, 'question');
+      if (notifier) await notifier.questionAsked({ recipient: toLogin }); // NSI-364 (nunca lança)
+      return saved;
     },
 
     /** 1.1-C4.1: quem foi perguntado responde (uma vez), em texto; o pedido continua na fila. */
@@ -1009,7 +1038,7 @@ export function createApprovalService({
         currentSince: status === 'pending' ? now : request.currentSince, // a etapa atual mudou: o prazo recomeça
       };
 
-      return transaction(async () => {
+      const saved = await transaction(async () => {
         const hook = hooks.get(request.module) ?? {};
         // b4: aprovação que depende de um trabalho anterior (ex.: a conferência da carga) — recusada, nada muda.
         if (decision === 'approve' && hook.beforeApprove) await hook.beforeApprove(request, identity);
@@ -1039,6 +1068,9 @@ export function createApprovalService({
         });
         return after;
       });
+      // NSI-364: etapa seguinte (ou a etapa para onde voltou) ficou pendente — avisa quem decide agora
+      if (saved.status === 'pending') await notifyCurrentStep(saved);
+      return saved;
     },
   });
 }

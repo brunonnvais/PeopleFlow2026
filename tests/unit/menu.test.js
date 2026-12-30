@@ -33,7 +33,7 @@ test('MENU-TC-001 agrupamento decidido em 04/11: soltos no topo, 8 grupos (Onda 
     'Departamento Pessoal: Checagem eSocial, Custo de pessoal · eSocial, VA, refeição e VT × presença', // 1.2-esocial-custo (AA-18); Onda 2 / B7
     'Configurações: Matriz de aprovadores, Procurações, Parâmetros',
     'Segurança: Usuários, Grupos de usuários, LGPD',
-    'Sistema: Situação do projeto, Ferramentas de teste',
+    'Sistema: Situação do projeto, E-mails enviados, Ferramentas de teste', // NSI-364
     'Trocar senha',
   ]);
   assert.ok(menuDepth(MENU) <= MAX_DEPTH);
@@ -70,6 +70,7 @@ test('MENU-TC-002 toda tela do menu existe na tabela de rotas e nenhuma tela do 
     '/usuarios',
     '/lgpd',
     '/ferramentas-de-teste',
+    '/emails', // NSI-364
     '/sobre',
     '/trocar-senha',
   ];
@@ -93,6 +94,9 @@ test('MENU-TC-003 permissões (F35): item sem permissão não aparece; grupo vaz
   // Ferramentas de teste só com a permissão dela (que o servidor só concede fora da produção)
   assert.ok(!hrefs(visibleMenu(MENU, new Set(['users:view']))).includes('/ferramentas-de-teste'));
   assert.ok(hrefs(visibleMenu(MENU, new Set(['dev-tools:view']))).includes('/ferramentas-de-teste'));
+  // NSI-364: "E-mails enviados" só com "Situação dos e-mails × ver" (no seed, RH e ADMIN)
+  assert.ok(!hrefs(visibleMenu(MENU, new Set(['users:view']))).includes('/emails'));
+  assert.ok(hrefs(visibleMenu(MENU, new Set(['email-status:view']))).includes('/emails'));
   assert.equal(hrefs(visibleMenu(MENU, everything())).length, hrefs(MENU).length);
 });
 

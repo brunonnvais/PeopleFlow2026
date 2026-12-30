@@ -1,6 +1,7 @@
 // Configuração por ambiente, só por variáveis de ambiente (nenhum segredo no repositório).
 // [ASSUNÇÃO TÉCNICA TEMPORÁRIA] formato das variáveis até o padrão da casa (docs/padrao-imobgest-pendente.md).
 import { assertDatabaseMatchesEnvironment } from './db-guard.js';
+import { isMailbox } from './core/email/mailbox.js';
 import { MIN_SCRAMBLE_KEY_LENGTH } from './core/lgpd/scrambler.js';
 import { parseRhid } from './config-rhid.js';
 
@@ -61,7 +62,7 @@ export function loadConfig(env = process.env) {
   const scrambleKey = parseScrambleKey(environment, env.PF_SCRAMBLE_KEY);
   const scrambleRealData = parseScrambleRealData(environment, env.PF_EMBARALHAR_DADO_REAL);
   const maskSalary = parseMaskSalary(environment, env.PF_MASCARAR_SALARIO, { scrambleKey, scrambleRealData });
-  const smtp = parseSmtp(environment, env);
+  const { smtp, graph } = parseEmailMode(environment, env); // NSI-364: smtp | graph
   const costKey = parseCostKey(environment, env.PF_COST_KEY);
   const costMaxUploadBytes = parseCostMaxUpload(env.PF_COST_MAX_UPLOAD_MB);
   const ipLimits = parseIpLimits(env);
@@ -83,6 +84,7 @@ export function loadConfig(env = process.env) {
     scrambleRealData,
     maskSalary,
     smtp,
+    graph,
     costKey,
     costMaxUploadBytes,
     ipLimits,
@@ -234,7 +236,53 @@ function parseSmtp(environment, env) {
     throw new Error('PF_SMTP_FROM deve ser o remetente (ex.: PeopleFlow <peopleflow@empresa.com.br>).');
   }
 
+  // NSI-364 (como no Cadence, DEPLOY.md): no Microsoft 365 o remetente tem de ser a MESMA caixa do usuário que autentica; senão
+  // todo envio volta com SendAsDenied e só se descobre na tela de e-mails. Melhor o servidor não subir, dizendo o que fazer.
+  if (user && /(^|\.)office365\.com$/i.test(host)) {
+    const fromAddress = (/<([^>]+)>$/.exec(from)?.[1] ?? from).toLowerCase();
+    if (fromAddress !== user.toLowerCase()) {
+      throw new Error(
+        'Microsoft 365: o endereço de PF_SMTP_FROM deve ser a mesma caixa de PF_SMTP_USER (senão o envio é recusado com SendAsDenied).',
+      );
+    }
+  }
+
   return Object.freeze({ host, port, security, user, password: user ? password : null, from });
+}
+
+const EMAIL_MODES = Object.freeze(['smtp', 'graph']);
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TENANT_DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+
+/**
+ * NSI-364 (Bruno, 28/12): forma de envio, PF_EMAIL_MODO = smtp (padrão; o de sempre, PF_SMTP_*) ou graph (API do Microsoft 365,
+ * PF_GRAPH_*). Um modo por vez: no graph, PF_SMTP_* ficam vazios. Inválida ou incompleta: o servidor não sobe, e a mensagem diz
+ * a variável, nunca o valor do segredo. [DECISÃO TÉCNICA DE SEGURANÇA]
+ */
+function parseEmailMode(environment, env) {
+  const mode = (env.PF_EMAIL_MODO ?? '').trim().toLowerCase() || 'smtp';
+  if (!EMAIL_MODES.includes(mode)) throw new Error('PF_EMAIL_MODO deve ser smtp ou graph.');
+  if (mode === 'smtp') return { smtp: parseSmtp(environment, env), graph: null };
+  if ((env.PF_SMTP_HOST ?? '').trim() !== '') {
+    throw new Error('PF_EMAIL_MODO=graph: deixe PF_SMTP_* vazios (um modo de envio por vez).');
+  }
+
+  return { smtp: null, graph: parseGraph(env) };
+}
+
+/** NSI-364: Graph com autenticação de aplicativo — tenant, client id, segredo e a caixa que envia (a única liberada). */
+function parseGraph(env) {
+  const tenantId = (env.PF_GRAPH_TENANT_ID ?? '').trim();
+  const clientId = (env.PF_GRAPH_CLIENT_ID ?? '').trim();
+  const clientSecret = env.PF_GRAPH_CLIENT_SECRET ?? '';
+  const mailbox = (env.PF_GRAPH_REMETENTE ?? '').trim().toLowerCase();
+  if (!GUID.test(tenantId) && !TENANT_DOMAIN.test(tenantId)) {
+    throw new Error('PF_GRAPH_TENANT_ID deve ser o ID do locatário (GUID) ou o domínio dele.');
+  }
+  if (!GUID.test(clientId)) throw new Error('PF_GRAPH_CLIENT_ID deve ser o ID do aplicativo (GUID) registrado no Entra ID.');
+  if (clientSecret.trim() === '' || clientSecret.length > 1024) throw new Error('PF_GRAPH_CLIENT_SECRET ausente ou inválido.');
+  if (!isMailbox(mailbox)) throw new Error('PF_GRAPH_REMETENTE deve ser o e-mail da caixa que envia (ex.: peopleflow@empresa.com.br).');
+  return Object.freeze({ tenantId, clientId, clientSecret, mailbox });
 }
 
 /**

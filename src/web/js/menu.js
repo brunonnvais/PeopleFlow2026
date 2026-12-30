@@ -37,7 +37,7 @@ export const MENU = Object.freeze([
   group('departamento-pessoal', 'Departamento Pessoal', [item('/esocial'), item('/custo-pessoal'), item('/beneficios/presenca')]),
   group('configuracoes', 'Configurações', [item('/matriz-aprovadores'), item('/procuracoes'), item('/parametros')]),
   group('seguranca', 'Segurança', [item('/usuarios'), item('/grupos'), item('/lgpd')]),
-  group('sistema', 'Sistema', [item('/sobre'), item('/ferramentas-de-teste')]),
+  group('sistema', 'Sistema', [item('/sobre'), item('/emails'), item('/ferramentas-de-teste')]),
   // "Trocar a senha" é o título da tela; no menu, o nome curto de sempre.
   item('/trocar-senha', { label: 'Trocar senha' }),
 ]);

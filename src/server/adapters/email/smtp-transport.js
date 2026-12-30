@@ -25,7 +25,8 @@ export function createSmtpTransport(smtp) {
     async send({ from, to, subject, text }) {
       // E-SEC-1: última barreira antes do leitor de endereços do nodemailer (GHSA-8c8m-p3m8-cjg8 e afins)
       if (!isSafeRecipient(to)) throw Object.assign(new Error('destinatário recusado'), { code: 'EDESTINATARIO' });
-      await transporter.sendMail({ from, to, subject, text });
+      // NSI-364: e-mail automático (RFC 3834) — respostas automáticas ("fora do escritório") não voltam para a caixa "não responda"
+      await transporter.sendMail({ from, to, subject, text, headers: { 'Auto-Submitted': 'auto-generated' } });
     },
     close() {
       transporter.close();
